@@ -22,6 +22,8 @@ func (a *App) View(c *ui.Context) {
 			})
 		})
 	})
+	// 概览页已不在前台时，立刻把备注草稿落盘。
+	a.flushNotesIfHidden()
 }
 
 // projectPage 构建项目内的一页：页签栏 + 页面内容。

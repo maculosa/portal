@@ -39,14 +39,14 @@ type App struct {
 
 	win *mygo.Window // 窗口引用，创建后由 SetWindow 回填
 
-	query     string               // 侧边栏搜索词
-	probes    map[string]core.Info // 项目 ID → 最近一次探测结果
-	probing   map[string]bool      // 项目 ID → 探测进行中
-	probeSeq  map[string]int       // 项目 ID → 探测代号，用于丢弃过期结果
-	pending   string               // 待显示的一次性提示，下一帧作为 toast 显示
-	tagDraft  string               // 标签输入框草稿
-	notes     notesDraft           // 备注编辑状态
-	confirmID string               // 等待二次确认移除的项目 ID
+	query    string               // 侧边栏搜索词
+	probes   map[string]core.Info // 项目 ID → 最近一次探测结果
+	probing  map[string]bool      // 项目 ID → 探测进行中
+	probeSeq map[string]int       // 项目 ID → 探测代号，用于丢弃过期结果
+	pending  string               // 待显示的一次性提示，下一帧作为 toast 显示
+	tagDraft string               // 标签输入框草稿
+	notes    notesDraft           // 备注编辑状态
+	confirm  confirmFunc          // 二次确认（测试注入以避免弹出真实对话框）
 }
 
 // notesDraft 是备注编辑区的状态。
@@ -60,9 +60,10 @@ type notesDraft struct {
 
 // config 组装 App 时可替换的依赖；零值表示使用系统实现。
 type config struct {
-	picker core.Picker
-	opener core.Opener
-	prober core.Prober
+	picker  core.Picker
+	opener  core.Opener
+	prober  core.Prober
+	confirm confirmFunc
 }
 
 // New 加载 dir 下的数据并组装应用（生产入口）。
@@ -92,6 +93,7 @@ func newApp(s *store.Store, cfg config) *App {
 		picker:   cfg.picker,
 		opener:   cfg.opener,
 		prober:   cfg.prober,
+		confirm:  cfg.confirm,
 		probes:   map[string]core.Info{},
 		probing:  map[string]bool{},
 		probeSeq: map[string]int{},
@@ -109,6 +111,7 @@ func (a *App) SetWindow(w *mygo.Window) {
 
 // Flush 把内存中的变更落盘（退出前调用）；失败静默，避免阻断退出流程。
 func (a *App) Flush() {
+	a.flushNotes()
 	_ = a.store.Save()
 }
 
@@ -140,6 +143,16 @@ func (a *App) currentProjectID() string {
 	}
 	id, _, _ := strings.Cut(strings.TrimPrefix(path, "/p/"), "/")
 	return id
+}
+
+// currentTab 返回当前路由的页签路由名；不在项目页时返回空串。
+func (a *App) currentTab() string {
+	rest, ok := strings.CutPrefix(a.router.Path(), "/p/")
+	if !ok {
+		return ""
+	}
+	_, tab, _ := strings.Cut(rest, "/")
+	return tab
 }
 
 // tabIndex 返回页签路由名对应的序号，未知名称回落为概览（0）。

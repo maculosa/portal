@@ -24,7 +24,7 @@ func (a *App) sidebar(c *ui.Context) {
 	t := c.Theme()
 	side := ui.Column(c).Width(sidebarWidth).Padding(12).Gap(10).Background(t.Surface).Shrink(0)
 	side.Children(func() {
-		ui.TextInput(c, &a.query).Placeholder("搜索项目")
+		ui.TextInput(c, &a.query).Placeholder("搜索项目").Label("搜索项目")
 
 		groups := a.projectGroups()
 		if len(groups) == 0 {

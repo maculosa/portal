@@ -1,0 +1,7 @@
+{
+  "name": "Portal",
+  "identifier": "cc.banmao.portal",
+  "version": "0.1.0",
+  "copyright": "© 2026 Banmao Studio",
+  "out": "build"
+}

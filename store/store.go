@@ -165,6 +165,17 @@ func (s *Store) Update(id string, fn func(*Project)) bool {
 	return true
 }
 
+// Bump 记录项目内容刚被修改（只更新时间戳）。
+// 供界面控件已就地写入字段的场景使用，避免重复赋值。
+func (s *Store) Bump(id string) bool {
+	p, ok := s.ByID(id)
+	if !ok {
+		return false
+	}
+	p.UpdatedAt = time.Now()
+	return true
+}
+
 // Touch 记录项目最近一次被选中的时间（只更新 LastOpenedAt，不算内容修改）。
 func (s *Store) Touch(id string) bool {
 	p, ok := s.ByID(id)

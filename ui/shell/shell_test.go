@@ -194,9 +194,9 @@ func TestProbeFillsState(t *testing.T) {
 	app, s := testApp(t, config{prober: fakeProber{info: core.Info{PathExists: true, IsGit: true, Branch: "main"}}})
 	app.AddProject(mkProject(t, "probe"))
 
-	info, probing := app.probeState(s.Projects()[0].ID)
-	if probing {
-		t.Error("同步返回的假探测器不应停留在探测中")
+	info, found, probing := app.probeState(s.Projects()[0].ID)
+	if !found || probing {
+		t.Fatalf("同步返回的假探测器应有结果且不在探测中：found=%v probing=%v", found, probing)
 	}
 	if !info.IsGit || info.Branch != "main" {
 		t.Errorf("探测结果未进入状态：%+v", info)
@@ -207,5 +207,130 @@ func TestProbeFillsState(t *testing.T) {
 func TestTabTablesAligned(t *testing.T) {
 	if len(tabNames) != len(tabLabels) {
 		t.Fatalf("页签表长度不一致：%d 与 %d", len(tabNames), len(tabLabels))
+	}
+}
+
+// TestOverviewShowsProbe 验证概览页展示探测摘要。
+func TestOverviewShowsProbe(t *testing.T) {
+	info := core.Info{PathExists: true, IsGit: true, Branch: "main", Stacks: []string{"Go", "Node"}}
+	app, _ := testApp(t, config{prober: fakeProber{info: info}})
+	app.AddProject(mkProject(t, "probe-view"))
+	tt := ui.NewTester(app.View, 900, 640)
+
+	if !tt.HasText("Git：main（工作区干净）") {
+		t.Errorf("缺少 git 摘要，当前文本：%q", tt.Texts())
+	}
+	if !tt.HasText("技术栈：Go、Node") {
+		t.Errorf("缺少技术栈摘要，当前文本：%q", tt.Texts())
+	}
+}
+
+// TestOverviewWarnsMissingPath 验证目录不存在时概览页给出警示。
+func TestOverviewWarnsMissingPath(t *testing.T) {
+	app, _ := testApp(t, config{prober: fakeProber{info: core.Info{PathExists: false}}})
+	app.AddProject(mkProject(t, "gone-dir"))
+	tt := ui.NewTester(app.View, 900, 640)
+
+	if !tt.HasText("目录不存在，可能已被移动或删除") {
+		t.Errorf("缺少失效警示，当前文本：%q", tt.Texts())
+	}
+}
+
+// TestNotesSavedOnBlur 验证备注在失焦时写入数据。
+func TestNotesSavedOnBlur(t *testing.T) {
+	app, s := testApp(t, config{})
+	app.AddProject(mkProject(t, "notes-blur"))
+	tt := ui.NewTester(app.View, 900, 640)
+
+	if err := tt.Click("备注编辑区"); err != nil {
+		t.Fatalf("聚焦备注区：%v", err)
+	}
+	tt.Type("构建用 make build")
+	if got := app.notes.text; got != "构建用 make build" {
+		t.Fatalf("草稿未写入：%q", got)
+	}
+
+	if err := tt.Click("项目名称"); err != nil { // 点击名称输入框使备注区失焦
+		t.Fatalf("切换焦点：%v", err)
+	}
+	if got := s.Projects()[0].Notes; got != "构建用 make build" {
+		t.Errorf("失焦后应保存备注，数据为 %q", got)
+	}
+}
+
+// TestNotesSavedWhenLeavingOverview 验证切走页签时备注草稿立即落盘。
+func TestNotesSavedWhenLeavingOverview(t *testing.T) {
+	app, s := testApp(t, config{})
+	app.AddProject(mkProject(t, "notes-tab"))
+	tt := ui.NewTester(app.View, 900, 640)
+
+	if err := tt.Click("备注编辑区"); err != nil {
+		t.Fatalf("聚焦备注区：%v", err)
+	}
+	tt.Type("切页签前写下")
+	if err := tt.Click("任务"); err != nil {
+		t.Fatalf("切换到任务页签：%v", err)
+	}
+	if got := s.Projects()[0].Notes; got != "切页签前写下" {
+		t.Errorf("离开概览页时备注应落盘，数据为 %q", got)
+	}
+}
+
+// TestQuickActionCallsOpener 验证快捷操作把路径交给外部打开器。
+func TestQuickActionCallsOpener(t *testing.T) {
+	opener := &fakeOpener{}
+	app, s := testApp(t, config{opener: opener})
+	app.AddProject(mkProject(t, "open-me"))
+	tt := ui.NewTester(app.View, 900, 640)
+
+	if err := tt.Click("在 Finder 中显示"); err != nil {
+		t.Fatalf("点击快捷操作：%v", err)
+	}
+	if len(opener.calls) != 1 {
+		t.Fatalf("应调用打开器一次，得到 %v", opener.calls)
+	}
+	want := string(core.KindFinder) + ":" + s.Projects()[0].Path
+	if opener.calls[0] != want {
+		t.Errorf("打开调用为 %q，期望 %q", opener.calls[0], want)
+	}
+}
+
+// TestTagAddAndRemove 验证标签的添加、去重与移除。
+func TestTagAddAndRemove(t *testing.T) {
+	app, s := testApp(t, config{})
+	app.AddProject(mkProject(t, "tags"))
+	p, _ := s.ByID(s.Projects()[0].ID)
+
+	app.addTag(p, "  go  ")
+	if len(p.Tags) != 1 || p.Tags[0] != "go" {
+		t.Fatalf("标签应去掉空白后添加：%v", p.Tags)
+	}
+	app.addTag(p, "go")
+	if len(p.Tags) != 1 {
+		t.Errorf("重复标签不应再次添加：%v", p.Tags)
+	}
+	app.addTag(p, "web")
+	app.removeTag(p, 0)
+	if len(p.Tags) != 1 || p.Tags[0] != "web" {
+		t.Errorf("移除首个标签后应剩 web：%v", p.Tags)
+	}
+}
+
+// TestAskRemoveRespectsConfirmation 验证移除项目前遵循二次确认的结果。
+func TestAskRemoveRespectsConfirmation(t *testing.T) {
+	app, s := testApp(t, config{confirm: func(string, string) bool { return false }})
+	app.AddProject(mkProject(t, "keep"))
+	p, _ := s.ByID(s.Projects()[0].ID)
+	app.askRemove(p)
+	if len(s.Projects()) != 1 {
+		t.Error("取消确认后不应移除项目")
+	}
+
+	app2, s2 := testApp(t, config{confirm: func(string, string) bool { return true }})
+	app2.AddProject(mkProject(t, "remove"))
+	p2, _ := s2.ByID(s2.Projects()[0].ID)
+	app2.askRemove(p2)
+	if len(s2.Projects()) != 0 {
+		t.Error("确认后应移除项目")
 	}
 }
