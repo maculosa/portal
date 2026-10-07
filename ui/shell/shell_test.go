@@ -4,6 +4,8 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -379,6 +381,62 @@ func TestOpenFailureNotifies(t *testing.T) {
 
 // errBoom 是测试用的固定错误。
 var errBoom = errors.New("boom")
+
+// TestNameEditPersists 验证就地编辑名称会写入数据。
+func TestNameEditPersists(t *testing.T) {
+	app, s := testApp(t, config{})
+	app.AddProject(mkProject(t, "rename"))
+	tt := ui.NewTester(app.View, 900, 640)
+
+	if err := tt.Click("项目名称"); err != nil {
+		t.Fatalf("聚焦名称输入框：%v", err)
+	}
+	tt.Type("X")
+	if got := s.Projects()[0].Name; !strings.Contains(got, "X") {
+		t.Errorf("输入应写入名称，得到 %q", got)
+	}
+}
+
+// TestProjectGroupsByTag 验证按标签分组：标签排序，且「未分组」置底。
+func TestProjectGroupsByTag(t *testing.T) {
+	app, s := testApp(t, config{})
+	for _, name := range []string{"a", "b", "c"} {
+		app.AddProject(mkProject(t, name))
+	}
+	projects := s.Projects()
+	s.Update(projects[0].ID, func(p *store.Project) { p.Tags = []string{"web"} })
+	s.Update(projects[1].ID, func(p *store.Project) { p.Tags = []string{"go"} })
+	// projects[2] 保持无标签
+
+	got := make([]string, 0, 3)
+	for _, g := range app.projectGroups() {
+		got = append(got, g.title)
+	}
+	if want := []string{"go", "web", untagged}; !slices.Equal(got, want) {
+		t.Errorf("分组顺序为 %v，期望 %v", got, want)
+	}
+}
+
+// TestSidebarSearchFilters 验证搜索词按名称过滤并平铺为一组，无命中时返回空。
+func TestSidebarSearchFilters(t *testing.T) {
+	app, _ := testApp(t, config{})
+	app.AddProject(mkProject(t, "alpha"))
+	app.AddProject(mkProject(t, "beta"))
+
+	app.query = "alph"
+	groups := app.projectGroups()
+	if len(groups) != 1 || groups[0].title != "搜索结果" || len(groups[0].projects) != 1 {
+		t.Fatalf("搜索结果异常：%+v", groups)
+	}
+	if groups[0].projects[0].Name != "alpha" {
+		t.Errorf("命中的项目应为 alpha，得到 %s", groups[0].projects[0].Name)
+	}
+
+	app.query = "不存在的关键字"
+	if groups := app.projectGroups(); groups != nil {
+		t.Errorf("无命中时应返回空，得到 %+v", groups)
+	}
+}
 
 // TestAskRemoveRespectsConfirmation 验证移除项目前遵循二次确认的结果。
 func TestAskRemoveRespectsConfirmation(t *testing.T) {

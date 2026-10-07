@@ -14,9 +14,6 @@ import (
 // notesDebounce 是备注停止输入后自动保存的等待时间。
 const notesDebounce = 500 * time.Millisecond
 
-// tagsHint 等界面文案。
-const notesPlaceholder = "记录这个项目的维护要点、环境差异、待办（支持 Markdown）"
-
 // openActions 是快捷打开的三个入口，按显示顺序排列。
 var openActions = []struct {
 	kind  core.OpenKind
@@ -218,7 +215,9 @@ func (a *App) notesEditor(c *ui.Context, p *store.Project) {
 	t := c.Theme()
 	a.syncNotes(p)
 	ui.Text(c, "备注").FontSize(12).TextColor(t.TextMuted)
-	area := ui.TextArea(c, &a.notes.text).Placeholder(notesPlaceholder).Label("备注编辑区").FillWidth().Height(200)
+	area := ui.TextArea(c, &a.notes.text).
+		Placeholder("记录这个项目的维护要点、环境差异、待办（支持 Markdown）").
+		Label("备注编辑区").FillWidth().Height(200)
 	a.trackNotes(c, p, area)
 }
 

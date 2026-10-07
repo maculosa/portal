@@ -75,7 +75,7 @@ ui/shell/             界面层：单一包，各页视图共享 App 状态
   overview.go         概览页（本期唯一完整页）
   placeholders.go     任务 / Git / 服务器占位页
   actions.go          添加、移除、打开项目，探测调度与落盘
-  picker.go           目录选择对话框（core.Picker 的生产实现）
+  system.go           系统对话框：目录选择（core.Picker）与移除确认
   menu.go             应用菜单
 ```
 

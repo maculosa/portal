@@ -67,7 +67,7 @@
 
 ## 步骤 3：应用骨架（导航 + 侧边栏 + 占位页）
 
-文件：`ui/shell/`（`shell.go` 状态与路由、`pages.go` 根视图与页面、`sidebar.go` 侧边栏、`overview.go` 概览、`placeholders.go` 占位页、`actions.go` 项目动作与探测、`picker.go` 目录对话框、`menu.go` 菜单）、改写 `main.go`；删除 `core/` 下的占位视图与演示用的 `main_test.go`
+文件：`ui/shell/`（`shell.go` 状态与路由、`pages.go` 根视图与页面、`sidebar.go` 侧边栏、`overview.go` 概览、`placeholders.go` 占位页、`actions.go` 项目动作与探测、`system.go` 系统对话框、`menu.go` 菜单）、改写 `main.go`；删除 `core/` 下的占位视图与演示用的 `main_test.go`
 
 - `shell.Store`→`shell.App`：字段持有 `*store.Store`、`*ui.Router`、`Picker/Opener/Prober`、`*mygo.Window`（窗口创建后回填）、搜索词、探测缓存 `map[string]core.Info`、加载标记
 - 根视图：`ui.Row` → 侧边栏（宽 240）+ `router.View`；路由表：`/`（欢迎页）、`/p/{id}/{tab}`（tab ∈ overview/tasks/git/servers，未知 tab 回落 overview）
