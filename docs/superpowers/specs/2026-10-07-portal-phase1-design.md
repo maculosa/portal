@@ -69,7 +69,7 @@ core/
   open.go              Open(kind, path)：Finder / 终端 / 编辑器
   env.go               窄接口定义（Picker / Opener / Prober）+ 生产实现
 ui/
-  app.go               根视图：Sidebar + Router 装配
+  shell/shell.go       根视图：Sidebar + Router 装配
   sidebar/sidebar.go   项目列表 + 搜索 + 标签分组 + 添加按钮
   overview/overview.go 概览页（本期唯一完整页）
   tasks/tasks.go       占位页（执行开发/构建的落点）
