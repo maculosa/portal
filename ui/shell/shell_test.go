@@ -1,6 +1,7 @@
 package shell
 
 import (
+	"errors"
 	"os"
 	"path/filepath"
 	"testing"
@@ -23,12 +24,15 @@ type fakePicker struct {
 func (f fakePicker) PickFolder() (string, error) { return f.dir, f.err }
 
 // fakeOpener 记录外部打开调用，替代系统命令。
-type fakeOpener struct{ calls []string }
+type fakeOpener struct {
+	calls []string
+	err   error // 非空时模拟打开失败
+}
 
-// Open 记录一次打开调用。
+// Open 记录一次打开调用，并按需返回错误。
 func (f *fakeOpener) Open(kind core.OpenKind, path string) error {
 	f.calls = append(f.calls, string(kind)+":"+path)
-	return nil
+	return f.err
 }
 
 // fakeProber 返回预设的探测结果，替代真实命令探测。
@@ -315,6 +319,66 @@ func TestTagAddAndRemove(t *testing.T) {
 		t.Errorf("移除首个标签后应剩 web：%v", p.Tags)
 	}
 }
+
+// TestTagChipRemovedByClick 验证点击标签上的 × 可移除该标签。
+func TestTagChipRemovedByClick(t *testing.T) {
+	app, s := testApp(t, config{})
+	app.AddProject(mkProject(t, "chip"))
+	p, _ := s.ByID(s.Projects()[0].ID)
+	app.addTag(p, "go")
+	tt := ui.NewTester(app.View, 900, 640)
+
+	if err := tt.Click("×"); err != nil {
+		t.Fatalf("点击标签移除按钮：%v", err)
+	}
+	if len(p.Tags) != 0 {
+		t.Errorf("点击 × 后标签应被移除，得到 %v", p.Tags)
+	}
+}
+
+// TestSidebarMarksMissingPath 验证已探测出目录失效的项目在侧边栏带「!」标记。
+func TestSidebarMarksMissingPath(t *testing.T) {
+	app, _ := testApp(t, config{prober: fakeProber{info: core.Info{PathExists: false}}})
+	app.AddProject(mkProject(t, "lost"))
+	tt := ui.NewTester(app.View, 900, 640)
+
+	if !tt.HasText("!") {
+		t.Errorf("失效项目应有标记，当前文本：%q", tt.Texts())
+	}
+}
+
+// TestWarningSurfacesAsToast 验证数据文件损坏的警告会作为首帧提示显示并清空。
+func TestWarningSurfacesAsToast(t *testing.T) {
+	dir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(dir, "portal.json"), []byte("坏文件"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	s, err := store.Load(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	app := newApp(s, config{})
+	if app.pending == "" {
+		t.Fatal("损坏警告应作为待显示提示")
+	}
+	ui.NewTester(app.View, 900, 640)
+	if app.pending != "" {
+		t.Error("首帧之后待显示提示应被清空")
+	}
+}
+
+// TestOpenFailureNotifies 验证打开外部程序失败时给出提示。
+func TestOpenFailureNotifies(t *testing.T) {
+	app, _ := testApp(t, config{opener: &fakeOpener{err: errBoom}})
+	app.AddProject(mkProject(t, "no-editor"))
+	app.openIn(core.KindEditor, "/tmp/x")
+	if app.pending == "" {
+		t.Error("打开失败应有提示")
+	}
+}
+
+// errBoom 是测试用的固定错误。
+var errBoom = errors.New("boom")
 
 // TestAskRemoveRespectsConfirmation 验证移除项目前遵循二次确认的结果。
 func TestAskRemoveRespectsConfirmation(t *testing.T) {

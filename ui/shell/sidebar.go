@@ -35,7 +35,7 @@ func (a *App) sidebar(c *ui.Context) {
 				for _, g := range groups {
 					ui.SidebarSection(c, g.title, nil, func() {
 						for _, p := range g.projects {
-							ui.SidebarItem(c, projectRoute(p.ID, tabNames[0]), nil, p.Name)
+							a.sidebarItem(c, p)
 						}
 					})
 				}
@@ -48,6 +48,14 @@ func (a *App) sidebar(c *ui.Context) {
 			a.AddProjectByPicker()
 		}
 	})
+}
+
+// sidebarItem 构建一个项目项；已探测出目录失效的项目带「!」标记。
+func (a *App) sidebarItem(c *ui.Context, p store.Project) {
+	item := ui.SidebarItem(c, projectRoute(p.ID, tabNames[0]), nil, p.Name)
+	if info, found, _ := a.probeState(p.ID); found && !info.PathExists {
+		item.Children(func() { ui.Badge(c, "!") })
+	}
 }
 
 // sidebarSelection 返回侧边栏应高亮的项：当前项目对应的概览路径。

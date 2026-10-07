@@ -6,6 +6,7 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+	"time"
 )
 
 // TestSaveLoadRoundTrip 验证「变更 → 保存 → 重新加载」后数据完整一致。
@@ -158,6 +159,47 @@ func TestSaveLeavesNoTempFiles(t *testing.T) {
 			names = append(names, e.Name())
 		}
 		t.Errorf("目录应只含 %s，得到 %v", fileName, names)
+	}
+}
+
+// TestBump 验证 Bump 只推进 UpdatedAt 时间戳。
+func TestBump(t *testing.T) {
+	s, _ := Load(t.TempDir())
+	p, _ := s.Add("/tmp/bump", "")
+	before := p.UpdatedAt
+	time.Sleep(time.Millisecond) // 保证时间戳可分辨
+
+	if !s.Bump(p.ID) {
+		t.Fatal("Bump 应命中已存在的 ID")
+	}
+	if got, _ := s.ByID(p.ID); !got.UpdatedAt.After(before) {
+		t.Errorf("UpdatedAt 应被推进：%v → %v", before, got.UpdatedAt)
+	}
+	if s.Bump("不存在的 ID") {
+		t.Error("Bump 未命中时应返回 false")
+	}
+}
+
+// TestSaveFailsWhenDirUnwritable 验证写盘失败会返回错误，而不是静默丢弃。
+func TestSaveFailsWhenDirUnwritable(t *testing.T) {
+	if os.Geteuid() == 0 {
+		t.Skip("root 不受目录权限限制")
+	}
+	dir := t.TempDir()
+	s, err := Load(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.Add(filepath.Join(dir, "p"), ""); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chmod(dir, 0o500); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.Chmod(dir, 0o700) }) // 让 t.TempDir 的清理能删掉目录
+
+	if err := s.Save(); err == nil {
+		t.Error("目录不可写时 Save 应返回错误")
 	}
 }
 

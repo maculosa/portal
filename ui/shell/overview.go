@@ -43,6 +43,17 @@ func (a *App) overview(c *ui.Context, p *store.Project) {
 		a.quickActions(c, p)
 		a.projectMeta(c, p)
 		a.notesEditor(c, p)
+		a.removeAction(c, p)
+	})
+}
+
+// removeAction 构建页面底部的「从清单中移除」入口，移除前二次确认。
+func (a *App) removeAction(c *ui.Context, p *store.Project) {
+	t := c.Theme()
+	ui.Row(c).Children(func() {
+		if ui.Button(c, "从清单中移除").TextColor(t.Danger).Clicked() {
+			a.askRemove(p)
+		}
 	})
 }
 
