@@ -6,6 +6,8 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/egoist/mygo/ui"
+
 	"portal/core"
 )
 
@@ -265,6 +267,137 @@ func TestVisibleCommits(t *testing.T) {
 	st.query = "没有这个"
 	if got := st.visibleCommits(); len(got) != 0 {
 		t.Errorf("无命中时应返回空，得到 %+v", got)
+	}
+}
+
+// TestGitDetailCopyHash 验证详情里的复制按钮可点击且有提示（剪贴板读取留给手工验收）。
+func TestGitDetailCopyHash(t *testing.T) {
+	git := &fakeGit{
+		commits: fakeCommits(1),
+		detail:  core.CommitDetail{Commit: core.Commit{Hash: "hash0000", Short: "h0000", Subject: "第一条"}},
+	}
+	app, id := gitTestApp(t, git)
+	tt := gitView(t, app, id)
+
+	if err := tt.Click("提交 0"); err != nil {
+		t.Fatalf("点选提交：%v", err)
+	}
+	app.pending = ""
+	if err := tt.Click("复制哈希"); err != nil {
+		t.Fatalf("点击复制哈希：%v", err)
+	}
+	// 提示在点击后的下一帧作为 toast 显示（pending 随即被消费，所以断言 toast 文本）。
+	if !tt.HasText("已复制提交哈希") {
+		t.Errorf("复制后应显示提示：%q", tt.Texts())
+	}
+}
+
+// gitView 打开项目的 Git 页并返回无窗口测试器。
+func gitView(t *testing.T, app *App, id string) *ui.Tester {
+	t.Helper()
+	app.router.Push(projectRoute(id, "git"))
+	return ui.NewTester(app.View, 1100, 720)
+}
+
+// TestGitPageShowsLogAndBranches 验证进入 Git 页显示提交表与分支面板。
+func TestGitPageShowsLogAndBranches(t *testing.T) {
+	git := &fakeGit{
+		commits: fakeCommits(3),
+		branches: []core.Branch{
+			{Name: "main", Local: true, Current: true},
+			{Name: "origin/main", Local: false},
+		},
+	}
+	app, id := gitTestApp(t, git)
+	tt := gitView(t, app, id)
+
+	if !tt.HasText("提交 0") || !tt.HasText("提交 2") {
+		t.Errorf("提交表应显示已加载的提交：%q", tt.Texts())
+	}
+	if !tt.HasText("main") || !tt.HasText("origin/main") {
+		t.Errorf("分支面板应显示分支：%q", tt.Texts())
+	}
+	if !tt.HasText("本地") || !tt.HasText("远程") {
+		t.Errorf("分支面板应有本地/远程分节：%q", tt.Texts())
+	}
+}
+
+// TestGitPageSelectCommitShowsDetail 验证点选提交后显示详情、变更文件与汇总。
+func TestGitPageSelectCommitShowsDetail(t *testing.T) {
+	git := &fakeGit{
+		commits: fakeCommits(2),
+		detail: core.CommitDetail{
+			Commit: core.Commit{Hash: "hash0000", Short: "h0000", Subject: "第一条", Author: "tester"},
+			Body:   "正文内容",
+			Files:  []core.FileChange{{Status: "M", Path: "ui/shell/git.go", Adds: 3, Dels: 1}},
+		},
+	}
+	app, id := gitTestApp(t, git)
+	tt := gitView(t, app, id)
+
+	if err := tt.Click("提交 0"); err != nil {
+		t.Fatalf("点选提交：%v", err)
+	}
+	if st := app.gitStateOf(id); st.selected != "hash0000" {
+		t.Fatalf("选中哈希异常：%q", st.selected)
+	}
+	if !tt.HasText("正文内容") || !tt.HasText("ui/shell/git.go") {
+		t.Errorf("详情内容缺失：%q", tt.Texts())
+	}
+	if !tt.HasText("共 1 个文件 +3 −1") {
+		t.Errorf("变更汇总缺失：%q", tt.Texts())
+	}
+}
+
+// TestGitPageBranchClick 验证点击分支后以该分支重新加载日志。
+func TestGitPageBranchClick(t *testing.T) {
+	git := &fakeGit{
+		commits:  fakeCommits(1),
+		branches: []core.Branch{{Name: "main", Local: true, Current: true}, {Name: "feature", Local: true}},
+	}
+	app, id := gitTestApp(t, git)
+	tt := gitView(t, app, id)
+
+	if err := tt.Click("feature"); err != nil {
+		t.Fatalf("点击分支：%v", err)
+	}
+	if st := app.gitStateOf(id); st.branch != "feature" {
+		t.Errorf("应切换到 feature 分支，得到 %q", st.branch)
+	}
+	last := git.logCalls[len(git.logCalls)-1]
+	if !strings.HasPrefix(last, "feature:0:") {
+		t.Errorf("应以 feature 重新加载，实际调用 %v", git.logCalls)
+	}
+}
+
+// TestGitPageSearchFilters 验证搜索框过滤提交表。
+func TestGitPageSearchFilters(t *testing.T) {
+	commits := fakeCommits(3)
+	commits[1].Author = "ada"
+	app, id := gitTestApp(t, &fakeGit{commits: commits})
+	tt := gitView(t, app, id)
+
+	if err := tt.Click("搜索提交"); err != nil {
+		t.Fatalf("聚焦搜索框：%v", err)
+	}
+	tt.Type("ada")
+
+	visible := app.gitStateOf(id).visibleCommits()
+	if len(visible) != 1 || visible[0].Author != "ada" {
+		t.Fatalf("过滤结果异常：%+v", visible)
+	}
+	if tt.HasText("提交 0") {
+		t.Errorf("被过滤掉的提交不应显示：%q", tt.Texts())
+	}
+}
+
+// TestGitPageNotRepositoryState 验证非仓库时的空态文案。
+func TestGitPageNotRepositoryState(t *testing.T) {
+	app, id := gitTestApp(t, &fakeGit{logErr: core.ErrNotRepository})
+	tt := gitView(t, app, id)
+
+	if !tt.HasText("该目录不在 git 仓库中") {
+		t.Errorf("缺少非仓库提示：%q", tt.Texts())
 	}
 }
 

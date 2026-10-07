@@ -35,18 +35,16 @@ func (a *App) projectPage(c *ui.Context, r *ui.Route, id, tab string) {
 	}
 	r.Title(p.Name + " · " + tabLabel(tab))
 	a.tabBar(c, p.ID, tab)
-	ui.Scroll(c).Grow(1).Padding(20, 28, 24).Gap(16).Children(func() {
-		switch tab {
-		case tabNames[1]:
-			tasksPage(c)
-		case tabNames[2]:
-			gitPage(c)
-		case tabNames[3]:
-			serversPage(c)
-		default:
-			a.overview(c, p)
-		}
-	})
+	switch tab {
+	case tabNames[1]:
+		ui.Scroll(c).Grow(1).Padding(20, 28, 24).Gap(16).Children(func() { tasksPage(c) })
+	case tabNames[2]:
+		a.gitPage(c, p) // Git 页自己管理滚动：分支面板与提交表各自滚动
+	case tabNames[3]:
+		ui.Scroll(c).Grow(1).Padding(20, 28, 24).Gap(16).Children(func() { serversPage(c) })
+	default:
+		ui.Scroll(c).Grow(1).Padding(20, 28, 24).Gap(16).Children(func() { a.overview(c, p) })
+	}
 }
 
 // missingProject 构建「项目不存在」页，用于路由指向已移除项目的情况。

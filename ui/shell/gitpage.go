@@ -1,0 +1,387 @@
+package shell
+
+import (
+	"fmt"
+	"time"
+
+	"github.com/egoist/mygo/ui"
+
+	"portal/core"
+	"portal/store"
+)
+
+// detailHeight 是提交详情面板的固定高度（DIP）。
+const detailHeight = 280
+
+// gitPage 构建 Git 页：左侧分支面板，右侧工具行 + 提交表 + 提交详情。
+func (a *App) gitPage(c *ui.Context, p *store.Project) {
+	a.ensureGitLoaded(p.ID)
+	s := a.gitStateOf(p.ID)
+
+	if s.notRepo {
+		gitNotice(c, "该目录不在 git 仓库中", "可以在终端里执行 git init 把它变成仓库")
+		return
+	}
+	if s.empty {
+		gitNotice(c, "仓库还没有提交", "做出第一次提交后，这里会显示日志与分支")
+		return
+	}
+
+	ui.Row(c).Fill().AlignItems(ui.Stretch).Gap(16).Children(func() {
+		a.gitBranches(c, p.ID, s)
+		ui.Column(c).Grow(1).MinWidth(0).Gap(10).Children(func() {
+			a.gitToolbar(c, p.ID, s)
+			if s.err != "" {
+				ui.Text(c, s.err).TextColor(c.Theme().Danger).FontSize(12)
+			}
+			a.gitLogTable(c, p.ID, s)
+			a.gitDetail(c, s)
+		})
+	})
+}
+
+// gitNotice 构建整页提示（非仓库、空仓库）。
+func gitNotice(c *ui.Context, title, hint string) {
+	t := c.Theme()
+	ui.Column(c).Grow(1).Center().Gap(8).Children(func() {
+		ui.Text(c, title).FontSize(16).Bold()
+		ui.Text(c, hint).FontSize(12).TextColor(t.TextMuted)
+	})
+}
+
+// gitBranches 构建分支面板：本地与远程分节，点击即查看该分支的日志（只读查询）。
+func (a *App) gitBranches(c *ui.Context, id string, s *gitState) {
+	t := c.Theme()
+	ui.Column(c).Width(220).Gap(8).Shrink(0).Children(func() {
+		ui.Text(c, "分支").FontSize(12).TextColor(t.TextMuted)
+		if len(s.branches) == 0 {
+			ui.Text(c, "没有分支").FontSize(12).TextColor(t.TextMuted)
+			return
+		}
+		items := branchItems(s.branches)
+		s.branchRow = branchItemIndex(items, s.branch)
+		s.branchList.Selected = &s.branchRow
+		s.branchList.Header = func(i int) bool { return items[i].title != "" }
+		s.branchList.Key = func(i int) any {
+			if items[i].title != "" {
+				return "header:" + items[i].title
+			}
+			return items[i].branch.Name
+		}
+		s.branchList.Label = func(i int) string {
+			if items[i].title != "" {
+				return items[i].title
+			}
+			return items[i].branch.Name
+		}
+
+		list := ui.List(c, &s.branchList, len(items), func(i int) {
+			if items[i].title != "" { // 分节标题行，随列表滚动并吸顶
+				ui.Text(c, items[i].title).FontSize(11).TextColor(t.TextMuted).
+					Padding(4, 8).Background(t.Background).FillWidth()
+				return
+			}
+			a.gitBranchRow(c, items[i].branch)
+		}).Grow(1).Label("分支列表")
+		if list.Changed() && s.branchRow >= 0 && items[s.branchRow].title == "" {
+			a.showGitBranch(id, items[s.branchRow].branch.Name)
+		}
+	})
+}
+
+// gitBranchRow 构建分支列表里的一行：名称、当前标记与上游状态，下方是最后提交时间。
+func (a *App) gitBranchRow(c *ui.Context, b core.Branch) {
+	t := c.Theme()
+	ui.Column(c).Gap(2).Padding(6, 8).Children(func() {
+		ui.Row(c).Gap(6).AlignItems(ui.Center).Children(func() {
+			name := b.Name
+			if b.Current {
+				name = "● " + name
+			}
+			ui.Text(c, name).Grow(1).SingleLine()
+			if summary := branchSummary(b); summary != "" {
+				ui.Text(c, summary).FontSize(11).TextColor(t.TextMuted)
+			}
+		})
+		if when := relativeTime(b.Date); when != "" {
+			ui.Text(c, when).FontSize(11).TextColor(t.TextMuted)
+		}
+	})
+}
+
+// gitToolbar 构建工具行：搜索框、当前查看的分支、加载指示与刷新。
+func (a *App) gitToolbar(c *ui.Context, id string, s *gitState) {
+	t := c.Theme()
+	ui.Row(c).Gap(10).AlignItems(ui.Center).Children(func() {
+		ui.TextInput(c, &s.query).
+			Placeholder("搜索提交信息或作者（只过滤已加载的提交）").
+			Label("搜索提交").Width(320)
+		ui.Text(c, currentBranchLabel(s)).FontSize(12).TextColor(t.TextMuted).Grow(1)
+		if s.loading || s.loadingMore {
+			ui.Text(c, "读取中…").FontSize(12).TextColor(t.TextMuted)
+		}
+		if len(s.commits) >= gitMaxCommits {
+			ui.Text(c, fmt.Sprintf("已加载 %d 条，达到上限", gitMaxCommits)).FontSize(12).TextColor(t.TextMuted)
+		}
+		if ui.Button(c, "刷新").Clicked() {
+			a.refreshGit(id)
+		}
+	})
+}
+
+// gitLogTable 构建提交表：短哈希、提交信息、作者与时间；滚到末尾时加载更早的提交。
+func (a *App) gitLogTable(c *ui.Context, id string, s *gitState) {
+	t := c.Theme()
+	commits := s.visibleCommits()
+
+	// 用上一帧的可见范围判断是否接近末尾，避免在构建中重复触发加载。
+	if len(commits) > 0 && s.more && !s.loadingMore && !s.loading {
+		if _, last := s.logList.Visible(); last >= len(commits)-3 {
+			a.loadMoreGit(id)
+		}
+	}
+
+	columns := []ui.TableColumn{
+		{Title: "提交", Width: 80},
+		{Title: "提交信息"},
+		{Title: "作者", Width: 110},
+		{Title: "时间", Width: 110, Align: ui.End},
+	}
+	s.logRow = commitRowIndex(commits, s.selected)
+	s.logList.Selected = &s.logRow
+	s.logList.Key = func(i int) any { return commits[i].Hash }
+	s.logList.Label = func(i int) string { return commits[i].Subject }
+
+	table := ui.Table(c, &s.logList, columns, len(commits), func(row, col int) {
+		commit := commits[row]
+		switch col {
+		case 0:
+			ui.Text(c, commit.Short).Font("monospace")
+		case 1:
+			ui.Text(c, commit.Subject).SingleLine()
+		case 2:
+			ui.Text(c, commit.Author).SingleLine()
+		case 3:
+			ui.Text(c, relativeTime(commit.Date)).TextColor(t.TextMuted)
+		}
+	}).Grow(1).Label("提交日志")
+	table.Children(func() {
+		if len(commits) == 0 {
+			ui.Text(c, logEmptyHint(s)).TextColor(t.TextMuted).Padding(10)
+		}
+	})
+	if table.Changed() && s.logRow >= 0 && s.logRow < len(commits) {
+		a.selectGitCommit(id, commits[s.logRow].Hash)
+	}
+}
+
+// gitDetail 构建提交详情面板。
+func (a *App) gitDetail(c *ui.Context, s *gitState) {
+	t := c.Theme()
+	ui.Column(c).Height(detailHeight).Padding(12).Radius(8).Border(1, t.Border).Children(func() {
+		switch {
+		case s.selected == "":
+			ui.Text(c, "选择一条提交查看详情").TextColor(t.TextMuted)
+			return
+		case s.detailErr != "":
+			ui.Text(c, s.detailErr).TextColor(t.Danger)
+			return
+		}
+		detail, ok := s.details[s.selected]
+		if !ok {
+			ui.Text(c, "读取提交详情…").TextColor(t.TextMuted)
+			return
+		}
+		ui.Scroll(c).Grow(1).Gap(8).Children(func() { a.gitDetailBody(c, detail) })
+	})
+}
+
+// gitDetailBody 渲染详情内容：元信息、正文、变更文件表与汇总。
+func (a *App) gitDetailBody(c *ui.Context, d core.CommitDetail) {
+	t := c.Theme()
+	ui.Row(c).Gap(10).AlignItems(ui.Center).Children(func() {
+		ui.Text(c, d.Short).Font("monospace").Bold()
+		if ui.Button(c, "复制哈希").Clicked() {
+			c.WriteClipboard(d.Hash)
+			a.notify("已复制提交哈希：" + d.Short)
+		}
+		ui.Text(c, d.Author).FontSize(12).TextColor(t.TextMuted)
+		ui.Text(c, absoluteTime(d.Date)).FontSize(12).TextColor(t.TextMuted)
+		for _, ref := range d.Refs {
+			ui.Text(c, ref).FontSize(11).Padding(2, 6).Radius(4).Background(t.Surface)
+		}
+	})
+	ui.Text(c, d.Subject).FontSize(15).Bold()
+	if d.Body != "" {
+		ui.Text(c, d.Body).Font("monospace").FontSize(12).TextColor(t.TextMuted)
+	}
+	ui.Text(c, filesSummary(d.Files)).FontSize(12).TextColor(t.TextMuted)
+	if len(d.Files) == 0 {
+		ui.Text(c, "没有变更文件（合并提交按第一父提交展示）").FontSize(12).TextColor(t.TextMuted)
+		return
+	}
+	ui.Column(c).Gap(2).Children(func() {
+		for _, f := range d.Files {
+			ui.Row(c).Gap(8).Children(func() {
+				ui.Text(c, f.Status).Font("monospace").Width(16)
+				ui.Text(c, f.Path).Grow(1).SingleLine()
+				ui.Text(c, fileStatText(f)).Font("monospace").FontSize(12).TextColor(t.TextMuted)
+			})
+		}
+	})
+}
+
+// branchItem 是分支面板中的一行：分节标题（title 非空）或一个分支。
+type branchItem struct {
+	title  string
+	branch core.Branch
+}
+
+// branchItems 生成分支面板的行：本地与远程各自带一个分节标题。
+func branchItems(branches []core.Branch) []branchItem {
+	rows := branchRows(branches)
+	locals := 0
+	for _, b := range rows {
+		if b.Local {
+			locals++
+		}
+	}
+	var items []branchItem
+	if locals > 0 {
+		items = append(items, branchItem{title: "本地"})
+		for _, b := range rows[:locals] {
+			items = append(items, branchItem{branch: b})
+		}
+	}
+	if len(rows) > locals {
+		items = append(items, branchItem{title: "远程"})
+		for _, b := range rows[locals:] {
+			items = append(items, branchItem{branch: b})
+		}
+	}
+	return items
+}
+
+// branchRows 排布分支面板的展示顺序：本地在前、远程在后，各自保持 git 的时间倒序。
+func branchRows(branches []core.Branch) []core.Branch {
+	rows := make([]core.Branch, 0, len(branches))
+	for _, b := range branches {
+		if b.Local {
+			rows = append(rows, b)
+		}
+	}
+	for _, b := range branches {
+		if !b.Local {
+			rows = append(rows, b)
+		}
+	}
+	return rows
+}
+
+// branchItemIndex 返回正在查看的分支在面板中的行号；空名字表示跟随当前 HEAD。
+func branchItemIndex(items []branchItem, branch string) int {
+	for i, item := range items {
+		if item.title != "" {
+			continue
+		}
+		if branch == "" && item.branch.Current {
+			return i
+		}
+		if branch != "" && item.branch.Name == branch {
+			return i
+		}
+	}
+	return -1
+}
+
+// commitRowIndex 返回选中提交在列表中的行号；不在列表里（或被过滤掉）时返回 -1。
+func commitRowIndex(commits []core.Commit, hash string) int {
+	if hash == "" {
+		return -1
+	}
+	for i, commit := range commits {
+		if commit.Hash == hash {
+			return i
+		}
+	}
+	return -1
+}
+
+// currentBranchLabel 返回工具行显示的分支文案。
+func currentBranchLabel(s *gitState) string {
+	if s.branch != "" {
+		return "分支：" + s.branch
+	}
+	for _, b := range s.branches {
+		if b.Current {
+			return "分支：" + b.Name
+		}
+	}
+	return "分支：HEAD"
+}
+
+// logEmptyHint 返回提交表的空态文案。
+func logEmptyHint(s *gitState) string {
+	switch {
+	case s.loading:
+		return "正在读取…"
+	case s.err != "":
+		return "读取失败，可点击刷新重试"
+	case s.query != "":
+		return "没有匹配的提交"
+	default:
+		return "没有提交"
+	}
+}
+
+// filesSummary 汇总变更文件数量与增删行数。
+func filesSummary(files []core.FileChange) string {
+	adds, dels, binary := 0, 0, 0
+	for _, f := range files {
+		adds += f.Adds
+		dels += f.Dels
+		if f.Binary {
+			binary++
+		}
+	}
+	summary := fmt.Sprintf("共 %d 个文件 +%d −%d", len(files), adds, dels)
+	if binary > 0 {
+		summary += fmt.Sprintf("（其中 %d 个二进制）", binary)
+	}
+	return summary
+}
+
+// fileStatText 返回单个文件的行数文案。
+func fileStatText(f core.FileChange) string {
+	if f.Binary {
+		return "二进制"
+	}
+	return fmt.Sprintf("+%d −%d", f.Adds, f.Dels)
+}
+
+// relativeTime 把时间显示为相对当前的中文描述；零值返回空串。
+func relativeTime(t time.Time) string {
+	if t.IsZero() {
+		return ""
+	}
+	switch d := time.Since(t); {
+	case d < time.Minute:
+		return "刚刚"
+	case d < time.Hour:
+		return fmt.Sprintf("%d 分钟前", int(d.Minutes()))
+	case d < 24*time.Hour:
+		return fmt.Sprintf("%d 小时前", int(d.Hours()))
+	case d < 30*24*time.Hour:
+		return fmt.Sprintf("%d 天前", int(d.Hours()/24))
+	default:
+		return t.Format("2006-01-02")
+	}
+}
+
+// absoluteTime 返回详情面板使用的绝对时间。
+func absoluteTime(t time.Time) string {
+	if t.IsZero() {
+		return "时间未知"
+	}
+	return t.Format("2006-01-02 15:04:05")
+}

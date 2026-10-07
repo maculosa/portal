@@ -7,9 +7,6 @@ func tasksPage(c *ui.Context) {
 	placeholder(c, "任务", "在此执行开发与构建，查看实时输出", "Phase 3")
 }
 
-// gitPage 构建「Git」页：提交日志与分支查看的落点，Phase 2 实现。
-func gitPage(c *ui.Context) { placeholder(c, "Git", "在此查看提交日志与分支", "Phase 2") }
-
 // serversPage 构建「服务器」页：服务器管理的落点，Phase 5 实现。
 func serversPage(c *ui.Context) {
 	placeholder(c, "服务器", "在此管理部署目标与远端服务器", "Phase 5")

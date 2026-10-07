@@ -33,6 +33,8 @@ type gitState struct {
 	empty         bool                         // 仓库还没有提交
 	err           string                       // 最近一次失败的中文描述
 	detailErr     string                       // 详情加载失败的中文描述
+	logRow        int                          // 提交表的选中行（由选中哈希推导，表格回写）
+	branchRow     int                          // 分支列表的选中行
 	logList       ui.ListState                 // 提交表状态（选中与滚动位置）
 	branchList    ui.ListState                 // 分支列表状态
 }

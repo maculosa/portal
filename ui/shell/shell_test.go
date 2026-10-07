@@ -162,8 +162,8 @@ func TestTabNavigation(t *testing.T) {
 	if got, want := app.router.Path(), projectRoute(s.Projects()[0].ID, "git"); got != want {
 		t.Errorf("路由应切到 Git 页，得到 %q，期望 %q", got, want)
 	}
-	if !tt.HasText("在此查看提交日志与分支") {
-		t.Errorf("Git 占位页内容缺失：%q", tt.Texts())
+	if !tt.HasText("仓库还没有提交") {
+		t.Errorf("Git 页应显示空仓库说明：%q", tt.Texts())
 	}
 }
 
