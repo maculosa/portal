@@ -112,6 +112,7 @@ type tasksState struct {
 	sugg       []core.Suggestion   // 探测到的建议
 	suggLoaded bool                // 建议是否已探测过
 	list       ui.ListState        // 任务列表
+	listRow    int                 // 任务列表的选中行（每帧由 selected 推出）
 }
 
 // runFor 返回任务的运行状态，必要时创建。

@@ -2,11 +2,6 @@ package shell
 
 import "github.com/egoist/mygo/ui"
 
-// tasksPage 构建「任务」页：执行开发与构建的落点，Phase 3 实现。
-func tasksPage(c *ui.Context) {
-	placeholder(c, "任务", "在此执行开发与构建，查看实时输出", "Phase 3")
-}
-
 // serversPage 构建「服务器」页：服务器管理的落点，Phase 5 实现。
 func serversPage(c *ui.Context) {
 	placeholder(c, "服务器", "在此管理部署目标与远端服务器", "Phase 5")
