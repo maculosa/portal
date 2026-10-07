@@ -23,10 +23,10 @@
 文件：`core/run.go`、`core/run_test.go`
 
 - `Session`（`Stop()`）、`Runner`（`Start(dir, command, env, onLine, onExit)`）、`NewRunner()`
-- `/bin/sh -lc`，`Setpgid` 独立进程组；`io.Pipe` 合并 stdout/stderr；`cmd.Wait()` 后关闭写端让读取协程收尾
+- `/bin/sh -c`（PATH 用登录 shell 解析一次的值覆盖），`Setpgid` 独立进程组；`io.Pipe` 合并 stdout/stderr；`cmd.Wait()` 后关闭写端让读取协程收尾
 - 逐行清洗：`\n` 切行、`\r` 只留最后覆盖、剥离 ANSI（正则）
 - `Stop()`：SIGTERM 整组 → 2 秒 → SIGKILL；被停止时 `onExit(-1, true)`
-- 测试（真实 sh）：输出行与退出码 3；stderr 合并；`sleep 30` 后 Stop 在 3 秒内结束；**后台子进程一并被杀**（子进程 PID `kill(pid,0)` 报 ESRCH）；`cleanLine` 单测（ANSI、`\r`）
+- 测试（真实 sh）：输出行与退出码 3；stderr 合并；工作目录与任务环境变量；任务 PATH 与登录 PATH 一致；`sleep 30` 后 Stop 在 3 秒内结束；**后台子进程一并被杀**（子进程 PID 在停止后消失）；重复 Stop 幂等；`cleanLine` 单测（ANSI、`\r`）
 
 验证：`go test ./core`
 

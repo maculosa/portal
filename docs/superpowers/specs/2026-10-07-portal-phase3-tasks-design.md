@@ -42,7 +42,7 @@ type Task struct {
 // Project 增加 Tasks []Task（json: "tasks",omitempty）
 ```
 
-命令经 shell 执行（`/bin/sh -lc "<command>"`）：才能用 PATH 加载、管道、`&&`、内联变量（`PORT=3000 npm run dev`）。
+命令经 shell 执行（`/bin/sh -c "<command>"`）：才能用 PATH 加载、管道、`&&`、内联变量（`PORT=3000 npm run dev`）。任务的 PATH 用启动时从登录 shell 解析一次的值覆盖（见 §4）——从 Finder 启动的应用 PATH 常常缺 Homebrew、版本管理等目录，而每次任务都跑登录 shell 既慢又会把 profile 的输出混进任务输出。
 
 ## 4. 运行层（core/run.go）
 
@@ -67,10 +67,10 @@ func NewRunner() Runner
 
 要点：
 
-- `exec.Command("/bin/sh", "-lc", command)`，`cmd.Dir` 为项目根拼接任务的工作目录
+- `exec.Command("/bin/sh", "-c", command)`，`cmd.Dir` 为项目根拼接任务的工作目录
+- 环境：`os.Environ()` 的 PATH 先被登录 shell 的 PATH 替换（`/bin/sh -lc 'printf %s "$PATH"'`，用 `sync.Once` 只解析一次），再追加任务自己的 `Env`
 - `SysProcAttr{Setpgid: true}` 起独立进程组；终止时 `syscall.Kill(-pgid, SIGTERM)`，2 秒后 `SIGKILL` 整组——只杀 shell 会留下 npm→node 这类子进程
 - stdout、stderr 合并读取；按 `\n` 切行，剥离 ANSI 转义序列，`\r` 只保留最后一次覆盖（进度条不刷屏）
-- 环境变量：`os.Environ()` + 任务 `Env` 追加
 
 ### 建议解析（core/suggest.go）
 
