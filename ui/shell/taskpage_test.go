@@ -9,6 +9,8 @@ import (
 	"time"
 
 	"github.com/egoist/mygo/ui"
+
+	"portal/store"
 )
 
 // taskView 打开项目的任务页并返回无窗口测试器。
@@ -323,6 +325,105 @@ func TestTaskPageStartFailure(t *testing.T) {
 	if !tt.HasText("启动任务失败") {
 		t.Errorf("应有提示：%q", tt.Texts())
 	}
+}
+
+// TestTasksSurviveRestart 验证任务定义真实落盘：新建、编辑、删除后重新加载
+// 同一个数据目录（模拟重启），还原出的定义完整且可直接运行。
+func TestTasksSurviveRestart(t *testing.T) {
+	dataDir := t.TempDir()
+	projectDir := mkProject(t, "persist-proj")
+
+	// 第一次启动：界面新建任务（名称、命令、工作目录、环境变量）
+	app := startApp(t, dataDir, &fakeRunner{})
+	app.AddProject(projectDir)
+	pid := app.store.Projects()[0].ID
+	tt := taskView(t, app, pid)
+	if err := tt.Click("＋ 新建任务"); err != nil {
+		t.Fatalf("点击新建任务：%v", err)
+	}
+	if err := tt.Click("名称"); err != nil {
+		t.Fatalf("聚焦名称：%v", err)
+	}
+	tt.Type("开发服务")
+	if err := tt.Click("命令"); err != nil {
+		t.Fatalf("聚焦命令：%v", err)
+	}
+	tt.Type("npm run dev")
+	if err := tt.Click("工作目录"); err != nil {
+		t.Fatalf("聚焦工作目录：%v", err)
+	}
+	tt.Type("web")
+	app.taskStateOf(pid).envDraft = "PORT=3000\nTZ=Asia/Shanghai"
+	if err := tt.Click("保存"); err != nil {
+		t.Fatalf("点击保存：%v", err)
+	}
+
+	// 重启：重新加载同一数据目录
+	runner := &fakeRunner{}
+	restarted := startApp(t, dataDir, runner)
+	p, ok := restarted.store.ByID(pid)
+	if !ok {
+		t.Fatal("重启后项目应仍在清单里")
+	}
+	if len(p.Tasks) != 1 {
+		t.Fatalf("重启后应有 1 个任务：%+v", p.Tasks)
+	}
+	task := p.Tasks[0]
+	if task.Name != "开发服务" || task.Command != "npm run dev" || task.Dir != "web" {
+		t.Errorf("任务字段未还原：%+v", task)
+	}
+	if want := "PORT=3000,TZ=Asia/Shanghai"; strings.Join(task.Env, ",") != want {
+		t.Errorf("环境变量未还原：%v，期望 %v", task.Env, want)
+	}
+
+	// 还原出的任务应能直接运行：命令、工作目录、环境变量都交给 Runner
+	tt2 := taskView(t, restarted, pid)
+	if !tt2.HasText("开发服务") || !tt2.HasText("未运行") {
+		t.Fatalf("重启后的任务页应显示任务：%q", tt2.Texts())
+	}
+	if err := tt2.Click("运行"); err != nil {
+		t.Fatalf("点击运行：%v", err)
+	}
+	if want := filepath.Join(projectDir, "web") + "|npm run dev|PORT=3000,TZ=Asia/Shanghai"; len(runner.calls) != 1 || runner.calls[0] != want {
+		t.Errorf("运行参数为 %v，期望 %q", runner.calls, want)
+	}
+
+	// 编辑后重启：新名字应还原
+	if err := tt2.Click("编辑"); err != nil {
+		t.Fatalf("点击编辑：%v", err)
+	}
+	restarted.taskStateOf(pid).edit.Name = "开发服务（改）"
+	if err := tt2.Click("保存"); err != nil {
+		t.Fatalf("点击保存：%v", err)
+	}
+	edited := startApp(t, dataDir, &fakeRunner{})
+	ep, _ := edited.store.ByID(pid)
+	if got, _ := taskByID(ep, task.ID); got.Name != "开发服务（改）" {
+		t.Errorf("编辑未落盘：%+v", got)
+	}
+
+	// 删除后重启：应没有任务
+	tt3 := taskView(t, edited, pid)
+	if err := tt3.Click("编辑"); err != nil {
+		t.Fatalf("点击编辑：%v", err)
+	}
+	if err := tt3.Click("删除"); err != nil {
+		t.Fatalf("点击删除：%v", err)
+	}
+	deleted := startApp(t, dataDir, &fakeRunner{})
+	if p, _ := deleted.store.ByID(pid); len(p.Tasks) != 0 {
+		t.Errorf("删除未落盘：%+v", p.Tasks)
+	}
+}
+
+// startApp 用指定数据目录启动一次应用，模拟一次冷启动。
+func startApp(t *testing.T, dataDir string, runner *fakeRunner) *App {
+	t.Helper()
+	s, err := store.Load(dataDir)
+	if err != nil {
+		t.Fatalf("加载数据目录：%v", err)
+	}
+	return newApp(s, config{runner: runner, gitReader: &fakeGit{}, opener: &fakeOpener{}})
 }
 
 // TestElapsedText 验证耗时文案的格式化。
