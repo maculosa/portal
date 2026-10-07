@@ -53,6 +53,7 @@ func (a *App) RemoveProject(id string) {
 	if a.notes.id == id {
 		a.notes = notesDraft{} // 丢弃被移除项目的备注草稿
 	}
+	delete(a.gitStates, id) // 释放该项目的 Git 页状态
 	a.persist()
 	a.router.Replace(pathWelcome)
 	a.invalidate()
@@ -99,7 +100,7 @@ func (a *App) askRemove(p *store.Project) {
 	a.RemoveProject(p.ID)
 }
 
-// startProbe 在后台探测项目信息，结果经 win.Update 回写主线程后重绘。
+// startProbe 在后台探测项目信息，结果回主线程写状态后重绘。
 // 同一项目重复触发时以最后一次为准，过期结果会被丢弃。
 func (a *App) startProbe(id string) {
 	p, ok := a.store.ByID(id)
@@ -110,21 +111,17 @@ func (a *App) startProbe(id string) {
 	seq, path := a.probeSeq[id], p.Path
 	a.probing[id] = true
 
-	if a.win == nil { // 窗口尚未创建（启动阶段）：同步探测即可
-		a.probes[id] = a.prober.Probe(path)
+	var info core.Info
+	a.asyncRun(func() error {
+		info = a.prober.Probe(path)
+		return nil
+	}, func(error) {
+		if a.probeSeq[id] != seq {
+			return // 已有更新的探测在跑，丢弃本次结果
+		}
+		a.probes[id] = info
 		delete(a.probing, id)
-		return
-	}
-	go func() {
-		info := a.prober.Probe(path)
-		a.win.Update(func() {
-			if a.probeSeq[id] != seq {
-				return // 已有更新的探测在跑，丢弃本次结果
-			}
-			a.probes[id] = info
-			delete(a.probing, id)
-		})
-	}()
+	})
 }
 
 // persist 把数据写入磁盘，失败时提示用户并返回 false。
