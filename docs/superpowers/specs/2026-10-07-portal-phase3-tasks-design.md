@@ -87,8 +87,8 @@ func Suggest(dir string) []Suggestion
 | 来源 | 解析方式 | 生成的命令 |
 |------|----------|-----------|
 | `package.json` | `encoding/json` 读 `scripts` | 按锁文件选包管理器：`pnpm-lock.yaml`→pnpm、`yarn.lock`→yarn、否则 npm，形如 `npm run <script>` |
-| `Makefile` | 行扫描 `^[A-Za-z0-9._-]+:`，跳过以 `.` 开头与变量赋值 | `make <target>` |
-| `justfile` | 行扫描 `^[A-Za-z0-9_-]+:` | `just <recipe>` |
+| `Makefile` | 行扫描 `^[A-Za-z0-9][A-Za-z0-9._/-]*:`，跳过 `:=` 赋值、`.` 开头的伪目标与 `%` 模式规则 | `make <target>` |
+| `justfile` | 行扫描同上，只取**无参**配方（带参配方直接运行会缺参数，因此不建议）| `just <recipe>` |
 | 惯用命令 | 按标志文件存在与否 | `go.mod`→`go build ./...`、`go test ./...`、`go run .`；`Cargo.toml`→`cargo build`、`cargo test`、`cargo run`；`pubspec.yaml`→`flutter run`、`flutter test`、`flutter build macos`；`package.json`→`npm run dev`（有 dev script 时已由 scripts 覆盖） |
 
 建议是只读的即时结果，不落盘；用户点「＋」把它复制成一条任务后再自由编辑。
