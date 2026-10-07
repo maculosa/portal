@@ -183,6 +183,109 @@ func TestTaskPageEmptyCommandDisablesRun(t *testing.T) {
 	}
 }
 
+// TestTaskPageCreateTaskForm 验证新建任务表单：填写、保存与取消。
+func TestTaskPageCreateTaskForm(t *testing.T) {
+	app, pid := tasksTestApp(t, &fakeRunner{})
+	tt := taskView(t, app, pid)
+
+	if err := tt.Click("＋ 新建任务"); err != nil {
+		t.Fatalf("点击新建任务：%v", err)
+	}
+	if !tt.HasText("新建任务") || !tt.HasText("保存") {
+		t.Fatalf("应显示新建表单：%q", tt.Texts())
+	}
+	if _, ok := tt.Find("删除"); ok {
+		t.Error("新建的草稿不应有删除按钮")
+	}
+
+	if err := tt.Click("名称"); err != nil {
+		t.Fatalf("聚焦名称：%v", err)
+	}
+	tt.Type("开发服务")
+	if err := tt.Click("命令"); err != nil {
+		t.Fatalf("聚焦命令：%v", err)
+	}
+	tt.Type("npm run dev")
+	app.taskStateOf(pid).envDraft = "PORT=3000" // 多行输入直接给草稿，避免在测试里敲换行
+	if err := tt.Click("保存"); err != nil {
+		t.Fatalf("点击保存：%v", err)
+	}
+
+	p, _ := app.store.ByID(pid)
+	if len(p.Tasks) != 1 {
+		t.Fatalf("应保存出 1 个任务：%+v", p.Tasks)
+	}
+	task := p.Tasks[0]
+	if task.Name != "开发服务" || task.Command != "npm run dev" || len(task.Env) != 1 {
+		t.Errorf("任务未按表单保存：%+v", task)
+	}
+	if _, ok := tt.Find("保存"); ok || app.taskStateOf(pid).edit != nil {
+		t.Errorf("保存后应退出编辑态：%q", tt.Texts())
+	}
+
+	// 取消不落盘
+	if err := tt.Click("＋ 新建任务"); err != nil {
+		t.Fatalf("再次点击新建任务：%v", err)
+	}
+	if err := tt.Click("取消"); err != nil {
+		t.Fatalf("点击取消：%v", err)
+	}
+	if len(p.Tasks) != 1 || app.taskStateOf(pid).edit != nil {
+		t.Errorf("取消后不应新增任务：%+v", p.Tasks)
+	}
+}
+
+// TestTaskPageEditAndDeleteTask 验证编辑已有任务、空命令拦截与删除。
+func TestTaskPageEditAndDeleteTask(t *testing.T) {
+	app, pid := tasksTestApp(t, &fakeRunner{})
+	taskID := addTask(t, app, pid, "构建", "make build")
+	tt := taskView(t, app, pid)
+
+	if err := tt.Click("编辑"); err != nil {
+		t.Fatalf("点击编辑：%v", err)
+	}
+	if !tt.HasText("编辑任务") {
+		t.Fatalf("应显示编辑表单：%q", tt.Texts())
+	}
+	if st := app.taskStateOf(pid); st.edit == nil || st.edit.Name != "构建" {
+		t.Fatalf("编辑草稿应装载任务：%+v", st.edit)
+	}
+
+	// 命令清空后保存被拒，仍留在编辑态
+	app.taskStateOf(pid).edit.Command = "   "
+	if err := tt.Click("保存"); err != nil {
+		t.Fatalf("点击保存：%v", err)
+	}
+	if !tt.HasText("命令不能为空") || !tt.HasText("编辑任务") {
+		t.Errorf("空命令应被拒绝并留在编辑态：%q", tt.Texts())
+	}
+
+	// 改名后保存生效
+	app.taskStateOf(pid).edit.Name = "开发"
+	app.taskStateOf(pid).edit.Command = "make build"
+	if err := tt.Click("保存"); err != nil {
+		t.Fatalf("点击保存：%v", err)
+	}
+	p, _ := app.store.ByID(pid)
+	if got, _ := taskByID(p, taskID); got.Name != "开发" || len(p.Tasks) != 1 {
+		t.Fatalf("更新未生效：%+v", p.Tasks)
+	}
+
+	// 删除
+	if err := tt.Click("编辑"); err != nil {
+		t.Fatalf("点击编辑：%v", err)
+	}
+	if err := tt.Click("删除"); err != nil {
+		t.Fatalf("点击删除：%v", err)
+	}
+	if len(p.Tasks) != 0 || app.taskStateOf(pid).edit != nil {
+		t.Fatalf("删除后应为空：%+v", p.Tasks)
+	}
+	if !tt.HasText("已删除任务") {
+		t.Errorf("删除后应有提示：%q", tt.Texts())
+	}
+}
+
 // TestElapsedText 验证耗时文案的格式化。
 func TestElapsedText(t *testing.T) {
 	cases := []struct {

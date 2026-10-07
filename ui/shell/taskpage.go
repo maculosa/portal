@@ -26,7 +26,7 @@ func (a *App) taskPage(c *ui.Context, p *store.Project) {
 	}
 	ui.Split(c, &a.taskPaneW,
 		func() { a.taskListPane(c, p, s) },
-		func() { a.taskOutputPane(c, p, s) },
+		func() { a.taskDetailPane(c, p, s) },
 	).Fill()
 }
 
@@ -104,10 +104,15 @@ func (a *App) suggestionCard(c *ui.Context, projectID string, s *tasksState) {
 	})
 }
 
-// taskOutputPane 构建右侧面板：工具行与实时输出；没有选中任务时给出引导。
-func (a *App) taskOutputPane(c *ui.Context, p *store.Project, s *tasksState) {
+// taskDetailPane 构建右侧面板：编辑态显示表单，否则显示工具行与实时输出；
+// 没有选中任务时给出引导。
+func (a *App) taskDetailPane(c *ui.Context, p *store.Project, s *tasksState) {
 	t := c.Theme()
 	ui.Column(c).Fill().Gap(10).Padding(4, 10).Children(func() {
+		if s.edit != nil {
+			a.taskEditForm(c, p, s)
+			return
+		}
 		task, ok := taskByID(p, s.selected)
 		if !ok {
 			ui.Text(c, "还没有选中任务，点左侧的任务查看输出，双击即运行").FontSize(12).TextColor(t.TextMuted)
@@ -138,6 +143,49 @@ func (a *App) taskToolbar(c *ui.Context, p *store.Project, task store.Task, run 
 		if ui.Button(c, "复制").Clicked() {
 			a.copyTaskOutput(c, run)
 		}
+		if ui.Button(c, "编辑").Clicked() {
+			a.beginEditTask(p.ID, task.ID)
+		}
+	})
+}
+
+// taskEditForm 构建编辑表单：名称、命令、工作目录与环境变量，
+// 以及保存 / 删除 / 取消；新建的草稿没有删除。
+func (a *App) taskEditForm(c *ui.Context, p *store.Project, s *tasksState) {
+	t := c.Theme()
+	draft := s.edit
+	_, editing := taskByID(p, draft.ID)
+	ui.Column(c).Fill().Gap(12).Children(func() {
+		title := "新建任务"
+		if editing {
+			title = "编辑任务"
+		}
+		ui.Text(c, title).FontSize(15).Bold()
+		ui.Form(c, func() {
+			ui.Field(c, "名称", func() {
+				ui.TextInput(c, &draft.Name).Placeholder("留空时用命令作为名称").Width(360)
+			})
+			ui.Field(c, "命令", func() {
+				ui.TextInput(c, &draft.Command).Placeholder("如 npm run dev").Font("monospace").Width(420)
+			})
+			ui.Field(c, "工作目录", func() {
+				ui.TextInput(c, &draft.Dir).Placeholder("相对项目根，留空为项目根").Width(360)
+			})
+			ui.Field(c, "环境变量", func() {
+				ui.TextArea(c, &s.envDraft).Placeholder("每行一条 KEY=VALUE").Font("monospace").Width(420).Height(90)
+			})
+		})
+		ui.Row(c).Gap(8).Children(func() {
+			if ui.PrimaryButton(c, "保存").Clicked() {
+				a.saveTask(p.ID)
+			}
+			if editing && ui.Button(c, "删除").TextColor(t.Danger).Clicked() {
+				a.deleteTask(p.ID, draft.ID)
+			}
+			if ui.Button(c, "取消").Clicked() {
+				a.cancelTaskEdit(p.ID)
+			}
+		})
 	})
 }
 

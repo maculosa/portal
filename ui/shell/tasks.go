@@ -390,6 +390,7 @@ func (a *App) deleteTask(projectID, taskID string) {
 		s.edit = nil
 	}
 	a.persist()
+	a.notify("已删除任务")
 }
 
 // parseEnvLines 把「每行一条 KEY=VALUE」的输入解析成环境变量列表，忽略空行。
