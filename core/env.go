@@ -18,9 +18,9 @@ type OpenKind string
 
 // 支持的打开目标。
 const (
-	KindFinder   OpenKind = "finder"  // 在文件管理器中显示
-	KindTerminal OpenKind = "wezterm" // 在终端中打开目录
-	KindEditor   OpenKind = "editor"  // 用配置的编辑器命令打开
+	KindFinder   OpenKind = "finder"   // 在文件管理器中显示
+	KindTerminal OpenKind = "terminal" // 在终端中打开目录
+	KindEditor   OpenKind = "editor"   // 用配置的编辑器命令打开
 )
 
 // Picker 选择本地文件夹，生产实现包装系统的目录选择对话框。

@@ -15,7 +15,7 @@ func TestOpenCommands(t *testing.T) {
 		want []string
 	}{
 		{KindFinder, []string{"open", path}},
-		{KindTerminal, []string{"open", "-a", "Terminal", path}},
+		{KindTerminal, []string{"wezterm", "start", "--cwd", path}},
 		{KindEditor, []string{"code", path}},
 	}
 	for _, tc := range cases {

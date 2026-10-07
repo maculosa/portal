@@ -59,7 +59,7 @@
   - git：`rev-parse --is-inside-work-tree` → `rev-parse --abbrev-ref HEAD`（返回 `HEAD` 表示 detached，改用 `rev-parse --short HEAD`）→ `status --porcelain` 判断 Dirty
   - 所有命令 `context.WithTimeout(5s)`；失败写入 `Info.Err`，不影响其他字段
 - `open.go`：
-  - Finder：`open <path>`；终端：`open -a Terminal <path>`；编辑器：`settings.editor` 命令 + 路径（默认 `code`）
+  - Finder：`open <path>`；终端：`wezterm start --cwd <path>`；编辑器：`settings.editor` 命令 + 路径（默认 `code`）
   - 生产 Picker：包装 `mygo.Dialog.Open`（需要 `*mygo.Window` 作 Parent，在窗口创建后注入）
 - 测试：临时目录放置标志文件断言 `Stacks`；`git init` 临时仓库断言分支与 Dirty（无 git 时 `t.Skip`）；opener 注入 fake exec 断言命令与参数
 

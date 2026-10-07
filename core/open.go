@@ -29,7 +29,7 @@ func NewOpener(editor string) Opener {
 
 // Open 按 kind 打开 path：
 //   - KindFinder：在文件管理器中显示（macOS：open）
-//   - KindTerminal：在该目录打开终端（macOS：open -a Terminal）
+//   - KindTerminal：在该目录打开 WezTerm（wezterm start --cwd <path>）
 //   - KindEditor：用配置的编辑器命令打开
 //
 // 命令启动失败（如程序未安装）返回错误，调用方应提示用户。
@@ -42,7 +42,7 @@ func (o *opener) Open(kind OpenKind, path string) error {
 		_, err := o.run(ctx, "open", path)
 		return err
 	case KindTerminal:
-		_, err := o.run(ctx, "open", "-a", "Terminal", path)
+		_, err := o.run(ctx, "wezterm", "start", "--cwd", path)
 		return err
 	case KindEditor:
 		_, err := o.run(ctx, o.editor, path)

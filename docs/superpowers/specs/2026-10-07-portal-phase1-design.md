@@ -238,7 +238,7 @@ type Info struct {
 
 - **任务页语义**：假定"任务"页是「执行开发/构建」的落点（Phase 3 落地）；若语义不同需在 Phase 3 设计时修正
 - **框架 API 细节**：Tabs 与路由的同步、TextArea、Sidebar、菜单的具体用法以 mygo v0.2.15 的 `docs/ui` 为准，实现时核对
-- **平台**：以 macOS 为第一目标（`open` / `open -a Terminal` / `code`），Linux/Windows 适配留到后续
+- **平台**：以 macOS 为第一目标（`open` / `wezterm start --cwd` / `code`），Linux/Windows 适配留到后续
 - **ID 生成**：随机十六进制即可，不做路径哈希，避免重命名/移动后 ID 漂移
 
 ## 10. 实现顺序（供实现计划展开）
