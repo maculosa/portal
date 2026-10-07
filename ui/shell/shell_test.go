@@ -56,6 +56,9 @@ func testApp(t *testing.T, cfg config) (*App, *store.Store) {
 	if cfg.gitReader == nil {
 		cfg.gitReader = &fakeGit{}
 	}
+	if cfg.runner == nil {
+		cfg.runner = &fakeRunner{}
+	}
 	return newApp(s, cfg), s
 }
 

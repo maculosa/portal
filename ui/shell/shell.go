@@ -37,20 +37,23 @@ type App struct {
 	opener core.Opener    // 在外部程序中打开
 	prober core.Prober    // 项目探测
 	git    core.GitReader // 只读 git 查询
+	runner core.Runner    // 任务进程启停
 
 	win *mygo.Window // 窗口引用，创建后由 SetWindow 回填
 
-	query     string               // 侧边栏搜索词
-	gitPaneW  float32              // Git 页分支面板宽度（可拖拽，退出时写回设置）
-	probes    map[string]core.Info // 项目 ID → 最近一次探测结果
-	probing   map[string]bool      // 项目 ID → 探测进行中
-	probeSeq  map[string]int       // 项目 ID → 探测代号，用于丢弃过期结果
-	gitStates map[string]*gitState // 项目 ID → Git 页状态
-	gitSeq    map[string]int       // 项目 ID → Git 加载代号，用于丢弃过期结果
-	pending   string               // 待显示的一次性提示，下一帧作为 toast 显示
-	tagDraft  string               // 标签输入框草稿
-	notes     notesDraft           // 备注编辑状态
-	confirm   confirmFunc          // 二次确认（测试注入以避免弹出真实对话框）
+	query      string                 // 侧边栏搜索词
+	gitPaneW   float32                // Git 页分支面板宽度（可拖拽，退出时写回设置）
+	taskPaneW  float32                // 任务页列表宽度（可拖拽，退出时写回设置）
+	probes     map[string]core.Info   // 项目 ID → 最近一次探测结果
+	probing    map[string]bool        // 项目 ID → 探测进行中
+	probeSeq   map[string]int         // 项目 ID → 探测代号，用于丢弃过期结果
+	gitStates  map[string]*gitState   // 项目 ID → Git 页状态
+	gitSeq     map[string]int         // 项目 ID → Git 加载代号，用于丢弃过期结果
+	taskStates map[string]*tasksState // 项目 ID → 任务页状态
+	pending    string                 // 待显示的一次性提示，下一帧作为 toast 显示
+	tagDraft   string                 // 标签输入框草稿
+	notes      notesDraft             // 备注编辑状态
+	confirm    confirmFunc            // 二次确认（测试注入以避免弹出真实对话框）
 }
 
 // notesDraft 是备注编辑区的状态。
@@ -68,6 +71,7 @@ type config struct {
 	opener    core.Opener
 	prober    core.Prober
 	gitReader core.GitReader
+	runner    core.Runner
 	confirm   confirmFunc
 }
 
@@ -95,21 +99,27 @@ func newApp(s *store.Store, cfg config) *App {
 	if cfg.gitReader == nil {
 		cfg.gitReader = core.NewGit()
 	}
+	if cfg.runner == nil {
+		cfg.runner = core.NewRunner()
+	}
 	return &App{
-		store:     s,
-		router:    ui.NewRouter(startPath(s)),
-		picker:    cfg.picker,
-		opener:    cfg.opener,
-		prober:    cfg.prober,
-		git:       cfg.gitReader,
-		confirm:   cfg.confirm,
-		gitPaneW:  gitPaneWidth(s),
-		probes:    map[string]core.Info{},
-		probing:   map[string]bool{},
-		probeSeq:  map[string]int{},
-		gitStates: map[string]*gitState{},
-		gitSeq:    map[string]int{},
-		pending:   s.Warning(), // 启动期的非致命问题（如文件损坏已备份），首帧提示
+		store:      s,
+		router:     ui.NewRouter(startPath(s)),
+		picker:     cfg.picker,
+		opener:     cfg.opener,
+		prober:     cfg.prober,
+		git:        cfg.gitReader,
+		runner:     cfg.runner,
+		confirm:    cfg.confirm,
+		gitPaneW:   gitPaneWidth(s),
+		taskPaneW:  taskPaneWidth(s),
+		probes:     map[string]core.Info{},
+		probing:    map[string]bool{},
+		probeSeq:   map[string]int{},
+		gitStates:  map[string]*gitState{},
+		gitSeq:     map[string]int{},
+		taskStates: map[string]*tasksState{},
+		pending:    s.Warning(), // 启动期的非致命问题（如文件损坏已备份），首帧提示
 	}
 }
 
@@ -124,7 +134,9 @@ func (a *App) SetWindow(w *mygo.Window) {
 // Flush 把内存中的变更落盘（退出前调用）；失败静默，避免阻断退出流程。
 func (a *App) Flush() {
 	a.flushNotes()
-	a.store.SetGitBranchWidth(a.gitPaneW) // 记住拖拽过的分支面板宽度
+	a.stopAllTasks() // 不留残留的 dev server
+	a.store.SetGitBranchWidth(a.gitPaneW)
+	a.store.SetTaskPaneWidth(a.taskPaneW)
 	_ = a.store.Save()
 }
 
@@ -213,6 +225,15 @@ func (a *App) asyncRun(work func() error, apply func(error)) {
 		err := work()
 		a.win.Update(func() { apply(err) })
 	}()
+}
+
+// postMain 把 fn 交给主线程执行并重绘（用于后台回调）；窗口尚未创建时直接执行。
+func (a *App) postMain(fn func()) {
+	if a.win == nil {
+		fn()
+		return
+	}
+	a.win.Update(fn)
 }
 
 // flushPending 把待显示提示作为 toast 显示（每帧最多一条）。

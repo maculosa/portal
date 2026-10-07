@@ -1,0 +1,310 @@
+package shell
+
+import (
+	"fmt"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+
+	"portal/core"
+	"portal/store"
+)
+
+// fakeRunner 是同步的假 Runner：Start 立即回调脚本化的输出；
+// hold 为真时不回调退出，交给测试用 finish 触发（用于观察运行中状态）。
+type fakeRunner struct {
+	lines    []string
+	code     int
+	stopped  bool
+	startErr error
+	hold     bool
+
+	calls   []string // "dir|command|env"
+	stops   int      // Stop 调用次数
+	onExit  func(code int, stopped bool)
+	started int
+}
+
+// Start 记录调用并按脚本回调输出与退出。
+func (f *fakeRunner) Start(dir, command string, env []string,
+	onLine func(string), onExit func(code int, stopped bool)) (core.Session, error) {
+	f.calls = append(f.calls, fmt.Sprintf("%s|%s|%s", dir, command, strings.Join(env, ",")))
+	f.started++
+	if f.startErr != nil {
+		return nil, f.startErr
+	}
+	for _, line := range f.lines {
+		onLine(line)
+	}
+	if f.hold {
+		f.onExit = onExit
+		return fakeSession{stops: &f.stops}, nil
+	}
+	onExit(f.code, f.stopped)
+	return fakeSession{stops: &f.stops}, nil
+}
+
+// finish 触发等待中的退出回调。
+func (f *fakeRunner) finish(code int, stopped bool) {
+	if f.onExit != nil {
+		f.onExit(code, stopped)
+	}
+}
+
+// fakeSession 记录 Stop 次数。
+type fakeSession struct{ stops *int }
+
+// Stop 记一次停止请求。
+func (s fakeSession) Stop() { *s.stops++ }
+
+// tasksTestApp 构造带假 Runner 的应用，并添加一个项目，返回项目 ID。
+func tasksTestApp(t *testing.T, runner *fakeRunner) (*App, string) {
+	t.Helper()
+	app, s := testApp(t, config{runner: runner})
+	app.AddProject(mkProject(t, "task-proj"))
+	return app, s.Projects()[0].ID
+}
+
+// addTask 给项目加一条任务并返回它的 ID。
+func addTask(t *testing.T, app *App, projectID, name, command string) string {
+	t.Helper()
+	task := store.Task{ID: store.NewID(), Name: name, Command: command}
+	if !app.store.Update(projectID, func(p *store.Project) { p.Tasks = append(p.Tasks, task) }) {
+		t.Fatalf("项目 %s 不存在", projectID)
+	}
+	return task.ID
+}
+
+// TestTaskRunOutputAndExit 验证运行任务的输出、退出码与状态。
+func TestTaskRunOutputAndExit(t *testing.T) {
+	runner := &fakeRunner{lines: []string{"building…", "done"}, code: 3}
+	app, pid := tasksTestApp(t, runner)
+	taskID := addTask(t, app, pid, "构建", "make build")
+
+	app.startTask(pid, taskID)
+	run := app.taskStateOf(pid).runFor(taskID)
+	if run.status != statusExited || run.code != 3 {
+		t.Fatalf("运行状态异常：status=%v code=%d", run.status, run.code)
+	}
+
+	lines := run.out.linesSnapshot()
+	want := []string{"$ make build", "building…", "done"}
+	if !equalLines(lines, want) {
+		t.Errorf("输出为 %q，期望 %q", lines, want)
+	}
+	if got := runner.calls[0]; !strings.HasSuffix(got, "|make build|") {
+		t.Errorf("启动参数异常：%q", got)
+	}
+	if run.elapsed() <= 0 {
+		t.Error("应记录运行耗时")
+	}
+}
+
+// TestTaskRunHoldAndStop 验证运行中状态与停止请求。
+func TestTaskRunHoldAndStop(t *testing.T) {
+	runner := &fakeRunner{hold: true}
+	app, pid := tasksTestApp(t, runner)
+	taskID := addTask(t, app, pid, "开发服务", "npm run dev")
+
+	app.startTask(pid, taskID)
+	run := app.taskStateOf(pid).runFor(taskID)
+	if run.status != statusRunning || run.session == nil {
+		t.Fatalf("应处于运行中：%+v", run)
+	}
+
+	app.stopTask(pid, taskID)
+	if runner.stops != 1 {
+		t.Errorf("应请求停止一次，实际 %d", runner.stops)
+	}
+
+	runner.finish(-1, true)
+	if run.status != statusStopped || run.code != -1 {
+		t.Errorf("停止后状态异常：status=%v code=%d", run.status, run.code)
+	}
+	if run.session != nil {
+		t.Error("结束后不应保留会话")
+	}
+}
+
+// TestTaskRunGuards 验证空命令、重复运行与并发上限。
+func TestTaskRunGuards(t *testing.T) {
+	runner := &fakeRunner{hold: true}
+	app, pid := tasksTestApp(t, runner)
+	empty := addTask(t, app, pid, "空的", "   ")
+
+	app.pending = ""
+	app.startTask(pid, empty)
+	if runner.started != 0 || app.pending == "" {
+		t.Errorf("空命令不应启动：started=%d pending=%q", runner.started, app.pending)
+	}
+
+	first := addTask(t, app, pid, "一", "sleep 1")
+	app.startTask(pid, first)
+	app.startTask(pid, first) // 重复运行应忽略
+	if runner.started != 1 {
+		t.Errorf("重复运行应被忽略，实际启动 %d 次", runner.started)
+	}
+
+	// 填满并发上限，再多一个应被拒绝
+	for i := 0; i < taskMaxConcurrent-1; i++ {
+		app.startTask(pid, addTask(t, app, pid, fmt.Sprintf("任务%d", i), "sleep 1"))
+	}
+	if got := app.taskStateOf(pid).runningCount(); got != taskMaxConcurrent {
+		t.Fatalf("运行中应为 %d 个，得到 %d", taskMaxConcurrent, got)
+	}
+	app.pending = ""
+	app.startTask(pid, addTask(t, app, pid, "超出", "sleep 1"))
+	if runner.started != taskMaxConcurrent || app.pending == "" {
+		t.Errorf("超限应被拒绝并提示：started=%d pending=%q", runner.started, app.pending)
+	}
+
+	// 退出前应把所有运行中的任务停掉
+	app.Flush()
+	if runner.stops != taskMaxConcurrent {
+		t.Errorf("退出前应停止 %d 个任务，实际 %d", taskMaxConcurrent, runner.stops)
+	}
+}
+
+// TestTaskClearOutput 验证清空输出。
+func TestTaskClearOutput(t *testing.T) {
+	app, pid := tasksTestApp(t, &fakeRunner{lines: []string{"a"}, code: 0})
+	taskID := addTask(t, app, pid, "任务", "echo a")
+	app.startTask(pid, taskID)
+
+	app.clearTaskOutput(pid, taskID)
+	if lines := app.taskStateOf(pid).runFor(taskID).out.linesSnapshot(); len(lines) != 0 {
+		t.Errorf("清空后不应有输出：%q", lines)
+	}
+}
+
+// TestOutputBufferLimit 验证输出上限：超出后按批丢弃最早的行。
+func TestOutputBufferLimit(t *testing.T) {
+	var buf outputBuffer
+	for i := 0; i < taskOutputLimit+taskOutputDrop; i++ {
+		buf.append(fmt.Sprintf("line %d", i))
+	}
+	lines := buf.linesSnapshot()
+	if len(lines) > taskOutputLimit {
+		t.Fatalf("输出行数应不超过上限 %d，得到 %d", taskOutputLimit, len(lines))
+	}
+	if lines[0] == "line 0" {
+		t.Error("最早的行应已被丢弃")
+	}
+	if last := lines[len(lines)-1]; last != fmt.Sprintf("line %d", taskOutputLimit+taskOutputDrop-1) {
+		t.Errorf("最后一行异常：%q", last)
+	}
+}
+
+// TestImportSuggestion 验证建议导入与重复拒绝。
+func TestImportSuggestion(t *testing.T) {
+	app, pid := tasksTestApp(t, &fakeRunner{})
+
+	app.importSuggestion(pid, core.Suggestion{Name: "测试", Command: "go test ./...", Source: "惯用命令（Go）"})
+	p, _ := app.store.ByID(pid)
+	if len(p.Tasks) != 1 || p.Tasks[0].Command != "go test ./..." {
+		t.Fatalf("建议未导入：%+v", p.Tasks)
+	}
+	if app.taskStateOf(pid).selected != p.Tasks[0].ID {
+		t.Error("导入后应选中该任务")
+	}
+
+	app.pending = ""
+	app.importSuggestion(pid, core.Suggestion{Name: "重复", Command: "go test ./..."})
+	if len(p.Tasks) != 1 || app.pending == "" {
+		t.Errorf("重复命令应被拒绝并提示：%+v pending=%q", p.Tasks, app.pending)
+	}
+}
+
+// TestSaveAndDeleteTask 验证编辑表单的保存、更新与删除。
+func TestSaveAndDeleteTask(t *testing.T) {
+	app, pid := tasksTestApp(t, &fakeRunner{})
+
+	// 新建：名称留空时用命令兜底，环境变量按行解析
+	app.beginCreateTask(pid)
+	app.taskStateOf(pid).edit.Name = "  "
+	app.taskStateOf(pid).edit.Command = " npm run dev "
+	app.taskStateOf(pid).edit.Dir = " web "
+	app.taskStateOf(pid).envDraft = "PORT=3000\n\nTZ=Asia/Shanghai\n"
+	app.saveTask(pid)
+
+	p, _ := app.store.ByID(pid)
+	if len(p.Tasks) != 1 {
+		t.Fatalf("应保存出 1 个任务：%+v", p.Tasks)
+	}
+	task := p.Tasks[0]
+	if task.Name != "npm run dev" || task.Command != "npm run dev" || task.Dir != "web" {
+		t.Errorf("任务字段未清洗：%+v", task)
+	}
+	if len(task.Env) != 2 || task.Env[0] != "PORT=3000" {
+		t.Errorf("环境变量解析异常：%v", task.Env)
+	}
+	if app.taskStateOf(pid).edit != nil {
+		t.Error("保存后应退出编辑态")
+	}
+
+	// 更新
+	app.beginEditTask(pid, task.ID)
+	if app.taskStateOf(pid).envDraft != strings.Join(task.Env, "\n") {
+		t.Errorf("编辑态应装载环境变量草稿：%q", app.taskStateOf(pid).envDraft)
+	}
+	app.taskStateOf(pid).edit.Name = "开发"
+	app.saveTask(pid)
+	if got, _ := taskByID(p, task.ID); got.Name != "开发" || len(p.Tasks) != 1 {
+		t.Errorf("更新异常：%+v", p.Tasks)
+	}
+
+	// 空命令拒绝保存
+	app.beginCreateTask(pid)
+	app.taskStateOf(pid).edit.Command = "   "
+	app.pending = ""
+	app.saveTask(pid)
+	if len(p.Tasks) != 1 || app.pending == "" {
+		t.Errorf("空命令应被拒绝：%+v pending=%q", p.Tasks, app.pending)
+	}
+
+	// 取消编辑不落盘
+	app.cancelTaskEdit(pid)
+	if app.taskStateOf(pid).edit != nil {
+		t.Error("取消后应退出编辑态")
+	}
+
+	// 删除
+	app.deleteTask(pid, task.ID)
+	if len(p.Tasks) != 0 {
+		t.Errorf("删除后应为空：%+v", p.Tasks)
+	}
+}
+
+// TestEnsureTasksLoaded 验证进入任务页时探测建议（只探一次）。
+func TestEnsureTasksLoaded(t *testing.T) {
+	dir := mkProject(t, "suggest-proj")
+	if err := os.WriteFile(filepath.Join(dir, "go.mod"), []byte("module demo\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	app, s := testApp(t, config{runner: &fakeRunner{}})
+	app.AddProject(dir)
+	pid := s.Projects()[0].ID
+
+	app.ensureTasksLoaded(pid)
+	state := app.taskStateOf(pid)
+	if len(state.sugg) != 3 {
+		t.Fatalf("应探测到 3 条 Go 惯用命令，得到 %+v", state.sugg)
+	}
+	if !state.suggLoaded {
+		t.Error("应标记已探测，避免每帧重复解析")
+	}
+}
+
+// equalLines 比较两个字符串切片。
+func equalLines(a, b []string) bool {
+	if len(a) != len(b) {
+		return false
+	}
+	for i := range a {
+		if a[i] != b[i] {
+			return false
+		}
+	}
+	return true
+}

@@ -53,6 +53,8 @@ func (a *App) RemoveProject(id string) {
 	if a.notes.id == id {
 		a.notes = notesDraft{} // 丢弃被移除项目的备注草稿
 	}
+	a.stopTasks(id) // 不留该项目运行中的任务
+	delete(a.taskStates, id)
 	delete(a.gitStates, id) // 释放该项目的 Git 页状态
 	a.persist()
 	a.router.Replace(pathWelcome)
