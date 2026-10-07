@@ -10,8 +10,11 @@ import (
 	"portal/store"
 )
 
-// detailHeight 是提交详情面板的固定高度（DIP）。
-const detailHeight = 280
+// Git 页的固定尺寸（DIP）。
+const (
+	gitBranchWidth = 280 // 分支面板宽度：要放得下较长的分支名与上游标记
+	detailHeight   = 280 // 提交详情面板高度
+)
 
 // gitPage 构建 Git 页：左侧分支面板，右侧工具行 + 提交表 + 提交详情。
 func (a *App) gitPage(c *ui.Context, p *store.Project) {
@@ -52,7 +55,7 @@ func gitNotice(c *ui.Context, title, hint string) {
 // gitBranches 构建分支面板：本地与远程分节，点击即查看该分支的日志（只读查询）。
 func (a *App) gitBranches(c *ui.Context, id string, s *gitState) {
 	t := c.Theme()
-	ui.Column(c).Width(220).Gap(8).Shrink(0).Children(func() {
+	ui.Column(c).Width(gitBranchWidth).Gap(8).Shrink(0).Children(func() {
 		ui.Text(c, "分支").FontSize(12).TextColor(t.TextMuted)
 		if len(s.branches) == 0 {
 			ui.Text(c, "没有分支").FontSize(12).TextColor(t.TextMuted)
