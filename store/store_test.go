@@ -1,0 +1,185 @@
+package store
+
+import (
+	"encoding/json"
+	"errors"
+	"os"
+	"path/filepath"
+	"testing"
+)
+
+// TestSaveLoadRoundTrip 验证「变更 → 保存 → 重新加载」后数据完整一致。
+func TestSaveLoadRoundTrip(t *testing.T) {
+	dir := t.TempDir()
+	s, err := Load(dir)
+	if err != nil {
+		t.Fatalf("Load: %v", err)
+	}
+	p, err := s.Add(filepath.Join(dir, "demo"), "")
+	if err != nil {
+		t.Fatalf("Add: %v", err)
+	}
+	s.Update(p.ID, func(p *Project) {
+		p.Notes = "# 备注\n构建用 make"
+		p.Description = "示例项目"
+		p.Tags = []string{"go", "demo"}
+	})
+	if err := s.Save(); err != nil {
+		t.Fatalf("Save: %v", err)
+	}
+
+	again, err := Load(dir)
+	if err != nil {
+		t.Fatalf("Load again: %v", err)
+	}
+	got, ok := again.ByID(p.ID)
+	if !ok {
+		t.Fatalf("项目 %s 未随文件恢复", p.ID)
+	}
+	if got.Name != "demo" || got.Description != "示例项目" || got.Notes != "# 备注\n构建用 make" {
+		t.Errorf("字段不一致: %+v", got)
+	}
+	if len(got.Tags) != 2 || got.Tags[0] != "go" {
+		t.Errorf("标签不一致: %v", got.Tags)
+	}
+	if again.Warning() != "" {
+		t.Errorf("正常文件不应有警告: %q", again.Warning())
+	}
+}
+
+// TestLoadMissingFile 验证首次启动：目录里没有 portal.json 时得到空库且无错误。
+func TestLoadMissingFile(t *testing.T) {
+	s, err := Load(t.TempDir())
+	if err != nil {
+		t.Fatalf("Load: %v", err)
+	}
+	if len(s.Projects()) != 0 {
+		t.Errorf("空库应有 0 个项目，得到 %d", len(s.Projects()))
+	}
+	if s.Settings().Editor != "code" {
+		t.Errorf("默认编辑器应为 code，得到 %q", s.Settings().Editor)
+	}
+}
+
+// TestLoadCorruptFile 验证损坏文件被备份为 .bak，并以空库降级启动。
+func TestLoadCorruptFile(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, fileName)
+	if err := os.WriteFile(path, []byte("{ 不是 JSON"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	s, err := Load(dir)
+	if err != nil {
+		t.Fatalf("损坏文件应降级而不是报错: %v", err)
+	}
+	if s.Warning() == "" {
+		t.Error("应记录损坏警告供界面提示")
+	}
+	if len(s.Projects()) != 0 {
+		t.Errorf("降级后应为空库，得到 %d 个项目", len(s.Projects()))
+	}
+	backup, err := os.ReadFile(filepath.Join(dir, backupName))
+	if err != nil {
+		t.Fatalf("备份文件不存在: %v", err)
+	}
+	if string(backup) != "{ 不是 JSON" {
+		t.Errorf("备份内容应为原始损坏内容，得到 %q", backup)
+	}
+	if _, err := os.Stat(path); !errors.Is(err, os.ErrNotExist) {
+		t.Error("损坏的 portal.json 应已被移走")
+	}
+}
+
+// TestAddDuplicatePath 验证同路径（含尾部斜杠形式）不会重复添加。
+func TestAddDuplicatePath(t *testing.T) {
+	dir := t.TempDir()
+	s, _ := Load(dir)
+	if _, err := s.Add(filepath.Join(dir, "proj"), ""); err != nil {
+		t.Fatalf("第一次 Add: %v", err)
+	}
+	_, err := s.Add(filepath.Join(dir, "proj")+string(filepath.Separator), "")
+	if !errors.Is(err, ErrDuplicatePath) {
+		t.Fatalf("重复路径应返回 ErrDuplicatePath，得到 %v", err)
+	}
+	if len(s.Projects()) != 1 {
+		t.Errorf("重复添加后应仍只有 1 个项目，得到 %d", len(s.Projects()))
+	}
+}
+
+// TestUpdateRemoveTouch 验证修改、删除与选中时间记录。
+func TestUpdateRemoveTouch(t *testing.T) {
+	s, _ := Load(t.TempDir())
+	p, _ := s.Add("/tmp/one", "One")
+
+	if !s.Update(p.ID, func(p *Project) { p.Name = "Renamed" }) {
+		t.Fatal("Update 应命中已存在的 ID")
+	}
+	if got, _ := s.ByID(p.ID); got.Name != "Renamed" {
+		t.Errorf("名称未更新: %q", got.Name)
+	}
+	if !s.Touch(p.ID) {
+		t.Fatal("Touch 应命中已存在的 ID")
+	}
+	if got, _ := s.ByID(p.ID); got.LastOpenedAt.IsZero() {
+		t.Error("Touch 应记录 LastOpenedAt")
+	}
+	if s.Update("不存在的 ID", func(*Project) {}) {
+		t.Error("Update 未命中时应返回 false")
+	}
+	if !s.Remove(p.ID) {
+		t.Fatal("Remove 应命中已存在的 ID")
+	}
+	if len(s.Projects()) != 0 {
+		t.Errorf("删除后应为空，得到 %d 个项目", len(s.Projects()))
+	}
+	if s.Remove(p.ID) {
+		t.Error("Remove 未命中时应返回 false")
+	}
+}
+
+// TestSaveLeavesNoTempFiles 验证原子写不留临时文件。
+func TestSaveLeavesNoTempFiles(t *testing.T) {
+	dir := t.TempDir()
+	s, _ := Load(dir)
+	if _, err := s.Add(filepath.Join(dir, "p"), ""); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.Save(); err != nil {
+		t.Fatalf("Save: %v", err)
+	}
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(entries) != 1 || entries[0].Name() != fileName {
+		names := make([]string, 0, len(entries))
+		for _, e := range entries {
+			names = append(names, e.Name())
+		}
+		t.Errorf("目录应只含 %s，得到 %v", fileName, names)
+	}
+}
+
+// TestForwardCompatibleRead 验证更高版本的文件仍能读取，且缺失字段被补齐。
+func TestForwardCompatibleRead(t *testing.T) {
+	dir := t.TempDir()
+	data, _ := json.Marshal(map[string]any{
+		"version":  99,
+		"projects": []map[string]any{{"id": "abc", "name": "未来版本", "path": "/tmp/future"}},
+	})
+	if err := os.WriteFile(filepath.Join(dir, fileName), data, 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	s, err := Load(dir)
+	if err != nil {
+		t.Fatalf("Load: %v", err)
+	}
+	if len(s.Projects()) != 1 || s.Projects()[0].Name != "未来版本" {
+		t.Errorf("应读取到未来版本的项目: %+v", s.Projects())
+	}
+	if s.Settings().Editor != "code" {
+		t.Errorf("缺失的编辑器设置应补默认值，得到 %q", s.Settings().Editor)
+	}
+}

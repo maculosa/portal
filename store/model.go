@@ -1,0 +1,57 @@
+// Package store 定义 Portal 自身数据的模型（项目清单、备注、设置），
+// 并负责其序列化到 portal.json 与从其中恢复。
+//
+// 所有方法都必须从主线程调用（与视图同一线程），因此内部不加锁。
+package store
+
+import "time"
+
+// 数据结构版本号，写入 portal.json 的 version 字段，供后续演进判断。
+const Version = 1
+
+// Project 表示一个被 Portal 管理的本地项目。
+type Project struct {
+	// ID 是项目的稳定标识：首次添加时生成随机十六进制串，之后不随路径或名称变化。
+	ID string `json:"id"`
+	// Name 是显示名称，默认取目录名，可由用户编辑。
+	Name string `json:"name"`
+	// Path 是项目在本地的绝对路径（写入前已做 filepath.Clean 归一化）。
+	Path string `json:"path"`
+	// Description 是一句话描述，可为空。
+	Description string `json:"description"`
+	// Tags 是用于侧边栏分组的标签集合，可为空切片。
+	Tags []string `json:"tags"`
+	// Notes 是 Markdown 格式的备注文本。
+	Notes string `json:"notes"`
+	// CreatedAt 是项目首次添加的时间。
+	CreatedAt time.Time `json:"createdAt"`
+	// UpdatedAt 是项目最近一次被修改的时间（备注、字段编辑等）。
+	UpdatedAt time.Time `json:"updatedAt"`
+	// LastOpenedAt 是最近一次在 Portal 中被选中的时间；零值表示从未打开，序列化时省略。
+	LastOpenedAt time.Time `json:"lastOpenedAt,omitzero"`
+}
+
+// Settings 是应用级设置。
+type Settings struct {
+	// Editor 是「用编辑器打开」使用的命令，默认 code（VS Code 的命令行工具）。
+	Editor string `json:"editor"`
+}
+
+// Document 是 portal.json 的根结构。
+type Document struct {
+	// Version 是数据结构版本。
+	Version int `json:"version"`
+	// Settings 是应用级设置。
+	Settings Settings `json:"settings"`
+	// Projects 是被管理的项目清单，保持用户添加的先后顺序。
+	Projects []Project `json:"projects"`
+}
+
+// newDocument 返回带默认值的空文档。
+func newDocument() Document {
+	return Document{
+		Version:  Version,
+		Settings: Settings{Editor: "code"},
+		Projects: []Project{},
+	}
+}

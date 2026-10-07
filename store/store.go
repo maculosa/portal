@@ -1,0 +1,207 @@
+package store
+
+import (
+	"crypto/rand"
+	"encoding/hex"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io/fs"
+	"os"
+	"path/filepath"
+	"slices"
+	"time"
+)
+
+// 文件名与备份名。
+const (
+	fileName   = "portal.json"
+	backupName = "portal.json.bak"
+)
+
+// ErrDuplicatePath 表示已有项目占用同一路径（比较前已归一化）。
+var ErrDuplicatePath = errors.New("store: duplicate project path")
+
+// Store 是 portal.json 的内存视图与持久化入口。
+// 变更方法只修改内存，调用方在合适的时机调用 Save 落盘。
+type Store struct {
+	dir     string   // 数据目录，portal.json 所在位置
+	doc     Document // 完整文档（设置 + 项目清单）
+	warning string   // Load 时的非致命问题描述，供界面提示
+}
+
+// Load 从 dir 读取 portal.json 构建 Store。
+//
+// 文件不存在时返回带默认值的空库；解析失败时不返回错误，而是把损坏文件
+// 备份为 portal.json.bak、以空库启动，并通过 Warning 说明原因，让应用提示用户。
+// 只有读取失败（如权限不足）这类无法降级的情况才返回 error。
+func Load(dir string) (*Store, error) {
+	s := &Store{dir: dir, doc: newDocument()}
+	path := filepath.Join(dir, fileName)
+
+	data, err := os.ReadFile(path)
+	switch {
+	case errors.Is(err, fs.ErrNotExist):
+		return s, nil // 首次启动
+	case err != nil:
+		return nil, err
+	}
+
+	if err := json.Unmarshal(data, &s.doc); err != nil {
+		s.recoverCorrupt(path, err)
+		return s, nil
+	}
+	s.applyDefaults()
+	return s, nil
+}
+
+// recoverCorrupt 备份无法解析的文件并以空库继续，把原因记入 warning。
+func (s *Store) recoverCorrupt(path string, cause error) {
+	s.doc = newDocument()
+	backup := filepath.Join(s.dir, backupName)
+	if err := os.Rename(path, backup); err != nil {
+		s.warning = fmt.Sprintf("portal.json 无法解析（%v），且备份失败：%v", cause, err)
+		return
+	}
+	s.warning = fmt.Sprintf("portal.json 无法解析（%v），已备份为 %s", cause, backup)
+}
+
+// applyDefaults 补齐读取后缺失的字段，使旧文件也能正常使用。
+func (s *Store) applyDefaults() {
+	if s.doc.Version <= 0 {
+		s.doc.Version = Version
+	}
+	if s.doc.Settings.Editor == "" {
+		s.doc.Settings.Editor = "code"
+	}
+	if s.doc.Projects == nil {
+		s.doc.Projects = []Project{}
+	}
+}
+
+// Save 把文档原子写入 portal.json。
+//
+// 写入失败返回错误且内存状态保持不变，调用方可提示用户并在下次变更时重试。
+func (s *Store) Save() error {
+	data, err := json.MarshalIndent(s.doc, "", "  ")
+	if err != nil {
+		return err
+	}
+	return writeFileAtomic(filepath.Join(s.dir, fileName), append(data, '\n'))
+}
+
+// Warning 返回 Load 期间的非致命问题描述（如损坏文件已备份），空串表示一切正常。
+func (s *Store) Warning() string { return s.warning }
+
+// Projects 返回项目清单。切片为内部数据，调用方只读、不得修改。
+func (s *Store) Projects() []Project { return s.doc.Projects }
+
+// Settings 返回应用级设置。
+func (s *Store) Settings() Settings { return s.doc.Settings }
+
+// ByID 返回 ID 对应的项目指针，便于在原地读取字段。
+// 指针指向内部切片，在下一次 Add/Remove 之后可能失效，不要跨帧保存。
+func (s *Store) ByID(id string) (*Project, bool) {
+	for i := range s.doc.Projects {
+		if s.doc.Projects[i].ID == id {
+			return &s.doc.Projects[i], true
+		}
+	}
+	return nil, false
+}
+
+// ByPath 返回路径对应的项目，比较前对两边都做 filepath.Clean 归一化。
+func (s *Store) ByPath(path string) (*Project, bool) {
+	clean := filepath.Clean(path)
+	for i := range s.doc.Projects {
+		if filepath.Clean(s.doc.Projects[i].Path) == clean {
+			return &s.doc.Projects[i], true
+		}
+	}
+	return nil, false
+}
+
+// Add 以 path 创建新项目并追加到清单末尾，name 为空时取目录名。
+// 同一路径已存在时返回 ErrDuplicatePath；成功后由调用方决定何时 Save。
+func (s *Store) Add(path, name string) (*Project, error) {
+	if _, ok := s.ByPath(path); ok {
+		return nil, ErrDuplicatePath
+	}
+	path = filepath.Clean(path)
+	if name == "" {
+		name = filepath.Base(path)
+	}
+	now := time.Now()
+	s.doc.Projects = append(s.doc.Projects, Project{
+		ID:        NewID(),
+		Name:      name,
+		Path:      path,
+		Tags:      []string{},
+		CreatedAt: now,
+		UpdatedAt: now,
+	})
+	return &s.doc.Projects[len(s.doc.Projects)-1], nil
+}
+
+// Remove 删除 ID 对应的项目，未找到返回 false。
+func (s *Store) Remove(id string) bool {
+	for i := range s.doc.Projects {
+		if s.doc.Projects[i].ID == id {
+			s.doc.Projects = slices.Delete(s.doc.Projects, i, i+1)
+			return true
+		}
+	}
+	return false
+}
+
+// Update 就地修改 ID 对应的项目，并把 UpdatedAt 记为当前时间；未找到返回 false。
+func (s *Store) Update(id string, fn func(*Project)) bool {
+	p, ok := s.ByID(id)
+	if !ok {
+		return false
+	}
+	fn(p)
+	p.UpdatedAt = time.Now()
+	return true
+}
+
+// Touch 记录项目最近一次被选中的时间（只更新 LastOpenedAt，不算内容修改）。
+func (s *Store) Touch(id string) bool {
+	p, ok := s.ByID(id)
+	if !ok {
+		return false
+	}
+	p.LastOpenedAt = time.Now()
+	return true
+}
+
+// NewID 生成 12 位十六进制随机 ID，作为项目的稳定标识。
+func NewID() string {
+	var b [6]byte
+	_, _ = rand.Read(b[:]) // crypto/rand 自 Go 1.24 起保证不失败
+	return hex.EncodeToString(b[:])
+}
+
+// writeFileAtomic 以「同目录临时文件 + rename」原子写入，避免中断留下半写文件。
+// 失败时清理临时文件；成功返回 nil。
+func writeFileAtomic(path string, data []byte) (err error) {
+	tmp, err := os.CreateTemp(filepath.Dir(path), ".portal-*.tmp")
+	if err != nil {
+		return err
+	}
+	tmpName := tmp.Name()
+	defer func() {
+		if err != nil {
+			_ = os.Remove(tmpName) // 失败时清理残留，成功时 tmpName 已被 rename 走
+		}
+	}()
+
+	if _, err = tmp.Write(data); err != nil {
+		_ = tmp.Close()
+		return err
+	}
+	if err = tmp.Close(); err != nil {
+		return err
+	}
+	return os.Rename(tmpName, path)
+}
