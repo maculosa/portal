@@ -9,6 +9,7 @@ import (
 	"github.com/egoist/mygo/ui"
 
 	"portal/core"
+	"portal/store"
 )
 
 // fakeGit 是预设数据的 GitReader：按 skip/limit 模拟分页并记录调用。
@@ -289,6 +290,56 @@ func TestGitDetailCopyHash(t *testing.T) {
 	// 提示在点击后的下一帧作为 toast 显示（pending 随即被消费，所以断言 toast 文本）。
 	if !tt.HasText("已复制提交哈希") {
 		t.Errorf("复制后应显示提示：%q", tt.Texts())
+	}
+}
+
+// TestGitPaneWidthPersisted 验证分支面板宽度的默认值、写回与重启恢复。
+func TestGitPaneWidthPersisted(t *testing.T) {
+	dir := t.TempDir()
+	s, err := store.Load(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	app := newApp(s, config{picker: fakePicker{}, opener: &fakeOpener{}, gitReader: &fakeGit{}})
+	if app.gitPaneW != defaultGitBranchWidth {
+		t.Fatalf("默认宽度应为 %v，得到 %v", defaultGitBranchWidth, app.gitPaneW)
+	}
+
+	app.gitPaneW = 360 // 模拟用户拖拽到更宽
+	app.Flush()
+
+	again, err := store.Load(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	restarted := newApp(again, config{picker: fakePicker{}, opener: &fakeOpener{}, gitReader: &fakeGit{}})
+	if restarted.gitPaneW != 360 {
+		t.Errorf("重启后应恢复宽度 360，得到 %v", restarted.gitPaneW)
+	}
+}
+
+// TestGitPaneDrag 验证拖拽分隔条会改变分支面板宽度。
+func TestGitPaneDrag(t *testing.T) {
+	git := &fakeGit{
+		commits:  fakeCommits(2),
+		branches: []core.Branch{{Name: "main", Local: true, Current: true}},
+	}
+	app, id := gitTestApp(t, git)
+	tt := gitView(t, app, id)
+
+	rect, ok := tt.Find("Divider")
+	if !ok {
+		t.Skip("该版本的分隔条未暴露辅助名称")
+	}
+	start := app.gitPaneW
+	x, y := rect.X+rect.W/2, rect.Y+rect.H/2
+	tt.Press(x, y)
+	tt.Move(x+40, y)
+	tt.Move(x+80, y)
+	tt.Release(x+80, y)
+
+	if app.gitPaneW <= start {
+		t.Errorf("向右拖拽后宽度应增大：%v → %v", start, app.gitPaneW)
 	}
 }
 

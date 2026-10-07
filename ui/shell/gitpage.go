@@ -2,6 +2,7 @@ package shell
 
 import (
 	"fmt"
+	"strings"
 	"time"
 
 	"github.com/egoist/mygo/ui"
@@ -12,11 +13,19 @@ import (
 
 // Git 页的固定尺寸（DIP）。
 const (
-	gitBranchWidth = 280 // 分支面板宽度：要放得下较长的分支名与上游标记
-	detailHeight   = 280 // 提交详情面板高度
+	defaultGitBranchWidth = 280 // 分支面板的默认宽度，可拖拽调整并记住
+	detailHeight          = 280 // 提交详情面板高度
 )
 
-// gitPage 构建 Git 页：左侧分支面板，右侧工具行 + 提交表 + 提交详情。
+// gitPaneWidth 返回设置里保存的分支面板宽度，未设置时用默认值。
+func gitPaneWidth(s *store.Store) float32 {
+	if w := s.Settings().GitBranchWidth; w > 0 {
+		return w
+	}
+	return defaultGitBranchWidth
+}
+
+// gitPage 构建 Git 页：左侧分支面板与右侧内容之间的分隔条可拖拽调整宽度。
 func (a *App) gitPage(c *ui.Context, p *store.Project) {
 	a.ensureGitLoaded(p.ID)
 	s := a.gitStateOf(p.ID)
@@ -30,17 +39,19 @@ func (a *App) gitPage(c *ui.Context, p *store.Project) {
 		return
 	}
 
-	ui.Row(c).Fill().AlignItems(ui.Stretch).Gap(16).Children(func() {
-		a.gitBranches(c, p.ID, s)
-		ui.Column(c).Grow(1).MinWidth(0).Gap(10).Children(func() {
-			a.gitToolbar(c, p.ID, s)
-			if s.err != "" {
-				ui.Text(c, s.err).TextColor(c.Theme().Danger).FontSize(12)
-			}
-			a.gitLogTable(c, p.ID, s)
-			a.gitDetail(c, s)
-		})
-	})
+	ui.Split(c, &a.gitPaneW,
+		func() { a.gitBranches(c, p.ID, s) },
+		func() {
+			ui.Column(c).Fill().Gap(10).Children(func() {
+				a.gitToolbar(c, p.ID, s)
+				if s.err != "" {
+					ui.Text(c, s.err).TextColor(c.Theme().Danger).FontSize(12)
+				}
+				a.gitLogTable(c, p.ID, s)
+				a.gitDetail(c, s)
+			})
+		},
+	).Fill()
 }
 
 // gitNotice 构建整页提示（非仓库、空仓库）。
@@ -55,7 +66,7 @@ func gitNotice(c *ui.Context, title, hint string) {
 // gitBranches 构建分支面板：本地与远程分节，点击即查看该分支的日志（只读查询）。
 func (a *App) gitBranches(c *ui.Context, id string, s *gitState) {
 	t := c.Theme()
-	ui.Column(c).Width(gitBranchWidth).Gap(8).Shrink(0).Children(func() {
+	ui.Column(c).Fill().Gap(8).Children(func() {
 		ui.Text(c, "分支").FontSize(12).TextColor(t.TextMuted)
 		if len(s.branches) == 0 {
 			ui.Text(c, "没有分支").FontSize(12).TextColor(t.TextMuted)
@@ -92,24 +103,31 @@ func (a *App) gitBranches(c *ui.Context, id string, s *gitState) {
 	})
 }
 
-// gitBranchRow 构建分支列表里的一行：名称、当前标记与上游状态，下方是最后提交时间。
+// gitBranchRow 构建分支列表里的一行：名字占满整行，第二行是上游状态与最后提交时间。
 func (a *App) gitBranchRow(c *ui.Context, b core.Branch) {
 	t := c.Theme()
 	ui.Column(c).Gap(2).Padding(6, 8).Children(func() {
-		ui.Row(c).Gap(6).AlignItems(ui.Center).Children(func() {
-			name := b.Name
-			if b.Current {
-				name = "● " + name
-			}
-			ui.Text(c, name).Grow(1).SingleLine()
-			if summary := branchSummary(b); summary != "" {
-				ui.Text(c, summary).FontSize(11).TextColor(t.TextMuted)
-			}
-		})
-		if when := relativeTime(b.Date); when != "" {
-			ui.Text(c, when).FontSize(11).TextColor(t.TextMuted)
+		name := b.Name
+		if b.Current {
+			name = "● " + name
+		}
+		ui.Text(c, name).SingleLine()
+		if meta := branchMeta(b); meta != "" {
+			ui.Text(c, meta).FontSize(11).TextColor(t.TextMuted).SingleLine()
 		}
 	})
+}
+
+// branchMeta 组合分支的第二行信息：上游状态与最后提交时间。
+func branchMeta(b core.Branch) string {
+	parts := make([]string, 0, 2)
+	if summary := branchSummary(b); summary != "" {
+		parts = append(parts, summary)
+	}
+	if when := relativeTime(b.Date); when != "" {
+		parts = append(parts, when)
+	}
+	return strings.Join(parts, " · ")
 }
 
 // gitToolbar 构建工具行：搜索框、当前查看的分支、加载指示与刷新。

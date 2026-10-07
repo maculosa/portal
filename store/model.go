@@ -35,6 +35,8 @@ type Project struct {
 type Settings struct {
 	// Editor 是「用编辑器打开」使用的命令，默认 code（VS Code 的命令行工具）。
 	Editor string `json:"editor"`
+	// GitBranchWidth 是 Git 页分支面板的宽度（DIP）；0 表示用默认值。
+	GitBranchWidth float32 `json:"gitBranchWidth,omitzero"`
 }
 
 // Document 是 portal.json 的根结构。

@@ -41,6 +41,7 @@ type App struct {
 	win *mygo.Window // 窗口引用，创建后由 SetWindow 回填
 
 	query     string               // 侧边栏搜索词
+	gitPaneW  float32              // Git 页分支面板宽度（可拖拽，退出时写回设置）
 	probes    map[string]core.Info // 项目 ID → 最近一次探测结果
 	probing   map[string]bool      // 项目 ID → 探测进行中
 	probeSeq  map[string]int       // 项目 ID → 探测代号，用于丢弃过期结果
@@ -102,6 +103,7 @@ func newApp(s *store.Store, cfg config) *App {
 		prober:    cfg.prober,
 		git:       cfg.gitReader,
 		confirm:   cfg.confirm,
+		gitPaneW:  gitPaneWidth(s),
 		probes:    map[string]core.Info{},
 		probing:   map[string]bool{},
 		probeSeq:  map[string]int{},
@@ -122,6 +124,7 @@ func (a *App) SetWindow(w *mygo.Window) {
 // Flush 把内存中的变更落盘（退出前调用）；失败静默，避免阻断退出流程。
 func (a *App) Flush() {
 	a.flushNotes()
+	a.store.SetGitBranchWidth(a.gitPaneW) // 记住拖拽过的分支面板宽度
 	_ = a.store.Save()
 }
 

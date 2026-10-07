@@ -203,6 +203,30 @@ func TestSaveFailsWhenDirUnwritable(t *testing.T) {
 	}
 }
 
+// TestGitBranchWidthSetting 验证分支面板宽度设置的往返。
+func TestGitBranchWidthSetting(t *testing.T) {
+	dir := t.TempDir()
+	s, err := Load(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := s.Settings().GitBranchWidth; got != 0 {
+		t.Errorf("未设置时宽度应为 0（表示用默认值），得到 %v", got)
+	}
+	s.SetGitBranchWidth(360)
+	if err := s.Save(); err != nil {
+		t.Fatalf("Save: %v", err)
+	}
+
+	again, err := Load(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := again.Settings().GitBranchWidth; got != 360 {
+		t.Errorf("宽度未随文件恢复，得到 %v", got)
+	}
+}
+
 // TestForwardCompatibleRead 验证更高版本的文件仍能读取，且缺失字段被补齐。
 func TestForwardCompatibleRead(t *testing.T) {
 	dir := t.TempDir()
