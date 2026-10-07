@@ -1,0 +1,115 @@
+package shell
+
+import (
+	"slices"
+	"sort"
+	"strings"
+
+	"github.com/egoist/mygo/ui"
+
+	"portal/store"
+)
+
+// untagged 是无标签项目所在分组的标题。
+const untagged = "未分组"
+
+// group 是侧边栏里的一个项目分组。
+type group struct {
+	title    string          // 分组标题（标签名、「未分组」或「搜索结果」）
+	projects []store.Project // 组内项目，保持清单顺序
+}
+
+// sidebar 构建左侧栏：搜索框、按标签分组的项目列表，以及底部的添加按钮。
+func (a *App) sidebar(c *ui.Context) {
+	t := c.Theme()
+	side := ui.Column(c).Width(sidebarWidth).Padding(12).Gap(10).Background(t.Surface).Shrink(0)
+	side.Children(func() {
+		ui.TextInput(c, &a.query).Placeholder("搜索项目")
+
+		groups := a.projectGroups()
+		if len(groups) == 0 {
+			ui.Text(c, "没有匹配的项目").FontSize(12).TextColor(t.TextMuted)
+		} else {
+			selected := a.sidebarSelection()
+			if ui.Sidebar(c, &selected, func() {
+				for _, g := range groups {
+					ui.SidebarSection(c, g.title, nil, func() {
+						for _, p := range g.projects {
+							ui.SidebarItem(c, projectRoute(p.ID, tabNames[0]), nil, p.Name)
+						}
+					})
+				}
+			}).Grow(1).Label("项目").Changed() {
+				a.openSidebarPath(selected)
+			}
+		}
+
+		if ui.PrimaryButton(c, "添加项目").Clicked() {
+			a.AddProjectByPicker()
+		}
+	})
+}
+
+// sidebarSelection 返回侧边栏应高亮的项：当前项目对应的概览路径。
+func (a *App) sidebarSelection() string {
+	if id := a.currentProjectID(); id != "" {
+		return projectRoute(id, tabNames[0])
+	}
+	return ""
+}
+
+// openSidebarPath 处理侧边栏选择：把选中的项 ID（项目概览路径）交给导航。
+func (a *App) openSidebarPath(path string) {
+	if !strings.HasPrefix(path, "/p/") {
+		return
+	}
+	id, _, _ := strings.Cut(strings.TrimPrefix(path, "/p/"), "/")
+	a.openProject(id)
+}
+
+// projectGroups 返回按标签分组的项目列表。
+// 有搜索词时平铺为「搜索结果」一组；否则按项目的第一个标签分组，无标签归入「未分组」。
+func (a *App) projectGroups() []group {
+	query := strings.ToLower(strings.TrimSpace(a.query))
+	var matched []store.Project
+	for _, p := range a.store.Projects() {
+		if query == "" || matchesQuery(p, query) {
+			matched = append(matched, p)
+		}
+	}
+	if len(matched) == 0 {
+		return nil
+	}
+	if query != "" {
+		return []group{{title: "搜索结果", projects: matched}}
+	}
+
+	byTag := make(map[string][]store.Project)
+	for _, p := range matched {
+		tag := untagged
+		if len(p.Tags) > 0 {
+			tag = p.Tags[0]
+		}
+		byTag[tag] = append(byTag[tag], p)
+	}
+	titles := make([]string, 0, len(byTag))
+	for tag := range byTag {
+		titles = append(titles, tag)
+	}
+	sort.Strings(titles)
+	// 「未分组」固定排在最后。
+	if i := slices.Index(titles, untagged); i >= 0 {
+		titles = append(slices.Delete(titles, i, i+1), untagged)
+	}
+	groups := make([]group, 0, len(titles))
+	for _, tag := range titles {
+		groups = append(groups, group{title: tag, projects: byTag[tag]})
+	}
+	return groups
+}
+
+// matchesQuery 判断项目是否命中搜索词（名称或路径，大小写不敏感）。
+func matchesQuery(p store.Project, query string) bool {
+	return strings.Contains(strings.ToLower(p.Name), query) ||
+		strings.Contains(strings.ToLower(p.Path), query)
+}

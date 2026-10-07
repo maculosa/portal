@@ -68,16 +68,18 @@ core/
   probe.go             Probe(path) Info：路径有效性、git 状态、技术栈
   open.go              Open(kind, path)：Finder / 终端 / 编辑器
   env.go               窄接口定义（Picker / Opener / Prober）+ 生产实现
-ui/
-  shell/shell.go       根视图：Sidebar + Router 装配
-  sidebar/sidebar.go   项目列表 + 搜索 + 标签分组 + 添加按钮
-  overview/overview.go 概览页（本期唯一完整页）
-  tasks/tasks.go       占位页（执行开发/构建的落点）
-  gitview/gitview.go   占位页（日志/分支的落点）
-  servers/servers.go   占位页
+ui/shell/             界面层：单一包，各页视图共享 App 状态
+  shell.go            App 状态、启动路由、提示与重绘机制
+  pages.go            根视图、路由分发、项目页与页签、欢迎页
+  sidebar.go          侧边栏：搜索、标签分组、添加按钮
+  overview.go         概览页（本期唯一完整页）
+  placeholders.go     任务 / Git / 服务器占位页
+  actions.go          添加、移除、打开项目，探测调度与落盘
+  picker.go           目录选择对话框（core.Picker 的生产实现）
+  menu.go             应用菜单
 ```
 
-现有 `core/` 下的四个占位视图（`project.go`/`git.go`/`runner.go`/`server.go`）迁入 `ui/` 对应目录；`core/` 只保留领域逻辑。顺带修复 [core/project.go](file:///Users/macmini/GolandProjects/my-app/core/project.go#L12) 的 `Porject` 拼写与 [core/server.go](file:///Users/macmini/GolandProjects/my-app/core/server.go#L9) 的接收者类型错误。`main.go` 的演示状态（name/count）与 `main_test.go` 的演示测试将被替换。
+`core/` 下的四个占位视图已删除，由 `ui/shell` 的真实页面取代；`ui/` 不再细分页面子包——视图共享同一份 App 状态，拆包只会引入转发的样板代码。
 
 ### 3.3 导航模型
 

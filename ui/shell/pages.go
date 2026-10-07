@@ -1,0 +1,86 @@
+package shell
+
+import (
+	"github.com/egoist/mygo/ui"
+)
+
+// View 构建窗口界面：左侧栏 + 当前页面。
+func (a *App) View(c *ui.Context) {
+	a.flushPending(c)
+	ui.Row(c).Fill().AlignItems(ui.Stretch).Children(func() {
+		a.sidebar(c)
+		ui.Column(c).Grow(1).MinWidth(0).Children(func() {
+			a.router.View(c, func(r *ui.Route) {
+				switch {
+				case r.Match("/p/{id}/{tab}"):
+					a.projectPage(c, r, r.Param("id"), r.Param("tab"))
+				case r.Match("/p/{id}"):
+					a.projectPage(c, r, r.Param("id"), tabNames[0])
+				default:
+					a.welcome(c, r)
+				}
+			})
+		})
+	})
+}
+
+// projectPage 构建项目内的一页：页签栏 + 页面内容。
+func (a *App) projectPage(c *ui.Context, r *ui.Route, id, tab string) {
+	p, ok := a.store.ByID(id)
+	if !ok {
+		a.missingProject(c, r)
+		return
+	}
+	r.Title(p.Name + " · " + tabLabel(tab))
+	a.tabBar(c, p.ID, tab)
+	ui.Scroll(c).Grow(1).Padding(20, 28, 24).Gap(16).Children(func() {
+		switch tab {
+		case tabNames[1]:
+			tasksPage(c)
+		case tabNames[2]:
+			gitPage(c)
+		case tabNames[3]:
+			serversPage(c)
+		default:
+			a.overview(c, p)
+		}
+	})
+}
+
+// missingProject 构建「项目不存在」页，用于路由指向已移除项目的情况。
+func (a *App) missingProject(c *ui.Context, r *ui.Route) {
+	r.Title("项目不存在")
+	ui.Column(c).Grow(1).Center().Gap(12).Children(func() {
+		ui.Text(c, "项目不存在或已被移除").FontSize(18).Bold()
+		if ui.Button(c, "返回首页").Clicked() {
+			a.router.Replace(pathWelcome)
+		}
+	})
+}
+
+// tabBar 构建项目页顶部的页签栏，点击切换到对应页面。
+func (a *App) tabBar(c *ui.Context, id, current string) {
+	index := tabIndex(current)
+	if ui.Tabs(c, &index, tabLabels...).Label("页面").Changed() {
+		a.router.Push(projectRoute(id, tabName(index)))
+	}
+}
+
+// welcome 构建欢迎页：空库时引导添加项目，已有项目时提示从左侧选择。
+func (a *App) welcome(c *ui.Context, r *ui.Route) {
+	t := c.Theme()
+	r.Title("Portal")
+	ui.Column(c).Grow(1).Center().Gap(12).Children(func() {
+		ui.Text(c, "Portal").FontSize(28).Bold()
+		n := len(a.store.Projects())
+		if n == 0 {
+			ui.Text(c, "还没有项目，添加一个本地项目开始吧").TextColor(t.TextMuted)
+			if ui.PrimaryButton(c, "添加项目").Clicked() {
+				a.AddProjectByPicker()
+			}
+			ui.Text(c, "也可以把 Finder 里的文件夹直接拖进窗口").FontSize(12).TextColor(t.TextMuted)
+			return
+		}
+		ui.Textf(c, "共 %d 个项目，从左侧选择一个查看", n).TextColor(t.TextMuted)
+	})
+}

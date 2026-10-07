@@ -1,0 +1,186 @@
+// Package shell 是 Portal 的界面层：根视图、侧边栏、各页面，以及系统交互的生产实现。
+//
+// 视图是状态的函数：App 持有全部状态，窗口每次重绘都会重新构建界面。
+// 所有状态变更都发生在主线程（视图、菜单回调、窗口事件都在主线程）；
+// 后台探测的结果经 win.Update 回到主线程后再写状态。
+package shell
+
+import (
+	"strings"
+	"time"
+
+	"github.com/egoist/mygo"
+	"github.com/egoist/mygo/ui"
+
+	"portal/core"
+	"portal/store"
+)
+
+// sidebarWidth 是左侧栏宽度（DIP）。
+const sidebarWidth = 240
+
+// pathWelcome 是欢迎页的路由路径：没有选中项目时显示。
+const pathWelcome = "/"
+
+// tabNames 与 tabLabels 一一对应：项目页的页签路由名与显示名。
+var (
+	tabNames  = []string{"overview", "tasks", "git", "servers"}
+	tabLabels = []string{"概览", "任务", "Git", "服务器"}
+)
+
+// App 是应用的全部状态与外部依赖。
+type App struct {
+	store  *store.Store // 数据与持久化
+	router *ui.Router   // 导航：路由路径即状态
+
+	picker core.Picker // 选择本地文件夹
+	opener core.Opener // 在外部程序中打开
+	prober core.Prober // 项目探测
+
+	win *mygo.Window // 窗口引用，创建后由 SetWindow 回填
+
+	query     string               // 侧边栏搜索词
+	probes    map[string]core.Info // 项目 ID → 最近一次探测结果
+	probing   map[string]bool      // 项目 ID → 探测进行中
+	probeSeq  map[string]int       // 项目 ID → 探测代号，用于丢弃过期结果
+	pending   string               // 待显示的一次性提示，下一帧作为 toast 显示
+	tagDraft  string               // 标签输入框草稿
+	notes     notesDraft           // 备注编辑状态
+	confirmID string               // 等待二次确认移除的项目 ID
+}
+
+// notesDraft 是备注编辑区的状态。
+type notesDraft struct {
+	id     string    // 草稿所属的项目 ID
+	text   string    // 草稿文本
+	seen   string    // 上一帧的草稿文本，用于判断输入何时停下
+	edited bool      // 备注区是否曾获得焦点（用于识别失焦）
+	at     time.Time // 草稿最近一次变化的时间（防抖基准）
+}
+
+// config 组装 App 时可替换的依赖；零值表示使用系统实现。
+type config struct {
+	picker core.Picker
+	opener core.Opener
+	prober core.Prober
+}
+
+// New 加载 dir 下的数据并组装应用（生产入口）。
+// dir 不存在或不可读时返回错误；数据文件损坏会被降级处理并通过首帧 toast 提示。
+func New(dir string) (*App, error) {
+	s, err := store.Load(dir)
+	if err != nil {
+		return nil, err
+	}
+	return newApp(s, config{}), nil
+}
+
+// newApp 用已加载的数据与依赖组装应用，并恢复上次打开的项目。
+func newApp(s *store.Store, cfg config) *App {
+	if cfg.picker == nil {
+		cfg.picker = &dialogPicker{}
+	}
+	if cfg.opener == nil {
+		cfg.opener = core.NewOpener(s.Settings().Editor)
+	}
+	if cfg.prober == nil {
+		cfg.prober = core.NewProber()
+	}
+	return &App{
+		store:    s,
+		router:   ui.NewRouter(startPath(s)),
+		picker:   cfg.picker,
+		opener:   cfg.opener,
+		prober:   cfg.prober,
+		probes:   map[string]core.Info{},
+		probing:  map[string]bool{},
+		probeSeq: map[string]int{},
+		pending:  s.Warning(), // 启动期的非致命问题（如文件损坏已备份），首帧提示
+	}
+}
+
+// SetWindow 回填窗口引用：目录对话框需要父窗口，后台探测需要窗口回写。
+func (a *App) SetWindow(w *mygo.Window) {
+	a.win = w
+	if p, ok := a.picker.(*dialogPicker); ok {
+		p.win = w
+	}
+}
+
+// Flush 把内存中的变更落盘（退出前调用）；失败静默，避免阻断退出流程。
+func (a *App) Flush() {
+	_ = a.store.Save()
+}
+
+// startPath 返回启动时的路由：有项目时进入最近打开的一个，否则显示欢迎页。
+func startPath(s *store.Store) string {
+	projects := s.Projects()
+	var best *store.Project
+	for i := range projects {
+		if best == nil || projects[i].LastOpenedAt.After(best.LastOpenedAt) {
+			best = &projects[i]
+		}
+	}
+	if best == nil {
+		return pathWelcome
+	}
+	return projectRoute(best.ID, tabNames[0])
+}
+
+// projectRoute 返回项目某个页签的路由路径。
+func projectRoute(id, tab string) string {
+	return "/p/" + id + "/" + tab
+}
+
+// currentProjectID 返回当前路由所在的项目 ID；不在项目页时返回空串。
+func (a *App) currentProjectID() string {
+	path := a.router.Path()
+	if !strings.HasPrefix(path, "/p/") {
+		return ""
+	}
+	id, _, _ := strings.Cut(strings.TrimPrefix(path, "/p/"), "/")
+	return id
+}
+
+// tabIndex 返回页签路由名对应的序号，未知名称回落为概览（0）。
+func tabIndex(tab string) int {
+	for i, name := range tabNames {
+		if name == tab {
+			return i
+		}
+	}
+	return 0
+}
+
+// tabName 返回页签序号对应的路由名，越界回落为概览。
+func tabName(i int) string {
+	if i < 0 || i >= len(tabNames) {
+		return tabNames[0]
+	}
+	return tabNames[i]
+}
+
+// tabLabel 返回页签路由名对应的显示名。
+func tabLabel(tab string) string { return tabLabels[tabIndex(tab)] }
+
+// notify 记录一条提示，在下一帧以 toast 显示；菜单回调等没有 Context 的地方也能调用。
+func (a *App) notify(msg string) {
+	a.pending = msg
+	a.invalidate()
+}
+
+// invalidate 请求窗口重绘；窗口尚未创建时忽略。
+func (a *App) invalidate() {
+	if a.win != nil {
+		a.win.Invalidate()
+	}
+}
+
+// flushPending 把待显示提示作为 toast 显示（每帧最多一条）。
+func (a *App) flushPending(c *ui.Context) {
+	if a.pending == "" {
+		return
+	}
+	c.Toast(a.pending)
+	a.pending = ""
+}
