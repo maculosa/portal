@@ -11,7 +11,7 @@ import (
 )
 
 // 任务页的固定尺寸（DIP）。
-const suggestMaxHeight = 160 // 建议区的最大高度，超出的建议在区内滚动
+const suggestHeight = 150 // 建议区的高度（超出可在区内滚动）
 
 // taskPage 构建任务页：左侧任务列表与新建/建议入口，右侧工具行与实时输出。
 // 与 Git 页一样自管滚动，外层不再套 Scroll。
@@ -95,7 +95,7 @@ func (a *App) suggestionCard(c *ui.Context, projectID string, s *tasksState) {
 		if s.suggErr != "" {
 			ui.Text(c, s.suggErr).FontSize(11).TextColor(t.Warning)
 		}
-		ui.Scroll(c).MaxHeight(suggestMaxHeight).Gap(2).Children(func() {
+		ui.Scroll(c).Height(suggestHeight).Gap(2).Children(func() {
 			for _, sg := range s.sugg {
 				ui.Row(c).Gap(6).AlignItems(ui.Center).Children(func() {
 					if ui.Button(c, "＋").Label("导入 " + sg.Name).Clicked() {
