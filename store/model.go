@@ -29,6 +29,22 @@ type Project struct {
 	UpdatedAt time.Time `json:"updatedAt"`
 	// LastOpenedAt 是最近一次在 Portal 中被选中的时间；零值表示从未打开，序列化时省略。
 	LastOpenedAt time.Time `json:"lastOpenedAt,omitzero"`
+	// Tasks 是这个项目下可执行的任务，按用户维护的顺序保存。
+	Tasks []Task `json:"tasks,omitempty"`
+}
+
+// Task 是一个可执行的任务定义：一条命令加上它在哪跑。
+type Task struct {
+	// ID 是任务的稳定标识（NewID 生成）。
+	ID string `json:"id"`
+	// Name 是显示名，如「启动开发服务」。
+	Name string `json:"name"`
+	// Command 是命令行，经 shell 执行（sh -lc），可用管道、&& 与内联环境变量。
+	Command string `json:"command"`
+	// Dir 是相对项目根的工作目录，空表示项目根。
+	Dir string `json:"dir,omitempty"`
+	// Env 是追加在系统环境之后的环境变量，每项形如 KEY=VALUE。
+	Env []string `json:"env,omitempty"`
 }
 
 // Settings 是应用级设置。
@@ -37,6 +53,8 @@ type Settings struct {
 	Editor string `json:"editor"`
 	// GitBranchWidth 是 Git 页分支面板的宽度（DIP）；0 表示用默认值。
 	GitBranchWidth float32 `json:"gitBranchWidth,omitzero"`
+	// TaskPaneWidth 是任务页列表的宽度（DIP）；0 表示用默认值。
+	TaskPaneWidth float32 `json:"taskPaneWidth,omitzero"`
 }
 
 // Document 是 portal.json 的根结构。

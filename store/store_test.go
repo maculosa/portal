@@ -5,6 +5,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 )
@@ -224,6 +225,70 @@ func TestGitBranchWidthSetting(t *testing.T) {
 	}
 	if got := again.Settings().GitBranchWidth; got != 360 {
 		t.Errorf("宽度未随文件恢复，得到 %v", got)
+	}
+}
+
+// TestTaskRoundTrip 验证任务随项目保存与恢复。
+func TestTaskRoundTrip(t *testing.T) {
+	dir := t.TempDir()
+	s, err := Load(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	p, err := s.Add(filepath.Join(dir, "proj"), "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	s.Update(p.ID, func(p *Project) {
+		p.Tasks = []Task{{
+			ID:      NewID(),
+			Name:    "启动开发服务",
+			Command: "npm run dev",
+			Dir:     "web",
+			Env:     []string{"PORT=3000"},
+		}}
+	})
+	if err := s.Save(); err != nil {
+		t.Fatal(err)
+	}
+
+	again, err := Load(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got, ok := again.ByID(p.ID)
+	if !ok || len(got.Tasks) != 1 {
+		t.Fatalf("任务未随文件恢复：%+v", got)
+	}
+	task := got.Tasks[0]
+	if task.Name != "启动开发服务" || task.Command != "npm run dev" ||
+		task.Dir != "web" || len(task.Env) != 1 || task.Env[0] != "PORT=3000" {
+		t.Errorf("任务字段不一致：%+v", task)
+	}
+	if task.ID == "" {
+		t.Error("任务应有稳定 ID")
+	}
+}
+
+// TestTaskOmitEmpty 验证没有任务的项目不写出 tasks 键。
+func TestTaskOmitEmpty(t *testing.T) {
+	dir := t.TempDir()
+	s, err := Load(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.Add(filepath.Join(dir, "plain"), ""); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.Save(); err != nil {
+		t.Fatal(err)
+	}
+	data, err := os.ReadFile(filepath.Join(dir, fileName))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(string(data), "tasks") {
+		t.Errorf("空任务列表不应写出 tasks 键：%s", data)
 	}
 }
 
