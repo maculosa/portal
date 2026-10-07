@@ -41,7 +41,7 @@ func (a *App) taskListPane(c *ui.Context, p *store.Project, s *tasksState) {
 				a.beginCreateTask(p.ID)
 			}
 		})
-		if len(s.sugg) > 0 {
+		if len(s.sugg) > 0 || s.suggErr != "" {
 			a.suggestionCard(c, p.ID, s)
 		}
 	})
@@ -86,11 +86,15 @@ func (a *App) taskRow(c *ui.Context, task store.Task, run *taskRun) {
 	})
 }
 
-// suggestionCard 构建建议区：每条建议一个「＋」把它导入为任务。
+// suggestionCard 构建建议区：每条建议一个「＋」把它导入为任务；
+// 探测失败（文件损坏等）时显示一行说明，不影响任务列表。
 func (a *App) suggestionCard(c *ui.Context, projectID string, s *tasksState) {
 	t := c.Theme()
 	ui.Column(c).Gap(4).Padding(10).Radius(8).Border(1, t.Border).Children(func() {
 		ui.Text(c, "建议（探测到）").FontSize(12).TextColor(t.TextMuted)
+		if s.suggErr != "" {
+			ui.Text(c, s.suggErr).FontSize(11).TextColor(t.Warning)
+		}
 		ui.Scroll(c).MaxHeight(suggestMaxHeight).Gap(2).Children(func() {
 			for _, sg := range s.sugg {
 				ui.Row(c).Gap(6).AlignItems(ui.Center).Children(func() {

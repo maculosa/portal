@@ -2,6 +2,9 @@ package core
 
 import (
 	"encoding/json"
+	"errors"
+	"fmt"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -58,13 +61,25 @@ var conventions = []convention{
 // Suggest 解析 dir 下项目里的任务定义，返回可导入的任务建议。
 // 结果是即时的只读快照，不落盘；显式任务文件（package.json / Makefile / justfile）
 // 优先于惯用命令，按命令去重。
-func Suggest(dir string) []Suggestion {
+// 单个任务文件损坏或不可读时跳过它并把说明汇总成一条错误返回，其余来源照常解析；
+// 文件不存在不算错误。
+func Suggest(dir string) ([]Suggestion, error) {
 	var out []Suggestion
-	out = append(out, suggestPackageScripts(dir)...)
-	out = append(out, suggestTargets(dir, "Makefile", "make ", "Makefile")...)
-	out = append(out, suggestTargets(dir, "justfile", "just ", "justfile")...)
-	out = append(out, suggestConventions(dir)...)
-	return dedupeSuggestions(out)
+	var problems []string
+	appendSource := func(list []Suggestion, err error) {
+		out = append(out, list...)
+		if err != nil {
+			problems = append(problems, err.Error())
+		}
+	}
+	appendSource(suggestPackageScripts(dir))
+	appendSource(suggestTargets(dir, "Makefile", "make ", "Makefile"))
+	appendSource(suggestTargets(dir, "justfile", "just ", "justfile"))
+	appendSource(suggestConventions(dir))
+	if len(problems) == 0 {
+		return dedupeSuggestions(out), nil
+	}
+	return dedupeSuggestions(out), errors.New(strings.Join(problems, "；"))
 }
 
 // packageJSON 是 package.json 里我们关心的部分。
@@ -73,14 +88,21 @@ type packageJSON struct {
 }
 
 // suggestPackageScripts 解析 package.json 的 scripts，按名字排序保证顺序稳定。
-func suggestPackageScripts(dir string) []Suggestion {
+// 文件不存在时返回空，读取或解析失败时返回说明。
+func suggestPackageScripts(dir string) ([]Suggestion, error) {
 	data, err := os.ReadFile(filepath.Join(dir, "package.json"))
 	if err != nil {
-		return nil
+		if errors.Is(err, fs.ErrNotExist) {
+			return nil, nil
+		}
+		return nil, fmt.Errorf("package.json 读取失败：%w", err)
 	}
 	var pkg packageJSON
-	if err := json.Unmarshal(data, &pkg); err != nil || len(pkg.Scripts) == 0 {
-		return nil
+	if err := json.Unmarshal(data, &pkg); err != nil {
+		return nil, fmt.Errorf("package.json 解析失败：%w", err)
+	}
+	if len(pkg.Scripts) == 0 {
+		return nil, nil
 	}
 	names := make([]string, 0, len(pkg.Scripts))
 	for name := range pkg.Scripts {
@@ -93,7 +115,7 @@ func suggestPackageScripts(dir string) []Suggestion {
 	for _, name := range names {
 		out = append(out, Suggestion{Name: name, Command: runner + " run " + name, Source: "package.json"})
 	}
-	return out
+	return out, nil
 }
 
 // packageRunner 按锁文件判断包管理器，默认 npm。
@@ -110,10 +132,14 @@ func packageRunner(dir string) string {
 
 // suggestTargets 从 Makefile 或 justfile 这类行式任务文件里提取目标。
 // 行扫描是简化处理：条件、包含等复杂语法不解析。
-func suggestTargets(dir, file, prefix, source string) []Suggestion {
+// 文件不存在时返回空，读取失败时返回说明。
+func suggestTargets(dir, file, prefix, source string) ([]Suggestion, error) {
 	data, err := os.ReadFile(filepath.Join(dir, file))
 	if err != nil {
-		return nil
+		if errors.Is(err, fs.ErrNotExist) {
+			return nil, nil
+		}
+		return nil, fmt.Errorf("%s 读取失败：%w", file, err)
 	}
 	var out []Suggestion
 	seen := make(map[string]bool)
@@ -125,11 +151,11 @@ func suggestTargets(dir, file, prefix, source string) []Suggestion {
 		seen[m[1]] = true
 		out = append(out, Suggestion{Name: m[1], Command: prefix + m[1], Source: source})
 	}
-	return out
+	return out, nil
 }
 
 // suggestConventions 按标志文件给出各技术栈的惯用命令。
-func suggestConventions(dir string) []Suggestion {
+func suggestConventions(dir string) ([]Suggestion, error) {
 	var out []Suggestion
 	for _, c := range conventions {
 		if !fileExists(filepath.Join(dir, c.marker)) {
@@ -139,7 +165,7 @@ func suggestConventions(dir string) []Suggestion {
 			out = append(out, Suggestion{Name: e.name, Command: e.command, Source: c.source})
 		}
 	}
-	return out
+	return out, nil
 }
 
 // dedupeSuggestions 按命令去重，保留首次出现。

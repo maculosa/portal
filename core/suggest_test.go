@@ -3,6 +3,7 @@ package core
 import (
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 )
 
@@ -32,7 +33,10 @@ func TestSuggestPackageScripts(t *testing.T) {
 		"package.json":   `{"scripts": {"dev": "vite", "build": "vite build"}}`,
 		"pnpm-lock.yaml": "",
 	})
-	got := Suggest(dir)
+	got, err := Suggest(dir)
+	if err != nil {
+		t.Fatalf("不应有错误：%v", err)
+	}
 	want := []string{"pnpm run build", "pnpm run dev"}
 	if !equalStrings(commandsOf(got), want) {
 		t.Fatalf("建议为 %v，期望 %v", commandsOf(got), want)
@@ -58,7 +62,10 @@ build:
 test: build
 	go test ./...
 `})
-	got := Suggest(dir)
+	got, err := Suggest(dir)
+	if err != nil {
+		t.Fatalf("不应有错误：%v", err)
+	}
 	want := []string{"make build", "make test"}
 	if !equalStrings(commandsOf(got), want) {
 		t.Fatalf("建议为 %v，期望 %v", commandsOf(got), want)
@@ -77,7 +84,10 @@ build:
 run target="main":
 	go run .
 `})
-	got := Suggest(dir)
+	got, err := Suggest(dir)
+	if err != nil {
+		t.Fatalf("不应有错误：%v", err)
+	}
 	if want := []string{"just build"}; !equalStrings(commandsOf(got), want) {
 		t.Fatalf("建议为 %v，期望 %v（带参配方不自动建议）", commandsOf(got), want)
 	}
@@ -87,7 +97,10 @@ run target="main":
 func TestSuggestConventions(t *testing.T) {
 	dir := t.TempDir()
 	writeFiles(t, dir, map[string]string{"go.mod": "module demo\n"})
-	got := Suggest(dir)
+	got, err := Suggest(dir)
+	if err != nil {
+		t.Fatalf("不应有错误：%v", err)
+	}
 	want := []string{"go build ./...", "go test ./...", "go run ."}
 	if !equalStrings(commandsOf(got), want) {
 		t.Fatalf("建议为 %v，期望 %v", commandsOf(got), want)
@@ -98,15 +111,48 @@ func TestSuggestConventions(t *testing.T) {
 
 	flutterDir := t.TempDir()
 	writeFiles(t, flutterDir, map[string]string{"pubspec.yaml": "name: demo\n"})
-	if got := commandsOf(Suggest(flutterDir)); !equalStrings(got, []string{"flutter run", "flutter test", "flutter build macos"}) {
-		t.Errorf("Flutter 惯用命令异常：%v", got)
+	flutter, err := Suggest(flutterDir)
+	if err != nil {
+		t.Fatalf("不应有错误：%v", err)
+	}
+	if want := []string{"flutter run", "flutter test", "flutter build macos"}; !equalStrings(commandsOf(flutter), want) {
+		t.Errorf("Flutter 惯用命令为 %v，期望 %v", commandsOf(flutter), want)
 	}
 }
 
 // TestSuggestEmptyDir 验证空目录没有任何建议。
 func TestSuggestEmptyDir(t *testing.T) {
-	if got := Suggest(t.TempDir()); len(got) != 0 {
+	got, err := Suggest(t.TempDir())
+	if err != nil {
+		t.Fatalf("不应有错误：%v", err)
+	}
+	if len(got) != 0 {
 		t.Errorf("空目录不应有建议，得到 %+v", got)
+	}
+}
+
+// TestSuggestBrokenFiles 验证损坏的任务文件被跳过，其余来源照常给出，
+// 并把失败说明汇总成一条错误。
+func TestSuggestBrokenFiles(t *testing.T) {
+	dir := t.TempDir()
+	writeFiles(t, dir, map[string]string{
+		"package.json": "{ 不是 JSON",
+		"Makefile":     "build:\n\tgo build ./...\n",
+		"go.mod":       "module demo\n",
+	})
+	got, err := Suggest(dir)
+	if err == nil || !strings.Contains(err.Error(), "package.json 解析失败") {
+		t.Fatalf("应返回解析失败说明，得到 %v", err)
+	}
+	want := []string{"make build", "go build ./...", "go test ./...", "go run ."}
+	if !equalStrings(commandsOf(got), want) {
+		t.Errorf("其余来源应照常给出：%v", commandsOf(got))
+	}
+
+	// 文件不存在不是错误
+	empty, err := Suggest(t.TempDir())
+	if err != nil || len(empty) != 0 {
+		t.Errorf("空目录不应报错：%v %+v", err, empty)
 	}
 }
 
@@ -133,10 +179,13 @@ func TestSuggestCombinedOrder(t *testing.T) {
 		"go.mod":       "module demo\n",
 		"package.json": `{"scripts": {"dev": "vite"}}`,
 	})
-	got := commandsOf(Suggest(dir))
+	got, err := Suggest(dir)
+	if err != nil {
+		t.Fatalf("不应有错误：%v", err)
+	}
 	want := []string{"npm run dev", "make build", "just lint", "go build ./...", "go test ./...", "go run ."}
-	if !equalStrings(got, want) {
-		t.Errorf("建议顺序为 %v，期望 %v", got, want)
+	if !equalStrings(commandsOf(got), want) {
+		t.Errorf("建议顺序为 %v，期望 %v", commandsOf(got), want)
 	}
 }
 

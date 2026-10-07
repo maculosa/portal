@@ -110,6 +110,7 @@ type tasksState struct {
 	edit       *store.Task         // 编辑草稿；nil 表示不在编辑态
 	envDraft   string              // 环境变量输入框草稿（每行一条 KEY=VALUE）
 	sugg       []core.Suggestion   // 探测到的建议
+	suggErr    string              // 建议探测的失败说明（文件损坏等）
 	suggLoaded bool                // 建议是否已探测过
 	list       ui.ListState        // 任务列表
 	listRow    int                 // 任务列表的选中行（每帧由 selected 推出）
@@ -158,11 +159,16 @@ func (a *App) ensureTasksLoaded(id string) {
 		return
 	}
 	var sugg []core.Suggestion
+	var suggErr string
 	a.asyncRun(func() error {
-		sugg = core.Suggest(p.Path)
+		var err error
+		sugg, err = core.Suggest(p.Path)
+		if err != nil {
+			suggErr = err.Error()
+		}
 		return nil
 	}, func(error) {
-		s.sugg = sugg
+		s.sugg, s.suggErr = sugg, suggErr
 	})
 }
 

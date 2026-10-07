@@ -1,6 +1,7 @@
 package shell
 
 import (
+	"errors"
 	"os"
 	"path/filepath"
 	"strings"
@@ -283,6 +284,44 @@ func TestTaskPageEditAndDeleteTask(t *testing.T) {
 	}
 	if !tt.HasText("已删除任务") {
 		t.Errorf("删除后应有提示：%q", tt.Texts())
+	}
+}
+
+// TestTaskPageSuggestionError 验证建议探测失败时只显示一行说明，不影响任务列表。
+func TestTaskPageSuggestionError(t *testing.T) {
+	dir := mkProject(t, "broken-pkg")
+	if err := os.WriteFile(filepath.Join(dir, "package.json"), []byte("{ 不是 JSON"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	app, s := testApp(t, config{runner: &fakeRunner{}})
+	app.AddProject(dir)
+	pid := s.Projects()[0].ID
+	addTask(t, app, pid, "构建", "make build")
+	tt := taskView(t, app, pid)
+
+	if !tt.HasText("package.json 解析失败") {
+		t.Fatalf("建议区应显示探测失败说明：%q", tt.Texts())
+	}
+	if !tt.HasText("构建") || !tt.HasText("未运行") {
+		t.Errorf("任务列表不应受影响：%q", tt.Texts())
+	}
+}
+
+// TestTaskPageStartFailure 验证启动失败时显示状态、原因与提示。
+func TestTaskPageStartFailure(t *testing.T) {
+	runner := &fakeRunner{startErr: errors.New("fork/exec /bin/sh: 权限不足")}
+	app, pid := tasksTestApp(t, runner)
+	addTask(t, app, pid, "构建", "make build")
+	tt := taskView(t, app, pid)
+
+	if err := tt.Click("运行"); err != nil {
+		t.Fatalf("点击运行：%v", err)
+	}
+	if !tt.HasText("启动失败") || !tt.HasText("权限不足") {
+		t.Errorf("应显示启动失败与原因：%q", tt.Texts())
+	}
+	if !tt.HasText("启动任务失败") {
+		t.Errorf("应有提示：%q", tt.Texts())
 	}
 }
 
