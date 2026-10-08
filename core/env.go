@@ -45,6 +45,20 @@ type Prober interface {
 // runner 抽象外部命令执行，返回标准输出。测试用记录器替换以断言命令与参数。
 type runner func(ctx context.Context, name string, args ...string) ([]byte, error)
 
+// starter 分离启动外部程序：只报告是否启动成功，不等进程结束，也不在超时后终止它。
+// 适用于会长时间驻留的程序，如 wezterm start（它打开的窗口随该进程存活）。
+type starter func(name string, args ...string) error
+
+// execStart 是 starter 的生产实现：启动后立刻返回，退出由独立协程回收。
+func execStart(name string, args ...string) error {
+	cmd := exec.Command(name, args...)
+	if err := cmd.Start(); err != nil {
+		return fmt.Errorf("%s: %w", name, err)
+	}
+	go func() { _ = cmd.Wait() }() // 回收子进程，但不等待、不终止它
+	return nil
+}
+
 // execRunner 是生产实现：执行命令并返回 stdout，失败时把 stderr 并入错误信息。
 func execRunner(ctx context.Context, name string, args ...string) ([]byte, error) {
 	cmd := exec.CommandContext(ctx, name, args...)
