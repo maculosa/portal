@@ -28,25 +28,3 @@ func (p *dialogPicker) PickFolder() (string, error) {
 	}
 	return paths[0], nil
 }
-
-// confirmRemove 询问用户是否确认移除项目。
-// 生产环境弹出系统对话框，默认按钮落在「取消」上以避免误删；测试可注入 confirm 替换。
-func (a *App) confirmRemove(title, message string) bool {
-	if a.confirm != nil {
-		return a.confirm(title, message)
-	}
-	result, err := mygo.Dialog.Message(mygo.MessageOptions{
-		Parent:        a.win,
-		Type:          mygo.MessageWarning,
-		Title:         title,
-		Message:       message,
-		Buttons:       []string{"移除", "取消"},
-		DefaultButton: 1,
-		CancelButton:  1,
-	})
-	if err != nil {
-		a.notify("无法显示确认对话框：" + err.Error())
-		return false
-	}
-	return result.Button == 0
-}

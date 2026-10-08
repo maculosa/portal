@@ -99,6 +99,21 @@ func TestWelcomeAddAndSelect(t *testing.T) {
 	}
 }
 
+// TestAddProjectPickerCancelAndError 验证目录选择器的取消与失败分支。
+func TestAddProjectPickerCancelAndError(t *testing.T) {
+	app, s := testApp(t, config{picker: fakePicker{dir: ""}}) // 用户取消
+	app.AddProjectByPicker()
+	if len(s.Projects()) != 0 || app.pending != "" {
+		t.Errorf("取消不应添加项目也不提示：%+v pending=%q", s.Projects(), app.pending)
+	}
+
+	app2, s2 := testApp(t, config{picker: fakePicker{err: errors.New("对话框不可用")}})
+	app2.AddProjectByPicker()
+	if len(s2.Projects()) != 0 || app2.pending == "" {
+		t.Errorf("选择器失败应提示：%+v pending=%q", s2.Projects(), app2.pending)
+	}
+}
+
 // TestAddRejectsNonDirectory 验证文件路径不会被添加。
 func TestAddRejectsNonDirectory(t *testing.T) {
 	file := filepath.Join(t.TempDir(), "a.txt")

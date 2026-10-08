@@ -10,16 +10,25 @@ import (
 )
 
 // AddProjectByPicker 打开目录选择器，把所选目录添加为项目。
+// 系统对话框会阻塞到用户作答，因此在后台协程里弹出，结果回到主线程再添加：
+// 直接在点击回调里同步调用会把主线程占住，窗口卡死且对话框不会出现。
 func (a *App) AddProjectByPicker() {
-	path, err := a.picker.PickFolder()
-	if err != nil {
-		a.notify("打开目录选择器失败：" + err.Error())
-		return
-	}
-	if path == "" {
-		return // 用户取消
-	}
-	a.AddProject(path)
+	var chosen string
+	a.asyncRun(func() error {
+		path, err := a.picker.PickFolder()
+		if err != nil {
+			return err
+		}
+		chosen = path
+		return nil
+	}, func(err error) {
+		switch {
+		case err != nil:
+			a.notify("打开目录选择器失败：" + err.Error())
+		case chosen != "":
+			a.AddProject(chosen)
+		}
+	})
 }
 
 // AddProject 添加路径对应的项目：校验目录、去重、落盘并选中。
@@ -93,13 +102,42 @@ func (a *App) probeState(id string) (info core.Info, found, probing bool) {
 	return info, found, a.probing[id]
 }
 
-// askRemove 二次确认后移除项目；确认对话框在生产环境弹出系统对话框。
+// askRemove 二次确认后移除项目。
+// 系统对话框会阻塞到用户作答，因此在后台协程里弹出，确认结果回到主线程再移除；
+// 测试可注入 confirm 同步替换对话框。
 func (a *App) askRemove(p *store.Project) {
-	message := "确定把「" + p.Name + "」从清单中移除吗？本地文件不会被删除。"
-	if !a.confirmRemove("移除项目", message) {
+	id, name := p.ID, p.Name
+	message := "确定把「" + name + "」从清单中移除吗？本地文件不会被删除。"
+	if a.confirm != nil {
+		if a.confirm("移除项目", message) {
+			a.RemoveProject(id)
+		}
 		return
 	}
-	a.RemoveProject(p.ID)
+	var confirmed bool
+	a.asyncRun(func() error {
+		result, err := mygo.Dialog.Message(mygo.MessageOptions{
+			Parent:        a.win,
+			Type:          mygo.MessageWarning,
+			Title:         "移除项目",
+			Message:       message,
+			Buttons:       []string{"移除", "取消"},
+			DefaultButton: 1, // Enter 落在「取消」，默认不误删
+			CancelButton:  1,
+		})
+		if err != nil {
+			return err
+		}
+		confirmed = result.Button == 0
+		return nil
+	}, func(err error) {
+		switch {
+		case err != nil:
+			a.notify("无法显示确认对话框：" + err.Error())
+		case confirmed:
+			a.RemoveProject(id)
+		}
+	})
 }
 
 // startProbe 在后台探测项目信息，结果回主线程写状态后重绘。
