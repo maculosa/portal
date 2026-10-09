@@ -3,10 +3,7 @@ package shell
 import (
 	"fmt"
 	"path/filepath"
-	"slices"
 	"strings"
-	"sync"
-	"time"
 
 	"github.com/egoist/mygo/ui"
 
@@ -14,98 +11,15 @@ import (
 	"portal/store"
 )
 
-// 任务页的运行参数与上限。
+// 任务页的运行参数与上限（输出相关上限见 exec.go）。
 const (
-	taskOutputLimit      = 5000                   // 每个任务保留的输出行数上限
-	taskOutputDrop       = 1000                   // 达到上限时一次丢弃的旧行数（摊销开销）
-	taskPaintInterval    = 100 * time.Millisecond // 输出写入触发的重绘间隔
-	taskMaxConcurrent    = 4                      // 同一项目同时运行的任务数上限
-	defaultTaskPaneWidth = 280                    // 任务列表默认宽度，可拖拽调整
+	taskMaxConcurrent    = 4   // 同一项目同时运行的任务数上限
+	defaultTaskPaneWidth = 280 // 任务列表默认宽度，可拖拽调整
 )
-
-// runStatus 是任务的运行状态。
-type runStatus int
-
-const (
-	statusIdle    runStatus = iota // 未运行
-	statusRunning                  // 运行中
-	statusExited                   // 已退出（看退出码区分成功与否）
-	statusStopped                  // 被主动停止
-	statusFailed                   // 启动失败
-)
-
-// outputBuffer 是一个任务运行输出的环形缓冲，读取协程与视图共用。
-type outputBuffer struct {
-	mu    sync.Mutex
-	lines []string
-}
-
-// append 追加一行；超过上限时按批丢弃最早的行。
-func (b *outputBuffer) append(line string) {
-	b.mu.Lock()
-	defer b.mu.Unlock()
-	if len(b.lines) >= taskOutputLimit {
-		b.lines = append(b.lines[:0], b.lines[taskOutputDrop:]...)
-	}
-	b.lines = append(b.lines, line)
-}
-
-// read 在锁内把当前输出交给 fn，供视图渲染（避免整段复制）。
-func (b *outputBuffer) read(fn func(lines []string)) {
-	b.mu.Lock()
-	defer b.mu.Unlock()
-	fn(b.lines)
-}
-
-// linesSnapshot 返回输出行的副本（测试与复制用；视图渲染走 read，不做复制）。
-func (b *outputBuffer) linesSnapshot() []string {
-	b.mu.Lock()
-	defer b.mu.Unlock()
-	return slices.Clone(b.lines)
-}
-
-// text 返回整段输出的纯文本，供复制到剪贴板。
-func (b *outputBuffer) text() string {
-	return strings.Join(b.linesSnapshot(), "\n")
-}
-
-// reset 清空输出。
-func (b *outputBuffer) reset() {
-	b.mu.Lock()
-	defer b.mu.Unlock()
-	b.lines = nil
-}
-
-// taskRun 是一个任务当前的运行状态（未运行过也有输出区状态）。
-type taskRun struct {
-	session core.Session
-	out     outputBuffer
-	list    ui.ListState // 输出列表（跟随末尾）
-	status  runStatus
-	code    int
-	started time.Time
-	ended   time.Time
-	runErr  string
-}
-
-// elapsed 返回运行耗时：运行中算到此刻，结束后算到结束时刻。
-func (r *taskRun) elapsed() time.Duration {
-	if r.started.IsZero() {
-		return 0
-	}
-	end := r.ended
-	if end.IsZero() {
-		end = time.Now()
-	}
-	if end.Before(r.started) {
-		return 0
-	}
-	return end.Sub(r.started)
-}
 
 // tasksState 是一个项目在任务页的状态。
 type tasksState struct {
-	runs       map[string]*taskRun // 任务 ID → 运行状态
+	runs       map[string]*execRun // 任务 ID → 运行状态
 	selected   string              // 当前查看的任务
 	edit       *store.Task         // 编辑草稿；nil 表示不在编辑态
 	envDraft   string              // 环境变量输入框草稿（每行一条 KEY=VALUE）
@@ -117,11 +31,11 @@ type tasksState struct {
 }
 
 // runFor 返回任务的运行状态，必要时创建。
-func (s *tasksState) runFor(taskID string) *taskRun {
+func (s *tasksState) runFor(taskID string) *execRun {
 	if r := s.runs[taskID]; r != nil {
 		return r
 	}
-	r := &taskRun{}
+	r := &execRun{}
 	s.runs[taskID] = r
 	return r
 }
@@ -142,7 +56,7 @@ func (a *App) taskStateOf(id string) *tasksState {
 	if s := a.taskStates[id]; s != nil {
 		return s
 	}
-	s := &tasksState{runs: map[string]*taskRun{}}
+	s := &tasksState{runs: map[string]*execRun{}}
 	a.taskStates[id] = s
 	return s
 }
@@ -200,38 +114,13 @@ func (a *App) startTask(projectID, taskID string) {
 	if task.Dir != "" {
 		dir = filepath.Join(p.Path, task.Dir)
 	}
-	run.out.reset()
-	run.out.append("$ " + task.Command)
-	run.status, run.code, run.runErr = statusRunning, 0, ""
-	run.started, run.ended = time.Now(), time.Time{}
-	run.list.FollowEnd = true // 新一次运行从末尾开始跟随输出
-
-	var lastPaint time.Time
-	session, err := a.runner.Start(dir, task.Command, task.Env,
-		func(line string) {
-			run.out.append(line)
-			if time.Since(lastPaint) >= taskPaintInterval {
-				lastPaint = time.Now()
-				a.invalidate() // 输出由缓冲的互斥保护，这里只请求重绘
-			}
-		},
-		func(code int, stopped bool) {
-			a.postMain(func() {
-				run.session = nil
-				run.code, run.ended = code, time.Now()
-				if stopped {
-					run.status = statusStopped
-					return
-				}
-				run.status = statusExited
-			})
-		})
+	err := a.startExecRun(run, task.Command, func(onLine func(string), onExit func(int, bool)) (core.Session, error) {
+		return a.runner.Start(dir, task.Command, task.Env, onLine, onExit)
+	})
 	if err != nil {
-		run.status, run.runErr = statusFailed, err.Error()
 		a.notify("启动任务失败：" + err.Error())
 		return
 	}
-	run.session = session
 	s.selected = taskID
 }
 

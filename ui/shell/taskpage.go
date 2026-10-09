@@ -1,7 +1,6 @@
 package shell
 
 import (
-	"fmt"
 	"strings"
 	"time"
 
@@ -72,15 +71,15 @@ func (a *App) taskList(c *ui.Context, p *store.Project, s *tasksState) {
 }
 
 // taskRow 构建任务列表里的一行：状态标记与任务名，第二行是状态说明。
-func (a *App) taskRow(c *ui.Context, task store.Task, run *taskRun) {
+func (a *App) taskRow(c *ui.Context, task store.Task, run *execRun) {
 	t := c.Theme()
-	marker, color := taskMarker(t, run)
+	marker, color := statusMarker(t, run)
 	ui.Column(c).Gap(2).Padding(6, 8).Children(func() {
 		ui.Row(c).Gap(6).AlignItems(ui.Center).Children(func() {
 			ui.Text(c, marker).FontSize(12).TextColor(color).Width(14)
 			ui.Text(c, task.Name).SingleLine().Grow(1)
 		})
-		if meta := taskStatusText(run); meta != "" {
+		if meta := statusText(run); meta != "" {
 			ui.Text(c, meta).FontSize(11).TextColor(t.TextMuted).SingleLine()
 		}
 	})
@@ -123,17 +122,17 @@ func (a *App) taskDetailPane(c *ui.Context, p *store.Project, s *tasksState) {
 			return
 		}
 		a.taskToolbar(c, p, task, s.runs[task.ID])
-		a.taskOutput(c, task, s.runs[task.ID])
+		outputPanel(c, s.runs[task.ID], "任务输出")
 	})
 }
 
 // taskToolbar 构建工具行：任务名、状态与耗时，以及运行/停止/清空/复制。
-func (a *App) taskToolbar(c *ui.Context, p *store.Project, task store.Task, run *taskRun) {
+func (a *App) taskToolbar(c *ui.Context, p *store.Project, task store.Task, run *execRun) {
 	t := c.Theme()
 	running := run != nil && run.status == statusRunning
 	ui.Row(c).Gap(10).AlignItems(ui.Center).Children(func() {
 		ui.Text(c, task.Name).FontSize(15).Bold().SingleLine()
-		ui.Text(c, taskStatusText(run)).FontSize(12).TextColor(statusColor(t, run)).Grow(1)
+		ui.Text(c, statusText(run)).FontSize(12).TextColor(statusColor(t, run)).Grow(1)
 		if running {
 			if ui.Button(c, "停止").Clicked() {
 				a.stopTask(p.ID, task.ID)
@@ -194,7 +193,7 @@ func (a *App) taskEditForm(c *ui.Context, p *store.Project, s *tasksState) {
 }
 
 // copyTaskOutput 把任务的整段输出复制到剪贴板；没有输出时提示。
-func (a *App) copyTaskOutput(c *ui.Context, run *taskRun) {
+func (a *App) copyTaskOutput(c *ui.Context, run *execRun) {
 	text := ""
 	if run != nil {
 		text = run.out.text()
@@ -205,26 +204,6 @@ func (a *App) copyTaskOutput(c *ui.Context, run *taskRun) {
 	}
 	c.WriteClipboard(text)
 	a.notify("已复制输出到剪贴板")
-}
-
-// taskOutput 构建输出面板：等宽显示、自动跟随末尾；没有输出时给出提示。
-func (a *App) taskOutput(c *ui.Context, task store.Task, run *taskRun) {
-	t := c.Theme()
-	ui.Column(c).Grow(1).Padding(8).Radius(8).Border(1, t.Border).Children(func() {
-		if run == nil {
-			ui.Text(c, taskOutputHint(run)).FontSize(12).TextColor(t.TextMuted)
-			return
-		}
-		// 每帧取一份切片头副本（缓冲已克隆），行数与会话追加互不干扰。
-		lines := run.out.linesSnapshot()
-		if len(lines) == 0 {
-			ui.Text(c, taskOutputHint(run)).FontSize(12).TextColor(t.TextMuted)
-			return
-		}
-		ui.List(c, &run.list, len(lines), func(i int) {
-			ui.Text(c, lines[i]).Font("monospace").FontSize(12).SingleLine().Padding(1, 6)
-		}).Grow(1).Label("任务输出")
-	})
 }
 
 // taskRowIndex 返回选中任务在列表中的行号；不在列表里时返回 -1。
@@ -238,81 +217,4 @@ func taskRowIndex(tasks []store.Task, id string) int {
 		}
 	}
 	return -1
-}
-
-// taskMarker 返回任务的状态标记与颜色：○ 未运行、● 运行中、✓ 成功退出、
-// ✗ 非零退出、■ 已停止、! 启动失败。
-func taskMarker(t *ui.Theme, run *taskRun) (string, ui.Color) {
-	if run == nil {
-		return "○", t.TextMuted
-	}
-	switch {
-	case run.status == statusRunning:
-		return "●", t.Accent
-	case run.status == statusExited && run.code == 0:
-		return "✓", t.Success
-	case run.status == statusExited:
-		return "✗", t.Danger
-	case run.status == statusStopped:
-		return "■", t.Warning
-	case run.status == statusFailed:
-		return "!", t.Danger
-	default:
-		return "○", t.TextMuted
-	}
-}
-
-// statusColor 返回状态文案的颜色，与状态标记一致。
-func statusColor(t *ui.Theme, run *taskRun) ui.Color {
-	_, color := taskMarker(t, run)
-	return color
-}
-
-// taskStatusText 返回任务的状态说明：运行中与已结束都带耗时，失败带原因。
-func taskStatusText(run *taskRun) string {
-	if run == nil {
-		return "未运行"
-	}
-	switch run.status {
-	case statusRunning:
-		return "运行中 " + elapsedText(run.elapsed())
-	case statusExited:
-		return fmt.Sprintf("退出 %d · %s", run.code, elapsedText(run.elapsed()))
-	case statusStopped:
-		return "已停止 · " + elapsedText(run.elapsed())
-	case statusFailed:
-		return "启动失败：" + run.runErr
-	default:
-		return "未运行"
-	}
-}
-
-// taskOutputHint 返回输出面板的空态提示。
-func taskOutputHint(run *taskRun) string {
-	switch {
-	case run == nil:
-		return "还没有运行过，点「运行」开始"
-	case run.status == statusRunning:
-		return "等待输出…"
-	case run.status == statusFailed:
-		return "启动失败：" + run.runErr
-	case run.status == statusExited:
-		return "运行结束，没有输出"
-	case run.status == statusStopped:
-		return "已停止，没有输出"
-	default:
-		return "还没有运行过，点「运行」开始"
-	}
-}
-
-// elapsedText 把耗时格式化为紧凑文案：0.4s、12s、3m20s。
-func elapsedText(d time.Duration) string {
-	switch {
-	case d < time.Second:
-		return fmt.Sprintf("%.1fs", d.Seconds())
-	case d < time.Minute:
-		return fmt.Sprintf("%ds", int(d.Seconds()))
-	default:
-		return fmt.Sprintf("%dm%02ds", int(d.Minutes()), int(d.Seconds())%60)
-	}
 }
