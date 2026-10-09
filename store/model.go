@@ -31,6 +31,32 @@ type Project struct {
 	LastOpenedAt time.Time `json:"lastOpenedAt,omitzero"`
 	// Tasks 是这个项目下可执行的任务，按用户维护的顺序保存。
 	Tasks []Task `json:"tasks,omitempty"`
+	// Servers 是这个项目引用的服务器（含项目专属的远端目录），可为空切片。
+	Servers []ProjectServer `json:"servers,omitempty"`
+}
+
+// Server 是一台可执行远端命令的服务器；凭据不在这里，全部交给系统 ssh。
+type Server struct {
+	// ID 是稳定标识（NewID 生成），项目引用与界面路由都用它。
+	ID string `json:"id"`
+	// Name 是显示名，如「生产 web 1」。
+	Name string `json:"name"`
+	// Host 是 ssh 目标：~/.ssh/config 别名，或 user@host 形式。
+	Host string `json:"host"`
+	// Port 是 ssh 端口；0 表示由 ssh 决定（含配置文件里的 Port）。
+	Port int `json:"port,omitempty"`
+	// User 是登录用户；空表示由 Host 或 ssh 配置决定。
+	User string `json:"user,omitempty"`
+	// Dir 是默认远端工作目录，可为空。
+	Dir string `json:"dir,omitempty"`
+}
+
+// ProjectServer 是项目对某台服务器的引用。
+type ProjectServer struct {
+	// ServerID 指向全局库里的服务器。
+	ServerID string `json:"serverId"`
+	// Dir 是本项目在这台服务器上的远端目录，覆盖 Server.Dir；可空。
+	Dir string `json:"dir,omitempty"`
 }
 
 // Task 是一个可执行的任务定义：一条命令加上它在哪跑。
@@ -57,6 +83,8 @@ type Settings struct {
 	TaskPaneWidth float32 `json:"taskPaneWidth,omitzero"`
 	// DocPaneWidth 是文档页文件列表的宽度（DIP）；0 表示用默认值。
 	DocPaneWidth float32 `json:"docPaneWidth,omitzero"`
+	// RemotePaneWidth 是服务器页引用列表的宽度（DIP）；0 表示用默认值。
+	RemotePaneWidth float32 `json:"remotePaneWidth,omitzero"`
 }
 
 // Document 是 portal.json 的根结构。
@@ -67,6 +95,8 @@ type Document struct {
 	Settings Settings `json:"settings"`
 	// Projects 是被管理的项目清单，保持用户添加的先后顺序。
 	Projects []Project `json:"projects"`
+	// Servers 是全局服务器库，保持用户添加的先后顺序。
+	Servers []Server `json:"servers,omitempty"`
 }
 
 // newDocument 返回带默认值的空文档。
@@ -75,5 +105,6 @@ func newDocument() Document {
 		Version:  Version,
 		Settings: Settings{Editor: "code"},
 		Projects: []Project{},
+		Servers:  []Server{},
 	}
 }

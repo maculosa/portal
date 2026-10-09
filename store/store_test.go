@@ -292,6 +292,171 @@ func TestTaskOmitEmpty(t *testing.T) {
 	}
 }
 
+// TestServerRoundTrip 验证服务器与项目引用随文档保存与恢复。
+func TestServerRoundTrip(t *testing.T) {
+	dir := t.TempDir()
+	s, err := Load(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	srv := s.AddServer(Server{
+		Name: "生产 web 1",
+		Host: "deploy@10.0.0.8",
+		Port: 2202,
+		User: "deploy",
+		Dir:  "~/apps/portal",
+	})
+	p, err := s.Add(filepath.Join(dir, "proj"), "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	s.Update(p.ID, func(p *Project) {
+		p.Servers = []ProjectServer{{ServerID: srv.ID, Dir: "/srv/app"}}
+	})
+	if err := s.Save(); err != nil {
+		t.Fatal(err)
+	}
+
+	again, err := Load(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(again.Servers()) != 1 {
+		t.Fatalf("服务器未随文件恢复：%+v", again.Servers())
+	}
+	got := again.Servers()[0]
+	if got.ID != srv.ID || got.Name != "生产 web 1" || got.Host != "deploy@10.0.0.8" ||
+		got.Port != 2202 || got.User != "deploy" || got.Dir != "~/apps/portal" {
+		t.Errorf("服务器字段不一致：%+v", got)
+	}
+	proj, ok := again.ByID(p.ID)
+	if !ok || len(proj.Servers) != 1 {
+		t.Fatalf("项目引用未随文件恢复：%+v", proj)
+	}
+	if ref := proj.Servers[0]; ref.ServerID != srv.ID || ref.Dir != "/srv/app" {
+		t.Errorf("项目引用字段不一致：%+v", ref)
+	}
+}
+
+// TestServerOmitEmpty 验证空字段与空清单不写出多余的键。
+func TestServerOmitEmpty(t *testing.T) {
+	dir := t.TempDir()
+	s, err := Load(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	s.AddServer(Server{Name: "别名机", Host: "dev-box"}) // Port/User/Dir 均为空
+	if err := s.Save(); err != nil {
+		t.Fatal(err)
+	}
+	data, err := os.ReadFile(filepath.Join(dir, fileName))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, key := range []string{"port", "user", "dir", "remotePaneWidth"} {
+		if strings.Contains(string(data), key) {
+			t.Errorf("未设置的空字段不应写出 %q 键：%s", key, data)
+		}
+	}
+
+	// 完全没有服务器时连 servers 键也不应出现。
+	dir2 := t.TempDir()
+	s2, _ := Load(dir2)
+	if _, err := s2.Add(filepath.Join(dir2, "p"), ""); err != nil {
+		t.Fatal(err)
+	}
+	if err := s2.Save(); err != nil {
+		t.Fatal(err)
+	}
+	data2, err := os.ReadFile(filepath.Join(dir2, fileName))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(string(data2), "servers") {
+		t.Errorf("空服务器清单不应写出 servers 键：%s", data2)
+	}
+}
+
+// TestRemoveServerClearsRefs 验证删除服务器会清理所有项目里的引用。
+func TestRemoveServerClearsRefs(t *testing.T) {
+	s, _ := Load(t.TempDir())
+	srvA := s.AddServer(Server{Name: "A", Host: "a"})
+	srvB := s.AddServer(Server{Name: "B", Host: "b"})
+	// 指针在下一次增删后可能失效，先取出稳定 ID 再操作。
+	idA, idB := srvA.ID, srvB.ID
+	p1, _ := s.Add("/tmp/p1", "")
+	p2, _ := s.Add("/tmp/p2", "")
+	p1ID, p2ID := p1.ID, p2.ID
+	s.Update(p1ID, func(p *Project) {
+		p.Servers = []ProjectServer{{ServerID: idA}, {ServerID: idB}}
+	})
+	s.Update(p2ID, func(p *Project) {
+		p.Servers = []ProjectServer{{ServerID: idA}}
+	})
+
+	if !s.RemoveServer(idA) {
+		t.Fatal("RemoveServer 应命中已存在的 ID")
+	}
+	if len(s.Servers()) != 1 || s.Servers()[0].ID != idB {
+		t.Errorf("删除后应只剩 B：%+v", s.Servers())
+	}
+	got1, _ := s.ByID(p1ID)
+	if len(got1.Servers) != 1 || got1.Servers[0].ServerID != idB {
+		t.Errorf("p1 应只留下 B 的引用：%+v", got1.Servers)
+	}
+	got2, _ := s.ByID(p2ID)
+	if len(got2.Servers) != 0 {
+		t.Errorf("p2 的引用应被清空：%+v", got2.Servers)
+	}
+	if _, ok := s.ServerByID(idA); ok {
+		t.Error("被删除的服务器不应再能查到")
+	}
+	if s.RemoveServer("不存在的 ID") {
+		t.Error("RemoveServer 未命中时应返回 false")
+	}
+}
+
+// TestUpdateServer 验证就地修改服务器字段。
+func TestUpdateServer(t *testing.T) {
+	s, _ := Load(t.TempDir())
+	srv := s.AddServer(Server{Name: "旧名", Host: "old-host"})
+
+	if !s.UpdateServer(srv.ID, func(srv *Server) { srv.Name = "新名"; srv.Port = 22 }) {
+		t.Fatal("UpdateServer 应命中已存在的 ID")
+	}
+	got, _ := s.ServerByID(srv.ID)
+	if got.Name != "新名" || got.Port != 22 {
+		t.Errorf("字段未更新：%+v", got)
+	}
+	if s.UpdateServer("不存在的 ID", func(*Server) {}) {
+		t.Error("UpdateServer 未命中时应返回 false")
+	}
+}
+
+// TestRemotePaneWidthSetting 验证服务器页列表宽度设置的往返。
+func TestRemotePaneWidthSetting(t *testing.T) {
+	dir := t.TempDir()
+	s, err := Load(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := s.Settings().RemotePaneWidth; got != 0 {
+		t.Errorf("未设置时宽度应为 0（表示用默认值），得到 %v", got)
+	}
+	s.SetRemotePaneWidth(240)
+	if err := s.Save(); err != nil {
+		t.Fatalf("Save: %v", err)
+	}
+
+	again, err := Load(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := again.Settings().RemotePaneWidth; got != 240 {
+		t.Errorf("宽度未随文件恢复，得到 %v", got)
+	}
+}
+
 // TestForwardCompatibleRead 验证更高版本的文件仍能读取，且缺失字段被补齐。
 func TestForwardCompatibleRead(t *testing.T) {
 	dir := t.TempDir()

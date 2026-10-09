@@ -77,6 +77,9 @@ func (s *Store) applyDefaults() {
 	if s.doc.Projects == nil {
 		s.doc.Projects = []Project{}
 	}
+	if s.doc.Servers == nil {
+		s.doc.Servers = []Server{}
+	}
 }
 
 // Save 把文档原子写入 portal.json。
@@ -112,6 +115,68 @@ func (s *Store) SetTaskPaneWidth(width float32) {
 // SetDocPaneWidth 记录文档页文件列表的宽度；0 表示回到默认值。
 func (s *Store) SetDocPaneWidth(width float32) {
 	s.doc.Settings.DocPaneWidth = width
+}
+
+// SetRemotePaneWidth 记录服务器页引用列表的宽度；0 表示回到默认值。
+func (s *Store) SetRemotePaneWidth(width float32) {
+	s.doc.Settings.RemotePaneWidth = width
+}
+
+// Servers 返回全局服务器清单。切片为内部数据，调用方只读、不得修改。
+func (s *Store) Servers() []Server { return s.doc.Servers }
+
+// ServerByID 返回 ID 对应的服务器，便于在原地读取字段。
+// 指针指向内部切片，在下一次 AddServer/RemoveServer 之后可能失效，不要跨帧保存。
+func (s *Store) ServerByID(id string) (*Server, bool) {
+	for i := range s.doc.Servers {
+		if s.doc.Servers[i].ID == id {
+			return &s.doc.Servers[i], true
+		}
+	}
+	return nil, false
+}
+
+// AddServer 把服务器追加到全局清单末尾；ID 为空时自动生成。
+// Host 的合法性由界面校验，这里只保证模型一致。
+func (s *Store) AddServer(srv Server) *Server {
+	if srv.ID == "" {
+		srv.ID = NewID()
+	}
+	s.doc.Servers = append(s.doc.Servers, srv)
+	return &s.doc.Servers[len(s.doc.Servers)-1]
+}
+
+// UpdateServer 就地修改 ID 对应的服务器；未找到返回 false。
+func (s *Store) UpdateServer(id string, fn func(*Server)) bool {
+	srv, ok := s.ServerByID(id)
+	if !ok {
+		return false
+	}
+	fn(srv)
+	return true
+}
+
+// RemoveServer 删除 ID 对应的服务器，并同步清理所有项目里对它的引用，
+// 避免留下悬空引用；未找到返回 false。
+func (s *Store) RemoveServer(id string) bool {
+	idx := -1
+	for i := range s.doc.Servers {
+		if s.doc.Servers[i].ID == id {
+			idx = i
+			break
+		}
+	}
+	if idx < 0 {
+		return false
+	}
+	s.doc.Servers = slices.Delete(s.doc.Servers, idx, idx+1)
+	for i := range s.doc.Projects {
+		refs := s.doc.Projects[i].Servers
+		s.doc.Projects[i].Servers = slices.DeleteFunc(refs, func(r ProjectServer) bool {
+			return r.ServerID == id
+		})
+	}
+	return true
 }
 
 // ByID 返回 ID 对应的项目指针，便于在原地读取字段。
