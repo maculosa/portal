@@ -77,6 +77,11 @@ func execArgv(argv []string, dir string, env []string,
 	return s, nil
 }
 
+// execRemote 在 Unix 上以本地进程组方式运行 ssh；停止即杀掉本地 ssh 进程组（断开连接）。
+func execRemote(argv []string, onLine func(line string), onExit func(code int, stopped bool)) (Session, error) {
+	return execArgv(argv, "", nil, onLine, onExit)
+}
+
 // loginPATH 返回登录 shell 的 PATH（只解析一次）。
 // 从 Finder/Dock 启动的应用，其环境里的 PATH 往往缺少 Homebrew、版本管理等目录，
 // 而任务应当跑在用户的开发环境里。
