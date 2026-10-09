@@ -115,6 +115,13 @@ func sshHost(target RemoteTarget) string {
 	return target.User + "@" + target.Host
 }
 
+// QuoteRemotePath 把远端路径转义为可安全嵌入远端 shell 的单个词：
+// 单引号包裹并把内部的 ' 写成 '\”；开头的 ~ 或 ~/ 保留在引号外，
+// 否则 ~ 不会被远端 shell 展开。
+//
+// 远端命令的 `cd` 前置与部署的远端建目录共用这套规则。
+func QuoteRemotePath(path string) string { return quoteDir(path) }
+
 // remoteCommand 把远端目录与命令拼成一条交给远端登录 shell 解析的命令行。
 // dir 为空时原样返回 command。
 func remoteCommand(dir, command string) string {

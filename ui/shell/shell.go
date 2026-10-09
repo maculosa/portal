@@ -45,6 +45,7 @@ type App struct {
 	remote      core.RemoteRunner // 远端命令执行（经系统 ssh）
 	sshTerminal core.SSHTerminal  // 在终端中打开 ssh 会话
 	secrets     core.SecretStore  // 系统钥匙串：存服务器与面板的密码
+	sync        core.SyncEngine   // 部署上传（rsync）
 
 	win *mygo.Window // 窗口引用，创建后由 SetWindow 回填
 
@@ -89,6 +90,7 @@ type config struct {
 	remote      core.RemoteRunner
 	sshTerminal core.SSHTerminal
 	secrets     core.SecretStore
+	sync        core.SyncEngine
 	confirm     confirmFunc
 }
 
@@ -131,6 +133,9 @@ func newApp(s *store.Store, cfg config) *App {
 	if cfg.secrets == nil {
 		cfg.secrets = core.NewSecrets()
 	}
+	if cfg.sync == nil {
+		cfg.sync = core.NewSync()
+	}
 	return &App{
 		store:        s,
 		router:       ui.NewRouter(startPath(s)),
@@ -143,6 +148,7 @@ func newApp(s *store.Store, cfg config) *App {
 		remote:       cfg.remote,
 		sshTerminal:  cfg.sshTerminal,
 		secrets:      cfg.secrets,
+		sync:         cfg.sync,
 		confirm:      cfg.confirm,
 		gitPaneW:     gitPaneWidth(s),
 		taskPaneW:    taskPaneWidth(s),
@@ -174,6 +180,7 @@ func (a *App) Flush() {
 	a.flushNotes()
 	a.stopAllTasks()   // 不留残留的 dev server
 	a.stopAllRemotes() // 不留残留的 ssh 连接
+	a.stopAllDeploys() // 中断进行中的部署
 	a.flushDocsNow()   // 未保存的文档草稿在退出前落盘
 	a.store.SetGitBranchWidth(a.gitPaneW)
 	a.store.SetTaskPaneWidth(a.taskPaneW)

@@ -78,18 +78,21 @@ type execRun struct {
 }
 
 // elapsed 返回运行耗时：运行中算到此刻，结束后算到结束时刻。
-func (r *execRun) elapsed() time.Duration {
-	if r.started.IsZero() {
+func (r *execRun) elapsed() time.Duration { return elapsedOf(r.started, r.ended) }
+
+// elapsedOf 返回一段运行的耗时：进行中算到此刻，结束后算到结束时刻。
+func elapsedOf(started, ended time.Time) time.Duration {
+	if started.IsZero() {
 		return 0
 	}
-	end := r.ended
+	end := ended
 	if end.IsZero() {
 		end = time.Now()
 	}
-	if end.Before(r.started) {
+	if end.Before(started) {
 		return 0
 	}
-	return end.Sub(r.started)
+	return end.Sub(started)
 }
 
 // startExecRun 记录一次运行的开始状态，并接线共用回调后交给 start 启动：

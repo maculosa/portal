@@ -166,6 +166,51 @@ func (f *fakeSecrets) seed(ref, password string) {
 	f.items[ref] = password
 }
 
+// fakeSync 是同步的假 SyncEngine：Start 立即回调脚本化的输出与退出；
+// hold 为真时不回调退出，交给测试用 finish 触发（用于观察部署进行中的状态）。
+type fakeSync struct {
+	lines    []string
+	code     int
+	stopped  bool
+	startErr error
+	hold     bool
+
+	targets []core.RemoteTarget
+	locals  []string
+	opts    []core.SyncOptions
+	stops   int // Stop 调用次数
+	onExit  func(code int, stopped bool)
+	started int
+}
+
+// Start 记录调用并按脚本回调输出与退出。
+func (f *fakeSync) Start(target core.RemoteTarget, local string, opts core.SyncOptions,
+	onLine func(string), onExit func(code int, stopped bool)) (core.Session, error) {
+	f.targets = append(f.targets, target)
+	f.locals = append(f.locals, local)
+	f.opts = append(f.opts, opts)
+	f.started++
+	if f.startErr != nil {
+		return nil, f.startErr
+	}
+	for _, line := range f.lines {
+		onLine(line)
+	}
+	if f.hold {
+		f.onExit = onExit
+		return fakeSession{stops: &f.stops}, nil
+	}
+	onExit(f.code, f.stopped)
+	return fakeSession{stops: &f.stops}, nil
+}
+
+// finish 触发等待中的退出回调。
+func (f *fakeSync) finish(code int, stopped bool) {
+	if f.onExit != nil {
+		f.onExit(code, stopped)
+	}
+}
+
 // testApp 构造使用临时数据目录与假依赖的应用。
 func testApp(t *testing.T, cfg config) (*App, *store.Store) {
 	t.Helper()
@@ -193,6 +238,9 @@ func testApp(t *testing.T, cfg config) (*App, *store.Store) {
 	}
 	if cfg.secrets == nil {
 		cfg.secrets = &fakeSecrets{}
+	}
+	if cfg.sync == nil {
+		cfg.sync = &fakeSync{}
 	}
 	return newApp(s, cfg), s
 }
