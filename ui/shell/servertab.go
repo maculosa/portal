@@ -214,25 +214,63 @@ func remoteTargetText(srv *store.Server) string {
 func (a *App) remoteCommandRow(c *ui.Context, p *store.Project, s *remoteState, srv *store.Server) {
 	run := s.runs[srv.ID]
 	running := run != nil && run.status == statusRunning
-	ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
-		input := ui.TextInput(c, &s.cmd).Placeholder("远端命令，回车即运行").Label("远端命令").Font("monospace").Grow(1)
-		if input.Submitted() {
-			a.runRemote(p.ID, srv.ID)
-		}
-		if running {
-			if ui.Button(c, "停止").Clicked() {
-				a.stopRemote(p.ID, srv.ID)
+	// 目标为空（外部改动数据）时不允许运行：ssh 无目标可用。
+	ready := strings.TrimSpace(s.cmd) != "" && strings.TrimSpace(srv.Host) != ""
+	ui.Column(c).Gap(6).Children(func() {
+		a.remoteDirInput(c, p, srv)
+		ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
+			input := ui.TextInput(c, &s.cmd).Placeholder("远端命令，回车即运行").Label("远端命令").Font("monospace").Grow(1)
+			if input.Submitted() && ready {
+				a.runRemote(p.ID, srv.ID)
 			}
-		} else if ui.PrimaryButton(c, "运行").Disabled(strings.TrimSpace(s.cmd) == "").Clicked() {
-			a.runRemote(p.ID, srv.ID)
-		}
-		if ui.Button(c, "清空").Clicked() {
-			a.clearRemoteOutput(p.ID, srv.ID)
-		}
-		if ui.Button(c, "复制").Clicked() {
-			a.copyRemoteOutput(c, p.ID, srv.ID)
-		}
+			if running {
+				if ui.Button(c, "停止").Clicked() {
+					a.stopRemote(p.ID, srv.ID)
+				}
+			} else if ui.PrimaryButton(c, "运行").Disabled(!ready).Clicked() {
+				a.runRemote(p.ID, srv.ID)
+			}
+			if ui.Button(c, "清空").Clicked() {
+				a.clearRemoteOutput(p.ID, srv.ID)
+			}
+			if ui.Button(c, "复制").Clicked() {
+				a.copyRemoteOutput(c, p.ID, srv.ID)
+			}
+		})
 	})
+}
+
+// remoteDirInput 构建项目在这台服务器上的远端目录输入：留空时用服务器的默认目录。
+// 就地写入项目引用并落盘（与项目名称的编辑方式一致）。
+func (a *App) remoteDirInput(c *ui.Context, p *store.Project, srv *store.Server) {
+	i := projectRefIndex(p, srv.ID)
+	if i < 0 {
+		return
+	}
+	input := ui.TextInput(c, &p.Servers[i].Dir).
+		Placeholder("远端目录：留空用服务器的默认目录（" + dirOrLogin(srv.Dir) + "）").
+		Label("项目远端目录").Font("monospace").Width(420)
+	if input.Changed() {
+		a.persist()
+	}
+}
+
+// dirOrLogin 返回服务器默认目录的说明文案：为空时表示远端登录目录。
+func dirOrLogin(dir string) string {
+	if dir == "" {
+		return "登录目录"
+	}
+	return dir
+}
+
+// projectRefIndex 返回项目里对某台服务器的引用下标；未引用时返回 -1。
+func projectRefIndex(p *store.Project, serverID string) int {
+	for i, ref := range p.Servers {
+		if ref.ServerID == serverID {
+			return i
+		}
+	}
+	return -1
 }
 
 // remoteHistoryRow 构建历史下拉：每台服务器最近执行的命令，选中即填入命令输入。
@@ -242,7 +280,9 @@ func (a *App) remoteHistoryRow(c *ui.Context, s *remoteState, serverID string) {
 	ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
 		ui.Text(c, "最近").FontSize(12).TextColor(t.TextMuted)
 		if len(hist) == 0 {
-			ui.Text(c, "暂无历史").FontSize(12).TextColor(t.TextMuted)
+			// 历史为空时下拉不可用，只作提示。
+			none := "暂无历史"
+			ui.Select(c, &none, []string{none}).Label("历史命令").Disabled(true)
 			return
 		}
 		if ui.Select(c, &s.historySel, hist).Label("历史命令").Changed() {

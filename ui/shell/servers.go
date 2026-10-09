@@ -114,8 +114,9 @@ func (a *App) runRemote(projectID, serverID string) {
 	if run := s.runs[serverID]; run != nil && run.status == statusRunning {
 		return // 同一台服务器已在运行
 	}
-	if _, ok := a.remoteTargetFor(projectID, serverID); !ok {
-		return
+	target, ok := a.remoteTargetFor(projectID, serverID)
+	if !ok || strings.TrimSpace(target.Host) == "" {
+		return // 未引用、服务器已删除或目标为空
 	}
 	if s.runningCount() >= remoteMaxConcurrent {
 		a.notify(fmt.Sprintf("同时执行的远端命令已达上限 %d", remoteMaxConcurrent))

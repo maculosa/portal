@@ -60,6 +60,9 @@ func TestServerTabEmptyAndAddRef(t *testing.T) {
 	if !tt.HasText("dev-box") {
 		t.Errorf("工具行应显示目标：%q", tt.Texts())
 	}
+	if !tt.HasText("暂无历史") {
+		t.Errorf("历史为空时下拉应显示不可用提示：%q", tt.Texts())
+	}
 }
 
 // TestServerTabRunAndOutput 验证页签上的执行：输出、状态、清空与复制。
@@ -205,6 +208,27 @@ func TestServerTabDanglingRef(t *testing.T) {
 	p, _ := app.store.ByID(pid)
 	if len(p.Servers) != 0 || !tt.HasText("已清理已移除服务器的引用") {
 		t.Errorf("清理后不应再有引用：%+v %q", p.Servers, tt.Texts())
+	}
+}
+
+// TestServerTabEmptyHostDisablesRun 验证目标为空时运行按钮不可用、执行被拒。
+func TestServerTabEmptyHostDisablesRun(t *testing.T) {
+	remote := &fakeRemote{}
+	app, s := testApp(t, config{remote: remote})
+	app.AddProject(mkProject(t, "proj"))
+	pid := s.Projects()[0].ID
+	srv := s.AddServer(store.Server{Name: "未填目标", Host: ""}) // 外部改动数据才能出现
+	s.Update(pid, func(p *store.Project) {
+		p.Servers = []store.ProjectServer{{ServerID: srv.ID}}
+	})
+	tt := serverTabView(t, app, pid)
+
+	app.remoteStateOf(pid).cmd = "uname -a"
+	if err := tt.Click("运行"); err != nil {
+		t.Fatalf("点击运行：%v", err)
+	}
+	if remote.started != 0 {
+		t.Errorf("目标为空不应执行，实际启动 %d 次", remote.started)
 	}
 }
 
