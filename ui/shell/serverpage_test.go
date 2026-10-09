@@ -1,6 +1,7 @@
 package shell
 
 import (
+	"errors"
 	"slices"
 	"strings"
 	"testing"
@@ -287,6 +288,20 @@ func TestServerPageCopyMissingSecret(t *testing.T) {
 	}
 }
 
+// TestServerPageCopySecretError 验证读取钥匙串失败（如授权被拒）时提示原因。
+func TestServerPageCopySecretError(t *testing.T) {
+	app, s := testApp(t, config{secrets: &fakeSecrets{err: errors.New("用户拒绝了钥匙串访问")}})
+	srv := s.AddServer(store.Server{Name: "生产", Host: "dev-box"})
+	tt := serverView(t, app, srv.ID)
+
+	if err := tt.Click("复制 SSH 密码"); err != nil {
+		t.Fatalf("点击复制：%v", err)
+	}
+	if !tt.HasText("读取钥匙串失败：用户拒绝了钥匙串访问") {
+		t.Errorf("应提示读取失败原因：%q", tt.Texts())
+	}
+}
+
 // TestServerPagePanelCard 验证面板卡片：添加、保存（写钥匙串、补 scheme）、打开与删除。
 func TestServerPagePanelCard(t *testing.T) {
 	secrets := &fakeSecrets{}
@@ -302,6 +317,13 @@ func TestServerPagePanelCard(t *testing.T) {
 	d := app.serverDraftFor(sid)
 	if len(d.Panels) != 1 {
 		t.Fatalf("应有 1 张面板卡片：%+v", d.Panels)
+	}
+	// 地址为空时「打开面板」不可用：点击不产生打开调用
+	if err := tt.Click("打开面板 宝塔面板"); err != nil {
+		t.Fatalf("打开面板：%v", err)
+	}
+	if len(opener.calls) != 0 {
+		t.Fatalf("地址为空时不应打开，得到 %q", opener.calls)
 	}
 	// 直接填草稿（多字段表单在测试里不逐个敲键盘）
 	pid := d.Panels[0].ID
