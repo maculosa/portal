@@ -183,16 +183,29 @@ func (a *App) deployPlan(projectID, serverID string) (*deployPlan, error) {
 	if target.Dir == "" {
 		return nil, fmt.Errorf("先在「远端目录」里设置部署目标目录")
 	}
-	local := filepath.Join(p.Path, strings.TrimSpace(ref.Source))
-	if fi, err := os.Stat(local); err != nil || !fi.IsDir() {
-		return nil, fmt.Errorf("本地内容必须是存在的目录：%s", local)
-	}
+	// 本地内容的检查放在上传之前（见 advanceDeploy）：构建命令常见的作用就是生成它。
 	return &deployPlan{
 		projectID: projectID, serverID: serverID, serverName: srv.Name,
-		projectDir: p.Path, local: local, target: target,
+		projectDir: p.Path, local: filepath.Join(p.Path, strings.TrimSpace(ref.Source)), target: target,
 		build: strings.TrimSpace(ref.Build), excludes: ref.Excludes,
 		delete: ref.DeleteExtraneous, post: strings.TrimSpace(ref.Post),
 	}, nil
+}
+
+// checkDeploySource 在上传前检查本地内容目录（构建阶段可能才把它生成出来）。
+func checkDeploySource(plan *deployPlan) error {
+	fi, err := os.Stat(plan.local)
+	if err != nil || !fi.IsDir() {
+		return fmt.Errorf("本地内容必须是存在的目录：%s", plan.local)
+	}
+	return nil
+}
+
+// failDeployAt 把部署标记为在某个阶段失败（本地检查等非退出码原因）。
+func (a *App) failDeployAt(run *deployRun, step deployStep, reason string) {
+	run.step, run.status, run.ended = step, statusFailed, time.Now()
+	run.runErr = reason
+	a.notify("部署失败：" + reason)
 }
 
 // askDeploy 弹出「删除远端多余文件」的二次确认，确认后开始部署。
@@ -263,6 +276,10 @@ func (a *App) advanceDeploy(plan *deployPlan, run *deployRun, step deployStep) {
 			a.runDeployPrepare(plan, run)
 			return
 		case step == deploySync:
+			if err := checkDeploySource(plan); err != nil {
+				a.failDeployAt(run, deploySync, err.Error())
+				return
+			}
 			a.runDeploySync(plan, run)
 			return
 		default: // deployPost

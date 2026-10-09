@@ -221,19 +221,69 @@ func TestDeployRejectsNoRemoteDir(t *testing.T) {
 	}
 }
 
-// TestDeployRejectsMissingSource 验证本地内容不存在时拒绝启动。
-func TestDeployRejectsMissingSource(t *testing.T) {
+// TestDeployMissingSourceFailsBeforeSync 验证本地内容不存在时在上传前失败：
+// 构建与准备照常执行（构建命令常会生成上传内容），检查在它们之后。
+func TestDeployMissingSourceFailsBeforeSync(t *testing.T) {
 	runner, remote, sync := &fakeRunner{}, &fakeRemote{}, &fakeSync{}
 	app, pid, sid := deployTestApp(t, runner, remote, sync, config{})
 	app.store.Update(pid, func(p *store.Project) { p.Servers[0].Source = "nope" })
 
 	app.startDeploy(pid, sid)
 
-	if !strings.Contains(app.pending, "本地内容必须是存在的目录") {
-		t.Errorf("应提示本地内容非法：%q", app.pending)
+	run := deployRunOf(app, pid, sid)
+	if run.status != statusFailed || run.step != deploySync {
+		t.Fatalf("应停在上传前：%+v", run)
 	}
-	if runner.started+remote.started+sync.started != 0 {
-		t.Errorf("拒绝启动后不应执行任何阶段")
+	if runner.started != 1 || remote.started != 1 {
+		t.Errorf("构建与准备应先执行：runner=%d remote=%d", runner.started, remote.started)
+	}
+	if sync.started != 0 {
+		t.Errorf("本地内容不存在不应上传，得到 %d 次", sync.started)
+	}
+	if !strings.Contains(deployStatusText(run), "本地内容必须是存在的目录") {
+		t.Errorf("状态应说明原因：%q", deployStatusText(run))
+	}
+}
+
+// TestDeployPrepareFailureStops 验证准备阶段失败即停：不上传。
+func TestDeployPrepareFailureStops(t *testing.T) {
+	runner, sync := &fakeRunner{}, &fakeSync{}
+	remote := &fakeRemote{code: 1}
+	app, pid, sid := deployTestApp(t, runner, remote, sync, config{})
+	app.store.Update(pid, func(p *store.Project) { p.Servers[0].Build, p.Servers[0].Post = "", "" })
+
+	app.startDeploy(pid, sid)
+
+	run := deployRunOf(app, pid, sid)
+	if run.status != statusFailed || run.step != deployPrepare || run.code != 1 {
+		t.Fatalf("应停在准备失败：%+v", run)
+	}
+	if sync.started != 0 {
+		t.Errorf("准备失败不应上传，得到 %d 次", sync.started)
+	}
+	if !strings.Contains(app.pending, "部署失败：准备远端目录（退出码 1）") {
+		t.Errorf("应提示失败阶段：%q", app.pending)
+	}
+}
+
+// TestDeployPostFailure 验证发布阶段失败：上传已完成，状态停在发布。
+func TestDeployPostFailure(t *testing.T) {
+	runner, sync := &fakeRunner{}, &fakeSync{}
+	remote := &fakeRemote{codes: []int{0, 1}} // 建目录成功、发布失败
+	app, pid, sid := deployTestApp(t, runner, remote, sync, config{})
+	app.store.Update(pid, func(p *store.Project) { p.Servers[0].Build = "" })
+
+	app.startDeploy(pid, sid)
+
+	run := deployRunOf(app, pid, sid)
+	if run.status != statusFailed || run.step != deployPost || run.code != 1 {
+		t.Fatalf("应停在发布失败：%+v", run)
+	}
+	if sync.started != 1 {
+		t.Errorf("上传应已完成，得到 %d 次", sync.started)
+	}
+	if !strings.Contains(app.pending, "部署失败：发布（退出码 1）") {
+		t.Errorf("应提示失败阶段：%q", app.pending)
 	}
 }
 

@@ -48,6 +48,7 @@ func (f fakeProber) Probe(string) core.Info { return f.info }
 type fakeRemote struct {
 	lines    []string
 	code     int
+	codes    []int // 依次为每次 Start 的退出码；为空时用 code（用于按阶段区分结果）
 	stopped  bool
 	startErr error
 	hold     bool
@@ -75,7 +76,11 @@ func (f *fakeRemote) Start(target core.RemoteTarget, command string,
 		f.onExit = onExit
 		return fakeSession{stops: &f.stops}, nil
 	}
-	onExit(f.code, f.stopped)
+	code := f.code
+	if len(f.codes) > 0 {
+		code, f.codes = f.codes[0], f.codes[1:]
+	}
+	onExit(code, f.stopped)
 	return fakeSession{stops: &f.stops}, nil
 }
 
