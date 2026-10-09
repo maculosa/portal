@@ -77,8 +77,9 @@ func execArgv(argv []string, dir string, env []string,
 	return s, nil
 }
 
-// execRemote 在 Unix 上以本地进程组方式运行 ssh；停止即杀掉本地 ssh 进程组（断开连接）。
-func execRemote(argv []string, onLine func(line string), onExit func(code int, stopped bool)) (Session, error) {
+// execTool 在 Unix 上以本地进程组方式运行外部工具（ssh、rsync 等）：
+// 停止即杀掉本地进程组（对 ssh 是「断开连接」，对 rsync 是「中断传输」）。
+func execTool(argv []string, onLine func(line string), onExit func(code int, stopped bool)) (Session, error) {
 	return execArgv(argv, "", nil, onLine, onExit)
 }
 

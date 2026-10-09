@@ -63,7 +63,7 @@ type remoteRunner struct {
 func (r *remoteRunner) Start(target RemoteTarget, command string,
 	onLine func(line string), onExit func(code int, stopped bool)) (Session, error) {
 
-	return execRemote(sshArgv(r.path(), target, command), onLine, onExit)
+	return execTool(sshArgv(r.path(), target, command), onLine, onExit)
 }
 
 // path 返回 ssh 可执行文件；未注入时用 PATH 里的 ssh。
@@ -82,19 +82,29 @@ func (r *remoteRunner) path() string {
 // 远程命令行作为单个参数放在 `--` 之后，由远端登录 shell 解析，
 // 不经过本地 shell，避免二次转义。
 func sshArgv(ssh string, target RemoteTarget, command string) []string {
-	argv := []string{ssh}
+	argv := append([]string{ssh}, sshArgs(target)...)
+	return append(argv, "--", sshHost(target), remoteCommand(target.Dir, command))
+}
+
+// sshArgs 返回 ssh 的连接参数（不含可执行文件与目标）：端口与三项选项。
+// ssh 调用与 rsync 的 -e 共用，保证两条连接链路的语义一致。
+func sshArgs(target RemoteTarget) []string {
+	var args []string
 	if target.Port > 0 {
-		argv = append(argv, "-p", strconv.Itoa(target.Port))
+		args = append(args, "-p", strconv.Itoa(target.Port))
 	}
 	// BatchMode：需要密码或口令时立刻失败，而不是把界面挂在密码提示上；
 	// ConnectTimeout：主机不可达时快速失败；ServerAliveInterval：长任务保持连接。
-	argv = append(argv,
+	return append(args,
 		"-o", "BatchMode=yes",
 		"-o", "ConnectTimeout=10",
 		"-o", "ServerAliveInterval=30",
 	)
-	host := sshHost(target)
-	return append(argv, "--", host, remoteCommand(target.Dir, command))
+}
+
+// sshCommand 返回 rsync 的 -e 参数值：ssh 与它的连接参数拼成一条命令。
+func sshCommand(target RemoteTarget) string {
+	return strings.Join(append([]string{"ssh"}, sshArgs(target)...), " ")
 }
 
 // sshHost 返回 ssh 的目标写法：[<user>@]<host>。
