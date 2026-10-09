@@ -97,15 +97,15 @@ func TestDocsListLimit(t *testing.T) {
 		t.Skip("需要写入 2000 个文件")
 	}
 	dir := t.TempDir()
-	for i := 0; i < docScanLimit+10; i++ {
+	for i := 0; i < DocScanLimit+10; i++ {
 		writeDoc(t, dir, fmt.Sprintf("d%03d.md", i), "x")
 	}
 	docs, err := NewDocs().List(dir)
 	if err != nil {
 		t.Fatalf("List: %v", err)
 	}
-	if len(docs) != docScanLimit {
-		t.Fatalf("应截断到 %d 个，得到 %d", docScanLimit, len(docs))
+	if len(docs) != DocScanLimit {
+		t.Fatalf("应截断到 %d 个，得到 %d", DocScanLimit, len(docs))
 	}
 }
 

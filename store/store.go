@@ -109,6 +109,11 @@ func (s *Store) SetTaskPaneWidth(width float32) {
 	s.doc.Settings.TaskPaneWidth = width
 }
 
+// SetDocPaneWidth 记录文档页文件列表的宽度；0 表示回到默认值。
+func (s *Store) SetDocPaneWidth(width float32) {
+	s.doc.Settings.DocPaneWidth = width
+}
+
 // ByID 返回 ID 对应的项目指针，便于在原地读取字段。
 // 指针指向内部切片，在下一次 Add/Remove 之后可能失效，不要跨帧保存。
 func (s *Store) ByID(id string) (*Project, bool) {

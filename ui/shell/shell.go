@@ -38,18 +38,21 @@ type App struct {
 	prober core.Prober    // 项目探测
 	git    core.GitReader // 只读 git 查询
 	runner core.Runner    // 任务进程启停
+	docs   core.DocReader // 项目文档扫描与读写
 
 	win *mygo.Window // 窗口引用，创建后由 SetWindow 回填
 
 	query      string                 // 侧边栏搜索词
 	gitPaneW   float32                // Git 页分支面板宽度（可拖拽，退出时写回设置）
 	taskPaneW  float32                // 任务页列表宽度（可拖拽，退出时写回设置）
+	docPaneW   float32                // 文档页文件列表宽度（可拖拽，退出时写回设置）
 	probes     map[string]core.Info   // 项目 ID → 最近一次探测结果
 	probing    map[string]bool        // 项目 ID → 探测进行中
 	probeSeq   map[string]int         // 项目 ID → 探测代号，用于丢弃过期结果
 	gitStates  map[string]*gitState   // 项目 ID → Git 页状态
 	gitSeq     map[string]int         // 项目 ID → Git 加载代号，用于丢弃过期结果
 	taskStates map[string]*tasksState // 项目 ID → 任务页状态
+	docStates  map[string]*docsState  // 项目 ID → 文档页状态
 	pending    string                 // 待显示的一次性提示，下一帧作为 toast 显示
 	tagDraft   string                 // 标签输入框草稿
 	notes      notesDraft             // 备注编辑状态
@@ -72,6 +75,7 @@ type config struct {
 	prober    core.Prober
 	gitReader core.GitReader
 	runner    core.Runner
+	docs      core.DocReader
 	confirm   confirmFunc
 }
 
@@ -102,6 +106,9 @@ func newApp(s *store.Store, cfg config) *App {
 	if cfg.runner == nil {
 		cfg.runner = core.NewRunner()
 	}
+	if cfg.docs == nil {
+		cfg.docs = core.NewDocs()
+	}
 	return &App{
 		store:      s,
 		router:     ui.NewRouter(startPath(s)),
@@ -110,15 +117,18 @@ func newApp(s *store.Store, cfg config) *App {
 		prober:     cfg.prober,
 		git:        cfg.gitReader,
 		runner:     cfg.runner,
+		docs:       cfg.docs,
 		confirm:    cfg.confirm,
 		gitPaneW:   gitPaneWidth(s),
 		taskPaneW:  taskPaneWidth(s),
+		docPaneW:   docPaneWidth(s),
 		probes:     map[string]core.Info{},
 		probing:    map[string]bool{},
 		probeSeq:   map[string]int{},
 		gitStates:  map[string]*gitState{},
 		gitSeq:     map[string]int{},
 		taskStates: map[string]*tasksState{},
+		docStates:  map[string]*docsState{},
 		pending:    s.Warning(), // 启动期的非致命问题（如文件损坏已备份），首帧提示
 	}
 }
@@ -135,8 +145,10 @@ func (a *App) SetWindow(w *mygo.Window) {
 func (a *App) Flush() {
 	a.flushNotes()
 	a.stopAllTasks() // 不留残留的 dev server
+	a.flushDocsNow() // 未保存的文档草稿在退出前落盘
 	a.store.SetGitBranchWidth(a.gitPaneW)
 	a.store.SetTaskPaneWidth(a.taskPaneW)
+	a.store.SetDocPaneWidth(a.docPaneW)
 	_ = a.store.Save()
 }
 

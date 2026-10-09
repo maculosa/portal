@@ -59,6 +59,9 @@ func testApp(t *testing.T, cfg config) (*App, *store.Store) {
 	if cfg.runner == nil {
 		cfg.runner = &fakeRunner{}
 	}
+	if cfg.docs == nil {
+		cfg.docs = newFakeDocs(nil)
+	}
 	return newApp(s, cfg), s
 }
 

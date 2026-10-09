@@ -55,6 +55,8 @@ type Settings struct {
 	GitBranchWidth float32 `json:"gitBranchWidth,omitzero"`
 	// TaskPaneWidth 是任务页列表的宽度（DIP）；0 表示用默认值。
 	TaskPaneWidth float32 `json:"taskPaneWidth,omitzero"`
+	// DocPaneWidth 是文档页文件列表的宽度（DIP）；0 表示用默认值。
+	DocPaneWidth float32 `json:"docPaneWidth,omitzero"`
 }
 
 // Document 是 portal.json 的根结构。

@@ -14,7 +14,9 @@ import (
 // 文档扫描与读写的上限。
 const (
 	docSizeLimit = 1 << 20 // 单个 Markdown 文件可读写的字节上限（1 MiB）
-	docScanLimit = 2000    // 单次扫描返回的文件数上限
+	// DocScanLimit 是单次扫描返回的文件数上限。
+	// List 返回的数量等于它即表示被截断，调用方据此提示。
+	DocScanLimit = 2000
 )
 
 // ErrDocTooLarge 表示文件超过了可读写的上限。
@@ -70,7 +72,7 @@ type DocFile struct {
 type DocReader interface {
 	// List 递归扫描 root 下的 .md/.markdown，按相对路径升序返回。
 	// 跳过隐藏目录与 docIgnoreDirs，不跟随符号链接；
-	// 最多返回 docScanLimit 个（调用方以「数量等于上限」判断被截断）。
+	// 最多返回 DocScanLimit 个（调用方以「数量等于上限」判断被截断）。
 	// 只有 root 本身不可读时返回错误，单个子目录出错只跳过它。
 	List(root string) ([]Doc, error)
 	// Read 读取 root/rel：文件不存在时返回 os.ErrNotExist，
@@ -125,7 +127,7 @@ func (docReader) List(root string) ([]Doc, error) {
 			return nil
 		}
 		out = append(out, newDoc(filepath.ToSlash(rel), info))
-		if len(out) >= docScanLimit {
+		if len(out) >= DocScanLimit {
 			return fs.SkipAll
 		}
 		return nil
