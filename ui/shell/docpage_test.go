@@ -9,6 +9,7 @@ import (
 	"github.com/egoist/mygo/ui"
 
 	"portal/core"
+	"portal/store"
 )
 
 // docView 打开项目的文档页并返回无窗口测试器。
@@ -195,6 +196,52 @@ func TestDocPageMissingDir(t *testing.T) {
 	}
 	if tt.HasText("搜索文档…") {
 		t.Errorf("目录不存在时不应构建列表：%q", tt.Texts())
+	}
+}
+
+// TestDocPaneWidthPersisted 验证文件列表宽度拖拽后写回设置并在重启后恢复。
+func TestDocPaneWidthPersisted(t *testing.T) {
+	dir := t.TempDir()
+	s, err := store.Load(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	app := newApp(s, config{picker: fakePicker{}, opener: &fakeOpener{}, docs: newFakeDocs(nil)})
+	if app.docPaneW != defaultDocPaneWidth {
+		t.Fatalf("默认宽度应为 %v，得到 %v", defaultDocPaneWidth, app.docPaneW)
+	}
+
+	app.docPaneW = 340 // 模拟用户拖拽到更宽
+	app.Flush()
+
+	again, err := store.Load(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	restarted := newApp(again, config{picker: fakePicker{}, opener: &fakeOpener{}, docs: newFakeDocs(nil)})
+	if restarted.docPaneW != 340 {
+		t.Errorf("重启后应恢复宽度 340，得到 %v", restarted.docPaneW)
+	}
+}
+
+// TestDocPaneDrag 验证拖拽分隔条会改变文件列表宽度。
+func TestDocPaneDrag(t *testing.T) {
+	app, pid, _ := docsTestApp(t, map[string]string{"README.md": "# 说明"})
+	tt := docView(t, app, pid)
+
+	rect, ok := tt.Find("Divider")
+	if !ok {
+		t.Skip("该版本的分隔条未暴露辅助名称")
+	}
+	start := app.docPaneW
+	x, y := rect.X+rect.W/2, rect.Y+rect.H/2
+	tt.Press(x, y)
+	tt.Move(x+40, y)
+	tt.Move(x+80, y)
+	tt.Release(x+80, y)
+
+	if app.docPaneW <= start {
+		t.Errorf("向右拖拽后宽度应增大：%v → %v", start, app.docPaneW)
 	}
 }
 
