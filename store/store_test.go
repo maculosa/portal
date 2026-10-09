@@ -457,6 +457,89 @@ func TestRemotePaneWidthSetting(t *testing.T) {
 	}
 }
 
+// TestServerNotesAndPanelsRoundTrip 验证备注与面板随文档保存与恢复。
+func TestServerNotesAndPanelsRoundTrip(t *testing.T) {
+	dir := t.TempDir()
+	s, err := Load(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	srv := s.AddServer(Server{
+		Name:  "生产 web 1",
+		Host:  "dev-box",
+		Notes: "# 备注\n面板到期 2026-12",
+		Panels: []Panel{
+			{ID: NewID(), Kind: PanelKindBT, Label: "宝塔", URL: "http://1.2.3.4:8888/abc", Account: "admin"},
+			{ID: NewID(), Kind: PanelKind1Panel, URL: "https://1.2.3.4:9999/entrance"},
+		},
+	})
+	if err := s.Save(); err != nil {
+		t.Fatal(err)
+	}
+
+	again, err := Load(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got, ok := again.ServerByID(srv.ID)
+	if !ok {
+		t.Fatal("服务器未随文件恢复")
+	}
+	if got.Notes != "# 备注\n面板到期 2026-12" {
+		t.Errorf("备注不一致：%q", got.Notes)
+	}
+	if len(got.Panels) != 2 {
+		t.Fatalf("面板数量为 %d，期望 2：%+v", len(got.Panels), got.Panels)
+	}
+	if p := got.Panels[0]; p.ID == "" || p.Kind != PanelKindBT || p.Label != "宝塔" ||
+		p.URL != "http://1.2.3.4:8888/abc" || p.Account != "admin" {
+		t.Errorf("第一个面板不一致：%+v", p)
+	}
+	if p := got.Panels[1]; p.Kind != PanelKind1Panel || p.Label != "" || p.Account != "" {
+		t.Errorf("第二个面板不一致：%+v", p)
+	}
+}
+
+// TestServerNotesPanelsOmitEmpty 验证没有备注与面板时不写出对应键，
+// 面板的空字段同样省略。
+func TestServerNotesPanelsOmitEmpty(t *testing.T) {
+	dir := t.TempDir()
+	s, _ := Load(dir)
+	s.AddServer(Server{Name: "干净机", Host: "dev-box"})
+	if err := s.Save(); err != nil {
+		t.Fatal(err)
+	}
+	data, err := os.ReadFile(filepath.Join(dir, fileName))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, key := range []string{"notes", "panels"} {
+		if strings.Contains(string(data), key) {
+			t.Errorf("未设置的空字段不应写出 %q 键：%s", key, data)
+		}
+	}
+
+	// 只有类型与 ID 的面板：可空字段不应写出。
+	dir2 := t.TempDir()
+	s2, _ := Load(dir2)
+	s2.AddServer(Server{Name: "面板机", Host: "dev-box", Panels: []Panel{{ID: NewID(), Kind: PanelKindBT}}})
+	if err := s2.Save(); err != nil {
+		t.Fatal(err)
+	}
+	data2, err := os.ReadFile(filepath.Join(dir2, fileName))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(data2), "panels") || !strings.Contains(string(data2), PanelKindBT) {
+		t.Fatalf("面板应被写出：%s", data2)
+	}
+	for _, key := range []string{"label", "url", "account"} {
+		if strings.Contains(string(data2), key) {
+			t.Errorf("面板的空字段不应写出 %q 键：%s", key, data2)
+		}
+	}
+}
+
 // TestForwardCompatibleRead 验证更高版本的文件仍能读取，且缺失字段被补齐。
 func TestForwardCompatibleRead(t *testing.T) {
 	dir := t.TempDir()

@@ -49,7 +49,33 @@ type Server struct {
 	User string `json:"user,omitempty"`
 	// Dir 是默认远端工作目录，可为空。
 	Dir string `json:"dir,omitempty"`
+	// Notes 是备注文本（Markdown），可为空。
+	Notes string `json:"notes,omitempty"`
+	// Panels 是这台服务器上登记的管理面板（宝塔 / 1Panel 等），可为空切片。
+	// 面板的密码存在系统钥匙串里，不落盘。
+	Panels []Panel `json:"panels,omitempty"`
 }
+
+// Panel 是服务器上一个管理面板的登记信息；密码放在系统钥匙串里，不落盘。
+type Panel struct {
+	// ID 是稳定标识（NewID 生成），钥匙串以它定位密码。
+	ID string `json:"id"`
+	// Kind 是面板类型，存稳定代码（见 PanelKind* 常量）。
+	Kind string `json:"kind"`
+	// Label 是显示名；空时界面按 Kind 取默认名。
+	Label string `json:"label,omitempty"`
+	// URL 是面板地址（含端口与安全入口），可为空。
+	URL string `json:"url,omitempty"`
+	// Account 是面板登录账号，可为空。
+	Account string `json:"account,omitempty"`
+}
+
+// 面板类型：存进 JSON 的稳定值，界面负责中文显示。
+const (
+	PanelKindBT     = "bt"     // 宝塔面板
+	PanelKind1Panel = "1panel" // 1Panel
+	PanelKindOther  = "other"  // 其他面板
+)
 
 // ProjectServer 是项目对某台服务器的引用。
 type ProjectServer struct {
