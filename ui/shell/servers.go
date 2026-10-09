@@ -1,0 +1,350 @@
+package shell
+
+import (
+	"fmt"
+	"regexp"
+	"slices"
+	"strings"
+	"time"
+
+	"github.com/egoist/mygo"
+	"github.com/egoist/mygo/ui"
+
+	"portal/core"
+	"portal/store"
+)
+
+// 服务器页的参数与上限。
+const (
+	remoteMaxConcurrent    = 4                // 同一项目同时执行的远端命令数上限
+	remoteHistoryLimit     = 10               // 每台服务器保留的历史命令条数
+	remoteTestCommand      = "echo portal-ok" // 「测试连接」使用的固定命令
+	remoteTestTimeout      = 15 * time.Second // 「测试连接」的总超时（ssh 自身另有 ConnectTimeout）
+	defaultRemotePaneWidth = 240              // 引用列表默认宽度，可拖拽调整
+)
+
+// remoteTest 是一台服务器「测试连接」的最近一次结果（只在内存里，重启后清空）。
+type remoteTest struct {
+	running bool          // 正在测试
+	at      time.Time     // 完成时刻
+	elapsed time.Duration // 往返耗时
+	err     string        // 失败原因；空表示成功
+}
+
+// remoteState 是一个项目在「服务器」页签的状态。
+type remoteState struct {
+	selected string              // 当前选中的服务器 ID
+	cmd      string              // 命令输入
+	history  map[string][]string // 服务器 ID → 最近执行的命令（各 10 条，只在内存里）
+	runs     map[string]*execRun // 服务器 ID → 运行状态（含输出缓冲）
+	list     ui.ListState        // 引用列表
+	listRow  int                 // 列表选中行（每帧由 selected 推出）
+}
+
+// runFor 返回某台服务器的运行状态，必要时创建。
+func (s *remoteState) runFor(serverID string) *execRun {
+	if r := s.runs[serverID]; r != nil {
+		return r
+	}
+	r := &execRun{}
+	s.runs[serverID] = r
+	return r
+}
+
+// runningCount 返回正在执行的远端命令数。
+func (s *remoteState) runningCount() int {
+	n := 0
+	for _, r := range s.runs {
+		if r.status == statusRunning {
+			n++
+		}
+	}
+	return n
+}
+
+// remoteStateOf 返回项目的服务器页状态，必要时创建。
+func (a *App) remoteStateOf(id string) *remoteState {
+	if s := a.remoteStates[id]; s != nil {
+		return s
+	}
+	s := &remoteState{
+		history: map[string][]string{},
+		runs:    map[string]*execRun{},
+	}
+	a.remoteStates[id] = s
+	return s
+}
+
+// remotePaneWidth 返回设置里保存的引用列表宽度，未设置时用默认值。
+func remotePaneWidth(s *store.Store) float32 {
+	if w := s.Settings().RemotePaneWidth; w > 0 {
+		return w
+	}
+	return defaultRemotePaneWidth
+}
+
+// remoteTargetOf 构造远端执行目标：dir 非空时覆盖服务器默认目录（项目引用优先）。
+func remoteTargetOf(srv *store.Server, dir string) core.RemoteTarget {
+	if dir == "" {
+		dir = srv.Dir
+	}
+	return core.RemoteTarget{Host: srv.Host, Port: srv.Port, User: srv.User, Dir: dir}
+}
+
+// projectRefOf 返回项目对某台服务器的引用。
+func projectRefOf(p *store.Project, serverID string) (store.ProjectServer, bool) {
+	for _, ref := range p.Servers {
+		if ref.ServerID == serverID {
+			return ref, true
+		}
+	}
+	return store.ProjectServer{}, false
+}
+
+// runRemote 在项目引用的某台服务器上执行命令：
+// 危险命令先二次确认，同一台服务器重复运行被忽略，并发上限 remoteMaxConcurrent。
+func (a *App) runRemote(projectID, serverID string) {
+	s := a.remoteStateOf(projectID)
+	command := strings.TrimSpace(s.cmd)
+	if command == "" {
+		return // 空命令：按钮禁用，回车也走这里
+	}
+	if run := s.runs[serverID]; run != nil && run.status == statusRunning {
+		return // 同一台服务器已在运行
+	}
+	if _, ok := a.remoteTargetFor(projectID, serverID); !ok {
+		return
+	}
+	if s.runningCount() >= remoteMaxConcurrent {
+		a.notify(fmt.Sprintf("同时执行的远端命令已达上限 %d", remoteMaxConcurrent))
+		return
+	}
+	if isDangerousCommand(command) {
+		a.askRunRemote(projectID, serverID, command)
+		return
+	}
+	a.startRemoteRun(projectID, serverID, command)
+}
+
+// remoteTargetFor 返回项目在某台服务器上的执行目标；
+// 服务器已删除或项目未引用时返回 false。
+func (a *App) remoteTargetFor(projectID, serverID string) (core.RemoteTarget, bool) {
+	p, ok := a.store.ByID(projectID)
+	if !ok {
+		return core.RemoteTarget{}, false
+	}
+	ref, ok := projectRefOf(p, serverID)
+	if !ok {
+		return core.RemoteTarget{}, false
+	}
+	srv, ok := a.store.ServerByID(serverID)
+	if !ok {
+		return core.RemoteTarget{}, false
+	}
+	return remoteTargetOf(srv, ref.Dir), true
+}
+
+// askRunRemote 弹出危险命令的二次确认，确认后执行、取消则既不执行也不写入历史。
+// 系统对话框会阻塞到用户作答，因此在后台协程里弹出；测试可注入 confirm 同步替换。
+func (a *App) askRunRemote(projectID, serverID, command string) {
+	name := serverID
+	if srv, ok := a.store.ServerByID(serverID); ok {
+		name = srv.Name
+	}
+	title := "在 " + name + " 上执行危险命令？"
+	message := "命令：" + command + "\n\n这条命令可能造成破坏，确认执行吗？"
+	if a.confirm != nil {
+		if a.confirm(title, message) {
+			a.startRemoteRun(projectID, serverID, command)
+		}
+		return
+	}
+	var confirmed bool
+	a.asyncRun(func() error {
+		result, err := mygo.Dialog.Message(mygo.MessageOptions{
+			Parent:        a.win,
+			Type:          mygo.MessageWarning,
+			Title:         title,
+			Message:       message,
+			Buttons:       []string{"执行", "取消"},
+			DefaultButton: 1, // Enter 落在「取消」，默认不误执行
+			CancelButton:  1,
+		})
+		if err != nil {
+			return err
+		}
+		confirmed = result.Button == 0
+		return nil
+	}, func(err error) {
+		switch {
+		case err != nil:
+			a.notify("无法显示确认对话框：" + err.Error())
+		case confirmed:
+			a.startRemoteRun(projectID, serverID, command)
+		}
+	})
+}
+
+// startRemoteRun 真正启动一次远端执行并写入历史。
+func (a *App) startRemoteRun(projectID, serverID, command string) {
+	target, ok := a.remoteTargetFor(projectID, serverID)
+	if !ok {
+		return
+	}
+	s := a.remoteStateOf(projectID)
+	run := s.runFor(serverID)
+	err := a.startExecRun(run, command, func(onLine func(string), onExit func(int, bool)) (core.Session, error) {
+		return a.remote.Start(target, command, onLine, onExit)
+	})
+	if err != nil {
+		a.notify("启动远端命令失败：" + err.Error())
+		return
+	}
+	s.selected = serverID
+	pushRemoteHistory(s, serverID, command)
+}
+
+// stopRemote 断开某台服务器上的执行；未在运行时是空操作。
+func (a *App) stopRemote(projectID, serverID string) {
+	s := a.remoteStateOf(projectID)
+	if run := s.runs[serverID]; run != nil && run.session != nil {
+		run.session.Stop()
+		a.notify("已断开连接，远端进程可能仍在运行")
+	}
+}
+
+// clearRemoteOutput 清空某台服务器的输出缓冲。
+func (a *App) clearRemoteOutput(projectID, serverID string) {
+	a.remoteStateOf(projectID).runFor(serverID).out.reset()
+}
+
+// copyRemoteOutput 把某台服务器的整段输出复制到剪贴板；没有输出时提示。
+func (a *App) copyRemoteOutput(c *ui.Context, projectID, serverID string) {
+	run := a.remoteStateOf(projectID).runs[serverID]
+	text := ""
+	if run != nil {
+		text = run.out.text()
+	}
+	if text == "" {
+		a.notify("没有可复制的输出")
+		return
+	}
+	c.WriteClipboard(text)
+	a.notify("已复制输出到剪贴板")
+}
+
+// pushRemoteHistory 记录一条执行过的命令：去重后置顶，最多保留 remoteHistoryLimit 条。
+func pushRemoteHistory(s *remoteState, serverID, command string) {
+	h := slices.DeleteFunc(s.history[serverID], func(c string) bool { return c == command })
+	h = append([]string{command}, h...)
+	if len(h) > remoteHistoryLimit {
+		h = h[:remoteHistoryLimit]
+	}
+	s.history[serverID] = h
+}
+
+// testConnection 在远端跑固定命令并记录往返耗时；结果只存在内存里。
+// 同一台服务器重复触发被忽略；超时或退出码非 0 都记为失败原因。
+func (a *App) testConnection(serverID string) {
+	srv, ok := a.store.ServerByID(serverID)
+	if !ok {
+		return
+	}
+	if t := a.remoteTests[serverID]; t != nil && t.running {
+		return
+	}
+	target := remoteTargetOf(srv, "")
+	a.remoteTests[serverID] = &remoteTest{running: true}
+
+	var (
+		elapsed time.Duration
+		fail    string
+	)
+	a.asyncRun(func() error {
+		started := time.Now()
+		done := make(chan string, 1) // 失败说明；空串表示成功
+		session, err := a.remote.Start(target, remoteTestCommand,
+			func(string) {}, // 输出不展示，只看往返与退出码
+			func(code int, stopped bool) {
+				if code == 0 {
+					done <- ""
+					return
+				}
+				done <- fmt.Sprintf("退出码 %d", code)
+			})
+		if err != nil {
+			return err
+		}
+		select {
+		case fail = <-done:
+		case <-time.After(remoteTestTimeout):
+			session.Stop()
+			fail = "超时未响应"
+		}
+		elapsed = time.Since(started)
+		return nil
+	}, func(err error) {
+		if err != nil {
+			fail = err.Error()
+		}
+		a.remoteTests[serverID] = &remoteTest{at: time.Now(), elapsed: elapsed, err: fail}
+		if fail == "" {
+			a.notify("连接正常 · " + elapsedText(elapsed))
+			return
+		}
+		a.notify("连接失败：" + fail + "。确认 ssh 免密可用，或用「在终端中打开」输密码")
+	})
+}
+
+// openServerTerminal 在终端新窗口里打开到该服务器的 ssh 会话（可输密码、可交互）。
+func (a *App) openServerTerminal(serverID string) {
+	srv, ok := a.store.ServerByID(serverID)
+	if !ok {
+		return
+	}
+	if err := a.sshTerminal.OpenSSH(remoteTargetOf(srv, "")); err != nil {
+		a.notify("打开终端失败：" + err.Error())
+	}
+}
+
+// stopRemotes 断开指定项目里正在执行的远端命令。
+func (a *App) stopRemotes(projectID string) {
+	s := a.remoteStates[projectID]
+	if s == nil {
+		return
+	}
+	for _, run := range s.runs {
+		if run.session != nil {
+			run.session.Stop()
+		}
+	}
+}
+
+// stopAllRemotes 断开所有项目里正在执行的远端命令（退出应用前调用）。
+func (a *App) stopAllRemotes() {
+	for id := range a.remoteStates {
+		a.stopRemotes(id)
+	}
+}
+
+// dangerousPatterns 命中的命令在执行前需要二次确认。
+var dangerousPatterns = []*regexp.Regexp{
+	regexp.MustCompile(`\brm\s+-[a-z]*[rf]`),     // rm -rf、rm -f、rm -r
+	regexp.MustCompile(`\bmkfs(\.[a-z0-9]+)?\b`), // mkfs、mkfs.ext4
+	regexp.MustCompile(`\bdd\b`),                 // dd 裸写设备
+	regexp.MustCompile(`\btruncate\b`),
+	regexp.MustCompile(`\bshutdown\b`),
+	regexp.MustCompile(`\breboot\b`),
+	regexp.MustCompile(`\bkill\s+-9\b`),
+	regexp.MustCompile(`\bsystemctl\s+(stop|restart|disable)\b`),
+}
+
+// isDangerousCommand 报告命令是否命中危险模式。
+func isDangerousCommand(command string) bool {
+	for _, re := range dangerousPatterns {
+		if re.MatchString(command) {
+			return true
+		}
+	}
+	return false
+}

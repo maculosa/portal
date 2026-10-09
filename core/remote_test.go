@@ -173,6 +173,22 @@ func TestRemoteStopKillsGroup(t *testing.T) {
 	}
 }
 
+// TestSSHTerminalArgv 验证「在终端中打开」构造的 wezterm 参数。
+func TestSSHTerminalArgv(t *testing.T) {
+	var got []string
+	term := &sshTerminal{launch: func(name string, args ...string) error {
+		got = append([]string{name}, args...)
+		return nil
+	}}
+	if err := term.OpenSSH(RemoteTarget{Host: "10.0.0.8", Port: 2222, User: "deploy"}); err != nil {
+		t.Fatalf("OpenSSH: %v", err)
+	}
+	want := []string{"wezterm", "start", "--", "ssh", "-p", "2222", "deploy@10.0.0.8"}
+	if !slices.Equal(got, want) {
+		t.Errorf("参数为 %q，期望 %q", got, want)
+	}
+}
+
 // TestRemoteStartError 验证 ssh 无法启动时错误向上传递。
 func TestRemoteStartError(t *testing.T) {
 	runner := &remoteRunner{sshPath: filepath.Join(t.TempDir(), "不存在的-ssh")}

@@ -29,6 +29,30 @@ type RemoteRunner interface {
 // NewRemote 返回经系统 ssh 执行的 RemoteRunner。
 func NewRemote() RemoteRunner { return &remoteRunner{} }
 
+// SSHTerminal 在终端窗口里打开一条可交互的 ssh 会话（可输密码、适合调试）。
+type SSHTerminal interface {
+	// OpenSSH 在终端新窗口里执行 ssh [-p <port>] [<user>@]<host>；
+	// 分离启动（不等待窗口结束），启动失败返回错误。
+	OpenSSH(target RemoteTarget) error
+}
+
+// NewSSHTerminal 返回用 WezTerm 打开 ssh 会话的 SSHTerminal。
+func NewSSHTerminal() SSHTerminal { return &sshTerminal{launch: execStart} }
+
+// sshTerminal 是 SSHTerminal 的生产实现：wezterm start -- ssh ...
+type sshTerminal struct {
+	launch starter // 驻留程序的分离启动，生产为 execStart（说明见 open.go）
+}
+
+// OpenSSH 见 SSHTerminal 接口说明。
+func (t *sshTerminal) OpenSSH(target RemoteTarget) error {
+	argv := []string{"start", "--", "ssh"}
+	if target.Port > 0 {
+		argv = append(argv, "-p", strconv.Itoa(target.Port))
+	}
+	return t.launch("wezterm", append(argv, sshHost(target))...)
+}
+
 // remoteRunner 用 `ssh` 在远端执行命令；凭据完全交给系统 ssh（密钥、agent、config）。
 type remoteRunner struct {
 	// sshPath 是 ssh 可执行文件路径；空表示用 PATH 里的 ssh。测试注入假脚本时使用。
@@ -69,11 +93,16 @@ func sshArgv(ssh string, target RemoteTarget, command string) []string {
 		"-o", "ConnectTimeout=10",
 		"-o", "ServerAliveInterval=30",
 	)
-	host := target.Host
-	if target.User != "" {
-		host = target.User + "@" + host
-	}
+	host := sshHost(target)
 	return append(argv, "--", host, remoteCommand(target.Dir, command))
+}
+
+// sshHost 返回 ssh 的目标写法：[<user>@]<host>。
+func sshHost(target RemoteTarget) string {
+	if target.User == "" {
+		return target.Host
+	}
+	return target.User + "@" + target.Host
 }
 
 // remoteCommand 把远端目录与命令拼成一条交给远端登录 shell 解析的命令行。

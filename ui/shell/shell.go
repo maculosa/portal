@@ -36,30 +36,35 @@ type App struct {
 	store  *store.Store // 数据与持久化
 	router *ui.Router   // 导航：路由路径即状态
 
-	picker core.Picker    // 选择本地文件夹
-	opener core.Opener    // 在外部程序中打开
-	prober core.Prober    // 项目探测
-	git    core.GitReader // 只读 git 查询
-	runner core.Runner    // 任务进程启停
-	docs   core.DocReader // 项目文档扫描与读写
+	picker      core.Picker       // 选择本地文件夹
+	opener      core.Opener       // 在外部程序中打开
+	prober      core.Prober       // 项目探测
+	git         core.GitReader    // 只读 git 查询
+	runner      core.Runner       // 任务进程启停
+	docs        core.DocReader    // 项目文档扫描与读写
+	remote      core.RemoteRunner // 远端命令执行（经系统 ssh）
+	sshTerminal core.SSHTerminal  // 在终端中打开 ssh 会话
 
 	win *mygo.Window // 窗口引用，创建后由 SetWindow 回填
 
-	query      string                 // 侧边栏搜索词
-	gitPaneW   float32                // Git 页分支面板宽度（可拖拽，退出时写回设置）
-	taskPaneW  float32                // 任务页列表宽度（可拖拽，退出时写回设置）
-	docPaneW   float32                // 文档页文件列表宽度（可拖拽，退出时写回设置）
-	probes     map[string]core.Info   // 项目 ID → 最近一次探测结果
-	probing    map[string]bool        // 项目 ID → 探测进行中
-	probeSeq   map[string]int         // 项目 ID → 探测代号，用于丢弃过期结果
-	gitStates  map[string]*gitState   // 项目 ID → Git 页状态
-	gitSeq     map[string]int         // 项目 ID → Git 加载代号，用于丢弃过期结果
-	taskStates map[string]*tasksState // 项目 ID → 任务页状态
-	docStates  map[string]*docsState  // 项目 ID → 文档页状态
-	pending    string                 // 待显示的一次性提示，下一帧作为 toast 显示
-	tagDraft   string                 // 标签输入框草稿
-	notes      notesDraft             // 备注编辑状态
-	confirm    confirmFunc            // 二次确认（测试注入以避免弹出真实对话框）
+	query        string                  // 侧边栏搜索词
+	gitPaneW     float32                 // Git 页分支面板宽度（可拖拽，退出时写回设置）
+	taskPaneW    float32                 // 任务页列表宽度（可拖拽，退出时写回设置）
+	docPaneW     float32                 // 文档页文件列表宽度（可拖拽，退出时写回设置）
+	remotePaneW  float32                 // 服务器页引用列表宽度（可拖拽，退出时写回设置）
+	probes       map[string]core.Info    // 项目 ID → 最近一次探测结果
+	probing      map[string]bool         // 项目 ID → 探测进行中
+	probeSeq     map[string]int          // 项目 ID → 探测代号，用于丢弃过期结果
+	gitStates    map[string]*gitState    // 项目 ID → Git 页状态
+	gitSeq       map[string]int          // 项目 ID → Git 加载代号，用于丢弃过期结果
+	taskStates   map[string]*tasksState  // 项目 ID → 任务页状态
+	docStates    map[string]*docsState   // 项目 ID → 文档页状态
+	remoteStates map[string]*remoteState // 项目 ID → 服务器页状态
+	remoteTests  map[string]*remoteTest  // 服务器 ID → 最近一次连接测试（只在内存里）
+	pending      string                  // 待显示的一次性提示，下一帧作为 toast 显示
+	tagDraft     string                  // 标签输入框草稿
+	notes        notesDraft              // 备注编辑状态
+	confirm      confirmFunc             // 二次确认（测试注入以避免弹出真实对话框）
 }
 
 // notesDraft 是备注编辑区的状态。
@@ -73,13 +78,15 @@ type notesDraft struct {
 
 // config 组装 App 时可替换的依赖；零值表示使用系统实现。
 type config struct {
-	picker    core.Picker
-	opener    core.Opener
-	prober    core.Prober
-	gitReader core.GitReader
-	runner    core.Runner
-	docs      core.DocReader
-	confirm   confirmFunc
+	picker      core.Picker
+	opener      core.Opener
+	prober      core.Prober
+	gitReader   core.GitReader
+	runner      core.Runner
+	docs        core.DocReader
+	remote      core.RemoteRunner
+	sshTerminal core.SSHTerminal
+	confirm     confirmFunc
 }
 
 // New 加载 dir 下的数据并组装应用（生产入口）。
@@ -112,27 +119,38 @@ func newApp(s *store.Store, cfg config) *App {
 	if cfg.docs == nil {
 		cfg.docs = core.NewDocs()
 	}
+	if cfg.remote == nil {
+		cfg.remote = core.NewRemote()
+	}
+	if cfg.sshTerminal == nil {
+		cfg.sshTerminal = core.NewSSHTerminal()
+	}
 	return &App{
-		store:      s,
-		router:     ui.NewRouter(startPath(s)),
-		picker:     cfg.picker,
-		opener:     cfg.opener,
-		prober:     cfg.prober,
-		git:        cfg.gitReader,
-		runner:     cfg.runner,
-		docs:       cfg.docs,
-		confirm:    cfg.confirm,
-		gitPaneW:   gitPaneWidth(s),
-		taskPaneW:  taskPaneWidth(s),
-		docPaneW:   docPaneWidth(s),
-		probes:     map[string]core.Info{},
-		probing:    map[string]bool{},
-		probeSeq:   map[string]int{},
-		gitStates:  map[string]*gitState{},
-		gitSeq:     map[string]int{},
-		taskStates: map[string]*tasksState{},
-		docStates:  map[string]*docsState{},
-		pending:    s.Warning(), // 启动期的非致命问题（如文件损坏已备份），首帧提示
+		store:        s,
+		router:       ui.NewRouter(startPath(s)),
+		picker:       cfg.picker,
+		opener:       cfg.opener,
+		prober:       cfg.prober,
+		git:          cfg.gitReader,
+		runner:       cfg.runner,
+		docs:         cfg.docs,
+		remote:       cfg.remote,
+		sshTerminal:  cfg.sshTerminal,
+		confirm:      cfg.confirm,
+		gitPaneW:     gitPaneWidth(s),
+		taskPaneW:    taskPaneWidth(s),
+		docPaneW:     docPaneWidth(s),
+		remotePaneW:  remotePaneWidth(s),
+		probes:       map[string]core.Info{},
+		probing:      map[string]bool{},
+		probeSeq:     map[string]int{},
+		gitStates:    map[string]*gitState{},
+		gitSeq:       map[string]int{},
+		taskStates:   map[string]*tasksState{},
+		docStates:    map[string]*docsState{},
+		remoteStates: map[string]*remoteState{},
+		remoteTests:  map[string]*remoteTest{},
+		pending:      s.Warning(), // 启动期的非致命问题（如文件损坏已备份），首帧提示
 	}
 }
 
@@ -147,11 +165,13 @@ func (a *App) SetWindow(w *mygo.Window) {
 // Flush 把内存中的变更落盘（退出前调用）；失败静默，避免阻断退出流程。
 func (a *App) Flush() {
 	a.flushNotes()
-	a.stopAllTasks() // 不留残留的 dev server
-	a.flushDocsNow() // 未保存的文档草稿在退出前落盘
+	a.stopAllTasks()   // 不留残留的 dev server
+	a.stopAllRemotes() // 不留残留的 ssh 连接
+	a.flushDocsNow()   // 未保存的文档草稿在退出前落盘
 	a.store.SetGitBranchWidth(a.gitPaneW)
 	a.store.SetTaskPaneWidth(a.taskPaneW)
 	a.store.SetDocPaneWidth(a.docPaneW)
+	a.store.SetRemotePaneWidth(a.remotePaneW)
 	_ = a.store.Save()
 }
 

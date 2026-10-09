@@ -43,6 +43,61 @@ type fakeProber struct{ info core.Info }
 // Probe 返回预设结果。
 func (f fakeProber) Probe(string) core.Info { return f.info }
 
+// fakeRemote 是同步的假 RemoteRunner：Start 立即回调脚本化的输出；
+// hold 为真时不回调退出，交给测试用 finish 触发（用于观察运行中状态）。
+type fakeRemote struct {
+	lines    []string
+	code     int
+	stopped  bool
+	startErr error
+	hold     bool
+
+	calls   []core.RemoteTarget // 每次 Start 的目标
+	cmds    []string            // 每次 Start 的命令
+	stops   int                 // Stop 调用次数
+	onExit  func(code int, stopped bool)
+	started int
+}
+
+// Start 记录调用并按脚本回调输出与退出。
+func (f *fakeRemote) Start(target core.RemoteTarget, command string,
+	onLine func(string), onExit func(code int, stopped bool)) (core.Session, error) {
+	f.calls = append(f.calls, target)
+	f.cmds = append(f.cmds, command)
+	f.started++
+	if f.startErr != nil {
+		return nil, f.startErr
+	}
+	for _, line := range f.lines {
+		onLine(line)
+	}
+	if f.hold {
+		f.onExit = onExit
+		return fakeSession{stops: &f.stops}, nil
+	}
+	onExit(f.code, f.stopped)
+	return fakeSession{stops: &f.stops}, nil
+}
+
+// finish 触发等待中的退出回调。
+func (f *fakeRemote) finish(code int, stopped bool) {
+	if f.onExit != nil {
+		f.onExit(code, stopped)
+	}
+}
+
+// fakeSSHTerminal 记录「在终端中打开」的调用。
+type fakeSSHTerminal struct {
+	calls []core.RemoteTarget
+	err   error
+}
+
+// OpenSSH 记录一次打开调用，并按需返回错误。
+func (f *fakeSSHTerminal) OpenSSH(target core.RemoteTarget) error {
+	f.calls = append(f.calls, target)
+	return f.err
+}
+
 // testApp 构造使用临时数据目录与假依赖的应用。
 func testApp(t *testing.T, cfg config) (*App, *store.Store) {
 	t.Helper()
@@ -61,6 +116,12 @@ func testApp(t *testing.T, cfg config) (*App, *store.Store) {
 	}
 	if cfg.docs == nil {
 		cfg.docs = newFakeDocs(nil)
+	}
+	if cfg.remote == nil {
+		cfg.remote = &fakeRemote{}
+	}
+	if cfg.sshTerminal == nil {
+		cfg.sshTerminal = &fakeSSHTerminal{}
 	}
 	return newApp(s, cfg), s
 }
