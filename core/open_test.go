@@ -42,6 +42,24 @@ func TestOpenCommands(t *testing.T) {
 	}
 }
 
+// TestOpenURL 验证面板地址用系统默认浏览器打开。
+func TestOpenURL(t *testing.T) {
+	var got []string
+	o := &opener{
+		editor: "code",
+		run: func(_ context.Context, name string, args ...string) ([]byte, error) {
+			got = append([]string{name}, args...)
+			return nil, nil
+		},
+	}
+	if err := o.Open(KindURL, "http://1.2.3.4:8888/abc"); err != nil {
+		t.Fatalf("Open: %v", err)
+	}
+	if want := []string{"open", "http://1.2.3.4:8888/abc"}; !slices.Equal(got, want) {
+		t.Errorf("命令为 %v，期望 %v", got, want)
+	}
+}
+
 // TestOpenTerminalIsDetached 验证终端用分离启动：不经过等待式执行，
 // 避免驻留的 wezterm 被超时杀掉、连带关闭刚打开的窗口。
 func TestOpenTerminalIsDetached(t *testing.T) {

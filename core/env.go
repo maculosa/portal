@@ -21,6 +21,7 @@ const (
 	KindFinder   OpenKind = "finder"   // 在文件管理器中显示
 	KindTerminal OpenKind = "terminal" // 在终端中打开目录
 	KindEditor   OpenKind = "editor"   // 用配置的编辑器命令打开
+	KindURL      OpenKind = "url"      // 用系统默认浏览器打开链接（面板地址等）
 )
 
 // Picker 选择本地文件夹，生产实现包装系统的目录选择对话框。

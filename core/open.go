@@ -32,11 +32,12 @@ func NewOpener(editor string) Opener {
 //   - KindFinder：在文件管理器中显示（macOS：open）
 //   - KindTerminal：在该目录打开 WezTerm（wezterm start --cwd <path>）
 //   - KindEditor：用配置的编辑器命令打开
+//   - KindURL：用系统默认浏览器打开链接（macOS：open <url>）
 //
 // 命令启动失败（如程序未安装）返回错误，调用方应提示用户。
 func (o *opener) Open(kind OpenKind, path string) error {
 	switch kind {
-	case KindFinder:
+	case KindFinder, KindURL:
 		return o.runShort("open", path)
 	case KindEditor:
 		return o.runShort(o.editor, path)
