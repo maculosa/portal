@@ -40,7 +40,9 @@ func (a *App) projectPage(c *ui.Context, r *ui.Route, id, tab string) {
 		a.taskPage(c, p) // 任务页自己管理滚动：任务列表与输出面板各自滚动
 	case tabNames[2]:
 		a.gitPage(c, p) // Git 页自己管理滚动：分支面板与提交表各自滚动
-	case tabNames[3]:
+	case tabNames[docTabIndex]:
+		a.docPage(c, p) // 文档页自己管理滚动：文件列表与预览各自滚动
+	case tabNames[4]:
 		ui.Scroll(c).Grow(1).Padding(20, 28, 24).Gap(16).Children(func() { serversPage(c) })
 	default:
 		ui.Scroll(c).Grow(1).Padding(20, 28, 24).Gap(16).Children(func() { a.overview(c, p) })

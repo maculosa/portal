@@ -1,0 +1,203 @@
+package shell
+
+import (
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/egoist/mygo/ui"
+
+	"portal/core"
+)
+
+// docView 打开项目的文档页并返回无窗口测试器。
+func docView(t *testing.T, app *App, id string) *ui.Tester {
+	t.Helper()
+	app.router.Push(projectRoute(id, tabNames[docTabIndex]))
+	return ui.NewTester(app.View, 1100, 720)
+}
+
+// TestDocPageListsAndPreviews 验证文件列表按目录分组，点选后预览渲染。
+func TestDocPageListsAndPreviews(t *testing.T) {
+	app, pid, _ := docsTestApp(t, map[string]string{
+		"README.md":      "# 项目说明",
+		"docs/design.md": "# 设计要点\n\n正文段落\n\n- 第一项\n- 第二项\n\n```go\nfunc main() {}\n```\n\n> 引用一行\n\n---\n\n[链接](https://example.com)",
+	})
+	tt := docView(t, app, pid)
+
+	if !tt.HasText("README.md") || !tt.HasText("docs/design.md") {
+		t.Fatalf("列表应显示两个文件：%q", tt.Texts())
+	}
+	if !tt.HasText("根") || !tt.HasText("docs") {
+		t.Errorf("列表应按目录分组：%q", tt.Texts())
+	}
+	if !tt.HasText("共 2 个文件") {
+		t.Errorf("底部应有文件数说明：%q", tt.Texts())
+	}
+
+	if err := tt.Click("design.md"); err != nil {
+		t.Fatalf("点选文件：%v", err)
+	}
+	for _, want := range []string{"设计要点", "正文段落", "第一项", "第二项", "func main() {}", "引用一行"} {
+		if !tt.HasText(want) {
+			t.Errorf("预览应显示 %q：%q", want, tt.Texts())
+		}
+	}
+	if !tt.HasText("已保存") {
+		t.Errorf("刚打开应为已保存状态：%q", tt.Texts())
+	}
+}
+
+// TestDocPageFilter 验证过滤框按相对路径过滤。
+func TestDocPageFilter(t *testing.T) {
+	app, pid, _ := docsTestApp(t, map[string]string{
+		"README.md":      "# 说明",
+		"docs/design.md": "# 设计",
+	})
+	tt := docView(t, app, pid)
+	if err := tt.Click("搜索文档"); err != nil {
+		t.Fatalf("聚焦过滤框：%v", err)
+	}
+	tt.Type("design")
+
+	if tt.HasText("README.md") {
+		t.Errorf("被过滤掉的文件不应显示：%q", tt.Texts())
+	}
+	if !tt.HasText("docs/design.md") {
+		t.Errorf("命中的文件应显示：%q", tt.Texts())
+	}
+}
+
+// TestDocPageEditAndSave 验证切到编辑、输入后自动落盘。
+func TestDocPageEditAndSave(t *testing.T) {
+	app, pid, docs := docsTestApp(t, map[string]string{"a.md": "# 旧标题"})
+	tt := docView(t, app, pid)
+	if err := tt.Click("a.md"); err != nil {
+		t.Fatalf("点选文件：%v", err)
+	}
+	if err := tt.Click("编辑"); err != nil {
+		t.Fatalf("切到编辑：%v", err)
+	}
+	if _, ok := tt.Find("文档编辑区"); !ok {
+		t.Fatalf("编辑态应显示编辑区：%q", tt.Texts())
+	}
+
+	if err := tt.Click("文档编辑区"); err != nil {
+		t.Fatalf("聚焦编辑区：%v", err)
+	}
+	tt.Type("新")
+	state := app.docStateOf(pid)
+	if !state.dirty || !tt.HasText("未保存") {
+		t.Fatalf("输入后应显示未保存：dirty=%v %q", state.dirty, tt.Texts())
+	}
+
+	state.at = time.Now().Add(-time.Second) // 模拟已静置超过防抖时间
+	tt.Frame()
+	if len(docs.writes) != 1 || !strings.HasPrefix(docs.writes[0], "a.md|") {
+		t.Fatalf("静置后应落盘：%v", docs.writes)
+	}
+	if !tt.HasText("已保存") {
+		t.Errorf("落盘后应回到已保存：%q", tt.Texts())
+	}
+}
+
+// TestDocPageConflictRow 验证冲突说明与「覆盖」。
+func TestDocPageConflictRow(t *testing.T) {
+	app, pid, docs := docsTestApp(t, map[string]string{"a.md": "打开时"})
+	tt := docView(t, app, pid)
+	if err := tt.Click("a.md"); err != nil {
+		t.Fatalf("点选文件：%v", err)
+	}
+	state := app.docStateOf(pid)
+	state.draft = "我的改动"
+	state.dirty = true
+	docs.change("a.md", "外部改动")
+	app.flushDocDraft(pid)
+	tt.Frame()
+
+	if !tt.HasText("磁盘上的文件已被外部修改") || !tt.HasText("磁盘已被修改") {
+		t.Fatalf("应显示冲突说明与状态：%q", tt.Texts())
+	}
+	if err := tt.Click("覆盖"); err != nil {
+		t.Fatalf("点击覆盖：%v", err)
+	}
+	if state.conflict {
+		t.Error("覆盖后不应仍处于冲突")
+	}
+	if got := docs.files["a.md"].content; got != "我的改动" {
+		t.Errorf("覆盖后磁盘内容为 %q", got)
+	}
+	if _, ok := tt.Find("覆盖"); ok {
+		t.Errorf("覆盖后不应再有覆盖按钮：%q", tt.Texts())
+	}
+	if !tt.HasText("已保存") {
+		t.Errorf("覆盖后应显示已保存：%q", tt.Texts())
+	}
+}
+
+// TestDocPageStates 验证空项目、扫描失败、超大文件与空文件的提示。
+func TestDocPageStates(t *testing.T) {
+	// 没有 Markdown 文件
+	app, pid, _ := docsTestApp(t, nil)
+	tt := docView(t, app, pid)
+	if !tt.HasText("这个项目里没有 Markdown 文件") {
+		t.Errorf("空项目应有空态提示：%q", tt.Texts())
+	}
+	if !tt.HasText("还没有选中文档") {
+		t.Errorf("右侧应提示选中文档：%q", tt.Texts())
+	}
+
+	// 扫描失败
+	app2, pid2, docs2 := docsTestApp(t, nil)
+	docs2.listErr = core.ErrDocTooLarge // 任意错误，只看提示形式
+	tt2 := docView(t, app2, pid2)
+	if !tt2.HasText("扫描失败：") {
+		t.Errorf("扫描失败应有提示：%q", tt2.Texts())
+	}
+
+	// 空文件
+	app3, pid3, _ := docsTestApp(t, map[string]string{"empty.md": ""})
+	tt3 := docView(t, app3, pid3)
+	if err := tt3.Click("empty.md"); err != nil {
+		t.Fatalf("点选空文件：%v", err)
+	}
+	if !tt3.HasText("这个文件是空的") {
+		t.Errorf("空文件应提示：%q", tt3.Texts())
+	}
+}
+
+// TestDocPageOpenError 验证文件过大时的提示与「在编辑器中打开」入口。
+func TestDocPageOpenError(t *testing.T) {
+	app, pid, docs := docsTestApp(t, map[string]string{"big.md": "x"})
+	docs.readErr["big.md"] = core.ErrDocTooLarge
+	tt := docView(t, app, pid)
+	if err := tt.Click("big.md"); err != nil {
+		t.Fatalf("点选文件：%v", err)
+	}
+	if !tt.HasText("文件超过 1 MiB") {
+		t.Fatalf("应提示文件过大：%q", tt.Texts())
+	}
+	if _, ok := tt.Find("在编辑器中打开"); !ok {
+		t.Errorf("应有在编辑器中打开的入口：%q", tt.Texts())
+	}
+}
+
+// TestDocTabNavigation 验证页签能进入文档页。
+func TestDocTabNavigation(t *testing.T) {
+	app, pid, _ := docsTestApp(t, map[string]string{"README.md": "# 说明"})
+	app.router.Push(projectRoute(pid, tabNames[0]))
+	tt := ui.NewTester(app.View, 1100, 720)
+
+	if !tt.HasText("文档") {
+		t.Fatalf("页签栏应出现「文档」：%q", tt.Texts())
+	}
+	if err := tt.Click("文档"); err != nil {
+		t.Fatalf("点击文档页签：%v", err)
+	}
+	if got, want := app.router.Path(), projectRoute(pid, tabNames[docTabIndex]); got != want {
+		t.Errorf("路由为 %q，期望 %q", got, want)
+	}
+	if !tt.HasText("README.md") {
+		t.Errorf("文档页应列出文件：%q", tt.Texts())
+	}
+}

@@ -44,10 +44,22 @@ type docsState struct {
 	at       time.Time    // 草稿最近一次变化的时间（防抖基准）
 	list     ui.ListState // 文件列表
 	listRow  int          // 列表选中行（每帧由 selected 推出）
+	preview  ui.ListState // 预览列表（按块懒渲染）
+	parsedFor string      // 缓存对应的草稿内容
+	blocks   []core.Block // 草稿解析出的块（按内容缓存，避免每帧重解析）
 }
 
 // truncated 报告文件列表是否达到扫描上限被截断。
 func (s *docsState) truncated() bool { return len(s.docs) >= core.DocScanLimit }
+
+// docBlocks 返回草稿解析出的块：按草稿内容缓存，避免每帧重解析。
+func (s *docsState) docBlocks() []core.Block {
+	if s.parsedFor != s.draft {
+		s.blocks = core.ParseMarkdown(s.draft)
+		s.parsedFor = s.draft
+	}
+	return s.blocks
+}
 
 // docStateOf 返回项目的文档页状态，必要时创建。
 func (a *App) docStateOf(id string) *docsState {

@@ -24,9 +24,12 @@ const pathWelcome = "/"
 
 // tabNames 与 tabLabels 一一对应：项目页的页签路由名与显示名。
 var (
-	tabNames  = []string{"overview", "tasks", "git", "servers"}
-	tabLabels = []string{"概览", "任务", "Git", "服务器"}
+	tabNames  = []string{"overview", "tasks", "git", "docs", "servers"}
+	tabLabels = []string{"概览", "任务", "Git", "文档", "服务器"}
 )
+
+// docTabIndex 是文档页在页签里的下标（供路由与测试引用）。
+const docTabIndex = 3
 
 // App 是应用的全部状态与外部依赖。
 type App struct {
