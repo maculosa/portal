@@ -27,6 +27,7 @@ const (
 type docsState struct {
 	docs      []core.Doc   // 扫描到的 Markdown 文件
 	loaded    bool         // 是否已扫描过
+	missing   bool         // 项目目录不存在（整页提示）
 	listErr   string       // 扫描失败说明
 	filter    string       // 文件过滤词（按相对路径子串，大小写不敏感）
 	selected  string       // 当前文件的相对路径
@@ -95,9 +96,11 @@ func (a *App) scanDocs(id string) {
 		return nil
 	}, func(error) {
 		if err != nil {
+			s.missing = errors.Is(err, os.ErrNotExist)
 			s.listErr = "扫描失败：" + err.Error()
 			return
 		}
+		s.missing = false
 		s.listErr = ""
 		s.docs = docs
 	})

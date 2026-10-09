@@ -1,6 +1,7 @@
 package shell
 
 import (
+	"os"
 	"strings"
 	"testing"
 	"time"
@@ -96,6 +97,8 @@ func TestDocPageEditAndSave(t *testing.T) {
 	if len(docs.writes) != 1 || !strings.HasPrefix(docs.writes[0], "a.md|") {
 		t.Fatalf("静置后应落盘：%v", docs.writes)
 	}
+	// 工具行先于编辑区构建，落盘发生在本帧的后半段，状态文案下一帧才刷新
+	tt.Frame()
 	if !tt.HasText("已保存") {
 		t.Errorf("落盘后应回到已保存：%q", tt.Texts())
 	}
@@ -179,6 +182,19 @@ func TestDocPageOpenError(t *testing.T) {
 	}
 	if _, ok := tt.Find("在编辑器中打开"); !ok {
 		t.Errorf("应有在编辑器中打开的入口：%q", tt.Texts())
+	}
+}
+
+// TestDocPageMissingDir 验证项目目录不存在时整页提示。
+func TestDocPageMissingDir(t *testing.T) {
+	app, pid, docs := docsTestApp(t, nil)
+	docs.listErr = os.ErrNotExist
+	tt := docView(t, app, pid)
+	if !tt.HasText("该目录不存在") {
+		t.Fatalf("应有整页提示：%q", tt.Texts())
+	}
+	if tt.HasText("搜索文档…") {
+		t.Errorf("目录不存在时不应构建列表：%q", tt.Texts())
 	}
 }
 

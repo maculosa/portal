@@ -22,10 +22,23 @@ const (
 func (a *App) docPage(c *ui.Context, p *store.Project) {
 	a.ensureDocsLoaded(p.ID)
 	s := a.docStateOf(p.ID)
+	if s.missing {
+		docNotice(c, "该目录不存在", "目录可能已被移动或删除，可在概览页移除这个项目")
+		return
+	}
 	ui.Split(c, &a.docPaneW,
 		func() { a.docListPane(c, p, s) },
 		func() { a.docDetailPane(c, p, s) },
 	).Fill()
+}
+
+// docNotice 构建整页提示（目录不存在等）。
+func docNotice(c *ui.Context, title, hint string) {
+	t := c.Theme()
+	ui.Column(c).Grow(1).Center().Gap(8).Children(func() {
+		ui.Text(c, title).FontSize(16).Bold()
+		ui.Text(c, hint).FontSize(12).TextColor(t.TextMuted)
+	})
 }
 
 // docListPane 构建左侧面板：过滤框、按目录分组的文件列表与底部说明。
@@ -104,13 +117,8 @@ func (a *App) docDetailPane(c *ui.Context, p *store.Project, s *docsState) {
 		switch {
 		case s.loading:
 			ui.Text(c, "读取中…").FontSize(12).TextColor(t.TextMuted)
-		case s.openErr != "":
-			ui.Row(c).Gap(10).AlignItems(ui.Center).Children(func() {
-				ui.Text(c, s.openErr).TextColor(t.Danger).Grow(1)
-				if ui.Button(c, "在编辑器中打开").Clicked() {
-					a.openDocInEditor(p, s)
-				}
-			})
+		case s.openErr != "": // 工具行仍可用：可重新加载或在编辑器里打开
+			ui.Text(c, s.openErr).TextColor(t.Danger)
 		case s.mode == docModeEdit:
 			a.docEditor(c, p, s)
 		default:
