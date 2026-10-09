@@ -1,6 +1,8 @@
 package shell
 
 import (
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -229,6 +231,168 @@ func TestServerTabEmptyHostDisablesRun(t *testing.T) {
 	}
 	if remote.started != 0 {
 		t.Errorf("目标为空不应执行，实际启动 %d 次", remote.started)
+	}
+}
+
+// serverTabDeployApp 构造带假本地/远端/上传执行器的「服务器」页签应用：
+// 引用上带完整部署参数，并在项目里建好上传内容目录（dist）。
+func serverTabDeployApp(t *testing.T, runner *fakeRunner, remote *fakeRemote, sync *fakeSync,
+	cfg config) (*App, string, string) {
+
+	t.Helper()
+	cfg.runner, cfg.sync = runner, sync
+	app, pid, sid := remoteTestApp(t, remote, cfg)
+	app.store.Update(pid, func(p *store.Project) {
+		p.Servers[0].Build = "npm run build"
+		p.Servers[0].Source = "dist"
+		p.Servers[0].Post = "systemctl --user restart portal"
+	})
+	p, _ := app.store.ByID(pid)
+	if err := os.Mkdir(filepath.Join(p.Path, "dist"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	return app, pid, sid
+}
+
+// TestServerTabDeployBlockAndParams 验证部署区：状态、按钮与参数区的折叠。
+func TestServerTabDeployBlockAndParams(t *testing.T) {
+	app, pid, _ := serverTabDeployApp(t, &fakeRunner{}, &fakeRemote{}, &fakeSync{}, config{})
+	tt := serverTabView(t, app, pid)
+
+	if !tt.HasText("未部署") {
+		t.Fatalf("应显示未部署状态：%q", tt.Texts())
+	}
+	if _, ok := tt.Find("构建命令"); ok {
+		t.Fatalf("参数区默认应折叠：%q", tt.Texts())
+	}
+
+	if err := tt.Click("部署参数"); err != nil {
+		t.Fatalf("展开参数：%v", err)
+	}
+	for _, want := range []string{"构建命令", "上传内容", "排除规则", "发布后命令", "删除远端多余文件"} {
+		if !tt.HasText(want) {
+			t.Errorf("展开后应显示 %q：%q", want, tt.Texts())
+		}
+	}
+
+	if err := tt.Click("部署参数"); err != nil {
+		t.Fatalf("折叠参数：%v", err)
+	}
+	if _, ok := tt.Find("构建命令"); ok {
+		t.Errorf("再次点击应收起参数区：%q", tt.Texts())
+	}
+}
+
+// TestServerTabDeployRunsFromUI 验证从界面一键部署：流水线执行、输出切到部署输出。
+func TestServerTabDeployRunsFromUI(t *testing.T) {
+	runner := &fakeRunner{lines: []string{"built"}, code: 0}
+	remote := &fakeRemote{}
+	sync := &fakeSync{lines: []string{"sending incremental file list"}}
+	app, pid, sid := serverTabDeployApp(t, runner, remote, sync, config{})
+	tt := serverTabView(t, app, pid)
+
+	if err := tt.Click("一键部署"); err != nil {
+		t.Fatalf("点击一键部署：%v", err)
+	}
+
+	run := deployRunOf(app, pid, sid)
+	if run == nil || run.status != statusExited || run.step != deployDone {
+		t.Fatalf("部署应完成：%+v", run)
+	}
+	if runner.started != 1 || len(sync.targets) != 1 || len(remote.cmds) != 2 {
+		t.Errorf("三个阶段都应执行：runner=%d sync=%d remote=%d", runner.started, len(sync.targets), len(remote.cmds))
+	}
+	if got := app.remoteStateOf(pid).outView; got != 1 {
+		t.Errorf("部署应自动切到部署输出，得到 %d", got)
+	}
+	for _, want := range []string{"== 构建 ==", "built", "== 上传 ==", "sending incremental file list", "部署成功"} {
+		if !tt.HasText(want) {
+			t.Errorf("部署输出应显示 %q：%q", want, tt.Texts())
+		}
+	}
+}
+
+// TestServerTabDeployStopsFromUI 验证部署进行中按钮变为停止，点击可中断。
+func TestServerTabDeployStopsFromUI(t *testing.T) {
+	runner, remote := &fakeRunner{}, &fakeRemote{}
+	sync := &fakeSync{hold: true}
+	app, pid, _ := serverTabDeployApp(t, runner, remote, sync, config{})
+	app.store.Update(pid, func(p *store.Project) { p.Servers[0].Build, p.Servers[0].Post = "", "" })
+	tt := serverTabView(t, app, pid)
+
+	if err := tt.Click("一键部署"); err != nil {
+		t.Fatalf("点击一键部署：%v", err)
+	}
+	if !tt.HasText("部署中：上传…") {
+		t.Fatalf("应显示进行中的阶段：%q", tt.Texts())
+	}
+	if err := tt.Click("停止部署"); err != nil {
+		t.Fatalf("点击停止部署：%v", err)
+	}
+	if sync.stops != 1 {
+		t.Errorf("应中断上传，得到 %d 次停止", sync.stops)
+	}
+	sync.finish(-1, true)
+	if !tt.HasText("已停止") {
+		t.Errorf("应显示已停止：%q", tt.Texts())
+	}
+}
+
+// TestServerTabDeployParamsPersist 验证参数区就地编辑落盘（构建命令与排除规则）。
+func TestServerTabDeployParamsPersist(t *testing.T) {
+	app, pid, _ := serverTabDeployApp(t, &fakeRunner{}, &fakeRemote{}, &fakeSync{}, config{})
+	tt := serverTabView(t, app, pid)
+
+	if err := tt.Click("部署参数"); err != nil {
+		t.Fatalf("展开参数：%v", err)
+	}
+	if err := tt.Click("构建命令"); err != nil {
+		t.Fatalf("聚焦构建命令：%v", err)
+	}
+	tt.Type(" make build")
+	if err := tt.Click("排除规则"); err != nil {
+		t.Fatalf("聚焦排除规则：%v", err)
+	}
+	tt.Type("node_modules\n*.log")
+	if err := tt.Click("删除远端多余文件"); err != nil {
+		t.Fatalf("点击删除开关：%v", err)
+	}
+
+	p, _ := app.store.ByID(pid)
+	if got := p.Servers[0].Build; !strings.Contains(got, "make build") {
+		t.Errorf("构建命令未落盘：%q", got)
+	}
+	want := []string{"node_modules", "*.log"}
+	if got := p.Servers[0].Excludes; len(got) != 2 || got[0] != want[0] || got[1] != want[1] {
+		t.Errorf("排除规则未按行解析落盘：%q", got)
+	}
+	if !p.Servers[0].DeleteExtraneous {
+		t.Error("删除开关应落盘")
+	}
+}
+
+// TestServerTabDeploySwitchOutput 验证输出区在命令输出与部署输出间切换。
+func TestServerTabDeploySwitchOutput(t *testing.T) {
+	app, pid, _ := serverTabDeployApp(t, &fakeRunner{}, &fakeRemote{}, &fakeSync{}, config{})
+	tt := serverTabView(t, app, pid)
+
+	if !tt.HasText("还没有运行过，点「运行」开始") {
+		t.Fatalf("默认应显示命令输出：%q", tt.Texts())
+	}
+	if err := tt.Click("部署输出"); err != nil {
+		t.Fatalf("切到部署输出：%v", err)
+	}
+	if got := app.remoteStateOf(pid).outView; got != 1 {
+		t.Errorf("应切到部署输出，得到 %d", got)
+	}
+	if !tt.HasText("还没有部署过，点「一键部署」开始") {
+		t.Errorf("应显示部署输出空态：%q", tt.Texts())
+	}
+	if err := tt.Click("命令输出"); err != nil {
+		t.Fatalf("切回命令输出：%v", err)
+	}
+	if got := app.remoteStateOf(pid).outView; got != 0 {
+		t.Errorf("应切回命令输出，得到 %d", got)
 	}
 }
 

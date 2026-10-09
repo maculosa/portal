@@ -143,7 +143,7 @@ func (a *App) remoteCandidates(c *ui.Context, p *store.Project, s *remoteState) 
 	})
 }
 
-// remoteDetailPane 构建右侧面板：工具行、命令区、历史下拉与输出面板；
+// remoteDetailPane 构建右侧面板：工具行、命令区、部署区、历史下拉与输出面板；
 // 没有选中引用时给出引导，服务器已删除时提供清理入口。
 func (a *App) remoteDetailPane(c *ui.Context, p *store.Project, s *remoteState) {
 	t := c.Theme()
@@ -162,10 +162,100 @@ func (a *App) remoteDetailPane(c *ui.Context, p *store.Project, s *remoteState) 
 		run := s.runs[srv.ID]
 		_, color := remoteStatusMarker(t, run)
 		ui.Text(c, remoteStatusText(run)).FontSize(12).TextColor(color)
+		a.deployBlock(c, p, s, srv)
 		a.remoteCommandRow(c, p, s, srv)
 		a.remoteHistoryRow(c, s, srv.ID)
+		ui.Segmented(c, &s.outView, "命令输出", "部署输出").Label("输出内容")
+		if s.outView == 1 {
+			deployOutputPanel(c, s.deploys[srv.ID])
+			return
+		}
 		outputPanel(c, run, "命令输出")
 	})
+}
+
+// deployBlock 构建部署区：一键部署 / 停止 / 参数折叠与部署状态；
+// 参数区展开后就地编辑并落盘（与远端目录同一做法）。
+func (a *App) deployBlock(c *ui.Context, p *store.Project, s *remoteState, srv *store.Server) {
+	t := c.Theme()
+	run := s.deploys[srv.ID]
+	running := run != nil && run.status == statusRunning
+	ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
+		ui.Text(c, "部署").FontSize(12).TextColor(t.TextMuted)
+		if running {
+			if ui.Button(c, "停止").Label("停止部署").Clicked() {
+				a.stopDeploy(p.ID, srv.ID)
+			}
+		} else if ui.PrimaryButton(c, "一键部署").Clicked() {
+			a.startDeploy(p.ID, srv.ID)
+		}
+		toggle := "参数 ▾"
+		if s.showDeploy {
+			toggle = "参数 ▴"
+		}
+		if ui.Button(c, toggle).Label("部署参数").Clicked() {
+			s.showDeploy = !s.showDeploy
+		}
+		ui.Text(c, deployStatusText(run)).FontSize(12).TextColor(deployStatusColor(t, run)).Grow(1).SingleLine()
+	})
+	if s.showDeploy {
+		a.deployParams(c, p, s, srv)
+	}
+}
+
+// deployParams 构建部署参数区：构建命令、上传内容、排除规则、删除开关与发布后命令。
+func (a *App) deployParams(c *ui.Context, p *store.Project, s *remoteState, srv *store.Server) {
+	i := projectRefIndex(p, srv.ID)
+	if i < 0 {
+		return
+	}
+	ref := &p.Servers[i]
+	s.syncExcludesDraft(srv.ID, ref)
+	ui.Column(c).Padding(10).Radius(8).Border(1, c.Theme().Border).Children(func() {
+		ui.Form(c, func() {
+			ui.Field(c, "构建命令", func() {
+				if ui.TextInput(c, &ref.Build).Placeholder("在项目根执行，留空跳过").
+					Font("monospace").Grow(1).Changed() {
+					a.persist()
+				}
+			})
+			ui.Field(c, "上传内容", func() {
+				if ui.TextInput(c, &ref.Source).Placeholder("项目内相对目录，留空为项目根").
+					Font("monospace").Grow(1).Changed() {
+					a.persist()
+				}
+			})
+			ui.Field(c, "排除规则", func() {
+				area := ui.TextArea(c, &s.excludesDraft).Placeholder("每行一条，如 node_modules、*.log").
+					Font("monospace").Height(60).Grow(1)
+				if area.Changed() {
+					ref.Excludes = parseEnvLines(s.excludesDraft)
+					a.persist()
+				}
+			})
+			ui.Field(c, "删除远端多余文件", func() {
+				if ui.Checkbox(c, &ref.DeleteExtraneous, "不可逆：会删掉远端目录里不在本地内容中的文件").
+					Changed() {
+					a.persist()
+				}
+			})
+			ui.Field(c, "发布后命令", func() {
+				if ui.TextInput(c, &ref.Post).Placeholder("在远端目录内执行，留空跳过").
+					Font("monospace").Grow(1).Changed() {
+					a.persist()
+				}
+			})
+		})
+	})
+}
+
+// syncExcludesDraft 把排除规则草稿与当前服务器的引用同步（切换服务器时重载）。
+func (s *remoteState) syncExcludesDraft(serverID string, ref *store.ProjectServer) {
+	if s.excludesFor == serverID {
+		return
+	}
+	s.excludesFor = serverID
+	s.excludesDraft = strings.Join(ref.Excludes, "\n")
 }
 
 // removedRefPane 构建服务器已被删除时的占位内容：说明并一键清理引用。

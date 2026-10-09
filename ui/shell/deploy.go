@@ -104,6 +104,45 @@ func deployStatusText(run *deployRun) string {
 	}
 }
 
+// deployStatusColor 返回部署状态文案的颜色，与状态语义一致。
+func deployStatusColor(t *ui.Theme, run *deployRun) ui.Color {
+	if run == nil {
+		return t.TextMuted
+	}
+	switch run.status {
+	case statusRunning:
+		return t.Accent
+	case statusExited:
+		return t.Success
+	case statusStopped:
+		return t.Warning
+	default:
+		return t.Danger
+	}
+}
+
+// deployOutputPanel 构建部署输出面板（与命令输出同款，空态提示按部署语义给出）。
+func deployOutputPanel(c *ui.Context, run *deployRun) {
+	if run == nil {
+		outputHintPanel(c, "还没有部署过，点「一键部署」开始")
+		return
+	}
+	lines := run.out.linesSnapshot()
+	if len(lines) == 0 {
+		outputHintPanel(c, deployOutputHint(run))
+		return
+	}
+	outputTextPanel(c, &run.list, lines, "部署输出")
+}
+
+// deployOutputHint 返回部署输出面板的空态提示。
+func deployOutputHint(run *deployRun) string {
+	if run.status == statusRunning {
+		return "部署进行中，等待输出…"
+	}
+	return "没有部署输出"
+}
+
 // startDeploy 启动一次部署：先校验参数，需要时二次确认，然后进入第一阶段。
 // 同一「项目 × 服务器」已在部署时忽略。
 func (a *App) startDeploy(projectID, serverID string) {

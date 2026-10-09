@@ -209,19 +209,32 @@ func outputHint(run *execRun) string {
 // outputPanel 构建输出面板：等宽显示、自动跟随末尾；没有输出时给出提示。
 // label 是输出列表的无障碍标签（如「任务输出」「命令输出」）。
 func outputPanel(c *ui.Context, run *execRun, label string) {
+	if run == nil {
+		outputHintPanel(c, outputHint(run))
+		return
+	}
+	// 每帧取一份切片头副本（缓冲已克隆），行数与会话追加互不干扰。
+	lines := run.out.linesSnapshot()
+	if len(lines) == 0 {
+		outputHintPanel(c, outputHint(run))
+		return
+	}
+	outputTextPanel(c, &run.list, lines, label)
+}
+
+// outputHintPanel 渲染输出面板的空态提示。
+func outputHintPanel(c *ui.Context, hint string) {
 	t := c.Theme()
 	ui.Column(c).Grow(1).Padding(8).Radius(8).Border(1, t.Border).Children(func() {
-		if run == nil {
-			ui.Text(c, outputHint(run)).FontSize(12).TextColor(t.TextMuted)
-			return
-		}
-		// 每帧取一份切片头副本（缓冲已克隆），行数与会话追加互不干扰。
-		lines := run.out.linesSnapshot()
-		if len(lines) == 0 {
-			ui.Text(c, outputHint(run)).FontSize(12).TextColor(t.TextMuted)
-			return
-		}
-		ui.List(c, &run.list, len(lines), func(i int) {
+		ui.Text(c, hint).FontSize(12).TextColor(t.TextMuted)
+	})
+}
+
+// outputTextPanel 渲染输出面板的正文：等宽、逐行、跟随末尾。
+func outputTextPanel(c *ui.Context, list *ui.ListState, lines []string, label string) {
+	t := c.Theme()
+	ui.Column(c).Grow(1).Padding(8).Radius(8).Border(1, t.Border).Children(func() {
+		ui.List(c, list, len(lines), func(i int) {
 			ui.Text(c, lines[i]).Font("monospace").FontSize(12).SingleLine().Padding(1, 6)
 		}).Grow(1).Label(label)
 	})

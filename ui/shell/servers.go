@@ -33,17 +33,19 @@ type remoteTest struct {
 
 // remoteState 是一个项目在「服务器」页签的状态。
 type remoteState struct {
-	selected   string                // 当前选中的服务器 ID
-	cmd        string                // 命令输入
-	history    map[string][]string   // 服务器 ID → 最近执行的命令（各 10 条，只在内存里）
-	historySel string                // 历史下拉当前选中的命令（选中即填入命令输入）
-	runs       map[string]*execRun   // 服务器 ID → 运行状态（含输出缓冲）
-	deploys    map[string]*deployRun // 服务器 ID → 部署状态（Phase 5b）
-	adding     bool                  // 是否展开「＋ 引用服务器」的候选清单
-	showDeploy bool                  // 是否展开部署参数区
-	outView    int                   // 输出区显示：0 命令输出 / 1 部署输出
-	list       ui.ListState          // 引用列表
-	listRow    int                   // 列表选中行（每帧由 selected 推出）
+	selected      string                // 当前选中的服务器 ID
+	cmd           string                // 命令输入
+	history       map[string][]string   // 服务器 ID → 最近执行的命令（各 10 条，只在内存里）
+	historySel    string                // 历史下拉当前选中的命令（选中即填入命令输入）
+	runs          map[string]*execRun   // 服务器 ID → 运行状态（含输出缓冲）
+	deploys       map[string]*deployRun // 服务器 ID → 部署状态（Phase 5b）
+	adding        bool                  // 是否展开「＋ 引用服务器」的候选清单
+	showDeploy    bool                  // 是否展开部署参数区
+	excludesFor   string                // 排除规则草稿所属的服务器 ID（切换服务器时重载）
+	excludesDraft string                // 排除规则草稿（每行一条）
+	outView       int                   // 输出区显示：0 命令输出 / 1 部署输出
+	list          ui.ListState          // 引用列表
+	listRow       int                   // 列表选中行（每帧由 selected 推出）
 }
 
 // runFor 返回某台服务器的运行状态，必要时创建。
