@@ -26,12 +26,29 @@ func (r *shellRunner) Start(dir, command string, env []string,
 
 	// 用非登录 shell 执行：登录 shell 每次都会重新读 profile，既慢又会把
 	// profile 的输出（错误、版本管理横幅）混进任务输出；PATH 另行覆盖。
-	cmd := exec.Command("/bin/sh", "-c", command)
-	cmd.Dir = dir
-	cmd.Env = withLoginPATH(os.Environ(), r.loginPATH())
+	base := withLoginPATH(os.Environ(), r.loginPATH())
 	if len(env) > 0 {
-		cmd.Env = append(cmd.Env, env...)
+		base = append(base, env...)
 	}
+	return execArgv([]string{"/bin/sh", "-c", command}, dir, base, onLine, onExit)
+}
+
+// execArgv 是本地 shell 与远端 ssh 共用的执行引擎：启动 argv，
+// 把 stdout 与 stderr 合并后逐行交给 onLine，进程结束时交给 onExit。
+//
+// 参数：
+//   - argv：命令及参数，直接交给 exec.Command，不经本地 shell；
+//   - dir：子进程工作目录，空表示继承当前目录；
+//   - env：完整环境变量（含 PATH 覆盖与追加项），nil 表示继承；
+//   - onLine、onExit：见 Runner.Start 的说明，来自其他协程。
+//
+// 返回的 Session 可用于整组终止；启动失败原样返回错误。
+func execArgv(argv []string, dir string, env []string,
+	onLine func(line string), onExit func(code int, stopped bool)) (Session, error) {
+
+	cmd := exec.Command(argv[0], argv[1:]...)
+	cmd.Dir = dir
+	cmd.Env = env
 	// 独立进程组：停止时能连同子进程（如 npm 起的 node）一起终止。
 	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
 
