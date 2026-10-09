@@ -10,6 +10,7 @@ import (
 	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/ui"
 
+	"portal/core"
 	"portal/store"
 )
 
@@ -186,7 +187,7 @@ func (a *App) serverHeader(c *ui.Context, d *serverDraft, creating bool) {
 	})
 }
 
-// serverForm 构建编辑表单：名称、目标（含端口与用户）与远端目录。
+// serverForm 构建编辑表单：名称、目标（含端口与用户）、远端目录、SSH 密码、面板与备注。
 func (a *App) serverForm(c *ui.Context, d *serverDraft) {
 	ui.Form(c, func() {
 		ui.Field(c, "名称", func() {
@@ -202,7 +203,117 @@ func (a *App) serverForm(c *ui.Context, d *serverDraft) {
 		ui.Field(c, "远端目录", func() {
 			ui.TextInput(c, &d.Dir).Placeholder("留空用登录目录，如 ~/apps/portal").Label("远端目录").Font("monospace").Width(420)
 		})
+		ui.Field(c, "SSH 密码", func() {
+			a.passwordRow(c, &d.SSHPassword, a.sshRefFor(d), sshSecretWhat)
+			a.secretHint(c)
+		})
+		ui.Field(c, "面板", func() {
+			a.panelCards(c, d)
+		})
+		ui.Field(c, "备注", func() {
+			ui.TextArea(c, &d.Notes).Placeholder("面板入口、到期时间、维护要点（支持 Markdown）").
+				Label("服务器备注").Font("monospace").Width(480).Height(140)
+		})
 	})
+}
+
+// sshRefFor 返回草稿 SSH 密码的钥匙串引用名；新建服务器尚未落盘时返回空串。
+func (a *App) sshRefFor(d *serverDraft) string {
+	if d.forID == "new" {
+		return ""
+	}
+	return sshSecretRef(d.forID)
+}
+
+// panelRefFor 返回面板草稿密码的钥匙串引用名；新建服务器尚未落盘时返回空串。
+func (a *App) panelRefFor(d *serverDraft, p panelDraft) string {
+	if d.forID == "new" {
+		return ""
+	}
+	return panelSecretRef(d.forID, p.ID)
+}
+
+// passwordRow 构建一行密码控件：掩码输入（非空即随「保存」写入钥匙串）＋ 复制 / 清除。
+// ref 为空（新建服务器尚未落盘）或平台不支持钥匙串时，复制与清除不可用。
+func (a *App) passwordRow(c *ui.Context, draft *string, ref, what string) {
+	ready := a.secrets.Available() && ref != ""
+	ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
+		ui.TextInput(c, draft).Password().Placeholder("输入新密码，留空不改").
+			Label("输入 " + what).Font("monospace").Width(240).Disabled(!a.secrets.Available())
+		if ui.Button(c, "复制").Label("复制 " + what).Disabled(!ready).Clicked() {
+			a.copySecret(c, ref, what)
+		}
+		if ui.Button(c, "清除").Label("清除 " + what).Disabled(!ready).Clicked() {
+			a.clearSecret(ref, what)
+		}
+	})
+}
+
+// secretHint 构建钥匙串说明：可用时说明密码存在钥匙串，不可用时说明平台限制。
+func (a *App) secretHint(c *ui.Context) {
+	t := c.Theme()
+	text, color := "密码保存在 macOS 钥匙串，portal.json 里不落盘", t.TextMuted
+	if !a.secrets.Available() {
+		text, color = "当前平台不支持系统钥匙串，密码请用系统工具管理", t.Warning
+	}
+	ui.Text(c, text).FontSize(11).TextColor(color)
+}
+
+// panelCards 构建面板卡片列表与「＋ 添加面板」：
+// 每张卡片含类型、显示名、地址、账号与密码行；「删除面板」只从草稿移除，「保存」后生效。
+func (a *App) panelCards(c *ui.Context, d *serverDraft) {
+	t := c.Theme()
+	remove := -1
+	for i := range d.Panels {
+		p := &d.Panels[i]
+		name := panelName(*p)
+		ui.Column(c).Key(p.ID).Gap(6).Padding(10).Radius(8).Border(1, t.Border).Children(func() {
+			ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
+				ui.Select(c, &p.Kind, panelKindNames).Label("面板类型 " + name)
+				ui.TextInput(c, &p.Label).Placeholder("显示名（可空）").Label("面板显示名 " + name).Width(160)
+				ui.TextInput(c, &p.URL).Placeholder("地址，如 1.2.3.4:8888/abc").
+					Label("面板地址 " + name).Font("monospace").Grow(1)
+				if ui.Button(c, "删除面板").Label("删除面板 " + name).Clicked() {
+					remove = i
+				}
+			})
+			ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
+				ui.TextInput(c, &p.Account).Placeholder("账号（可空）").Label("面板账号 " + name).Width(160)
+				a.passwordRow(c, &p.Password, a.panelRefFor(d, *p), panelSecretWhat(*p))
+				if ui.Button(c, "打开面板").Label("打开面板 " + name).
+					Disabled(strings.TrimSpace(p.URL) == "").Clicked() {
+					a.openIn(core.KindURL, normalizePanelURL(p.URL))
+				}
+				if ui.Button(c, "复制账号").Label("复制账号 " + name).
+					Disabled(strings.TrimSpace(p.Account) == "").Clicked() {
+					c.WriteClipboard(p.Account)
+					a.notify(name + "的账号已复制到剪贴板")
+				}
+			})
+		})
+	}
+	if remove >= 0 {
+		a.removePanelDraft(d, remove)
+		return // 本帧不再渲染后续控件，避免下标失效
+	}
+	if ui.Button(c, "＋ 添加面板").Clicked() {
+		a.addPanelDraft(d)
+	}
+}
+
+// addPanelDraft 追加一张空面板卡片（类型默认宝塔，ID 生成后固定）。
+func (a *App) addPanelDraft(d *serverDraft) {
+	d.Panels = append(d.Panels, panelDraft{ID: store.NewID(), Kind: panelKindNames[0]})
+}
+
+// removePanelDraft 从草稿里移除一张面板卡片；保存时才会清理它的钥匙串项。
+func (a *App) removePanelDraft(d *serverDraft, index int) {
+	if index < 0 || index >= len(d.Panels) {
+		return
+	}
+	name := panelName(d.Panels[index])
+	d.Panels = slices.Delete(d.Panels, index, index+1)
+	a.notify("已移除" + name + "，点「保存」后生效")
 }
 
 // serverRefs 构建「被引用」区：引用这台服务器的项目，点击进入该项目。

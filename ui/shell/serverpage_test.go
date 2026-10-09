@@ -1,6 +1,7 @@
 package shell
 
 import (
+	"slices"
 	"strings"
 	"testing"
 
@@ -217,6 +218,203 @@ func TestServerPageOpenTerminal(t *testing.T) {
 	}
 	if got := term.calls[0]; got.Host != "10.0.0.8" || got.Port != 2222 || got.User != "deploy" {
 		t.Errorf("打开的目标不符：%+v", got)
+	}
+}
+
+// TestServerPageSecretRow 验证 SSH 密码行：填写后保存写入钥匙串、复制进剪贴板、清除删除。
+func TestServerPageSecretRow(t *testing.T) {
+	secrets := &fakeSecrets{}
+	app, s := testApp(t, config{secrets: secrets})
+	srv := s.AddServer(store.Server{Name: "生产", Host: "dev-box"})
+	tt := serverView(t, app, srv.ID)
+
+	if !tt.HasText("密码保存在 macOS 钥匙串") {
+		t.Fatalf("应说明密码存在钥匙串：%q", tt.Texts())
+	}
+
+	// 输入并保存：密码进钥匙串，输入框清空（留空表示不改动）
+	if err := tt.Click("输入 SSH 密码"); err != nil {
+		t.Fatalf("聚焦密码输入：%v", err)
+	}
+	tt.Type("ssh-pwd")
+	if err := tt.Click("保存"); err != nil {
+		t.Fatalf("点击保存：%v", err)
+	}
+	if want := "server:" + srv.ID + ":ssh=ssh-pwd"; !slices.Contains(secrets.sets, want) {
+		t.Errorf("写入为 %q，期望含 %q", secrets.sets, want)
+	}
+	if got := app.serverDraftFor(srv.ID).SSHPassword; got != "" {
+		t.Errorf("保存成功后应清空密码输入，得到 %q", got)
+	}
+
+	// 复制：从钥匙串读出并写入剪贴板
+	if err := tt.Click("复制 SSH 密码"); err != nil {
+		t.Fatalf("点击复制：%v", err)
+	}
+	if got := tt.Clipboard(); got != "ssh-pwd" {
+		t.Errorf("剪贴板为 %q，期望 ssh-pwd", got)
+	}
+	if !tt.HasText("SSH 密码已复制到剪贴板") {
+		t.Errorf("复制后应提示：%q", tt.Texts())
+	}
+
+	// 清除：删除钥匙串项
+	if err := tt.Click("清除 SSH 密码"); err != nil {
+		t.Fatalf("点击清除：%v", err)
+	}
+	if want := "server:" + srv.ID + ":ssh"; !slices.Contains(secrets.deletes, want) {
+		t.Errorf("删除为 %q，期望含 %q", secrets.deletes, want)
+	}
+	if !tt.HasText("已清除：SSH 密码") {
+		t.Errorf("清除后应提示：%q", tt.Texts())
+	}
+}
+
+// TestServerPageCopyMissingSecret 验证钥匙串里没有密码时复制给出可读提示。
+func TestServerPageCopyMissingSecret(t *testing.T) {
+	app, s := testApp(t, config{secrets: &fakeSecrets{}})
+	srv := s.AddServer(store.Server{Name: "生产", Host: "dev-box"})
+	tt := serverView(t, app, srv.ID)
+
+	if err := tt.Click("复制 SSH 密码"); err != nil {
+		t.Fatalf("点击复制：%v", err)
+	}
+	if !tt.HasText("钥匙串里没有 SSH 密码，先在表单里保存一次") {
+		t.Errorf("应给出未保存提示：%q", tt.Texts())
+	}
+	if tt.Clipboard() != "" {
+		t.Errorf("未找到时不应写入剪贴板：%q", tt.Clipboard())
+	}
+}
+
+// TestServerPagePanelCard 验证面板卡片：添加、保存（写钥匙串、补 scheme）、打开与删除。
+func TestServerPagePanelCard(t *testing.T) {
+	secrets := &fakeSecrets{}
+	opener := &fakeOpener{}
+	app, s := testApp(t, config{secrets: secrets, opener: opener})
+	srv := s.AddServer(store.Server{Name: "生产", Host: "dev-box"})
+	sid := srv.ID
+	tt := serverView(t, app, sid)
+
+	if err := tt.Click("＋ 添加面板"); err != nil {
+		t.Fatalf("添加面板：%v", err)
+	}
+	d := app.serverDraftFor(sid)
+	if len(d.Panels) != 1 {
+		t.Fatalf("应有 1 张面板卡片：%+v", d.Panels)
+	}
+	// 直接填草稿（多字段表单在测试里不逐个敲键盘）
+	pid := d.Panels[0].ID
+	d.Panels[0].URL = "1.2.3.4:8888/abc"
+	d.Panels[0].Account = "admin"
+	d.Panels[0].Password = "panel-pwd"
+
+	if err := tt.Click("保存"); err != nil {
+		t.Fatalf("点击保存：%v", err)
+	}
+	got, _ := s.ServerByID(sid)
+	if len(got.Panels) != 1 {
+		t.Fatalf("面板未落盘：%+v", got.Panels)
+	}
+	if got.Panels[0].URL != "http://1.2.3.4:8888/abc" {
+		t.Errorf("地址应补 scheme：%q", got.Panels[0].URL)
+	}
+	if want := panelSecretRef(sid, pid) + "=panel-pwd"; !slices.Contains(secrets.sets, want) {
+		t.Errorf("面板密码应写入钥匙串：%q", secrets.sets)
+	}
+
+	// 打开面板：走系统浏览器
+	if err := tt.Click("打开面板 宝塔面板"); err != nil {
+		t.Fatalf("打开面板：%v", err)
+	}
+	if want := "url:http://1.2.3.4:8888/abc"; !slices.Contains(opener.calls, want) {
+		t.Errorf("打开调用为 %q，期望含 %q", opener.calls, want)
+	}
+
+	// 删除面板：先只从草稿移除，保存后落盘并清理钥匙串项
+	if err := tt.Click("删除面板 宝塔面板"); err != nil {
+		t.Fatalf("删除面板：%v", err)
+	}
+	if !tt.HasText("点「保存」后生效") || len(app.serverDraftFor(sid).Panels) != 0 {
+		t.Fatalf("删除应只改草稿并提示：%+v %q", app.serverDraftFor(sid).Panels, tt.Texts())
+	}
+	if err := tt.Click("保存"); err != nil {
+		t.Fatalf("点击保存：%v", err)
+	}
+	got, _ = s.ServerByID(sid)
+	if len(got.Panels) != 0 {
+		t.Errorf("保存后面板应被移除：%+v", got.Panels)
+	}
+	if !slices.Contains(secrets.deletes, panelSecretRef(sid, pid)) {
+		t.Errorf("被删面板的钥匙串项应被清理：%q", secrets.deletes)
+	}
+}
+
+// TestServerPageCopyPanelAccount 验证复制面板账号进剪贴板。
+func TestServerPageCopyPanelAccount(t *testing.T) {
+	app, s := testApp(t, config{})
+	srv := s.AddServer(store.Server{Name: "生产", Host: "dev-box", Panels: []store.Panel{
+		{ID: "p1", Kind: store.PanelKindBT, Label: "宝塔", URL: "http://a", Account: "admin"},
+	}})
+	tt := serverView(t, app, srv.ID)
+
+	if err := tt.Click("复制账号 宝塔"); err != nil {
+		t.Fatalf("点击复制账号：%v", err)
+	}
+	if got := tt.Clipboard(); got != "admin" {
+		t.Errorf("剪贴板为 %q，期望 admin", got)
+	}
+	if !tt.HasText("宝塔的账号已复制到剪贴板") {
+		t.Errorf("应提示复制成功：%q", tt.Texts())
+	}
+}
+
+// TestServerPageNotes 验证备注文本区随保存落盘。
+func TestServerPageNotes(t *testing.T) {
+	app, s := testApp(t, config{})
+	srv := s.AddServer(store.Server{Name: "生产", Host: "dev-box"})
+	tt := serverView(t, app, srv.ID)
+
+	if err := tt.Click("服务器备注"); err != nil {
+		t.Fatalf("聚焦备注：%v", err)
+	}
+	tt.Type("面板入口在 8888")
+	if err := tt.Click("保存"); err != nil {
+		t.Fatalf("点击保存：%v", err)
+	}
+	got, _ := s.ServerByID(srv.ID)
+	if got.Notes != "面板入口在 8888" {
+		t.Errorf("备注未落盘：%q", got.Notes)
+	}
+}
+
+// TestServerPageSecretsUnsupported 验证不支持钥匙串时密码控件降级。
+func TestServerPageSecretsUnsupported(t *testing.T) {
+	secrets := &fakeSecrets{unsupported: true}
+	app, s := testApp(t, config{secrets: secrets})
+	srv := s.AddServer(store.Server{Name: "生产", Host: "dev-box"})
+	tt := serverView(t, app, srv.ID)
+
+	if !tt.HasText("当前平台不支持系统钥匙串，密码请用系统工具管理") {
+		t.Fatalf("应说明平台限制：%q", tt.Texts())
+	}
+	// 复制 / 清除禁用：点击不产生调用
+	if err := tt.Click("复制 SSH 密码"); err != nil {
+		t.Fatalf("点击复制：%v", err)
+	}
+	if err := tt.Click("清除 SSH 密码"); err != nil {
+		t.Fatalf("点击清除：%v", err)
+	}
+	if len(secrets.sets)+len(secrets.deletes) != 0 {
+		t.Errorf("不支持时不应调用钥匙串：%q %q", secrets.sets, secrets.deletes)
+	}
+	// 输入框禁用：输入不进入草稿
+	if err := tt.Click("输入 SSH 密码"); err != nil {
+		t.Fatalf("点击密码输入：%v", err)
+	}
+	tt.Type("x")
+	if got := app.serverDraftFor(srv.ID).SSHPassword; got != "" {
+		t.Errorf("禁用时输入不应进入草稿，得到 %q", got)
 	}
 }
 
