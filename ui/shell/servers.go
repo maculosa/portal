@@ -33,12 +33,14 @@ type remoteTest struct {
 
 // remoteState 是一个项目在「服务器」页签的状态。
 type remoteState struct {
-	selected string              // 当前选中的服务器 ID
-	cmd      string              // 命令输入
-	history  map[string][]string // 服务器 ID → 最近执行的命令（各 10 条，只在内存里）
-	runs     map[string]*execRun // 服务器 ID → 运行状态（含输出缓冲）
-	list     ui.ListState        // 引用列表
-	listRow  int                 // 列表选中行（每帧由 selected 推出）
+	selected   string              // 当前选中的服务器 ID
+	cmd        string              // 命令输入
+	history    map[string][]string // 服务器 ID → 最近执行的命令（各 10 条，只在内存里）
+	historySel string              // 历史下拉当前选中的命令（选中即填入命令输入）
+	runs       map[string]*execRun // 服务器 ID → 运行状态（含输出缓冲）
+	adding     bool                // 是否展开「＋ 引用服务器」的候选清单
+	list       ui.ListState        // 引用列表
+	listRow    int                 // 列表选中行（每帧由 selected 推出）
 }
 
 // runFor 返回某台服务器的运行状态，必要时创建。
@@ -194,7 +196,13 @@ func (a *App) startRemoteRun(projectID, serverID, command string) {
 	s := a.remoteStateOf(projectID)
 	run := s.runFor(serverID)
 	err := a.startExecRun(run, command, func(onLine func(string), onExit func(int, bool)) (core.Session, error) {
-		return a.remote.Start(target, command, onLine, onExit)
+		return a.remote.Start(target, command, onLine, func(code int, stopped bool) {
+			// ssh 自己失败（无密钥、主机不可达等）时退出码是 255，给出可读提示。
+			if code == 255 && !stopped {
+				a.notify("连接失败：确认 ssh 免密可用，或用「在终端中打开」输密码")
+			}
+			onExit(code, stopped)
+		})
 	})
 	if err != nil {
 		a.notify("启动远端命令失败：" + err.Error())
@@ -202,6 +210,107 @@ func (a *App) startRemoteRun(projectID, serverID, command string) {
 	}
 	s.selected = serverID
 	pushRemoteHistory(s, serverID, command)
+}
+
+// removeRemoteRef 从项目里移除对某台服务器的引用，并断开它的连接。
+func (a *App) removeRemoteRef(projectID, serverID string) {
+	if run := a.remoteStateOf(projectID).runs[serverID]; run != nil && run.session != nil {
+		run.session.Stop()
+	}
+	removed := a.store.Update(projectID, func(p *store.Project) {
+		p.Servers = slices.DeleteFunc(p.Servers, func(r store.ProjectServer) bool {
+			return r.ServerID == serverID
+		})
+	})
+	if !removed {
+		return
+	}
+	a.persist()
+	s := a.remoteStateOf(projectID)
+	delete(s.runs, serverID)
+	if s.selected == serverID {
+		s.selected = ""
+	}
+	a.notify("已移除引用")
+}
+
+// addRemoteRef 把一台服务器加入项目的引用并选中它。
+func (a *App) addRemoteRef(projectID, serverID string) {
+	name := serverID
+	if srv, ok := a.store.ServerByID(serverID); ok {
+		name = srv.Name
+	}
+	added := a.store.Update(projectID, func(p *store.Project) {
+		p.Servers = append(p.Servers, store.ProjectServer{ServerID: serverID})
+	})
+	if !added {
+		return
+	}
+	a.persist()
+	s := a.remoteStateOf(projectID)
+	s.adding, s.selected = false, serverID
+	a.notify("已引用服务器：" + name)
+}
+
+// unreferencedServers 返回全局库里还没有被项目引用的服务器。
+func (a *App) unreferencedServers(p *store.Project) []store.Server {
+	var out []store.Server
+	for _, srv := range a.store.Servers() {
+		if _, ok := projectRefOf(p, srv.ID); !ok {
+			out = append(out, srv)
+		}
+	}
+	return out
+}
+
+// hasDanglingRefs 报告项目是否引用了已删除的服务器。
+func (a *App) hasDanglingRefs(p *store.Project) bool {
+	for _, ref := range p.Servers {
+		if _, ok := a.store.ServerByID(ref.ServerID); !ok {
+			return true
+		}
+	}
+	return false
+}
+
+// cleanDanglingRefs 清理项目里指向已删除服务器的引用。
+func (a *App) cleanDanglingRefs(projectID string) {
+	cleaned := a.store.Update(projectID, func(p *store.Project) {
+		p.Servers = slices.DeleteFunc(p.Servers, func(r store.ProjectServer) bool {
+			_, ok := a.store.ServerByID(r.ServerID)
+			return !ok
+		})
+	})
+	if !cleaned {
+		return
+	}
+	a.persist()
+	s := a.remoteStateOf(projectID)
+	if _, ok := a.store.ServerByID(s.selected); !ok {
+		s.selected = ""
+	}
+	a.notify("已清理已移除服务器的引用")
+}
+
+// remoteStatusMarker 返回远端执行的状态标记：ssh 连接失败（退出码 255）用 !。
+func remoteStatusMarker(t *ui.Theme, run *execRun) (string, ui.Color) {
+	if isConnectFailure(run) {
+		return "!", t.Danger
+	}
+	return statusMarker(t, run)
+}
+
+// remoteStatusText 返回远端执行的状态说明：连接失败单独标注，其余同共用文案。
+func remoteStatusText(run *execRun) string {
+	if isConnectFailure(run) {
+		return "连接失败 · " + elapsedText(run.elapsed())
+	}
+	return statusText(run)
+}
+
+// isConnectFailure 报告一次运行是否为 ssh 自身的连接失败。
+func isConnectFailure(run *execRun) bool {
+	return run != nil && run.status == statusExited && run.code == 255
 }
 
 // stopRemote 断开某台服务器上的执行；未在运行时是空操作。

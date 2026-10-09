@@ -1,0 +1,230 @@
+package shell
+
+import (
+	"strings"
+	"testing"
+
+	"github.com/egoist/mygo/ui"
+
+	"portal/store"
+)
+
+// serverTabView 打开项目的「服务器」页签并返回无窗口测试器。
+func serverTabView(t *testing.T, app *App, id string) *ui.Tester {
+	t.Helper()
+	app.router.Push(projectRoute(id, "servers"))
+	return ui.NewTester(app.View, 1100, 720)
+}
+
+// serverTabApp 构造带假远端执行器的应用、一个项目与两台服务器（第一台已引用）。
+func serverTabApp(t *testing.T, remote *fakeRemote, cfg config) (*App, string, string) {
+	t.Helper()
+	app, pid, sid := remoteTestApp(t, remote, cfg)
+	addServer(t, app, "备用机") // 全局库里另有未引用的服务器
+	return app, pid, sid
+}
+
+// TestServerTabEmptyAndAddRef 验证空态、「＋ 引用服务器」候选清单与加入引用。
+func TestServerTabEmptyAndAddRef(t *testing.T) {
+	remote := &fakeRemote{}
+	app, s := testApp(t, config{remote: remote})
+	app.AddProject(mkProject(t, "proj"))
+	pid := s.Projects()[0].ID
+	s.AddServer(store.Server{Name: "生产 web 1", Host: "dev-box"})
+	tt := serverTabView(t, app, pid)
+
+	if tt.HasText("即将实现") {
+		t.Errorf("服务器页签不应再有占位页：%q", tt.Texts())
+	}
+	if !tt.HasText("还没有引用服务器，点「＋ 引用服务器」添加") || !tt.HasText("还没有选中服务器") {
+		t.Fatalf("空态提示缺失：%q", tt.Texts())
+	}
+
+	if err := tt.Click("＋ 引用服务器"); err != nil {
+		t.Fatalf("展开候选清单：%v", err)
+	}
+	if !tt.HasText("选择要引用的服务器") || !tt.HasText("生产 web 1") {
+		t.Fatalf("候选清单应列出未引用的服务器：%q", tt.Texts())
+	}
+	if err := tt.Click("引用 生产 web 1"); err != nil {
+		t.Fatalf("引用服务器：%v", err)
+	}
+
+	p, _ := s.ByID(pid)
+	if len(p.Servers) != 1 || p.Servers[0].ServerID != s.Servers()[0].ID {
+		t.Fatalf("项目应引用该服务器：%+v", p.Servers)
+	}
+	if !tt.HasText("已引用服务器：生产 web 1") {
+		t.Errorf("应有引用成功提示：%q", tt.Texts())
+	}
+	if !tt.HasText("dev-box") {
+		t.Errorf("工具行应显示目标：%q", tt.Texts())
+	}
+}
+
+// TestServerTabRunAndOutput 验证页签上的执行：输出、状态、清空与复制。
+func TestServerTabRunAndOutput(t *testing.T) {
+	remote := &fakeRemote{lines: []string{"Already up to date."}, code: 0}
+	app, pid, sid := serverTabApp(t, remote, config{})
+	tt := serverTabView(t, app, pid)
+
+	st := app.remoteStateOf(pid)
+	st.cmd = "git pull"
+	if err := tt.Click("运行"); err != nil {
+		t.Fatalf("点击运行：%v", err)
+	}
+	for _, want := range []string{"$ git pull", "Already up to date.", "退出 0"} {
+		if !tt.HasText(want) {
+			t.Errorf("运行后应显示 %q：%q", want, tt.Texts())
+		}
+	}
+	if len(remote.calls) != 1 || remote.calls[0].Dir != "/srv/app" {
+		t.Errorf("应以项目引用的目录执行：%+v", remote.calls)
+	}
+	if got := st.history[sid]; len(got) != 1 || got[0] != "git pull" {
+		t.Errorf("历史应记录命令：%q", got)
+	}
+
+	if err := tt.Click("复制"); err != nil {
+		t.Fatalf("点击复制：%v", err)
+	}
+	if got := tt.Clipboard(); !strings.Contains(got, "Already up to date.") {
+		t.Errorf("剪贴板应含输出，得到 %q", got)
+	}
+
+	if err := tt.Click("清空"); err != nil {
+		t.Fatalf("点击清空：%v", err)
+	}
+	if tt.HasText("Already up to date.") {
+		t.Errorf("清空后不应显示旧输出：%q", tt.Texts())
+	}
+	if !tt.HasText("运行结束，没有输出") {
+		t.Errorf("清空后应显示空态提示：%q", tt.Texts())
+	}
+}
+
+// TestServerTabHistorySelect 验证历史下拉：选中即填入命令，再运行可重跑。
+func TestServerTabHistorySelect(t *testing.T) {
+	remote := &fakeRemote{}
+	app, pid, _ := serverTabApp(t, remote, config{})
+	tt := serverTabView(t, app, pid)
+
+	st := app.remoteStateOf(pid)
+	st.cmd = "第一命令"
+	if err := tt.Click("运行"); err != nil {
+		t.Fatalf("点击运行：%v", err)
+	}
+	st.cmd = "" // 清空输入，避免与下拉项文本重名
+
+	if err := tt.Click("历史命令"); err != nil {
+		t.Fatalf("展开历史下拉：%v", err)
+	}
+	if err := tt.Click("第一命令"); err != nil {
+		t.Fatalf("选择历史命令：%v", err)
+	}
+	if st.cmd != "第一命令" {
+		t.Fatalf("选中历史应填入命令输入，得到 %q", st.cmd)
+	}
+
+	before := remote.started
+	if err := tt.Click("运行"); err != nil {
+		t.Fatalf("点击运行：%v", err)
+	}
+	if remote.started != before+1 || remote.cmds[len(remote.cmds)-1] != "第一命令" {
+		t.Errorf("重跑应执行历史命令，得到 %v", remote.cmds)
+	}
+}
+
+// TestServerTabStatusMarker 验证状态标记：退出码 255 记为连接失败。
+func TestServerTabStatusMarker(t *testing.T) {
+	remote := &fakeRemote{code: 255}
+	app, pid, _ := serverTabApp(t, remote, config{})
+	tt := serverTabView(t, app, pid)
+
+	st := app.remoteStateOf(pid)
+	st.cmd = "uname -a"
+	if err := tt.Click("运行"); err != nil {
+		t.Fatalf("点击运行：%v", err)
+	}
+	if !tt.HasText("连接失败 · ") {
+		t.Errorf("255 应显示连接失败：%q", tt.Texts())
+	}
+	if !tt.HasText("!") {
+		t.Errorf("连接失败应有 ! 标记：%q", tt.Texts())
+	}
+	if !tt.HasText("确认 ssh 免密可用") {
+		t.Errorf("应提示免密与终端入口：%q", tt.Texts())
+	}
+}
+
+// TestServerTabRemoveRef 验证移除引用：断开运行中的连接并清空列表。
+func TestServerTabRemoveRef(t *testing.T) {
+	remote := &fakeRemote{hold: true}
+	app, pid, sid := serverTabApp(t, remote, config{})
+	tt := serverTabView(t, app, pid)
+
+	st := app.remoteStateOf(pid)
+	st.cmd = "sleep 30"
+	app.runRemote(pid, sid)
+	if err := tt.Click("移除引用"); err != nil {
+		t.Fatalf("点击移除引用：%v", err)
+	}
+	if remote.stops != 1 {
+		t.Errorf("移除引用应断开连接，停止 %d 次", remote.stops)
+	}
+	p, _ := app.store.ByID(pid)
+	if len(p.Servers) != 0 {
+		t.Errorf("引用应被移除：%+v", p.Servers)
+	}
+	if !tt.HasText("已移除引用") || !tt.HasText("还没有引用服务器") {
+		t.Errorf("移除后应提示并回到空态：%q", tt.Texts())
+	}
+}
+
+// TestServerTabDanglingRef 验证已删除服务器的占位行与一键清理。
+func TestServerTabDanglingRef(t *testing.T) {
+	remote := &fakeRemote{}
+	app, pid, sid := serverTabApp(t, remote, config{})
+	// 模拟外部改动：先删服务器再把它塞回引用，绕过 store 的引用清理。
+	app.store.RemoveServer(sid)
+	app.store.Update(pid, func(p *store.Project) {
+		p.Servers = append(p.Servers, store.ProjectServer{ServerID: sid})
+	})
+	tt := serverTabView(t, app, pid)
+
+	if !tt.HasText("已移除的服务器") || !tt.HasText("引用已失效，可一键清理") {
+		t.Fatalf("应显示已移除的占位行与说明：%q", tt.Texts())
+	}
+	if !tt.HasText("清理已移除的引用") || !tt.HasText("清理引用") {
+		t.Errorf("应提供两处清理入口：%q", tt.Texts())
+	}
+
+	if err := tt.Click("清理已移除的引用"); err != nil {
+		t.Fatalf("点击清理：%v", err)
+	}
+	p, _ := app.store.ByID(pid)
+	if len(p.Servers) != 0 || !tt.HasText("已清理已移除服务器的引用") {
+		t.Errorf("清理后不应再有引用：%+v %q", p.Servers, tt.Texts())
+	}
+}
+
+// TestServerTabToolbarActions 验证工具行的测试连接与在终端中打开。
+func TestServerTabToolbarActions(t *testing.T) {
+	remote := &fakeRemote{lines: []string{"portal-ok"}}
+	term := &fakeSSHTerminal{}
+	app, pid, sid := serverTabApp(t, remote, config{sshTerminal: term})
+	tt := serverTabView(t, app, pid)
+
+	if err := tt.Click("测试连接"); err != nil {
+		t.Fatalf("点击测试连接：%v", err)
+	}
+	if got := app.remoteTests[sid]; got == nil || got.err != "" {
+		t.Errorf("测试连接应成功：%+v", got)
+	}
+	if err := tt.Click("在终端中打开"); err != nil {
+		t.Fatalf("点击在终端中打开：%v", err)
+	}
+	if len(term.calls) != 1 || term.calls[0].Host != "dev-box" {
+		t.Errorf("应把目标交给终端打开器：%+v", term.calls)
+	}
+}
