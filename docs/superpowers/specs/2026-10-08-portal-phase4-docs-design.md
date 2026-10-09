@@ -60,11 +60,13 @@ type DocReader interface {
     // Read 读取 root/rel：文件不存在时返回 os.ErrNotExist，
     // 超过 docSizeLimit 时返回 ErrDocTooLarge。
     Read(root, rel string) (DocFile, error)
-    // Write 在 base 与磁盘当前指纹一致时写入 text，不一致返回 ErrDocChanged；
-    // 写入是原子的（临时文件 + 改名），失败时磁盘保持原样。
-    Write(root, rel, text string, base DocStamp) error
-    // WriteForce 忽略冲突直接写入（用户在冲突提示中选择「覆盖」）。
-    WriteForce(root, rel, text string) error
+    // Write 在 base 与磁盘当前指纹一致时写入 text，并返回写入后的新指纹
+    // （供调用方刷新基线，避免连续保存被误判为冲突）；
+    // 不一致返回 ErrDocChanged；写入是原子的（临时文件 + 改名），失败时磁盘保持原样。
+    Write(root, rel, text string, base DocStamp) (DocStamp, error)
+    // WriteForce 忽略冲突直接写入（用户在冲突提示中选择「覆盖」），
+    // 同样返回写入后的新指纹。
+    WriteForce(root, rel, text string) (DocStamp, error)
 }
 
 func NewDocs() DocReader
@@ -82,6 +84,7 @@ func NewDocs() DocReader
 
 - 扩展名匹配大小写不敏感（`.md`、`.markdown`、`.MD` 都算）
 - `ErrDocTooLarge`、`ErrDocChanged` 是两个具名错误，供界面区分提示
+- 写入是原子写（临时文件 + 改名）并保持原文件权限；写入返回新指纹，界面据此刷新基线
 - 截断判断：`List` 返回的数量等于 `docScanLimit` 即视为被截断，界面据此提示
 - 路径一律用相对路径 + 斜杠：界面显示与 `Doc.Rel` 一致，落到 `filepath.Join(root, filepath.FromSlash(rel))`
 

@@ -1,10 +1,12 @@
 package core
 
 import (
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
 	"reflect"
+	"strings"
 	"testing"
 )
 
@@ -104,6 +106,138 @@ func TestDocsListLimit(t *testing.T) {
 	}
 	if len(docs) != docScanLimit {
 		t.Fatalf("应截断到 %d 个，得到 %d", docScanLimit, len(docs))
+	}
+}
+
+// TestDocsRead 验证读取内容与指纹，以及不存在与过大的错误。
+func TestDocsRead(t *testing.T) {
+	dir := t.TempDir()
+	writeDoc(t, dir, "docs/a.md", "# 标题\n\n正文")
+	docs := NewDocs()
+
+	file, err := docs.Read(dir, "docs/a.md")
+	if err != nil {
+		t.Fatalf("Read: %v", err)
+	}
+	if file.Content != "# 标题\n\n正文" {
+		t.Errorf("内容为 %q", file.Content)
+	}
+	if file.Stamp.Size != int64(len(file.Content)) || file.Stamp.ModTime.IsZero() {
+		t.Errorf("指纹异常：%+v", file.Stamp)
+	}
+
+	if _, err := docs.Read(dir, "nope.md"); !errors.Is(err, os.ErrNotExist) {
+		t.Errorf("不存在的文件应返回 os.ErrNotExist，得到 %v", err)
+	}
+
+	// 超过上限的文件不读取
+	big := strings.Repeat("x", docSizeLimit+1)
+	writeDoc(t, dir, "big.md", big)
+	if _, err := docs.Read(dir, "big.md"); !errors.Is(err, ErrDocTooLarge) {
+		t.Errorf("过大文件应返回 ErrDocTooLarge，得到 %v", err)
+	}
+}
+
+// TestDocsWrite 验证写回内容、刷新指纹、保持权限，以及超限拒绝。
+func TestDocsWrite(t *testing.T) {
+	dir := t.TempDir()
+	writeDoc(t, dir, "notes.md", "旧内容")
+	if err := os.Chmod(filepath.Join(dir, "notes.md"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	docs := NewDocs()
+
+	file, err := docs.Read(dir, "notes.md")
+	if err != nil {
+		t.Fatalf("Read: %v", err)
+	}
+	stamp, err := docs.Write(dir, "notes.md", "新内容", file.Stamp)
+	if err != nil {
+		t.Fatalf("Write: %v", err)
+	}
+	// 用写入返回的指纹可以连续保存，不会被当成冲突
+	if _, err := docs.Write(dir, "notes.md", "再改一次", stamp); err != nil {
+		t.Fatalf("连续写入失败：%v", err)
+	}
+	got, err := docs.Read(dir, "notes.md")
+	if err != nil {
+		t.Fatalf("Read: %v", err)
+	}
+	if got.Content != "再改一次" {
+		t.Errorf("内容为 %q", got.Content)
+	}
+	info, err := os.Stat(filepath.Join(dir, "notes.md"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if perm := info.Mode().Perm(); perm != 0o644 {
+		t.Errorf("写入后权限应保持 0644，得到 %o", perm)
+	}
+	// 临时文件不残留
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, e := range entries {
+		if strings.HasPrefix(e.Name(), ".portal-doc-") {
+			t.Errorf("不应残留临时文件：%s", e.Name())
+		}
+	}
+
+	if _, err := docs.Write(dir, "notes.md", strings.Repeat("x", docSizeLimit+1), got.Stamp); !errors.Is(err, ErrDocTooLarge) {
+		t.Errorf("超限内容应返回 ErrDocTooLarge，得到 %v", err)
+	}
+}
+
+// TestDocsWriteConflict 验证外部改动后写入返回 ErrDocChanged 且不动磁盘，
+// 强制写入则覆盖成功。
+func TestDocsWriteConflict(t *testing.T) {
+	dir := t.TempDir()
+	writeDoc(t, dir, "notes.md", "我打开时的内容")
+	docs := NewDocs()
+	file, err := docs.Read(dir, "notes.md")
+	if err != nil {
+		t.Fatalf("Read: %v", err)
+	}
+
+	// 外部程序改动文件
+	writeDoc(t, dir, "notes.md", "外部写入的更长的内容")
+	if _, err := docs.Write(dir, "notes.md", "我的版本", file.Stamp); !errors.Is(err, ErrDocChanged) {
+		t.Fatalf("应返回 ErrDocChanged，得到 %v", err)
+	}
+	got, err := docs.Read(dir, "notes.md")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.Content != "外部写入的更长的内容" {
+		t.Errorf("冲突时不应改动磁盘，实际为 %q", got.Content)
+	}
+
+	// 覆盖
+	stamp, err := docs.WriteForce(dir, "notes.md", "我的版本")
+	if err != nil {
+		t.Fatalf("WriteForce: %v", err)
+	}
+	got, err = docs.Read(dir, "notes.md")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.Content != "我的版本" || got.Stamp != stamp {
+		t.Errorf("覆盖后内容为 %q，指纹 %+v（期望 %+v）", got.Content, got.Stamp, stamp)
+	}
+
+	// 文件被删掉后写入：Write 报不存在，WriteForce 重新创建
+	if err := os.Remove(filepath.Join(dir, "notes.md")); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := docs.Write(dir, "notes.md", "x", stamp); !errors.Is(err, os.ErrNotExist) {
+		t.Errorf("文件已删除应返回 os.ErrNotExist，得到 %v", err)
+	}
+	if _, err := docs.WriteForce(dir, "notes.md", "重建"); err != nil {
+		t.Fatalf("WriteForce 应能重建文件：%v", err)
+	}
+	if got, err := docs.Read(dir, "notes.md"); err != nil || got.Content != "重建" {
+		t.Errorf("重建后内容为 %q，错误 %v", got.Content, err)
 	}
 }
 
