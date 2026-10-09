@@ -44,6 +44,7 @@ type App struct {
 	docs        core.DocReader    // 项目文档扫描与读写
 	remote      core.RemoteRunner // 远端命令执行（经系统 ssh）
 	sshTerminal core.SSHTerminal  // 在终端中打开 ssh 会话
+	secrets     core.SecretStore  // 系统钥匙串：存服务器与面板的密码
 
 	win *mygo.Window // 窗口引用，创建后由 SetWindow 回填
 
@@ -87,6 +88,7 @@ type config struct {
 	docs        core.DocReader
 	remote      core.RemoteRunner
 	sshTerminal core.SSHTerminal
+	secrets     core.SecretStore
 	confirm     confirmFunc
 }
 
@@ -126,6 +128,9 @@ func newApp(s *store.Store, cfg config) *App {
 	if cfg.sshTerminal == nil {
 		cfg.sshTerminal = core.NewSSHTerminal()
 	}
+	if cfg.secrets == nil {
+		cfg.secrets = core.NewSecrets()
+	}
 	return &App{
 		store:        s,
 		router:       ui.NewRouter(startPath(s)),
@@ -137,6 +142,7 @@ func newApp(s *store.Store, cfg config) *App {
 		docs:         cfg.docs,
 		remote:       cfg.remote,
 		sshTerminal:  cfg.sshTerminal,
+		secrets:      cfg.secrets,
 		confirm:      cfg.confirm,
 		gitPaneW:     gitPaneWidth(s),
 		taskPaneW:    taskPaneWidth(s),

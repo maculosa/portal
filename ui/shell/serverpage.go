@@ -2,6 +2,7 @@ package shell
 
 import (
 	"fmt"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -19,7 +20,7 @@ const serverNewRoute = "/s/new"
 func serverRoute(id string) string { return "/s/" + id }
 
 // serverDraft 是全局服务器页的表单草稿。
-// 端口保持字符串便于输入，保存时解析为数字。
+// 端口与密码保持字符串便于输入：端口保存时解析，密码只在内存里、随「保存」写入钥匙串。
 type serverDraft struct {
 	forID string // 草稿所属：服务器 ID 或 "new"
 	Name  string
@@ -27,6 +28,23 @@ type serverDraft struct {
 	Port  string
 	User  string
 	Dir   string
+	// Notes 是备注草稿（Markdown），随「保存」落盘。
+	Notes string
+	// SSHPassword 是 SSH 密码草稿：非空时随「保存」写入钥匙串。
+	SSHPassword string
+	// Panels 是面板草稿；面板的增删改（含删除）都随「保存」生效。
+	Panels []panelDraft
+}
+
+// panelDraft 是面板卡片的编辑草稿；密码只在内存里，不进数据文件。
+type panelDraft struct {
+	ID      string // 稳定标识：与钥匙串引用名绑定，不再变化
+	Kind    string // 类型：下拉的显示名（保存时转回代码）
+	Label   string // 显示名（可空，界面按类型取默认名）
+	URL     string
+	Account string
+	// Password 是密码草稿：非空时随「保存」写入钥匙串。
+	Password string
 }
 
 // serverDraftFor 返回指定服务器的表单草稿，必要时按已存数据装载。
@@ -42,12 +60,69 @@ func (a *App) serverDraftFor(id string) *serverDraft {
 			return nil
 		}
 		d.Name, d.Host, d.User, d.Dir = srv.Name, srv.Host, srv.User, srv.Dir
+		d.Notes = srv.Notes
 		if srv.Port > 0 {
 			d.Port = strconv.Itoa(srv.Port)
+		}
+		for _, p := range srv.Panels {
+			d.Panels = append(d.Panels, panelDraft{
+				ID: p.ID, Kind: panelKindName(p.Kind), Label: p.Label, URL: p.URL, Account: p.Account,
+			})
 		}
 	}
 	a.serverDraft = d
 	return d
+}
+
+// 面板类型的下拉显示名与存储代码一一对应。
+var (
+	panelKindNames = []string{"宝塔", "1Panel", "其他"}
+	panelKindCodes = []string{store.PanelKindBT, store.PanelKind1Panel, store.PanelKindOther}
+)
+
+// panelKindName 返回类型代码在界面上的显示名；未知代码回落为「其他」。
+func panelKindName(kind string) string {
+	if i := slices.Index(panelKindCodes, kind); i >= 0 {
+		return panelKindNames[i]
+	}
+	return panelKindNames[len(panelKindNames)-1]
+}
+
+// panelKindCode 返回显示名对应的类型代码；未知显示名回落为「其他」。
+func panelKindCode(name string) string {
+	if i := slices.Index(panelKindNames, name); i >= 0 {
+		return panelKindCodes[i]
+	}
+	return store.PanelKindOther
+}
+
+// panelKindDefaultName 返回类型代码的默认显示名（显示名留空时使用）。
+func panelKindDefaultName(kind string) string {
+	switch kind {
+	case store.PanelKindBT:
+		return "宝塔面板"
+	case store.PanelKind1Panel:
+		return "1Panel"
+	default:
+		return "面板"
+	}
+}
+
+// panelName 返回面板草稿的显示名：留空时按类型取默认名。
+func panelName(p panelDraft) string {
+	if p.Label != "" {
+		return p.Label
+	}
+	return panelKindDefaultName(panelKindCode(p.Kind))
+}
+
+// normalizePanelURL 规范化面板地址：去掉首尾空白，无 scheme 时补 http://。
+func normalizePanelURL(url string) string {
+	url = strings.TrimSpace(url)
+	if url == "" || strings.Contains(url, "://") {
+		return url
+	}
+	return "http://" + url
 }
 
 // serverPage 构建全局服务器页（/s/{id} 与 /s/new）：
@@ -203,12 +278,14 @@ func (a *App) serverActions(c *ui.Context, d *serverDraft, creating bool) {
 	})
 }
 
-// saveServer 校验并把草稿写入全局库；新建成功后跳到该服务器的页面。
+// saveServer 校验并把草稿写入全局库，随后把非空的密码写入钥匙串；
+// 新建成功后跳到该服务器的页面，被删掉的面板会同步清理它的钥匙串项。
 func (a *App) saveServer(d *serverDraft) {
 	d.Name = strings.TrimSpace(d.Name)
 	d.Host = strings.TrimSpace(d.Host)
 	d.User = strings.TrimSpace(d.User)
 	d.Dir = strings.TrimSpace(d.Dir)
+	d.Notes = strings.TrimSpace(d.Notes)
 	if d.Host == "" {
 		a.notify("目标不能为空")
 		return
@@ -221,24 +298,92 @@ func (a *App) saveServer(d *serverDraft) {
 	if d.Name == "" {
 		d.Name = d.Host
 	}
+	panels := normalizePanels(d)
 
 	if d.forID == "new" {
 		srv := a.store.AddServer(store.Server{
 			Name: d.Name, Host: d.Host, Port: port, User: d.User, Dir: d.Dir,
+			Notes: d.Notes, Panels: panels,
 		})
 		id := srv.ID
 		a.persist()
 		a.serverDraft = nil // 按已存数据重新装载，草稿归属新 ID
 		a.router.Replace(serverRoute(id))
-		a.notify("已保存服务器：" + d.Name)
+		a.writeSecretUpdates(d, id, nil)
 		return
 	}
 
+	removed := a.removedPanelIDs(d)
 	a.store.UpdateServer(d.forID, func(srv *store.Server) {
 		srv.Name, srv.Host, srv.Port, srv.User, srv.Dir = d.Name, d.Host, port, d.User, d.Dir
+		srv.Notes, srv.Panels = d.Notes, panels
 	})
 	a.persist()
-	a.notify("已保存服务器：" + d.Name)
+	a.writeSecretUpdates(d, d.forID, removed)
+}
+
+// normalizePanels 把面板草稿整理成存储结构：去空白、地址补 scheme、类型转回代码。
+func normalizePanels(d *serverDraft) []store.Panel {
+	if len(d.Panels) == 0 {
+		return nil
+	}
+	panels := make([]store.Panel, 0, len(d.Panels))
+	for i := range d.Panels {
+		p := &d.Panels[i]
+		p.Label = strings.TrimSpace(p.Label)
+		p.URL = normalizePanelURL(p.URL)
+		p.Account = strings.TrimSpace(p.Account)
+		panels = append(panels, store.Panel{
+			ID: p.ID, Kind: panelKindCode(p.Kind), Label: p.Label, URL: p.URL, Account: p.Account,
+		})
+	}
+	return panels
+}
+
+// removedPanelIDs 返回已存面板里在草稿中消失的 ID（保存后要清理它们的钥匙串项）。
+func (a *App) removedPanelIDs(d *serverDraft) []string {
+	srv, ok := a.store.ServerByID(d.forID)
+	if !ok {
+		return nil
+	}
+	var removed []string
+	for _, p := range srv.Panels {
+		if !slices.ContainsFunc(d.Panels, func(pd panelDraft) bool { return pd.ID == p.ID }) {
+			removed = append(removed, p.ID)
+		}
+	}
+	return removed
+}
+
+// writeSecretUpdates 组装本次保存要写入的密码（SSH 与各面板），
+// 并清理被删面板的钥匙串项；落盘已完成，失败只提示。
+func (a *App) writeSecretUpdates(d *serverDraft, serverID string, removedPanels []string) {
+	writes := make([]secretWrite, 0, len(d.Panels)+1)
+	if d.SSHPassword != "" {
+		writes = append(writes, secretWrite{
+			ref: sshSecretRef(serverID), password: d.SSHPassword, what: sshSecretWhat,
+			clear: func() { d.SSHPassword = "" },
+		})
+	}
+	for i := range d.Panels {
+		p := &d.Panels[i]
+		if p.Password == "" {
+			continue
+		}
+		writes = append(writes, secretWrite{
+			ref: panelSecretRef(serverID, p.ID), password: p.Password,
+			what:  panelSecretWhat(*p),
+			clear: func() { p.Password = "" },
+		})
+	}
+	if len(removedPanels) > 0 {
+		refs := make([]string, 0, len(removedPanels))
+		for _, id := range removedPanels {
+			refs = append(refs, panelSecretRef(serverID, id))
+		}
+		a.deleteSecrets(refs)
+	}
+	a.saveSecrets(d, writes)
 }
 
 // parsePort 解析端口输入：空表示由 ssh 决定，非法或越界返回可读错误。
@@ -326,8 +471,18 @@ func (a *App) askRemoveServer(id string) {
 	})
 }
 
-// removeServer 删除服务器及其连接测试结果；项目引用由 store 同步清理。
+// removeServer 删除服务器及其连接测试结果，并清理它的钥匙串密码；
+// 项目引用由 store 同步清理。
 func (a *App) removeServer(id string) {
+	srv, ok := a.store.ServerByID(id)
+	if !ok {
+		return
+	}
+	// 删除记录前收集钥匙串引用：记录删掉后就找不到它的面板了。
+	refs := []string{sshSecretRef(id)}
+	for _, p := range srv.Panels {
+		refs = append(refs, panelSecretRef(id, p.ID))
+	}
 	if !a.store.RemoveServer(id) {
 		return
 	}
@@ -336,6 +491,7 @@ func (a *App) removeServer(id string) {
 		a.serverDraft = nil
 	}
 	a.persist()
+	a.deleteSecrets(refs)
 	a.router.Replace(pathWelcome)
 	a.notify("已删除服务器")
 }

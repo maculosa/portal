@@ -98,6 +98,74 @@ func (f *fakeSSHTerminal) OpenSSH(target core.RemoteTarget) error {
 	return f.err
 }
 
+// fakeSecrets 是内存版 SecretStore：记录调用，可注入不可用 / 错误 / 未找到。
+type fakeSecrets struct {
+	unsupported bool              // 为真时 Available() 为 false，其余方法返回 ErrUnsupported
+	err         error             // 非空时 Set / Get / Delete 返回它
+	missing     bool              // 为真时 Get 一律报告未找到
+	items       map[string]string // ref → 密码（模拟钥匙串内容）
+	sets        []string          // 记录写入，形如 "ref=password"
+	deletes     []string          // 记录删除的 ref
+}
+
+// Available 报告钥匙串是否可用。
+func (f *fakeSecrets) Available() bool { return !f.unsupported }
+
+// Set 记录一次写入，并按需返回错误。
+func (f *fakeSecrets) Set(ref, password string) error {
+	if f.unsupported {
+		return core.ErrUnsupported
+	}
+	f.sets = append(f.sets, ref+"="+password)
+	if f.err != nil {
+		return f.err
+	}
+	if f.items == nil {
+		f.items = map[string]string{}
+	}
+	f.items[ref] = password
+	return nil
+}
+
+// Get 返回已存的密码，或按注入的失败 / 未找到返回。
+func (f *fakeSecrets) Get(ref string) (string, error) {
+	if f.unsupported {
+		return "", core.ErrUnsupported
+	}
+	if f.err != nil {
+		return "", f.err
+	}
+	if f.missing {
+		return "", core.ErrNoSecret
+	}
+	password, ok := f.items[ref]
+	if !ok {
+		return "", core.ErrNoSecret
+	}
+	return password, nil
+}
+
+// Delete 记录一次删除；不存在的项是空操作（幂等）。
+func (f *fakeSecrets) Delete(ref string) error {
+	if f.unsupported {
+		return core.ErrUnsupported
+	}
+	f.deletes = append(f.deletes, ref)
+	if f.err != nil {
+		return f.err
+	}
+	delete(f.items, ref)
+	return nil
+}
+
+// seed 预置一项已保存的密码（模拟先前从界面保存过）。
+func (f *fakeSecrets) seed(ref, password string) {
+	if f.items == nil {
+		f.items = map[string]string{}
+	}
+	f.items[ref] = password
+}
+
 // testApp 构造使用临时数据目录与假依赖的应用。
 func testApp(t *testing.T, cfg config) (*App, *store.Store) {
 	t.Helper()
@@ -122,6 +190,9 @@ func testApp(t *testing.T, cfg config) (*App, *store.Store) {
 	}
 	if cfg.sshTerminal == nil {
 		cfg.sshTerminal = &fakeSSHTerminal{}
+	}
+	if cfg.secrets == nil {
+		cfg.secrets = &fakeSecrets{}
 	}
 	return newApp(s, cfg), s
 }
