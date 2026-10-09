@@ -64,6 +64,7 @@ type App struct {
 	pending      string                  // 待显示的一次性提示，下一帧作为 toast 显示
 	tagDraft     string                  // 标签输入框草稿
 	notes        notesDraft              // 备注编辑状态
+	serverDraft  *serverDraft            // 全局服务器页的表单草稿；nil 表示按已存数据装载
 	confirm      confirmFunc             // 二次确认（测试注入以避免弹出真实对话框）
 }
 
@@ -213,6 +214,15 @@ func (a *App) currentTab() string {
 	}
 	_, tab, _ := strings.Cut(rest, "/")
 	return tab
+}
+
+// currentServerID 返回当前路由所在服务器的 ID（新建时为 "new"）；不在服务器页时返回空串。
+func (a *App) currentServerID() string {
+	rest, ok := strings.CutPrefix(a.router.Path(), "/s/")
+	if !ok || rest == "" || strings.Contains(rest, "/") {
+		return ""
+	}
+	return rest
 }
 
 // tabIndex 返回页签路由名对应的序号，未知名称回落为概览（0）。

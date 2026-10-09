@@ -19,34 +19,44 @@ type group struct {
 	projects []store.Project // 组内项目，保持清单顺序
 }
 
-// sidebar 构建左侧栏：搜索框、按标签分组的项目列表，以及底部的添加按钮。
+// sidebar 构建左侧栏：搜索框、按标签分组的项目列表、全局服务器分区，以及底部的添加按钮。
 func (a *App) sidebar(c *ui.Context) {
 	t := c.Theme()
 	side := ui.Column(c).Width(sidebarWidth).Padding(12).Gap(10).Background(t.Surface).Shrink(0)
 	side.Children(func() {
 		ui.TextInput(c, &a.query).Placeholder("搜索项目").Label("搜索项目")
 
-		groups := a.projectGroups()
-		if len(groups) == 0 {
-			ui.Text(c, "没有匹配的项目").FontSize(12).TextColor(t.TextMuted)
-		} else {
-			selected := a.sidebarSelection()
-			if ui.Sidebar(c, &selected, func() {
-				for _, g := range groups {
-					ui.SidebarSection(c, g.title, nil, func() {
-						for _, p := range g.projects {
-							a.sidebarItem(c, p)
-						}
-					})
-				}
-			}).Grow(1).Label("项目").Changed() {
-				a.openSidebarPath(selected)
+		selected := a.sidebarSelection()
+		if ui.Sidebar(c, &selected, func() {
+			groups := a.projectGroups()
+			if len(groups) == 0 {
+				ui.Text(c, "没有匹配的项目").FontSize(12).TextColor(t.TextMuted).Padding(4, 8)
 			}
+			for _, g := range groups {
+				ui.SidebarSection(c, g.title, nil, func() {
+					for _, p := range g.projects {
+						a.sidebarItem(c, p)
+					}
+				})
+			}
+			a.sidebarServers(c)
+		}).Grow(1).Label("导航").Changed() {
+			a.openSidebarPath(selected)
 		}
 
 		if ui.PrimaryButton(c, "添加项目").Clicked() {
 			a.AddProjectByPicker()
 		}
+	})
+}
+
+// sidebarServers 构建「服务器」分区：全局库里的全部服务器与新建入口。
+func (a *App) sidebarServers(c *ui.Context) {
+	ui.SidebarSection(c, "服务器", nil, func() {
+		for _, srv := range a.store.Servers() {
+			ui.SidebarItem(c, serverRoute(srv.ID), nil, srv.Name)
+		}
+		ui.SidebarItem(c, serverNewRoute, nil, "＋ 新建服务器")
 	})
 }
 
@@ -58,21 +68,28 @@ func (a *App) sidebarItem(c *ui.Context, p store.Project) {
 	}
 }
 
-// sidebarSelection 返回侧边栏应高亮的项：当前项目对应的概览路径。
+// sidebarSelection 返回侧边栏应高亮的项：当前项目对应的概览路径，或服务器页路径。
 func (a *App) sidebarSelection() string {
 	if id := a.currentProjectID(); id != "" {
 		return projectRoute(id, tabNames[0])
 	}
+	if id := a.currentServerID(); id != "" {
+		return serverRoute(id)
+	}
 	return ""
 }
 
-// openSidebarPath 处理侧边栏选择：把选中的项 ID（项目概览路径）交给导航。
+// openSidebarPath 处理侧边栏选择：项目路径交给导航，服务器路径直接入栈。
 func (a *App) openSidebarPath(path string) {
-	if !strings.HasPrefix(path, "/p/") {
+	if strings.HasPrefix(path, "/p/") {
+		id, _, _ := strings.Cut(strings.TrimPrefix(path, "/p/"), "/")
+		a.openProject(id)
 		return
 	}
-	id, _, _ := strings.Cut(strings.TrimPrefix(path, "/p/"), "/")
-	a.openProject(id)
+	if strings.HasPrefix(path, "/s/") {
+		a.router.Push(path)
+		a.invalidate()
+	}
 }
 
 // projectGroups 返回按标签分组的项目列表。

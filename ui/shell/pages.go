@@ -16,6 +16,8 @@ func (a *App) View(c *ui.Context) {
 					a.projectPage(c, r, r.Param("id"), r.Param("tab"))
 				case r.Match("/p/{id}"):
 					a.projectPage(c, r, r.Param("id"), tabNames[0])
+				case r.Match("/s/{id}"):
+					a.serverPage(c, r, r.Param("id")) // 含 /s/new：id 为 "new" 时是新建
 				default:
 					a.welcome(c, r)
 				}
