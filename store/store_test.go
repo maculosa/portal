@@ -540,6 +540,76 @@ func TestServerNotesPanelsOmitEmpty(t *testing.T) {
 	}
 }
 
+// TestProjectServerDeployParamsRoundTrip 验证部署参数随文档保存与恢复。
+func TestProjectServerDeployParamsRoundTrip(t *testing.T) {
+	dir := t.TempDir()
+	s, err := Load(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	srv := s.AddServer(Server{Name: "生产", Host: "dev-box"})
+	sid := srv.ID
+	p, err := s.Add(filepath.Join(dir, "proj"), "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	s.Update(p.ID, func(p *Project) {
+		p.Servers = []ProjectServer{{
+			ServerID: sid, Dir: "/srv/app",
+			Build: "npm run build", Source: "dist",
+			Excludes:         []string{"node_modules", "*.log"},
+			DeleteExtraneous: true,
+			Post:             "systemctl --user restart portal",
+		}}
+	})
+	if err := s.Save(); err != nil {
+		t.Fatal(err)
+	}
+
+	again, err := Load(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	proj, ok := again.ByID(p.ID)
+	if !ok || len(proj.Servers) != 1 {
+		t.Fatalf("引用未随文件恢复：%+v", proj)
+	}
+	ref := proj.Servers[0]
+	if ref.Build != "npm run build" || ref.Source != "dist" || !ref.DeleteExtraneous ||
+		ref.Post != "systemctl --user restart portal" {
+		t.Errorf("部署字段不一致：%+v", ref)
+	}
+	if len(ref.Excludes) != 2 || ref.Excludes[0] != "node_modules" {
+		t.Errorf("排除规则不一致：%v", ref.Excludes)
+	}
+}
+
+// TestProjectServerDeployOmitEmpty 验证未配置部署参数时不写出对应键。
+func TestProjectServerDeployOmitEmpty(t *testing.T) {
+	dir := t.TempDir()
+	s, _ := Load(dir)
+	srv := s.AddServer(Server{Name: "生产", Host: "dev-box"})
+	p, err := s.Add(filepath.Join(dir, "proj"), "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	s.Update(p.ID, func(p *Project) {
+		p.Servers = []ProjectServer{{ServerID: srv.ID, Dir: "/srv/app"}}
+	})
+	if err := s.Save(); err != nil {
+		t.Fatal(err)
+	}
+	data, err := os.ReadFile(filepath.Join(dir, fileName))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, key := range []string{"build", "source", "excludes", "deleteExtraneous", "post"} {
+		if strings.Contains(string(data), key) {
+			t.Errorf("未配置的部署参数不应写出 %q 键：%s", key, data)
+		}
+	}
+}
+
 // TestForwardCompatibleRead 验证更高版本的文件仍能读取，且缺失字段被补齐。
 func TestForwardCompatibleRead(t *testing.T) {
 	dir := t.TempDir()

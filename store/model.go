@@ -82,7 +82,21 @@ type ProjectServer struct {
 	// ServerID 指向全局库里的服务器。
 	ServerID string `json:"serverId"`
 	// Dir 是本项目在这台服务器上的远端目录，覆盖 Server.Dir；可空。
+	// 它既是远端命令的工作目录，也是部署上传的目标目录。
 	Dir string `json:"dir,omitempty"`
+	// 以下为部署参数（Phase 5b）：四个阶段各自可空，留空即跳过该阶段。
+
+	// Build 是本地构建命令（在项目根执行），空表示跳过构建。
+	Build string `json:"build,omitempty"`
+	// Source 是上传内容的本地相对目录（相对项目根），空表示项目根。
+	Source string `json:"source,omitempty"`
+	// Excludes 是上传时的排除规则，每项一条（rsync --exclude），空表示不排除。
+	Excludes []string `json:"excludes,omitempty"`
+	// DeleteExtraneous 为真时上传会删除远端目录里多余的文件（rsync --delete），
+	// 默认关闭：它可能删掉远端生成的日志或用户上传目录。
+	DeleteExtraneous bool `json:"deleteExtraneous,omitempty"`
+	// Post 是远端发布后命令（在远端目录内执行），空表示跳过发布。
+	Post string `json:"post,omitempty"`
 }
 
 // Task 是一个可执行的任务定义：一条命令加上它在哪跑。
