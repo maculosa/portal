@@ -25,28 +25,28 @@ const (
 
 // docsState 是一个项目在文档页的状态。
 type docsState struct {
-	docs     []core.Doc   // 扫描到的 Markdown 文件
-	loaded   bool         // 是否已扫描过
-	listErr  string       // 扫描失败说明
-	filter   string       // 文件过滤词（按相对路径子串，大小写不敏感）
-	selected string       // 当前文件的相对路径
-	file     core.DocFile // 打开的文件内容与基线指纹
-	draft    string       // 编辑草稿
-	seen     string       // 上一帧的草稿，用于判断输入是否停止
-	loading  bool         // 正在读取当前文件
-	openErr  string       // 打开失败说明（不存在 / 过大）
-	dirty    bool         // 有未保存改动
-	saving   bool         // 有一次保存正在进行
-	conflict bool         // 磁盘已被外部修改
-	saveErr  string       // 最近一次保存失败说明
-	mode     int          // docModeEdit / docModePreview
-	seq      int          // 读取代号，用于丢弃过期结果
-	at       time.Time    // 草稿最近一次变化的时间（防抖基准）
-	list     ui.ListState // 文件列表
-	listRow  int          // 列表选中行（每帧由 selected 推出）
-	preview  ui.ListState // 预览列表（按块懒渲染）
-	parsedFor string      // 缓存对应的草稿内容
-	blocks   []core.Block // 草稿解析出的块（按内容缓存，避免每帧重解析）
+	docs      []core.Doc   // 扫描到的 Markdown 文件
+	loaded    bool         // 是否已扫描过
+	listErr   string       // 扫描失败说明
+	filter    string       // 文件过滤词（按相对路径子串，大小写不敏感）
+	selected  string       // 当前文件的相对路径
+	file      core.DocFile // 打开的文件内容与基线指纹
+	draft     string       // 编辑草稿
+	seen      string       // 上一帧的草稿，用于判断输入是否停止
+	loading   bool         // 正在读取当前文件
+	openErr   string       // 打开失败说明（不存在 / 过大）
+	dirty     bool         // 有未保存改动
+	saving    bool         // 有一次保存正在进行
+	conflict  bool         // 磁盘已被外部修改
+	saveErr   string       // 最近一次保存失败说明
+	mode      int          // docModeEdit / docModePreview
+	seq       int          // 读取代号，用于丢弃过期结果
+	at        time.Time    // 草稿最近一次变化的时间（防抖基准）
+	list      ui.ListState // 文件列表
+	listRow   int          // 列表选中行（每帧由 selected 推出）
+	preview   ui.ListState // 预览列表（按块懒渲染）
+	parsedFor string       // 缓存对应的草稿内容
+	blocks    []core.Block // 草稿解析出的块（按内容缓存，避免每帧重解析）
 }
 
 // truncated 报告文件列表是否达到扫描上限被截断。
