@@ -396,23 +396,93 @@ func TestServerTabDeploySwitchOutput(t *testing.T) {
 	}
 }
 
-// TestServerTabToolbarActions 验证工具行的测试连接与在终端中打开。
+// TestServerTabToolbarActions 验证信息条的连接徽章、测试连接与在终端中打开。
 func TestServerTabToolbarActions(t *testing.T) {
 	remote := &fakeRemote{lines: []string{"portal-ok"}}
 	term := &fakeSSHTerminal{}
 	app, pid, sid := serverTabApp(t, remote, config{sshTerminal: term})
 	tt := serverTabView(t, app, pid)
 
+	if !tt.HasText("未测试") {
+		t.Fatalf("信息条应有未测试徽章：%q", tt.Texts())
+	}
 	if err := tt.Click("测试连接"); err != nil {
 		t.Fatalf("点击测试连接：%v", err)
 	}
 	if got := app.remoteTests[sid]; got == nil || got.err != "" {
 		t.Errorf("测试连接应成功：%+v", got)
 	}
+	if !tt.HasText("连接正常 · ") {
+		t.Errorf("信息条徽章应显示连接正常：%q", tt.Texts())
+	}
 	if err := tt.Click("在终端中打开"); err != nil {
 		t.Fatalf("点击在终端中打开：%v", err)
 	}
 	if len(term.calls) != 1 || term.calls[0].Host != "dev-box" {
 		t.Errorf("应把目标交给终端打开器：%+v", term.calls)
+	}
+}
+
+// TestServerTabSectionHeads 验证「远端命令」「部署」两小节的标题与紧贴其右的状态，
+// 以及输出区的标题行。
+func TestServerTabSectionHeads(t *testing.T) {
+	remote := &fakeRemote{}
+	app, pid, _ := serverTabApp(t, remote, config{})
+	tt := serverTabView(t, app, pid)
+
+	for _, want := range []string{"远端命令", "未运行", "部署", "未部署", "输出", "命令输出", "部署输出"} {
+		if !tt.HasText(want) {
+			t.Fatalf("应显示 %q：%q", want, tt.Texts())
+		}
+	}
+	assertSameRow(t, tt, "部署", "未部署")
+	assertSameRow(t, tt, "输出", "命令输出")
+	// 「远端命令」的状态与列表行共用「未运行」文案，Find 取不到小节里的那个；
+	// 这里断言标题在右栏、且状态出现两次（列表行 + 小节标题行）。
+	title, ok := tt.Find("远端命令")
+	if !ok || title.X < 480 {
+		t.Fatalf("「远端命令」标题应在右侧详情栏：%+v", title)
+	}
+	if got := countText(tt, "未运行"); got != 2 {
+		t.Errorf("「未运行」应出现两次（列表行与小节标题行），得到 %d：%q", got, tt.Texts())
+	}
+
+	// 运行后状态仍在「远端命令」小节（耗时随机器而变，这里只断言状态文案在场）
+	app.remoteStateOf(pid).cmd = "uname -a"
+	if err := tt.Click("运行"); err != nil {
+		t.Fatalf("点击运行：%v", err)
+	}
+	if !tt.HasText("退出 0") {
+		t.Errorf("运行后应显示退出状态：%q", tt.Texts())
+	}
+}
+
+// countText 返回最后一帧里文本恰为 s 的节点数（同一文案可能在多处出现）。
+func countText(tt *ui.Tester, s string) int {
+	n := 0
+	for _, text := range tt.Texts() {
+		if text == s {
+			n++
+		}
+	}
+	return n
+}
+
+// assertSameRow 断言 right 与 left 在同一行且位于其右侧（标题行紧贴状态的写法）。
+func assertSameRow(t *testing.T, tt *ui.Tester, left, right string) {
+	t.Helper()
+	lr, ok := tt.Find(left)
+	if !ok {
+		t.Fatalf("找不到 %q：%q", left, tt.Texts())
+	}
+	rr, ok := tt.Find(right)
+	if !ok {
+		t.Fatalf("找不到 %q：%q", right, tt.Texts())
+	}
+	if rr.X < lr.X+lr.W {
+		t.Errorf("%q 应在 %q 右侧：%+v %+v", right, left, rr, lr)
+	}
+	if rr.Y+rr.H <= lr.Y || rr.Y >= lr.Y+lr.H {
+		t.Errorf("%q 应与 %q 同行：%+v %+v", right, left, rr, lr)
 	}
 }

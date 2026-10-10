@@ -143,7 +143,7 @@ func (a *App) remoteCandidates(c *ui.Context, p *store.Project, s *remoteState) 
 	})
 }
 
-// remoteDetailPane 构建右侧面板：工具行、命令区、部署区、历史下拉与输出面板；
+// remoteDetailPane 构建右侧面板：顶部信息条、远端命令与部署两个小节、输出区；
 // 没有选中引用时给出引导，服务器已删除时提供清理入口。
 func (a *App) remoteDetailPane(c *ui.Context, p *store.Project, s *remoteState) {
 	t := c.Theme()
@@ -159,29 +159,32 @@ func (a *App) remoteDetailPane(c *ui.Context, p *store.Project, s *remoteState) 
 			return
 		}
 		a.remoteToolbar(c, p, srv)
-		run := s.runs[srv.ID]
-		_, color := remoteStatusMarker(t, run)
-		ui.Text(c, remoteStatusText(run)).FontSize(12).TextColor(color)
+		ui.Divider(c)
+		a.remoteCommandBlock(c, p, s, srv)
+		ui.Divider(c)
 		a.deployBlock(c, p, s, srv)
-		a.remoteCommandRow(c, p, s, srv)
-		a.remoteHistoryRow(c, s, srv.ID)
-		ui.Segmented(c, &s.outView, "命令输出", "部署输出").Label("输出内容")
-		if s.outView == 1 {
-			deployOutputPanel(c, s.deploys[srv.ID])
-			return
-		}
-		outputPanel(c, run, "命令输出")
+		ui.Divider(c)
+		a.remoteOutputBlock(c, s, srv)
 	})
 }
 
-// deployBlock 构建部署区：一键部署 / 停止 / 参数折叠与部署状态；
-// 参数区展开后就地编辑并落盘（与远端目录同一做法）。
+// remoteCommandBlock 构建「远端命令」小节：标题行右侧紧贴运行状态，
+// 下面是远端目录、命令行与最近历史。
+func (a *App) remoteCommandBlock(c *ui.Context, p *store.Project, s *remoteState, srv *store.Server) {
+	run := s.runs[srv.ID]
+	_, color := remoteStatusMarker(c.Theme(), run)
+	sectionHead(c, "远端命令", remoteStatusText(run), color)
+	a.remoteCommandRow(c, p, s, srv)
+	a.remoteHistoryRow(c, s, srv.ID)
+}
+
+// deployBlock 构建「部署」小节：标题行右侧紧贴部署状态，下一行是一键部署 / 停止与
+// 参数折叠；参数区展开后就地编辑并落盘（与远端目录同一做法）。
 func (a *App) deployBlock(c *ui.Context, p *store.Project, s *remoteState, srv *store.Server) {
-	t := c.Theme()
 	run := s.deploys[srv.ID]
 	running := run != nil && run.status == statusRunning
+	sectionHead(c, "部署", deployStatusText(run), deployStatusColor(c.Theme(), run))
 	ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
-		ui.Text(c, "部署").FontSize(12).TextColor(t.TextMuted)
 		if running {
 			if ui.Button(c, "停止").Label("停止部署").Clicked() {
 				a.stopDeploy(p.ID, srv.ID)
@@ -193,14 +196,28 @@ func (a *App) deployBlock(c *ui.Context, p *store.Project, s *remoteState, srv *
 		if s.showDeploy {
 			toggle = "参数 ▴"
 		}
-		if ui.Button(c, toggle).Label("部署参数").Clicked() {
+		// 前一个按钮在运行 / 空闲之间切换，用 Key 固定参数按钮的身份，避免丢点击。
+		if ui.Button(c, toggle).Label("部署参数").Key("deploy-toggle").Clicked() {
 			s.showDeploy = !s.showDeploy
 		}
-		ui.Text(c, deployStatusText(run)).FontSize(12).TextColor(deployStatusColor(t, run)).Grow(1).SingleLine()
 	})
 	if s.showDeploy {
 		a.deployParams(c, p, s, srv)
 	}
+}
+
+// remoteOutputBlock 构建输出区：标题行放分段控件（命令输出 / 部署输出），
+// 下方是共用输出面板；部署开始时自动切到部署输出（在启动部署处切换）。
+func (a *App) remoteOutputBlock(c *ui.Context, s *remoteState, srv *store.Server) {
+	ui.Row(c).Gap(10).AlignItems(ui.Center).Children(func() {
+		ui.Text(c, "输出").FontSize(13).FontWeight(600).Shrink(0)
+		ui.Segmented(c, &s.outView, "命令输出", "部署输出").Label("输出内容")
+	})
+	if s.outView == 1 {
+		deployOutputPanel(c, s.deploys[srv.ID])
+		return
+	}
+	outputPanel(c, s.runs[srv.ID], "命令输出")
 }
 
 // deployParams 构建部署参数区：构建命令、上传内容、排除规则、删除开关与发布后命令。
@@ -270,12 +287,15 @@ func (a *App) removedRefPane(c *ui.Context, projectID string) {
 	})
 }
 
-// remoteToolbar 构建工具行：服务器名与目标，以及测试连接 / 在终端中打开 / 移除引用。
+// remoteToolbar 构建顶部信息条：服务器名、目标文本、连接徽章与
+// 测试连接 / 在终端中打开 / 移除引用。
 func (a *App) remoteToolbar(c *ui.Context, p *store.Project, srv *store.Server) {
 	t := c.Theme()
 	ui.Row(c).Gap(10).AlignItems(ui.Center).Children(func() {
 		ui.Text(c, srv.Name).FontSize(15).Bold().SingleLine()
-		ui.Text(c, remoteTargetText(srv)).FontSize(12).TextColor(t.TextMuted).Grow(1)
+		ui.Text(c, remoteTargetText(srv)).FontSize(12).TextColor(t.TextMuted).SingleLine()
+		a.connectionBadge(c, srv.ID)
+		ui.Spacer(c)
 		if ui.Button(c, "测试连接").Clicked() {
 			a.testConnection(srv.ID)
 		}
@@ -288,7 +308,7 @@ func (a *App) remoteToolbar(c *ui.Context, p *store.Project, srv *store.Server) 
 	})
 }
 
-// remoteTargetText 返回工具行显示的目标：deploy@host:22（端口为 0 时省略）。
+// remoteTargetText 返回信息条显示的目标：deploy@host:22（端口为 0 时省略）。
 func remoteTargetText(srv *store.Server) string {
 	text := srv.Host
 	if srv.User != "" {
