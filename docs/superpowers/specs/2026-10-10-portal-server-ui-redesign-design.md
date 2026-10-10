@@ -1,7 +1,7 @@
 # Portal 服务器界面重设计：信息架构与视觉层级
 
 日期：2026-10-10
-状态：已确认（待实现计划）
+状态：已实现（待目视验收）
 上游：[2026-10-09-portal-phase5a-servers-design.md](2026-10-09-portal-phase5a-servers-design.md)、
 [2026-10-09-portal-server-credentials-design.md](2026-10-09-portal-server-credentials-design.md)、
 [2026-10-09-portal-phase5b-deploy-design.md](2026-10-09-portal-phase5b-deploy-design.md)
