@@ -48,6 +48,8 @@ type panelDraft struct {
 	Account string
 	// Password 是密码草稿：非空时随「保存」写入钥匙串。
 	Password string
+	// expanded 是字段区的展开状态；只存在草稿里，不落盘（重进页面恢复折叠）。
+	expanded bool
 }
 
 // serverDraftFor 返回指定服务器的表单草稿，必要时按已存数据装载。
@@ -323,35 +325,24 @@ func (a *App) passwordRow(c *ui.Context, draft *string, ref, what string) {
 	})
 }
 
-// panelCards 构建面板卡片列表：
-// 每张卡片含类型、显示名、地址、账号与密码行；「删除面板」只从草稿移除，「保存」后生效。
+// panelCards 构建管理面板列表：默认折叠成一行摘要，点「编辑」展开字段；
+// 「删除面板」只从草稿移除，「保存」后生效。
 func (a *App) panelCards(c *ui.Context, d *serverDraft) {
 	t := c.Theme()
 	remove := -1
 	for i := range d.Panels {
 		p := &d.Panels[i]
-		name := panelName(*p)
-		ui.Column(c).Key(p.ID).Gap(6).Padding(10).Radius(8).Border(1, t.Border).Children(func() {
-			ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
-				ui.Select(c, &p.Kind, panelKindNames).Label("面板类型 " + name)
-				ui.TextInput(c, &p.Label).Placeholder("显示名（可空）").Label("面板显示名 " + name).Width(160)
-				ui.TextInput(c, &p.URL).Placeholder("地址，如 1.2.3.4:8888/abc").
-					Label("面板地址 " + name).Font("monospace").Grow(1)
-				if ui.Button(c, "删除面板").Label("删除面板 " + name).Clicked() {
+		ui.Column(c).Key(p.ID).Gap(8).Padding(10).Radius(8).Border(1, t.Border).Children(func() {
+			a.panelSummary(c, d, p)
+			if !p.expanded {
+				return
+			}
+			a.panelFields(c, d, p)
+			ui.Row(c).Children(func() {
+				ui.Spacer(c)
+				if ui.Button(c, "删除面板").TextColor(t.Danger).
+					Label("删除面板 " + panelName(*p)).Clicked() {
 					remove = i
-				}
-			})
-			ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
-				ui.TextInput(c, &p.Account).Placeholder("账号（可空）").Label("面板账号 " + name).Width(160)
-				a.passwordRow(c, &p.Password, a.panelRefFor(d, *p), panelSecretWhat(*p))
-				if ui.Button(c, "打开面板").Label("打开面板 " + name).
-					Disabled(strings.TrimSpace(p.URL) == "").Clicked() {
-					a.openIn(core.KindURL, normalizePanelURL(p.URL))
-				}
-				if ui.Button(c, "复制账号").Label("复制账号 " + name).
-					Disabled(strings.TrimSpace(p.Account) == "").Clicked() {
-					c.WriteClipboard(p.Account)
-					a.notify(name + "的账号已复制到剪贴板")
 				}
 			})
 		})
@@ -361,9 +352,79 @@ func (a *App) panelCards(c *ui.Context, d *serverDraft) {
 	}
 }
 
-// addPanelDraft 追加一张空面板卡片（类型默认宝塔，ID 生成后固定）。
+// panelSummary 构建面板摘要行：折叠时是「类型 · 地址 · 账号」一行加摘要动作，
+// 展开时动作末位换成「收起」；缺地址 / 缺账号显示灰色占位。
+func (a *App) panelSummary(c *ui.Context, d *serverDraft, p *panelDraft) {
+	t := c.Theme()
+	name := panelName(*p)
+	marker := "▸"
+	toggle := "编辑"
+	if p.expanded {
+		marker, toggle = "▾", "收起"
+	}
+	ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
+		ui.Text(c, marker).FontSize(10).TextColor(t.TextMuted)
+		ui.Text(c, p.Kind).FontSize(12)
+		ui.Text(c, "·").FontSize(12).TextColor(t.TextMuted)
+		if url := strings.TrimSpace(p.URL); url == "" {
+			ui.Text(c, "未填地址").FontSize(12).TextColor(t.TextMuted).SingleLine()
+		} else {
+			ui.Text(c, url).FontSize(12).SingleLine()
+		}
+		ui.Text(c, "·").FontSize(12).TextColor(t.TextMuted)
+		if account := strings.TrimSpace(p.Account); account == "" {
+			ui.Text(c, "未填账号").FontSize(12).TextColor(t.TextMuted).SingleLine()
+		} else {
+			ui.Text(c, "账号 "+account).FontSize(12).SingleLine()
+		}
+		ui.Spacer(c)
+		if ui.Button(c, "打开面板").Label("打开面板 " + name).
+			Disabled(strings.TrimSpace(p.URL) == "").Clicked() {
+			a.openIn(core.KindURL, normalizePanelURL(p.URL))
+		}
+		if ui.Button(c, "复制账号").Label("复制账号 " + name).
+			Disabled(strings.TrimSpace(p.Account) == "").Clicked() {
+			c.WriteClipboard(p.Account)
+			a.notify(name + "的账号已复制到剪贴板")
+		}
+		// 复制密码沿用密码行的可用性规则：钥匙串可用且服务器已落盘。
+		ready := a.secrets.Available() && a.panelRefFor(d, *p) != ""
+		if ui.Button(c, "复制密码").Label("复制密码 " + name).Disabled(!ready).Clicked() {
+			a.copySecret(c, a.panelRefFor(d, *p), panelSecretWhat(*p))
+		}
+		if ui.Button(c, toggle).Label(toggle + " " + name).Clicked() {
+			p.expanded = !p.expanded
+		}
+	})
+}
+
+// panelFields 构建展开的字段表单：类型、显示名、地址、账号与密码行。
+func (a *App) panelFields(c *ui.Context, d *serverDraft, p *panelDraft) {
+	name := panelName(*p)
+	ui.Form(c, func() {
+		ui.Field(c, "类型", func() {
+			ui.Select(c, &p.Kind, panelKindNames).Label("面板类型 " + name)
+		})
+		ui.Field(c, "显示名", func() {
+			ui.TextInput(c, &p.Label).Placeholder("留空用类型默认名").
+				Label("面板显示名 " + name).Width(200)
+		})
+		ui.Field(c, "地址", func() {
+			ui.TextInput(c, &p.URL).Placeholder("如 1.2.3.4:8888/abc").
+				Label("面板地址 " + name).Font("monospace").Width(360)
+		})
+		ui.Field(c, "账号", func() {
+			ui.TextInput(c, &p.Account).Placeholder("可空").Label("面板账号 " + name).Width(200)
+		})
+		ui.Field(c, "密码", func() {
+			a.passwordRow(c, &p.Password, a.panelRefFor(d, *p), panelSecretWhat(*p))
+		})
+	})
+}
+
+// addPanelDraft 追加一张空面板卡片（类型默认宝塔，ID 生成后固定）；新建的面板默认展开。
 func (a *App) addPanelDraft(d *serverDraft) {
-	d.Panels = append(d.Panels, panelDraft{ID: store.NewID(), Kind: panelKindNames[0]})
+	d.Panels = append(d.Panels, panelDraft{ID: store.NewID(), Kind: panelKindNames[0], expanded: true})
 }
 
 // removePanelDraft 从草稿里移除一张面板卡片；保存时才会清理它的钥匙串项。

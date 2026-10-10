@@ -12,11 +12,12 @@ import (
 )
 
 // serverView 打开全局服务器页并返回无窗口测试器。
-// 视口高度放大到一屏容纳整页，使底部动作区与危险区可直接点击（生产里它们是滚动可达的）。
+// 视口高度放大到一屏容纳整页（含展开的面板字段），使底部动作区与危险区可直接点击；
+// 生产里长页是滚动可达的，视觉验收另按设计文档执行。
 func serverView(t *testing.T, app *App, id string) *ui.Tester {
 	t.Helper()
 	app.router.Push(serverRoute(id))
-	return ui.NewTester(app.View, 1100, 1000)
+	return ui.NewTester(app.View, 1100, 1600)
 }
 
 // TestSidebarShowsServers 验证侧边栏的「服务器」分区渲染全局库与新建入口，且可点入。
@@ -443,6 +444,132 @@ func TestServerPagePanelCard(t *testing.T) {
 	}
 	if !slices.Contains(secrets.deletes, panelSecretRef(sid, pid)) {
 		t.Errorf("被删面板的钥匙串项应被清理：%q", secrets.deletes)
+	}
+}
+
+// TestServerPagePanelSummary 验证面板默认折叠成一行摘要：类型 · 地址 · 账号，缺项显示灰色占位。
+func TestServerPagePanelSummary(t *testing.T) {
+	app, s := testApp(t, config{})
+	srv := s.AddServer(store.Server{Name: "生产", Host: "dev-box", Panels: []store.Panel{
+		{ID: "p1", Kind: store.PanelKindBT, URL: "https://1.2.3.4:8888/abc", Account: "admin"},
+		{ID: "p2", Kind: store.PanelKind1Panel},
+	}})
+	tt := serverView(t, app, srv.ID)
+
+	for _, want := range []string{"宝塔", "https://1.2.3.4:8888/abc", "账号 admin", "1Panel", "未填地址", "未填账号"} {
+		if !tt.HasText(want) {
+			t.Errorf("摘要行应显示 %q：%q", want, tt.Texts())
+		}
+	}
+	if _, ok := tt.Find("面板地址 宝塔面板"); ok {
+		t.Errorf("默认应折叠字段区：%q", tt.Texts())
+	}
+}
+
+// TestServerPagePanelExpandCollapse 验证面板字段区的展开 / 收起，新建的面板默认展开。
+func TestServerPagePanelExpandCollapse(t *testing.T) {
+	app, s := testApp(t, config{})
+	srv := s.AddServer(store.Server{Name: "生产", Host: "dev-box", Panels: []store.Panel{
+		{ID: "p1", Kind: store.PanelKindBT, URL: "http://a", Account: "admin"},
+	}})
+	tt := serverView(t, app, srv.ID)
+
+	if err := tt.Click("编辑 宝塔面板"); err != nil {
+		t.Fatalf("展开面板：%v", err)
+	}
+	if !tt.HasText("显示名") || !tt.HasText("面板地址 宝塔面板") {
+		t.Fatalf("展开后应显示字段：%q", tt.Texts())
+	}
+	if err := tt.Click("收起 宝塔面板"); err != nil {
+		t.Fatalf("收起面板：%v", err)
+	}
+	if tt.HasText("面板地址 宝塔面板") {
+		t.Errorf("收起后不应显示字段：%q", tt.Texts())
+	}
+
+	if err := tt.Click("＋ 添加面板"); err != nil {
+		t.Fatalf("添加面板：%v", err)
+	}
+	if !tt.HasText("面板地址 宝塔面板") || !tt.HasText("收起 宝塔面板") {
+		t.Errorf("新建面板应默认展开：%q", tt.Texts())
+	}
+}
+
+// TestServerPagePanelEditPersists 验证展开后编辑字段并随「保存」落盘。
+func TestServerPagePanelEditPersists(t *testing.T) {
+	app, s := testApp(t, config{})
+	srv := s.AddServer(store.Server{Name: "生产", Host: "dev-box", Panels: []store.Panel{
+		{ID: "p1", Kind: store.PanelKindBT, URL: "http://a", Account: "admin"},
+	}})
+	tt := serverView(t, app, srv.ID)
+
+	if err := tt.Click("编辑 宝塔面板"); err != nil {
+		t.Fatalf("展开面板：%v", err)
+	}
+	if err := tt.Click("面板显示名 宝塔面板"); err != nil {
+		t.Fatalf("聚焦显示名：%v", err)
+	}
+	tt.Type("现网宝塔")
+	if err := tt.Click("保存"); err != nil {
+		t.Fatalf("点击保存：%v", err)
+	}
+	got, _ := s.ServerByID(srv.ID)
+	if len(got.Panels) != 1 || got.Panels[0].Label != "现网宝塔" {
+		t.Errorf("显示名未落盘：%+v", got.Panels)
+	}
+}
+
+// TestServerPagePanelCopyPassword 验证摘要行复制密码：有密码进剪贴板，没有时给出可读提示。
+func TestServerPagePanelCopyPassword(t *testing.T) {
+	secrets := &fakeSecrets{}
+	app, s := testApp(t, config{secrets: secrets})
+	srv := s.AddServer(store.Server{Name: "生产", Host: "dev-box", Panels: []store.Panel{
+		{ID: "p1", Kind: store.PanelKindBT, URL: "http://a", Account: "admin"},
+	}})
+	secrets.seed(panelSecretRef(srv.ID, "p1"), "panel-pwd")
+	tt := serverView(t, app, srv.ID)
+
+	if err := tt.Click("复制密码 宝塔面板"); err != nil {
+		t.Fatalf("复制密码：%v", err)
+	}
+	if got := tt.Clipboard(); got != "panel-pwd" {
+		t.Errorf("剪贴板为 %q，期望 panel-pwd", got)
+	}
+	if !tt.HasText("宝塔面板的密码已复制到剪贴板") {
+		t.Errorf("应提示复制成功：%q", tt.Texts())
+	}
+
+	// 钥匙串里没有：可读提示，不写剪贴板
+	app2, s2 := testApp(t, config{secrets: &fakeSecrets{}})
+	srv2 := s2.AddServer(store.Server{Name: "生产", Host: "dev-box", Panels: []store.Panel{
+		{ID: "p1", Kind: store.PanelKindBT},
+	}})
+	tt2 := serverView(t, app2, srv2.ID)
+	if err := tt2.Click("复制密码 宝塔面板"); err != nil {
+		t.Fatalf("复制密码：%v", err)
+	}
+	if !tt2.HasText("钥匙串里没有 宝塔面板的密码，先在表单里保存一次") {
+		t.Errorf("应提示未保存过：%q", tt2.Texts())
+	}
+	if tt2.Clipboard() != "" {
+		t.Errorf("未找到时不应写剪贴板：%q", tt2.Clipboard())
+	}
+}
+
+// TestServerPagePanelCopyPasswordDisabledOnCreate 验证新建服务器尚未落盘时，摘要行的复制密码不可用。
+func TestServerPagePanelCopyPasswordDisabledOnCreate(t *testing.T) {
+	secrets := &fakeSecrets{}
+	app, _ := testApp(t, config{secrets: secrets})
+	tt := serverView(t, app, "new")
+
+	if err := tt.Click("＋ 添加面板"); err != nil {
+		t.Fatalf("添加面板：%v", err)
+	}
+	if err := tt.Click("复制密码 宝塔面板"); err != nil {
+		t.Fatalf("点击复制密码：%v", err)
+	}
+	if len(secrets.sets)+len(secrets.deletes) != 0 {
+		t.Errorf("新建时不应读写钥匙串：%q %q", secrets.sets, secrets.deletes)
 	}
 }
 
