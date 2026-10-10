@@ -80,6 +80,22 @@ func (s *Store) applyDefaults() {
 	if s.doc.Servers == nil {
 		s.doc.Servers = []Server{}
 	}
+	for i := range s.doc.Projects {
+		migrateAccountCredentials(&s.doc.Projects[i])
+	}
+}
+
+// migrateAccountCredentials 把旧版单账号（Account 字段）迁移成凭据列表：
+// 凭据 ID 沿用账号 ID，使钥匙串里按账号 ID 引用写入的旧密码继续可用；
+// 迁移后清空旧字段，下一次保存即为新结构。
+func migrateAccountCredentials(p *Project) {
+	for i := range p.Accounts {
+		acc := &p.Accounts[i]
+		if acc.Account != "" && len(acc.Credentials) == 0 {
+			acc.Credentials = []Credential{{ID: acc.ID, Account: acc.Account}}
+		}
+		acc.Account = ""
+	}
 }
 
 // Save 把文档原子写入 portal.json。

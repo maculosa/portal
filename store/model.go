@@ -142,21 +142,31 @@ type ProjectServer struct {
 	Post string `json:"post,omitempty"`
 }
 
-// Account 是项目下一项服务的账号登记：域名、登录账号，以及它指向的
-// 项目引用服务器与代码子目录。密码存在系统钥匙串里（引用名由项目 ID 与账号 ID 推出），不落盘。
+// Account 是项目下一项服务的账号登记：域名、登录凭据列表，以及它指向的
+// 项目引用服务器与代码子目录。密码存在系统钥匙串里（引用名由项目 ID 与凭据 ID 推出），不落盘。
 type Account struct {
-	// ID 是稳定标识（NewID 生成）；钥匙串引用名与它绑定，一经保存不再变化。
+	// ID 是稳定标识（NewID 生成）；旧数据的单账号密码按它引用，迁移时由首条凭据沿用。
 	ID string `json:"id"`
 	// Name 是服务名，如「前台」「宝塔」；必填。
 	Name string `json:"name"`
 	// URL 是域名或地址（可含协议），可为空。
 	URL string `json:"url,omitempty"`
-	// Account 是登录账号，可为空。
+	// Account 是旧版单账号的登录账号：只为读取旧文件保留，装载时迁移进 Credentials 并清空。
 	Account string `json:"account,omitempty"`
+	// Credentials 是这个服务下的登录凭据（账号 + 各自的密码），可为空切片。
+	Credentials []Credential `json:"credentials,omitempty"`
 	// ServerID 指向本项目引用的服务器（Project.Servers 里的 ServerID），可为空（未指定）。
 	ServerID string `json:"serverId,omitempty"`
 	// Dir 是服务代码的相对目录（monorepo 子目录，相对项目根）；空表示项目根。
 	Dir string `json:"dir,omitempty"`
+}
+
+// Credential 是账号下的一条登录凭据：登录账号；密码在系统钥匙串里，不落盘。
+type Credential struct {
+	// ID 是稳定标识（NewID 生成）；钥匙串引用名与它绑定，一经保存不再变化。
+	ID string `json:"id"`
+	// Account 是登录账号，可为空。
+	Account string `json:"account,omitempty"`
 }
 
 // Task 是一个可执行的任务定义：一条命令加上它在哪跑。
