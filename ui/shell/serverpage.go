@@ -495,8 +495,7 @@ func (a *App) refsList(c *ui.Context, serverID string) {
 	if len(refs) == 0 {
 		return
 	}
-	t := c.Theme()
-	ui.Column(c).Gap(4).Padding(8, 10).Radius(t.Radius).Background(t.Surface).Shrink(0).Children(func() {
+	ui.Column(c).Gap(4).AlignItems(ui.Start).Children(func() {
 		for _, p := range refs {
 			ref, _ := projectRefOf(&p, serverID)
 			label := p.Name

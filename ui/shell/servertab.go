@@ -292,7 +292,8 @@ func (a *App) removedRefPane(c *ui.Context, projectID string) {
 func (a *App) remoteToolbar(c *ui.Context, p *store.Project, srv *store.Server) {
 	t := c.Theme()
 	ui.Row(c).Gap(10).AlignItems(ui.Center).Children(func() {
-		ui.Text(c, srv.Name).FontSize(15).Bold().SingleLine()
+		// 名称优先完整显示，空间不足时先压缩目标文本
+		ui.Text(c, srv.Name).FontSize(15).Bold().SingleLine().Shrink(0)
 		ui.Text(c, remoteTargetText(srv)).FontSize(12).TextColor(t.TextMuted).SingleLine()
 		a.connectionBadge(c, srv.ID)
 		ui.Spacer(c)

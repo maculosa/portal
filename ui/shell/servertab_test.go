@@ -60,7 +60,7 @@ func TestServerTabEmptyAndAddRef(t *testing.T) {
 		t.Errorf("应有引用成功提示：%q", tt.Texts())
 	}
 	if !tt.HasText("dev-box") {
-		t.Errorf("工具行应显示目标：%q", tt.Texts())
+		t.Errorf("信息条应显示目标：%q", tt.Texts())
 	}
 	if !tt.HasText("暂无历史") {
 		t.Errorf("历史为空时下拉应显示不可用提示：%q", tt.Texts())
