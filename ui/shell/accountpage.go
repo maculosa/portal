@@ -76,6 +76,7 @@ func accountPaneWidth(s *store.Store) float32 {
 // 与任务页一样自管滚动，外层不再套 Scroll。
 func (a *App) accountPage(c *ui.Context, p *store.Project) {
 	s := a.accountStateOf(p.ID)
+	a.accountShortcuts(c, p, s)
 	if s.selected == "" && len(p.Accounts) > 0 {
 		s.selected = p.Accounts[0].ID // 首次进入选中第一个账号，右侧直接可用
 	}
@@ -83,6 +84,29 @@ func (a *App) accountPage(c *ui.Context, p *store.Project) {
 		func() { a.accountListPane(c, p, s) },
 		func() { a.accountDetailPane(c, p, s) },
 	).Fill()
+}
+
+// accountShortcuts 处理账号页的键盘快捷键：⌘N 新建、⌘E 编辑选中、⌘S 保存、Esc 取消编辑。
+// 只在账号页签构建时注册，离开页签自然失效。
+//
+// 四个快捷键每帧都注册、只对动作设条件：注册发生在上一次构建里、按键在下一次构建时投递，
+// 若把注册也放进条件里，状态刚变化后的第一次按键会被吞掉。
+func (a *App) accountShortcuts(c *ui.Context, p *store.Project, s *accountState) {
+	newAccount := c.Shortcut(ui.Cmd, ui.KeyN)
+	editAccount := c.Shortcut(ui.Cmd, ui.KeyE)
+	save := c.Shortcut(ui.Cmd, ui.KeyS)
+	cancel := c.Shortcut(0, ui.KeyEscape)
+
+	switch {
+	case s.edit == nil && newAccount:
+		a.beginCreateAccount(p.ID)
+	case s.edit == nil && editAccount && s.selected != "":
+		a.beginEditAccount(p.ID, s.selected)
+	case s.edit != nil && save:
+		a.saveAccount(p.ID)
+	case s.edit != nil && cancel:
+		a.cancelAccountEdit(p.ID)
+	}
 }
 
 // accountListPane 构建左侧面板：账号列表与「＋ 新建账号」入口。
@@ -96,6 +120,8 @@ func (a *App) accountListPane(c *ui.Context, p *store.Project, s *accountState) 
 				a.beginCreateAccount(p.ID)
 			}
 		})
+		ui.Text(c, "⌘N 新建 · ⌘E 编辑").FontSize(11).TextColor(t.TextMuted)
+		ui.Text(c, "⌘S 保存 · Esc 取消").FontSize(11).TextColor(t.TextMuted)
 	})
 }
 

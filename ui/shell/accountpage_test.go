@@ -52,6 +52,50 @@ func TestAccountTabNavigation(t *testing.T) {
 	if !tt.HasText("本项目登记的账号") || !tt.HasText("还没有登记账号，点「＋ 新建账号」添加") {
 		t.Errorf("账号页应显示空态：%q", tt.Texts())
 	}
+	if !tt.HasText("⌘N 新建 · ⌘E 编辑") || !tt.HasText("⌘S 保存 · Esc 取消") {
+		t.Errorf("左列应显示快捷键提示：%q", tt.Texts())
+	}
+}
+
+// TestAccountShortcuts 验证账号页的键盘快捷键：⌘N 新建、⌘E 编辑、⌘S 保存、Esc 取消。
+func TestAccountShortcuts(t *testing.T) {
+	acc := store.Account{ID: store.NewID(), Name: "前台",
+		Credentials: []store.Credential{{ID: store.NewID(), Account: "admin"}}}
+	app, pid := accountsTestApp(t, acc)
+	tt := accountView(t, app)
+
+	// ⌘E：进入选中账号的编辑态
+	tt.Key(ui.Cmd, ui.KeyE)
+	if s := app.accountStateOf(pid); s.edit == nil || s.edit.ID != acc.ID || !tt.HasText("编辑账号") {
+		t.Fatalf("⌘E 应进入编辑态：%+v %q", s, tt.Texts())
+	}
+
+	// 编辑态按 ⌘N：被忽略，草稿不被覆盖
+	tt.Key(ui.Cmd, ui.KeyN)
+	if s := app.accountStateOf(pid); s.edit == nil || s.edit.ID != acc.ID {
+		t.Errorf("编辑态 ⌘N 应被忽略：%+v", s.edit)
+	}
+
+	// Esc：取消编辑，回到详情
+	tt.Key(0, ui.KeyEscape)
+	if app.accountStateOf(pid).edit != nil || !tt.HasText("编辑") {
+		t.Errorf("Esc 应取消编辑：%+v %q", app.accountStateOf(pid), tt.Texts())
+	}
+
+	// ⌘N：新建
+	tt.Key(ui.Cmd, ui.KeyN)
+	s := app.accountStateOf(pid)
+	if s.edit == nil || s.edit.ID == acc.ID || !tt.HasText("新建账号") {
+		t.Fatalf("⌘N 应进入新建态：%+v", s.edit)
+	}
+	s.edit.Name = "宝塔" // 直接改草稿，避免在测试里敲中文回退
+
+	// ⌘S：保存
+	tt.Key(ui.Cmd, ui.KeyS)
+	p, _ := app.store.ByID(pid)
+	if len(p.Accounts) != 2 || app.accountStateOf(pid).edit != nil {
+		t.Errorf("⌘S 应保存并退出编辑态：%+v", p.Accounts)
+	}
 }
 
 // TestAccountCreateSave 验证新建账号：填写表单、保存并落盘。
