@@ -33,6 +33,9 @@ type Project struct {
 	Tasks []Task `json:"tasks,omitempty"`
 	// Servers 是这个项目引用的服务器（含项目专属的远端目录），可为空切片。
 	Servers []ProjectServer `json:"servers,omitempty"`
+	// Accounts 是这个项目下登记的服务账号（域名、登录账号、密码、指向的服务器与子目录），
+	// 按用户维护的顺序保存；密码存在系统钥匙串里，不落盘。
+	Accounts []Account `json:"accounts,omitempty"`
 }
 
 // Server 是一台可执行远端命令的服务器；凭据不在这里，全部交给系统 ssh。
@@ -139,6 +142,23 @@ type ProjectServer struct {
 	Post string `json:"post,omitempty"`
 }
 
+// Account 是项目下一项服务的账号登记：域名、登录账号，以及它指向的
+// 项目引用服务器与代码子目录。密码存在系统钥匙串里（引用名由项目 ID 与账号 ID 推出），不落盘。
+type Account struct {
+	// ID 是稳定标识（NewID 生成）；钥匙串引用名与它绑定，一经保存不再变化。
+	ID string `json:"id"`
+	// Name 是服务名，如「前台」「宝塔」；必填。
+	Name string `json:"name"`
+	// URL 是域名或地址（可含协议），可为空。
+	URL string `json:"url,omitempty"`
+	// Account 是登录账号，可为空。
+	Account string `json:"account,omitempty"`
+	// ServerID 指向本项目引用的服务器（Project.Servers 里的 ServerID），可为空（未指定）。
+	ServerID string `json:"serverId,omitempty"`
+	// Dir 是服务代码的相对目录（monorepo 子目录，相对项目根）；空表示项目根。
+	Dir string `json:"dir,omitempty"`
+}
+
 // Task 是一个可执行的任务定义：一条命令加上它在哪跑。
 type Task struct {
 	// ID 是任务的稳定标识（NewID 生成）。
@@ -165,6 +185,8 @@ type Settings struct {
 	DocPaneWidth float32 `json:"docPaneWidth,omitzero"`
 	// RemotePaneWidth 是服务器页引用列表的宽度（DIP）；0 表示用默认值。
 	RemotePaneWidth float32 `json:"remotePaneWidth,omitzero"`
+	// AccountPaneWidth 是账号页列表的宽度（DIP）；0 表示用默认值。
+	AccountPaneWidth float32 `json:"accountPaneWidth,omitzero"`
 }
 
 // Document 是 portal.json 的根结构。

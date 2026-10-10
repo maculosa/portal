@@ -668,6 +668,100 @@ func TestProjectServerDeployOmitEmpty(t *testing.T) {
 	}
 }
 
+// TestProjectAccountsRoundTrip 验证服务账号（含指向的服务器与子目录）随文档保存与恢复。
+func TestProjectAccountsRoundTrip(t *testing.T) {
+	dir := t.TempDir()
+	s, err := Load(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	srv := s.AddServer(Server{Name: "生产 web 1", Host: "dev-box"})
+	p, err := s.Add(filepath.Join(dir, "proj"), "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	s.Update(p.ID, func(p *Project) {
+		p.Accounts = []Account{
+			{ID: NewID(), Name: "前台", URL: "https://admin.example.com", Account: "admin",
+				ServerID: srv.ID, Dir: "apps/admin"},
+			{ID: NewID(), Name: "宝塔"},
+		}
+	})
+	if err := s.Save(); err != nil {
+		t.Fatal(err)
+	}
+
+	again, err := Load(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	proj, ok := again.ByID(p.ID)
+	if !ok || len(proj.Accounts) != 2 {
+		t.Fatalf("账号未随文件恢复：%+v", proj)
+	}
+	first := proj.Accounts[0]
+	if first.ID == "" || first.Name != "前台" || first.URL != "https://admin.example.com" ||
+		first.Account != "admin" || first.ServerID != srv.ID || first.Dir != "apps/admin" {
+		t.Errorf("第一个账号不一致：%+v", first)
+	}
+	if second := proj.Accounts[1]; second.Name != "宝塔" || second.URL != "" || second.ServerID != "" {
+		t.Errorf("第二个账号不一致：%+v", second)
+	}
+}
+
+// TestAccountOmitEmpty 验证账号的可空字段（域名 / 登录账号 / 服务器 / 子目录）不写出。
+func TestAccountOmitEmpty(t *testing.T) {
+	dir := t.TempDir()
+	s, _ := Load(dir)
+	p, err := s.Add(filepath.Join(dir, "proj"), "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	s.Update(p.ID, func(p *Project) {
+		p.Accounts = []Account{{ID: NewID(), Name: "宝塔"}}
+	})
+	if err := s.Save(); err != nil {
+		t.Fatal(err)
+	}
+	data, err := os.ReadFile(filepath.Join(dir, fileName))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(data), `"accounts":`) || !strings.Contains(string(data), "宝塔") {
+		t.Fatalf("账号应被写出：%s", data)
+	}
+	// 用「引号 + 冒号」精确匹配键名：容器键 accounts 不误伤 account。
+	for _, key := range []string{`"url":`, `"account":`, `"serverId":`, `"dir":`} {
+		if strings.Contains(string(data), key) {
+			t.Errorf("账号的空字段不应写出 %s：%s", key, data)
+		}
+	}
+}
+
+// TestAccountPaneWidthSetting 验证账号页列表宽度设置的往返。
+func TestAccountPaneWidthSetting(t *testing.T) {
+	dir := t.TempDir()
+	s, err := Load(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := s.Settings().AccountPaneWidth; got != 0 {
+		t.Errorf("未设置时宽度应为 0（表示用默认值），得到 %v", got)
+	}
+	s.SetAccountPaneWidth(260)
+	if err := s.Save(); err != nil {
+		t.Fatalf("Save: %v", err)
+	}
+
+	again, err := Load(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := again.Settings().AccountPaneWidth; got != 260 {
+		t.Errorf("宽度未随文件恢复，得到 %v", got)
+	}
+}
+
 // TestForwardCompatibleRead 验证更高版本的文件仍能读取，且缺失字段被补齐。
 func TestForwardCompatibleRead(t *testing.T) {
 	dir := t.TempDir()

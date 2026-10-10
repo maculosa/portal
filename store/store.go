@@ -122,6 +122,11 @@ func (s *Store) SetRemotePaneWidth(width float32) {
 	s.doc.Settings.RemotePaneWidth = width
 }
 
+// SetAccountPaneWidth 记录账号页列表的宽度；0 表示回到默认值。
+func (s *Store) SetAccountPaneWidth(width float32) {
+	s.doc.Settings.AccountPaneWidth = width
+}
+
 // Servers 返回全局服务器清单。切片为内部数据，调用方只读、不得修改。
 func (s *Store) Servers() []Server { return s.doc.Servers }
 
