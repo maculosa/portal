@@ -162,6 +162,95 @@ func TestServerPageRefsBadge(t *testing.T) {
 	}
 }
 
+// TestServerPageDirtyIndicator 验证未保存指示：改字段 / 改面板 / 填密码三种触发，
+// 保存与取消后消失；新建页不显示。
+func TestServerPageDirtyIndicator(t *testing.T) {
+	app, s := testApp(t, config{})
+	srv := s.AddServer(store.Server{Name: "生产", Host: "dev-box", Panels: []store.Panel{
+		{ID: "p1", Kind: store.PanelKindBT, URL: "http://a", Account: "admin"},
+	}})
+	sid := srv.ID
+	tt := serverView(t, app, sid)
+
+	if tt.HasText("有未保存的更改") {
+		t.Fatalf("初始不应显示未保存指示：%q", tt.Texts())
+	}
+
+	// 改字段触发，保存后消失
+	if err := tt.Click("服务器名称"); err != nil {
+		t.Fatalf("聚焦名称：%v", err)
+	}
+	tt.Type("2")
+	if !tt.HasText("● 有未保存的更改") {
+		t.Fatalf("改名称后应显示未保存指示：%q", tt.Texts())
+	}
+	if err := tt.Click("保存"); err != nil {
+		t.Fatalf("点击保存：%v", err)
+	}
+	if tt.HasText("有未保存的更改") {
+		t.Errorf("保存后未保存指示应消失：%q", tt.Texts())
+	}
+
+	// 再改字段后取消：指示消失，草稿恢复已存值
+	if err := tt.Click("服务器名称"); err != nil {
+		t.Fatalf("聚焦名称：%v", err)
+	}
+	tt.Type("3")
+	if !tt.HasText("有未保存的更改") {
+		t.Fatalf("改名称后应显示未保存指示：%q", tt.Texts())
+	}
+	if err := tt.Click("取消"); err != nil {
+		t.Fatalf("点击取消：%v", err)
+	}
+	if tt.HasText("有未保存的更改") {
+		t.Errorf("取消后未保存指示应消失：%q", tt.Texts())
+	}
+	saved, _ := s.ServerByID(sid)
+	if got := app.serverDraftFor(sid).Name; got != saved.Name {
+		t.Errorf("取消后草稿应恢复已存值 %q，得到 %q", saved.Name, got)
+	}
+
+	// 改面板触发
+	if err := tt.Click("编辑 宝塔面板"); err != nil {
+		t.Fatalf("展开面板：%v", err)
+	}
+	if err := tt.Click("面板账号 宝塔面板"); err != nil {
+		t.Fatalf("聚焦账号：%v", err)
+	}
+	tt.Type("x")
+	if !tt.HasText("有未保存的更改") {
+		t.Fatalf("改面板后应显示未保存指示：%q", tt.Texts())
+	}
+	if err := tt.Click("取消"); err != nil {
+		t.Fatalf("点击取消：%v", err)
+	}
+
+	// 填密码触发，保存后随密码草稿清空而消失
+	if err := tt.Click("输入 SSH 密码"); err != nil {
+		t.Fatalf("聚焦密码：%v", err)
+	}
+	tt.Type("pwd")
+	if !tt.HasText("有未保存的更改") {
+		t.Fatalf("填密码后应显示未保存指示：%q", tt.Texts())
+	}
+	if err := tt.Click("保存"); err != nil {
+		t.Fatalf("点击保存：%v", err)
+	}
+	if tt.HasText("有未保存的更改") {
+		t.Errorf("保存后未保存指示应消失：%q", tt.Texts())
+	}
+
+	// 新建页不显示未保存指示
+	ttNew := serverView(t, app, "new")
+	if err := ttNew.Click("服务器名称"); err != nil {
+		t.Fatalf("聚焦名称：%v", err)
+	}
+	ttNew.Type("新机器")
+	if ttNew.HasText("有未保存的更改") {
+		t.Errorf("新建页不应显示未保存指示：%q", ttNew.Texts())
+	}
+}
+
 // TestServerPageEditCancelAndDelete 验证编辑保存、取消回退与删除（含引用提示）。
 func TestServerPageEditCancelAndDelete(t *testing.T) {
 	var messages []string

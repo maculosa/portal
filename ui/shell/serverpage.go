@@ -538,17 +538,70 @@ func remoteElapsedText(d time.Duration) string {
 	return elapsedText(d)
 }
 
-// serverActions 构建底部动作区：右侧保存与取消（未保存指示在步骤 3 加入左侧）。
+// serverActions 构建底部动作区：左侧未保存指示（草稿与已存数据不一致时出现），右侧保存与取消。
+// 未保存指示是条件渲染，前后的按钮用 Key 固定身份，指示出现 / 消失不会让按钮「换 ID」而丢点击。
 func (a *App) serverActions(c *ui.Context, d *serverDraft, creating bool) {
+	t := c.Theme()
 	ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
+		if !creating && a.serverDraftDirty(d) {
+			ui.Text(c, "● 有未保存的更改").FontSize(12).TextColor(t.Danger)
+		}
 		ui.Spacer(c)
-		if ui.PrimaryButton(c, "保存").Clicked() {
+		if ui.PrimaryButton(c, "保存").Key("server-save").Clicked() {
 			a.saveServer(d)
 		}
-		if ui.Button(c, "取消").Clicked() {
+		if ui.Button(c, "取消").Key("server-cancel").Clicked() {
 			a.cancelServerEdit(creating)
 		}
 	})
+}
+
+// serverDraftDirty 报告编辑中的草稿是否与已存数据不一致；仅编辑已有服务器时判定。
+// 比较名称 / IP / 端口 / 用户 / 远端目录 / 备注与面板集合；密码草稿非空也算改动
+// （它随「保存」写入钥匙串，未保存就丢弃）。
+func (a *App) serverDraftDirty(d *serverDraft) bool {
+	if d.forID == "new" {
+		return false
+	}
+	srv, ok := a.store.ServerByID(d.forID)
+	if !ok {
+		return false
+	}
+	if d.SSHPassword != "" {
+		return true
+	}
+	for i := range d.Panels {
+		if d.Panels[i].Password != "" {
+			return true
+		}
+	}
+	if strings.TrimSpace(d.Name) != srv.Name || strings.TrimSpace(d.Host) != srv.Host ||
+		strings.TrimSpace(d.User) != srv.User || strings.TrimSpace(d.Dir) != srv.Dir ||
+		strings.TrimSpace(d.Notes) != srv.Notes {
+		return true
+	}
+	if port, err := parsePort(d.Port); err != nil || port != srv.Port {
+		return true
+	}
+	return !samePanelDrafts(d.Panels, srv.Panels)
+}
+
+// samePanelDrafts 报告面板草稿与已存面板是否一致：逐项比较 ID、类型代码、
+// 去空白的显示名与账号，以及规范化后的地址（顺序与保存时一致，按位比较）。
+func samePanelDrafts(drafts []panelDraft, saved []store.Panel) bool {
+	if len(drafts) != len(saved) {
+		return false
+	}
+	for i := range drafts {
+		d, p := drafts[i], saved[i]
+		if d.ID != p.ID || panelKindCode(d.Kind) != p.Kind ||
+			strings.TrimSpace(d.Label) != p.Label ||
+			normalizePanelURL(d.URL) != p.URL ||
+			strings.TrimSpace(d.Account) != p.Account {
+			return false
+		}
+	}
+	return true
 }
 
 // serverDanger 构建危险区：删除服务器单独成行、与保存流隔离，
