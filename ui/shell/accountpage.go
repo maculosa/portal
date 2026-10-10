@@ -1,10 +1,12 @@
 package shell
 
 import (
+	"slices"
 	"strings"
 
 	"github.com/egoist/mygo/ui"
 
+	"portal/core"
 	"portal/store"
 )
 
@@ -13,6 +15,9 @@ const defaultAccountPaneWidth = 240
 
 // accountLabelWidth 是详情清单里标签列的宽度（DIP）。
 const accountLabelWidth = 64
+
+// accountServerNone 是服务器下拉里「不指定」选项的文本。
+const accountServerNone = "不指定"
 
 // accountState 是一个项目在「账号」页签的状态。
 type accountState struct {
@@ -23,13 +28,22 @@ type accountState struct {
 }
 
 // accountDraft 是账号表单的编辑草稿。
-// ID 在新建时就生成（钥匙串引用名与它绑定），其余字段随「保存」落盘。
+// ID 在新建时就生成（钥匙串引用名与它绑定）；密码只在内存里，随「保存」写入钥匙串。
 type accountDraft struct {
 	ID      string // 稳定标识
 	Name    string // 服务名（必填），如「前台」「宝塔」
 	URL     string // 域名或地址（可含协议）
 	Account string // 登录账号
-	Dir     string // monorepo 子目录（相对项目根，空为项目根）
+	// ServerID 是账号指向的项目引用服务器；空表示未指定。
+	ServerID string
+	// ServerLabel 是服务器下拉当前显示的选项文本（与 ServerID 联动）。
+	ServerLabel string
+	Dir         string // monorepo 子目录（相对项目根，空为项目根）
+	// Password 是密码草稿：非空时随「保存」写入钥匙串。
+	Password string
+	// serverMissing 记录进入编辑时指向的服务器已被移除（只用于提示，不落盘）；
+	// 此时 ServerID 已回落为空，保存即清掉这条悬空引用。
+	serverMissing bool
 }
 
 // accountStateOf 返回项目的账号页状态，必要时创建。
@@ -136,15 +150,41 @@ func (a *App) accountDetail(c *ui.Context, p *store.Project, acc store.Account) 
 		ui.Column(c).Gap(6).Children(func() {
 			accountField(c, "域名", acc.URL, "未填域名")
 			accountField(c, "登录账号", acc.Account, "未填账号")
+			a.accountServerRow(c, acc)
 			accountField(c, "子目录", acc.Dir, "项目根")
 			accountField(c, "密码", "保存在 macOS 钥匙串", "")
 		})
 		ui.Row(c).Gap(8).Children(func() {
+			if ui.Button(c, "打开域名").Disabled(strings.TrimSpace(acc.URL) == "").Clicked() {
+				a.openIn(core.KindURL, normalizeAddr(acc.URL))
+			}
+			if ui.Button(c, "复制账号").Disabled(strings.TrimSpace(acc.Account) == "").Clicked() {
+				c.WriteClipboard(acc.Account)
+				a.notify(acc.Name + "的账号已复制到剪贴板")
+			}
+			if ui.Button(c, "复制密码").Disabled(!a.secrets.Available()).Clicked() {
+				a.copySecret(c, accountSecretRef(p.ID, acc.ID), accountSecretWhat(acc.Name))
+			}
 			if ui.Button(c, "编辑").Clicked() {
 				a.beginEditAccount(p.ID, acc.ID)
 			}
 		})
 	})
+}
+
+// accountServerRow 构建详情里的服务器行：未指定为灰字占位，已移除为危险色，
+// 其余显示「名称 · 目标文本」。
+func (a *App) accountServerRow(c *ui.Context, acc store.Account) {
+	if acc.ServerID == "" {
+		accountField(c, "服务器", "", "未指定")
+		return
+	}
+	srv, ok := a.store.ServerByID(acc.ServerID)
+	if !ok {
+		accountFieldColor(c, "服务器", "已移除的服务器", c.Theme().Danger)
+		return
+	}
+	accountField(c, "服务器", srv.Name+" · "+remoteTargetText(srv), "")
 }
 
 // accountField 构建详情清单里的一行：标签 + 值；空值显示灰字占位（placeholder 为空则原样显示）。
@@ -154,6 +194,12 @@ func accountField(c *ui.Context, label, value, placeholder string) {
 	if strings.TrimSpace(value) == "" {
 		value, color = placeholder, t.TextMuted
 	}
+	accountFieldColor(c, label, value, color)
+}
+
+// accountFieldColor 构建详情清单里的一行：标签 + 指定颜色的值。
+func accountFieldColor(c *ui.Context, label, value string, color ui.Color) {
+	t := c.Theme()
 	ui.Row(c).Gap(10).Children(func() {
 		ui.Text(c, label).FontSize(12).TextColor(t.TextMuted).Width(accountLabelWidth).Shrink(0)
 		ui.Text(c, value).FontSize(13).TextColor(color).SingleLine()
@@ -193,6 +239,20 @@ func (a *App) accountEditForm(c *ui.Context, p *store.Project, s *accountState) 
 				ui.TextInput(c, &draft.Account).Placeholder("可空").
 					Label("账号登录账号").Width(240)
 			})
+			ui.Field(c, "密码", func() {
+				ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
+					// 新建尚未落盘时引用留空：钥匙串项要等首次保存后才存在，复制 / 清除不可用。
+					ref := ""
+					if editing {
+						ref = accountSecretRef(p.ID, draft.ID)
+					}
+					a.passwordRow(c, &draft.Password, ref, accountSecretWhat(draft.Name))
+					fieldHint(c, "输入后随「保存」生效")
+				})
+			})
+			ui.Field(c, "服务器", func() {
+				a.accountServerSelect(c, p, draft)
+			})
 			ui.Field(c, "子目录", func() {
 				ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
 					ui.TextInput(c, &draft.Dir).Placeholder("如 apps/admin").
@@ -215,10 +275,66 @@ func (a *App) accountEditForm(c *ui.Context, p *store.Project, s *accountState) 
 	})
 }
 
+// accountServerSelect 构建服务器下拉：从本项目已引用的服务器里选（首项「不指定」）；
+// 项目没有引用时改为提示与前往「服务器」页签的入口。
+func (a *App) accountServerSelect(c *ui.Context, p *store.Project, d *accountDraft) {
+	t := c.Theme()
+	labels, ids := a.accountServerOptions(p)
+	if len(labels) == 1 {
+		ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
+			ui.Text(c, "本项目还没有引用服务器，先到「服务器」页签引用一台").FontSize(12).TextColor(t.TextMuted)
+			if ui.Button(c, "去「服务器」页签").Clicked() {
+				a.router.Push(projectRoute(p.ID, tabNames[4]))
+			}
+		})
+		return
+	}
+	ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
+		sel := ui.Select(c, &d.ServerLabel, labels).Label("账号服务器").Width(240)
+		if sel.Changed() {
+			if i := slices.Index(labels, d.ServerLabel); i >= 0 {
+				d.ServerID = ids[i]
+			}
+		}
+		fieldHint(c, "指向本项目引用的服务器")
+	})
+	if d.serverMissing {
+		ui.Text(c, "原服务器已移除，已重置为「不指定」").FontSize(11).TextColor(t.Warning)
+	}
+}
+
+// accountServerOptions 返回服务器下拉的选项与对应 ID：首项是「不指定」，
+// 之后是本项目已引用的服务器（引用已失效的服务器不进选项）。
+// 同名服务器在回映射时取先出现的匹配（显示名与代码互为映射，与面板类型同一做法）。
+func (a *App) accountServerOptions(p *store.Project) (labels, ids []string) {
+	labels, ids = []string{accountServerNone}, []string{""}
+	for _, ref := range p.Servers {
+		srv, ok := a.store.ServerByID(ref.ServerID)
+		if !ok {
+			continue
+		}
+		labels = append(labels, srv.Name)
+		ids = append(ids, srv.ID)
+	}
+	return labels, ids
+}
+
+// resolveAccountServer 把已存账号的服务器 ID 解析成草稿初值：
+// 未指定与已移除都回落为「不指定」，已移除时置提示标记（保存即清掉悬空引用）。
+func (a *App) resolveAccountServer(serverID string) (id, label string, missing bool) {
+	if serverID == "" {
+		return "", accountServerNone, false
+	}
+	if srv, ok := a.store.ServerByID(serverID); ok {
+		return serverID, srv.Name, false
+	}
+	return "", accountServerNone, true
+}
+
 // beginCreateAccount 进入新建账号的编辑态。
 func (a *App) beginCreateAccount(projectID string) {
 	s := a.accountStateOf(projectID)
-	s.edit = &accountDraft{ID: store.NewID()}
+	s.edit = &accountDraft{ID: store.NewID(), ServerLabel: accountServerNone}
 }
 
 // beginEditAccount 进入已有账号的编辑态（草稿是副本，取消即丢弃）。
@@ -232,7 +348,9 @@ func (a *App) beginEditAccount(projectID, accountID string) {
 		return
 	}
 	s := a.accountStateOf(projectID)
-	s.edit = &accountDraft{ID: acc.ID, Name: acc.Name, URL: acc.URL, Account: acc.Account, Dir: acc.Dir}
+	d := &accountDraft{ID: acc.ID, Name: acc.Name, URL: acc.URL, Account: acc.Account, Dir: acc.Dir}
+	d.ServerID, d.ServerLabel, d.serverMissing = a.resolveAccountServer(acc.ServerID)
+	s.edit = d
 }
 
 // cancelAccountEdit 退出编辑态，丢弃草稿。
@@ -241,6 +359,7 @@ func (a *App) cancelAccountEdit(projectID string) {
 }
 
 // saveAccount 保存编辑草稿（新建或更新）；服务名为空时拒绝。
+// 落盘后把非空的密码写入钥匙串；失败不回滚字段，只给可读提示。
 func (a *App) saveAccount(projectID string) {
 	s := a.accountStateOf(projectID)
 	if s.edit == nil {
@@ -255,7 +374,10 @@ func (a *App) saveAccount(projectID string) {
 		a.notify("服务名不能为空")
 		return
 	}
-	acc := store.Account{ID: draft.ID, Name: draft.Name, URL: draft.URL, Account: draft.Account, Dir: draft.Dir}
+	acc := store.Account{
+		ID: draft.ID, Name: draft.Name, URL: draft.URL, Account: draft.Account,
+		ServerID: draft.ServerID, Dir: draft.Dir,
+	}
 	saved := a.store.Update(projectID, func(p *store.Project) {
 		for i := range p.Accounts {
 			if p.Accounts[i].ID == acc.ID {
@@ -270,10 +392,19 @@ func (a *App) saveAccount(projectID string) {
 	}
 	a.persist()
 	s.selected, s.edit = acc.ID, nil
-	a.notify("已保存账号：" + acc.Name)
+	// 草稿已随保存丢弃（clear 为 nil）；密码写入失败时提示重新编辑保存。
+	var writes []secretWrite
+	if draft.Password != "" {
+		writes = append(writes, secretWrite{
+			ref:      accountSecretRef(projectID, acc.ID),
+			password: draft.Password,
+			what:     accountSecretWhat(acc.Name),
+		})
+	}
+	a.writeSecrets(writes, "已保存账号："+acc.Name, "；密码未保存，请重新编辑并保存")
 }
 
-// deleteAccount 删除账号并复位相关状态；钥匙串项的清理在后续步骤接入。
+// deleteAccount 删除账号并复位相关状态；钥匙串里的密码一并清理（失败只提示）。
 func (a *App) deleteAccount(projectID, accountID string) {
 	p, ok := a.store.ByID(projectID)
 	if !ok {
@@ -302,6 +433,7 @@ func (a *App) deleteAccount(projectID, accountID string) {
 		s.edit = nil
 	}
 	a.persist()
+	a.deleteSecrets([]string{accountSecretRef(projectID, accountID)})
 	a.notify("已删除账号：" + acc.Name)
 }
 

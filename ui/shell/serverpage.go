@@ -138,8 +138,9 @@ func panelName(p panelDraft) string {
 	return panelKindDefaultName(panelKindCode(p.Kind))
 }
 
-// normalizePanelURL 规范化面板地址：去掉首尾空白，无 scheme 时补 http://。
-func normalizePanelURL(url string) string {
+// normalizeAddr 归一化地址：去掉首尾空白，无 scheme 时补 http://。
+// 面板地址与项目账号的域名共用。
+func normalizeAddr(url string) string {
 	url = strings.TrimSpace(url)
 	if url == "" || strings.Contains(url, "://") {
 		return url
@@ -466,7 +467,7 @@ func (a *App) panelSummary(c *ui.Context, d *serverDraft, p *panelDraft) {
 		ui.Spacer(c)
 		if ui.Button(c, "打开面板").Label("打开面板 " + name).
 			Disabled(strings.TrimSpace(p.URL) == "").Clicked() {
-			a.openIn(core.KindURL, normalizePanelURL(p.URL))
+			a.openIn(core.KindURL, normalizeAddr(p.URL))
 		}
 		if ui.Button(c, "复制账号").Label("复制账号 " + name).
 			Disabled(strings.TrimSpace(p.Account) == "").Clicked() {
@@ -697,7 +698,7 @@ func samePanelDrafts(drafts []panelDraft, saved []store.Panel) bool {
 		d, p := drafts[i], saved[i]
 		if d.ID != p.ID || panelKindCode(d.Kind) != p.Kind ||
 			strings.TrimSpace(d.Label) != p.Label ||
-			normalizePanelURL(d.URL) != p.URL ||
+			normalizeAddr(d.URL) != p.URL ||
 			strings.TrimSpace(d.Account) != p.Account {
 			return false
 		}
@@ -790,7 +791,7 @@ func normalizePanels(d *serverDraft) []store.Panel {
 	for i := range d.Panels {
 		p := &d.Panels[i]
 		p.Label = strings.TrimSpace(p.Label)
-		p.URL = normalizePanelURL(p.URL)
+		p.URL = normalizeAddr(p.URL)
 		p.Account = strings.TrimSpace(p.Account)
 		panels = append(panels, store.Panel{
 			ID: p.ID, Kind: panelKindCode(p.Kind), Label: p.Label, URL: p.URL, Account: p.Account,

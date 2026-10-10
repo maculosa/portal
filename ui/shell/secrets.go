@@ -24,22 +24,41 @@ func panelSecretRef(serverID, panelID string) string {
 	return "server:" + serverID + ":panel:" + panelID
 }
 
+// accountSecretRef 返回一个项目账号密码的钥匙串引用名。
+func accountSecretRef(projectID, accountID string) string {
+	return "project:" + projectID + ":account:" + accountID
+}
+
+// accountSecretWhat 返回账号密码在提示里的名字，如「「前台」的密码」；
+// 服务名留空时用「账号」。
+func accountSecretWhat(name string) string {
+	if strings.TrimSpace(name) == "" {
+		return "账号的密码"
+	}
+	return "「" + name + "」的密码"
+}
+
 // secretWrite 是本次保存要写入钥匙串的一项密码。
 type secretWrite struct {
 	ref      string // 钥匙串引用名
 	password string // 密码明文（只在内存里）
 	what     string // 提示用的名字，如「SSH 密码」「面板「宝塔」的密码」
-	clear    func() // 写入成功后清空对应的密码草稿
+	clear    func() // 写入成功后清空对应的密码草稿；nil 表示没有草稿（草稿已随保存丢弃）
 }
 
-// saveSecrets 在后台把本次保存的密码写入钥匙串，并在成功后清空对应草稿；
+// saveSecrets 在后台把服务器表单里本次保存的密码写入钥匙串（SSH 与各面板）。
+func (a *App) saveSecrets(d *serverDraft, writes []secretWrite) {
+	a.writeSecrets(writes, "已保存服务器："+d.Name, "")
+}
+
+// writeSecrets 在后台把本次保存的密码写入钥匙串，并在成功后清空对应草稿；
 // 失败的项保留草稿供重试，且不阻断其余字段的保存（调用方已先落盘）。
 //
 // 钥匙串读写可能弹系统授权框，因此走 asyncRun，不在主线程同步执行；
-// writes 为空时只提示保存成功。
-func (a *App) saveSecrets(d *serverDraft, writes []secretWrite) {
+// writes 为空时只提示成功（okMsg）。有失败时先列出原因，再追加 failHint。
+func (a *App) writeSecrets(writes []secretWrite, okMsg, failHint string) {
 	if len(writes) == 0 {
-		a.notify("已保存服务器：" + d.Name)
+		a.notify(okMsg)
 		return
 	}
 	var failed, failedRefs []string
@@ -53,15 +72,15 @@ func (a *App) saveSecrets(d *serverDraft, writes []secretWrite) {
 		return nil
 	}, func(error) {
 		for _, w := range writes {
-			if !slices.Contains(failedRefs, w.ref) {
+			if !slices.Contains(failedRefs, w.ref) && w.clear != nil {
 				w.clear()
 			}
 		}
 		if len(failed) == 0 {
-			a.notify("已保存服务器：" + d.Name)
+			a.notify(okMsg)
 			return
 		}
-		a.notify("写入钥匙串失败：" + strings.Join(failed, "；"))
+		a.notify("写入钥匙串失败：" + strings.Join(failed, "；") + failHint)
 	})
 }
 
