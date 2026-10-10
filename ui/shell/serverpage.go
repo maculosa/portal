@@ -35,6 +35,8 @@ type serverDraft struct {
 	SSHPassword string
 	// Panels 是面板草稿；面板的增删改（含删除）都随「保存」生效。
 	Panels []panelDraft
+	// showRefs 是引用清单的展开状态；只存在草稿里，不落盘。
+	showRefs bool
 }
 
 // panelDraft 是面板卡片的编辑草稿；密码只在内存里，不进数据文件。
@@ -127,7 +129,8 @@ func normalizePanelURL(url string) string {
 }
 
 // serverPage 构建全局服务器页（/s/{id} 与 /s/new）：
-// 编辑表单、测试连接 / 在终端中打开、被引用项目与连接状态。
+// 页头（名称、整机动作与状态徽章）、连接 / 凭据 / 管理面板 / 备注四个分区、
+// 底部动作区与危险区。
 func (a *App) serverPage(c *ui.Context, r *ui.Route, id string) {
 	draft := a.serverDraftFor(id)
 	if draft == nil {
@@ -142,12 +145,23 @@ func (a *App) serverPage(c *ui.Context, r *ui.Route, id string) {
 	}
 	ui.Scroll(c).Grow(1).Padding(20, 28, 24).Gap(16).Children(func() {
 		a.serverHeader(c, draft, creating)
-		a.serverForm(c, draft)
 		if !creating {
-			a.serverRefs(c, draft.forID)
-			a.serverStatus(c, draft.forID)
+			a.serverBadges(c, draft)
 		}
+		ui.Divider(c)
+		a.serverForm(c, draft)
+		ui.Divider(c)
+		a.serverCredential(c, draft)
+		ui.Divider(c)
+		a.serverPanels(c, draft)
+		ui.Divider(c)
+		a.serverNotes(c, draft)
+		ui.Divider(c)
 		a.serverActions(c, draft, creating)
+		if !creating {
+			ui.Divider(c)
+			a.serverDanger(c, draft)
+		}
 	})
 }
 
@@ -187,34 +201,94 @@ func (a *App) serverHeader(c *ui.Context, d *serverDraft, creating bool) {
 	})
 }
 
-// serverForm 构建编辑表单：名称、目标（含端口与用户）、远端目录、SSH 密码、面板与备注。
+// serverForm 构建「连接」分区：名称、IP、端口与用户、远端目录；
+// 每行一个字段，说明写进紧随控件的小字，不再塞进占位符。
 func (a *App) serverForm(c *ui.Context, d *serverDraft) {
+	t := c.Theme()
+	sectionHead(c, "连接", "这台机器怎么连", t.TextMuted)
 	ui.Form(c, func() {
 		ui.Field(c, "名称", func() {
-			ui.TextInput(c, &d.Name).Placeholder("如「生产 web 1」").Label("服务器名称").Width(360)
+			ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
+				ui.TextInput(c, &d.Name).Placeholder("如「生产 web 1」").Label("服务器名称").Width(360)
+				fieldHint(c, "留空保存时以 IP 为名")
+			})
 		})
-		ui.Field(c, "目标", func() {
-			ui.Row(c).Gap(8).Children(func() {
-				ui.TextInput(c, &d.Host).Placeholder("~/.ssh/config 别名或 user@host").Label("服务器目标").Width(300)
-				ui.TextInput(c, &d.Port).Placeholder("端口").Label("服务器端口").Width(90)
-				ui.TextInput(c, &d.User).Placeholder("用户（可空）").Label("服务器用户").Width(170)
+		ui.Field(c, "IP", func() {
+			ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
+				ui.TextInput(c, &d.Host).Placeholder("~/.ssh/config 别名或 user@host").Label("服务器 IP").Width(300)
+				fieldHint(c, "支持 ~/.ssh/config 别名")
+			})
+		})
+		ui.Field(c, "端口", func() {
+			ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
+				ui.TextInput(c, &d.Port).Placeholder("22").Label("服务器端口").Width(90)
+				fieldHint(c, "留空用 ssh 默认")
+				ui.Text(c, "用户")
+				ui.TextInput(c, &d.User).Placeholder("deploy").Label("服务器用户").Width(170)
+				fieldHint(c, "留空用 IP 里的用户")
 			})
 		})
 		ui.Field(c, "远端目录", func() {
-			ui.TextInput(c, &d.Dir).Placeholder("留空用登录目录，如 ~/apps/portal").Label("远端目录").Font("monospace").Width(420)
-		})
-		ui.Field(c, "SSH 密码", func() {
-			a.passwordRow(c, &d.SSHPassword, a.sshRefFor(d), sshSecretWhat)
-			a.secretHint(c)
-		})
-		ui.Field(c, "面板", func() {
-			a.panelCards(c, d)
-		})
-		ui.Field(c, "备注", func() {
-			ui.TextArea(c, &d.Notes).Placeholder("面板入口、到期时间、维护要点（支持 Markdown）").
-				Label("服务器备注").Font("monospace").Width(480).Height(140)
+			ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
+				ui.TextInput(c, &d.Dir).Placeholder("~/apps/portal").Label("远端目录").Font("monospace").Width(420)
+				fieldHint(c, "留空用登录目录")
+			})
 		})
 	})
+}
+
+// serverCredential 构建「凭据」分区：SSH 密码行；钥匙串状态写进分区说明。
+func (a *App) serverCredential(c *ui.Context, d *serverDraft) {
+	t := c.Theme()
+	hint, color := "密码保存在 macOS 钥匙串，portal.json 里不落盘", t.TextMuted
+	if !a.secrets.Available() {
+		hint, color = "当前平台不支持系统钥匙串，密码请用系统工具管理", t.Warning
+	}
+	sectionHead(c, "凭据", hint, color)
+	ui.Form(c, func() {
+		ui.Field(c, "SSH 密码", func() {
+			ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
+				a.passwordRow(c, &d.SSHPassword, a.sshRefFor(d), sshSecretWhat)
+				fieldHint(c, "输入后随「保存」生效")
+			})
+		})
+	})
+}
+
+// serverPanels 构建「管理面板」分区：分区标题右侧是「＋ 添加面板」，下方是面板列表。
+func (a *App) serverPanels(c *ui.Context, d *serverDraft) {
+	head := sectionHead(c, "管理面板", "", c.Theme().TextMuted)
+	head.Children(func() {
+		if ui.Button(c, "＋ 添加面板").Clicked() {
+			a.addPanelDraft(d)
+		}
+	})
+	a.panelCards(c, d)
+}
+
+// serverNotes 构建「备注」分区：Markdown 文本区随「保存」落盘。
+func (a *App) serverNotes(c *ui.Context, d *serverDraft) {
+	sectionHead(c, "备注", "", c.Theme().TextMuted)
+	ui.TextArea(c, &d.Notes).Placeholder("面板入口、到期时间、维护要点（支持 Markdown）").
+		Label("服务器备注").Font("monospace").Width(480).Height(140)
+}
+
+// sectionHead 构建分区标题行：13px 半粗标题与紧随的灰色用途说明（hintColor 着色）；
+// 说明为空时留出弹性空白，供右侧动作（如「＋ 添加面板」）靠右。
+func sectionHead(c *ui.Context, title, hint string, hintColor ui.Color) *ui.Element {
+	return ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
+		ui.Text(c, title).FontSize(13).FontWeight(600).Shrink(0)
+		if hint == "" {
+			ui.Spacer(c)
+			return
+		}
+		ui.Text(c, hint).FontSize(11).TextColor(hintColor).SingleLine().Grow(1)
+	})
+}
+
+// fieldHint 在控件旁追加一行 11px 灰色说明，紧随它描述的控件。
+func fieldHint(c *ui.Context, text string) {
+	ui.Text(c, text).FontSize(11).TextColor(c.Theme().TextMuted).SingleLine().Shrink(0)
 }
 
 // sshRefFor 返回草稿 SSH 密码的钥匙串引用名；新建服务器尚未落盘时返回空串。
@@ -249,17 +323,7 @@ func (a *App) passwordRow(c *ui.Context, draft *string, ref, what string) {
 	})
 }
 
-// secretHint 构建钥匙串说明：可用时说明密码存在钥匙串，不可用时说明平台限制。
-func (a *App) secretHint(c *ui.Context) {
-	t := c.Theme()
-	text, color := "密码保存在 macOS 钥匙串，portal.json 里不落盘", t.TextMuted
-	if !a.secrets.Available() {
-		text, color = "当前平台不支持系统钥匙串，密码请用系统工具管理", t.Warning
-	}
-	ui.Text(c, text).FontSize(11).TextColor(color)
-}
-
-// panelCards 构建面板卡片列表与「＋ 添加面板」：
+// panelCards 构建面板卡片列表：
 // 每张卡片含类型、显示名、地址、账号与密码行；「删除面板」只从草稿移除，「保存」后生效。
 func (a *App) panelCards(c *ui.Context, d *serverDraft) {
 	t := c.Theme()
@@ -293,11 +357,7 @@ func (a *App) panelCards(c *ui.Context, d *serverDraft) {
 		})
 	}
 	if remove >= 0 {
-		a.removePanelDraft(d, remove)
-		return // 本帧不再渲染后续控件，避免下标失效
-	}
-	if ui.Button(c, "＋ 添加面板").Clicked() {
-		a.addPanelDraft(d)
+		a.removePanelDraft(d, remove) // 「＋ 添加面板」在分区标题里，不受下标影响
 	}
 }
 
@@ -316,16 +376,66 @@ func (a *App) removePanelDraft(d *serverDraft, index int) {
 	a.notify("已移除" + name + "，点「保存」后生效")
 }
 
-// serverRefs 构建「被引用」区：引用这台服务器的项目，点击进入该项目。
-func (a *App) serverRefs(c *ui.Context, serverID string) {
+// serverBadges 构建页头常驻徽章：连接状态 pill 与引用 pill；
+// 引用 pill 点击就地展开被引用的项目清单（默认折叠）。
+func (a *App) serverBadges(c *ui.Context, d *serverDraft) {
+	ui.Row(c).Gap(10).AlignItems(ui.Center).Children(func() {
+		a.connectionBadge(c, d.forID)
+		a.refsBadge(c, d)
+	})
+	if d.showRefs {
+		a.refsList(c, d.forID)
+	}
+}
+
+// connectionBadge 构建连接状态徽章：未测试 / 正在测试 / 正常（含耗时）/ 失败（含原因）。
+func (a *App) connectionBadge(c *ui.Context, serverID string) {
 	t := c.Theme()
-	ui.Text(c, "被引用").FontSize(12).TextColor(t.TextMuted)
-	refs := a.referringProjects(serverID)
-	if len(refs) == 0 {
-		ui.Text(c, "还没有项目引用这台服务器").FontSize(12).TextColor(t.TextMuted)
+	dot, dotColor, text, textColor := "●", t.TextMuted, "未测试", t.TextMuted
+	switch r := a.remoteTests[serverID]; {
+	case r == nil:
+	case r.running:
+		text = "正在测试…"
+	case r.err != "":
+		dot, dotColor, text, textColor = "✗", t.Danger, "失败："+r.err, t.Danger
+	default:
+		dotColor, textColor = t.Success, t.Text
+		text = "连接正常 · " + remoteElapsedText(r.elapsed)
+	}
+	statusPill(c, dot, dotColor, text, textColor)
+}
+
+// refsBadge 构建引用徽章：显示被引用数，点击展开 / 收回项目清单；
+// 没有引用时显示灰色提示，不可点击。
+func (a *App) refsBadge(c *ui.Context, d *serverDraft) {
+	t := c.Theme()
+	refs := len(a.referringProjects(d.forID))
+	if refs == 0 {
+		statusPill(c, "", t.TextMuted, "暂无项目引用", t.TextMuted)
 		return
 	}
-	ui.Row(c).Gap(8).Children(func() {
+	text := fmt.Sprintf("被 %d 个项目引用", refs)
+	marker := "▸"
+	if d.showRefs {
+		marker = "▾"
+	}
+	b := badgeButton(c, text, func() {
+		ui.Text(c, marker).FontSize(10).TextColor(t.TextMuted)
+		ui.Text(c, text).FontSize(12).TextColor(t.Text).SingleLine()
+	})
+	if b.Clicked() {
+		d.showRefs = !d.showRefs
+	}
+}
+
+// refsList 构建被引用项目清单：项目名与它在这台服务器上的远端目录，点击进入该项目。
+func (a *App) refsList(c *ui.Context, serverID string) {
+	refs := a.referringProjects(serverID)
+	if len(refs) == 0 {
+		return
+	}
+	t := c.Theme()
+	ui.Column(c).Gap(4).Padding(8, 10).Radius(t.Radius).Background(t.Surface).Shrink(0).Children(func() {
 		for _, p := range refs {
 			ref, _ := projectRefOf(&p, serverID)
 			label := p.Name
@@ -339,30 +449,24 @@ func (a *App) serverRefs(c *ui.Context, serverID string) {
 	})
 }
 
-// serverStatus 构建连接状态行：最近一次测试的时间与耗时，或失败原因。
-func (a *App) serverStatus(c *ui.Context, serverID string) {
+// statusPill 构建状态徽章：小圆点 + 文案，圆角底让它在形状上区别于表单标签；仅作展示。
+func statusPill(c *ui.Context, dot string, dotColor ui.Color, text string, textColor ui.Color) {
 	t := c.Theme()
-	color := t.TextMuted
-	if r := a.remoteTests[serverID]; r != nil && r.err != "" {
-		color = t.Danger
-	}
-	ui.Text(c, "连接状态").FontSize(12).TextColor(t.TextMuted)
-	ui.Text(c, a.remoteTestText(serverID)).TextColor(color).SingleLine()
+	ui.Row(c).Gap(6).AlignItems(ui.Center).Padding(2, 8).Radius(t.Radius + 2).
+		Background(t.Surface).Shrink(0).Children(func() {
+		if dot != "" {
+			ui.Text(c, dot).FontSize(10).TextColor(dotColor)
+		}
+		ui.Text(c, text).FontSize(12).TextColor(textColor).SingleLine()
+	})
 }
 
-// remoteTestText 返回连接状态的显示文案。
-func (a *App) remoteTestText(serverID string) string {
-	r := a.remoteTests[serverID]
-	switch {
-	case r == nil:
-		return "未测试"
-	case r.running:
-		return "正在测试…"
-	case r.err != "":
-		return "失败：" + r.err
-	default:
-		return "最近一次测试：" + r.at.Format("15:04:05") + " · 耗时 " + remoteElapsedText(r.elapsed)
-	}
+// badgeButton 构建可点击的 pill 徽章；children 绘制内容，Label 供无障碍与测试定位。
+func badgeButton(c *ui.Context, label string, children func()) *ui.Element {
+	b := ui.ButtonBase(c).Padding(2, 8).Gap(6).Radius(c.Theme().Radius + 2).
+		Background(c.Theme().Surface).Label(label)
+	b.Children(children)
+	return b
 }
 
 // remoteElapsedText 把往返耗时格式化为毫秒或秒。
@@ -373,20 +477,39 @@ func remoteElapsedText(d time.Duration) string {
 	return elapsedText(d)
 }
 
-// serverActions 构建底部操作：保存、删除（仅编辑已有服务器）与取消。
+// serverActions 构建底部动作区：右侧保存与取消（未保存指示在步骤 3 加入左侧）。
 func (a *App) serverActions(c *ui.Context, d *serverDraft, creating bool) {
-	t := c.Theme()
-	ui.Row(c).Gap(8).Children(func() {
+	ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
+		ui.Spacer(c)
 		if ui.PrimaryButton(c, "保存").Clicked() {
 			a.saveServer(d)
-		}
-		if !creating && ui.Button(c, "删除服务器").TextColor(t.Danger).Clicked() {
-			a.askRemoveServer(d.forID)
 		}
 		if ui.Button(c, "取消").Clicked() {
 			a.cancelServerEdit(creating)
 		}
 	})
+}
+
+// serverDanger 构建危险区：删除服务器单独成行、与保存流隔离，
+// 右侧小字写明后果（引用数与钥匙串里的密码）。
+func (a *App) serverDanger(c *ui.Context, d *serverDraft) {
+	t := c.Theme()
+	ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
+		if ui.Button(c, "删除服务器…").TextColor(t.Danger).Clicked() {
+			a.askRemoveServer(d.forID)
+		}
+		ui.Spacer(c)
+		ui.Text(c, a.removeServerHint(d.forID)).FontSize(11).TextColor(t.TextMuted).SingleLine()
+	})
+}
+
+// removeServerHint 返回危险区右侧的后果说明：没有引用时只说明钥匙串。
+func (a *App) removeServerHint(serverID string) string {
+	refs := len(a.referringProjects(serverID))
+	if refs == 0 {
+		return "会清理钥匙串里的密码"
+	}
+	return fmt.Sprintf("会清理 %d 个项目的引用与钥匙串里的密码", refs)
 }
 
 // saveServer 校验并把草稿写入全局库，随后把非空的密码写入钥匙串；
@@ -398,7 +521,7 @@ func (a *App) saveServer(d *serverDraft) {
 	d.Dir = strings.TrimSpace(d.Dir)
 	d.Notes = strings.TrimSpace(d.Notes)
 	if d.Host == "" {
-		a.notify("目标不能为空")
+		a.notify("IP 不能为空")
 		return
 	}
 	port, err := parsePort(d.Port)

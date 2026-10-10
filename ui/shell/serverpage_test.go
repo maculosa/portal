@@ -12,10 +12,11 @@ import (
 )
 
 // serverView 打开全局服务器页并返回无窗口测试器。
+// 视口高度放大到一屏容纳整页，使底部动作区与危险区可直接点击（生产里它们是滚动可达的）。
 func serverView(t *testing.T, app *App, id string) *ui.Tester {
 	t.Helper()
 	app.router.Push(serverRoute(id))
-	return ui.NewTester(app.View, 1100, 720)
+	return ui.NewTester(app.View, 1100, 1000)
 }
 
 // TestSidebarShowsServers 验证侧边栏的「服务器」分区渲染全局库与新建入口，且可点入。
@@ -45,17 +46,17 @@ func TestServerPageCreate(t *testing.T) {
 	if !tt.HasText("新建服务器") || !tt.HasText("保存") {
 		t.Fatalf("新建页应有表单：%q", tt.Texts())
 	}
-	if _, ok := tt.Find("删除服务器"); ok {
+	if _, ok := tt.Find("删除服务器…"); ok {
 		t.Error("新建时不显示删除按钮")
 	}
 
-	// 点输入框自身的无障碍标签聚焦（「目标」一行有三个输入框，字段标签不指向具体控件）。
+	// 点输入框自身的无障碍标签聚焦（「端口」一行有多个输入框，字段标签不指向具体控件）。
 	if err := tt.Click("服务器名称"); err != nil {
 		t.Fatalf("聚焦名称：%v", err)
 	}
 	tt.Type("测试机")
-	if err := tt.Click("服务器目标"); err != nil {
-		t.Fatalf("聚焦目标：%v", err)
+	if err := tt.Click("服务器 IP"); err != nil {
+		t.Fatalf("聚焦 IP：%v", err)
 	}
 	tt.Type("dev-box")
 	if err := tt.Click("保存"); err != nil {
@@ -77,7 +78,7 @@ func TestServerPageCreate(t *testing.T) {
 	}
 }
 
-// TestServerPageCreateValidation 验证目标不能为空与端口必须合法。
+// TestServerPageCreateValidation 验证 IP 不能为空与端口必须合法。
 func TestServerPageCreateValidation(t *testing.T) {
 	app, s := testApp(t, config{})
 	tt := serverView(t, app, "new")
@@ -85,8 +86,8 @@ func TestServerPageCreateValidation(t *testing.T) {
 	if err := tt.Click("保存"); err != nil {
 		t.Fatalf("点击保存：%v", err)
 	}
-	if len(s.Servers()) != 0 || !tt.HasText("目标不能为空") {
-		t.Errorf("空目标应被拒绝并提示：%+v %q", s.Servers(), tt.Texts())
+	if len(s.Servers()) != 0 || !tt.HasText("IP 不能为空") {
+		t.Errorf("空 IP 应被拒绝并提示：%+v %q", s.Servers(), tt.Texts())
 	}
 
 	app.serverDraftFor("new").Host = "dev-box"
@@ -96,6 +97,67 @@ func TestServerPageCreateValidation(t *testing.T) {
 	}
 	if len(s.Servers()) != 0 || !tt.HasText("端口需为 1-65535 的数字") {
 		t.Errorf("非法端口应被拒绝并提示：%+v %q", s.Servers(), tt.Texts())
+	}
+}
+
+// TestServerPageSectionsAndHints 验证分区标题、字段标签与紧随控件的小字说明。
+func TestServerPageSectionsAndHints(t *testing.T) {
+	app, s := testApp(t, config{})
+	srv := s.AddServer(store.Server{Name: "生产 web 1", Host: "dev-box"})
+	tt := serverView(t, app, srv.ID)
+
+	for _, want := range []string{
+		"连接", "这台机器怎么连", "名称", "IP", "支持 ~/.ssh/config 别名",
+		"端口", "留空用 ssh 默认", "用户", "留空用 IP 里的用户", "远端目录", "留空用登录目录",
+		"凭据", "密码保存在 macOS 钥匙串", "输入后随「保存」生效",
+		"管理面板", "＋ 添加面板", "备注",
+		"删除服务器…", "会清理钥匙串里的密码",
+	} {
+		if !tt.HasText(want) {
+			t.Errorf("应显示 %q：%q", want, tt.Texts())
+		}
+	}
+	// 原「目标」不再出现
+	if tt.HasText("目标") {
+		t.Errorf("不应再有「目标」文案：%q", tt.Texts())
+	}
+}
+
+// TestServerPageRefsBadge 验证引用徽章：展开清单、进入项目；无引用时显示灰字提示。
+func TestServerPageRefsBadge(t *testing.T) {
+	app, s := testApp(t, config{})
+	app.AddProject(mkProject(t, "被引用的项目"))
+	pid := s.Projects()[0].ID
+	srv := s.AddServer(store.Server{Name: "生产 web 1", Host: "dev-box"})
+	s.Update(pid, func(p *store.Project) {
+		p.Servers = []store.ProjectServer{{ServerID: srv.ID, Dir: "/srv/app"}}
+	})
+	tt := serverView(t, app, srv.ID)
+
+	if err := tt.Click("被 1 个项目引用"); err != nil {
+		t.Fatalf("展开引用清单：%v", err)
+	}
+	if !tt.HasText("被引用的项目（/srv/app）") {
+		t.Fatalf("展开后应列出项目与目录：%q", tt.Texts())
+	}
+	if err := tt.Click("进入项目 被引用的项目"); err != nil {
+		t.Fatalf("进入项目：%v", err)
+	}
+	if got, want := app.router.Path(), projectRoute(pid, "overview"); got != want {
+		t.Errorf("应进入项目 %q，得到 %q", want, got)
+	}
+
+	// 没有引用时显示灰字提示，不可点击（点了也不会出现清单）
+	srv2 := s.AddServer(store.Server{Name: "闲置", Host: "dev-box"})
+	tt2 := serverView(t, app, srv2.ID)
+	if !tt2.HasText("暂无项目引用") {
+		t.Fatalf("无引用应显示灰字提示：%q", tt2.Texts())
+	}
+	if err := tt2.Click("暂无项目引用"); err != nil {
+		t.Fatalf("点击灰字提示：%v", err)
+	}
+	if tt2.HasText("进入项目") {
+		t.Errorf("无引用时不应展开清单：%q", tt2.Texts())
 	}
 }
 
@@ -116,11 +178,23 @@ func TestServerPageEditCancelAndDelete(t *testing.T) {
 	})
 	tt := serverView(t, app, sid)
 
-	if !tt.HasText("被引用") || !tt.HasText("被引用的项目（/srv/app）") {
-		t.Fatalf("应显示被引用项目与目录：%q", tt.Texts())
+	if !tt.HasText("被 1 个项目引用") {
+		t.Fatalf("应显示引用数徽章：%q", tt.Texts())
+	}
+	if tt.HasText("被引用的项目（/srv/app）") {
+		t.Fatalf("引用清单默认应折叠：%q", tt.Texts())
+	}
+	if err := tt.Click("被 1 个项目引用"); err != nil {
+		t.Fatalf("展开引用清单：%v", err)
+	}
+	if !tt.HasText("被引用的项目（/srv/app）") {
+		t.Fatalf("展开后应显示被引用项目与目录：%q", tt.Texts())
 	}
 	if !tt.HasText("未测试") {
 		t.Errorf("未测试时应显示「未测试」：%q", tt.Texts())
+	}
+	if !tt.HasText("会清理 1 个项目的引用与钥匙串里的密码") {
+		t.Errorf("危险区应写明清理后果：%q", tt.Texts())
 	}
 
 	// 编辑保存
@@ -142,7 +216,7 @@ func TestServerPageEditCancelAndDelete(t *testing.T) {
 	}
 
 	// 删除：确认框提示引用数，删除后引用被清理并回到欢迎页
-	if err := tt.Click("删除服务器"); err != nil {
+	if err := tt.Click("删除服务器…"); err != nil {
 		t.Fatalf("点击删除：%v", err)
 	}
 	if len(messages) != 1 || !strings.Contains(messages[0], "1 个项目正在引用") {
@@ -166,7 +240,7 @@ func TestServerPageDeleteCancel(t *testing.T) {
 	srv := s.AddServer(store.Server{Name: "保留", Host: "dev-box"})
 	tt := serverView(t, app, srv.ID)
 
-	if err := tt.Click("删除服务器"); err != nil {
+	if err := tt.Click("删除服务器…"); err != nil {
 		t.Fatalf("点击删除：%v", err)
 	}
 	if len(s.Servers()) != 1 {
@@ -174,7 +248,7 @@ func TestServerPageDeleteCancel(t *testing.T) {
 	}
 }
 
-// TestServerPageTestConnection 验证「测试连接」显示耗时与失败原因。
+// TestServerPageTestConnection 验证「测试连接」徽章显示连接正常（含耗时）与失败原因。
 func TestServerPageTestConnection(t *testing.T) {
 	remote := &fakeRemote{lines: []string{"portal-ok"}}
 	app, s := testApp(t, config{remote: remote})
@@ -187,8 +261,8 @@ func TestServerPageTestConnection(t *testing.T) {
 	if got := app.remoteTests[srv.ID]; got == nil || got.err != "" {
 		t.Fatalf("测试结果应成功：%+v", got)
 	}
-	if !tt.HasText("最近一次测试：") || !tt.HasText("耗时") {
-		t.Errorf("应显示最近一次测试与耗时：%q", tt.Texts())
+	if !tt.HasText("连接正常 · ") {
+		t.Errorf("成功应显示「连接正常 · 耗时」：%q", tt.Texts())
 	}
 
 	// 失败：显示可读原因
