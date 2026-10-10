@@ -551,7 +551,7 @@ func TestServerAssetFieldsRoundTrip(t *testing.T) {
 	srv := s.AddServer(Server{
 		Name: "生产 web 1", Host: "8.140.53.83",
 		Vendor: "阿里云", Region: "华东1（杭州）", Company: "宸阳",
-		Tags: []string{"生产", "核心"}, Spec: spec,
+		Tags: []string{"生产", "核心"}, Spec: spec, Status: ServerStatusMaintenance,
 	})
 	if err := s.Save(); err != nil {
 		t.Fatal(err)
@@ -574,6 +574,9 @@ func TestServerAssetFieldsRoundTrip(t *testing.T) {
 	if got.Spec != spec {
 		t.Errorf("配置规格不一致：%+v", got.Spec)
 	}
+	if got.Status != ServerStatusMaintenance {
+		t.Errorf("状态不一致：%q", got.Status)
+	}
 }
 
 // TestServerAssetOmitEmpty 验证资产信息全空时不写出对应键。
@@ -588,7 +591,7 @@ func TestServerAssetOmitEmpty(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, key := range []string{"vendor", "region", "company", "tags", "spec"} {
+	for _, key := range []string{"vendor", "region", "company", "tags", "spec", "status"} {
 		if strings.Contains(string(data), key) {
 			t.Errorf("未设置的资产字段不应写出 %q 键：%s", key, data)
 		}

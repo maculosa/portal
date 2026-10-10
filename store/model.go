@@ -67,7 +67,18 @@ type Server struct {
 	Tags []string `json:"tags,omitempty"`
 	// Spec 是配置规格（CPU / 内存 / 磁盘 / 带宽 / 系统 / 到期时间），可为空。
 	Spec ServerSpec `json:"spec,omitzero"`
+	// Status 是人工维护的运行状态，存稳定代码（见 ServerStatus* 常量）；
+	// 空（含旧数据与未知代码）一律按 ServerStatusRunning 处理。
+	Status string `json:"status,omitempty"`
 }
+
+// 服务器状态：存进 JSON 的稳定值，界面负责中文显示与颜色。
+const (
+	ServerStatusRunning     = "running"     // 运行中
+	ServerStatusMaintenance = "maintenance" // 维护中
+	ServerStatusStopped     = "stopped"     // 已停止
+	ServerStatusRetired     = "retired"     // 已下线
+)
 
 // ServerSpec 是一台服务器的配置规格；字段是宽松文本（不做单位校验），全部可空。
 type ServerSpec struct {
