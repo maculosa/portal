@@ -48,6 +48,8 @@ func (a *App) projectPage(c *ui.Context, r *ui.Route, id, tab string) {
 		a.docPage(c, p) // 文档页自己管理滚动：文件列表与预览各自滚动
 	case tabNames[4]:
 		a.serverTabPage(c, p) // 服务器页自己管理滚动：引用列表与输出面板各自滚动
+	case tabNames[accountTabIndex]:
+		a.accountPage(c, p) // 账号页自己管理滚动：账号列表与详情各自滚动
 	default:
 		ui.Scroll(c).Grow(1).Padding(20, 28, 24).Gap(16).Children(func() { a.overview(c, p) })
 	}
