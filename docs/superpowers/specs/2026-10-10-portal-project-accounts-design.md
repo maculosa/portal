@@ -1,7 +1,7 @@
 # Portal 项目「账号」页签设计：服务账号的域名、登录信息与指向
 
 日期：2026-10-10
-状态：设计（待实现）
+状态：已实现（待目视验收）
 上游：[2026-10-09-portal-phase5a-servers-design.md](2026-10-09-portal-phase5a-servers-design.md)、
 [2026-10-09-portal-server-credentials-design.md](2026-10-09-portal-server-credentials-design.md)
 
