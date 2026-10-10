@@ -54,6 +54,35 @@ type Server struct {
 	// Panels 是这台服务器上登记的管理面板（宝塔 / 1Panel 等），可为空切片。
 	// 面板的密码存在系统钥匙串里，不落盘。
 	Panels []Panel `json:"panels,omitempty"`
+
+	// 以下为资产信息（可空）：记录这台机器是谁的、在哪、什么规格。
+
+	// Vendor 是云厂商或机房，如「阿里云」「腾讯云」「自建机房」，可为空。
+	Vendor string `json:"vendor,omitempty"`
+	// Region 是机房所在地区，如「华东1（杭州）」「香港」，可为空。
+	Region string `json:"region,omitempty"`
+	// Company 是这台服务器所属的公司 / 业务方，如「宸阳」，可为空。
+	Company string `json:"company,omitempty"`
+	// Tags 是资产标签集合，可为空切片。
+	Tags []string `json:"tags,omitempty"`
+	// Spec 是配置规格（CPU / 内存 / 磁盘 / 带宽 / 系统 / 到期时间），可为空。
+	Spec ServerSpec `json:"spec,omitzero"`
+}
+
+// ServerSpec 是一台服务器的配置规格；字段是宽松文本（不做单位校验），全部可空。
+type ServerSpec struct {
+	// CPU 是 CPU 核数，如「2」。
+	CPU string `json:"cpu,omitempty"`
+	// Memory 是内存大小（GB），如「4」。
+	Memory string `json:"memory,omitempty"`
+	// Disk 是磁盘大小（GB），如「80」。
+	Disk string `json:"disk,omitempty"`
+	// Bandwidth 是带宽（Mbps），如「5」。
+	Bandwidth string `json:"bandwidth,omitempty"`
+	// OS 是操作系统，如「CentOS 7.9」。
+	OS string `json:"os,omitempty"`
+	// Expiry 是到期时间（YYYY-MM-DD 文本），如「2026-12-31」。
+	Expiry string `json:"expiry,omitempty"`
 }
 
 // Panel 是服务器上一个管理面板的登记信息；密码放在系统钥匙串里，不落盘。

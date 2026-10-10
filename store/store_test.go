@@ -540,6 +540,61 @@ func TestServerNotesPanelsOmitEmpty(t *testing.T) {
 	}
 }
 
+// TestServerAssetFieldsRoundTrip 验证资产信息（厂商 / 地区 / 公司 / 标签 / 配置）随文档保存与恢复。
+func TestServerAssetFieldsRoundTrip(t *testing.T) {
+	dir := t.TempDir()
+	s, err := Load(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	spec := ServerSpec{CPU: "2", Memory: "4", Disk: "80", Bandwidth: "5", OS: "CentOS 7.9", Expiry: "2026-12-31"}
+	srv := s.AddServer(Server{
+		Name: "生产 web 1", Host: "8.140.53.83",
+		Vendor: "阿里云", Region: "华东1（杭州）", Company: "宸阳",
+		Tags: []string{"生产", "核心"}, Spec: spec,
+	})
+	if err := s.Save(); err != nil {
+		t.Fatal(err)
+	}
+
+	again, err := Load(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got, ok := again.ServerByID(srv.ID)
+	if !ok {
+		t.Fatal("服务器未随文件恢复")
+	}
+	if got.Vendor != "阿里云" || got.Region != "华东1（杭州）" || got.Company != "宸阳" {
+		t.Errorf("资产文本字段不一致：%+v", got)
+	}
+	if len(got.Tags) != 2 || got.Tags[0] != "生产" || got.Tags[1] != "核心" {
+		t.Errorf("标签不一致：%q", got.Tags)
+	}
+	if got.Spec != spec {
+		t.Errorf("配置规格不一致：%+v", got.Spec)
+	}
+}
+
+// TestServerAssetOmitEmpty 验证资产信息全空时不写出对应键。
+func TestServerAssetOmitEmpty(t *testing.T) {
+	dir := t.TempDir()
+	s, _ := Load(dir)
+	s.AddServer(Server{Name: "干净机", Host: "dev-box"})
+	if err := s.Save(); err != nil {
+		t.Fatal(err)
+	}
+	data, err := os.ReadFile(filepath.Join(dir, fileName))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, key := range []string{"vendor", "region", "company", "tags", "spec"} {
+		if strings.Contains(string(data), key) {
+			t.Errorf("未设置的资产字段不应写出 %q 键：%s", key, data)
+		}
+	}
+}
+
 // TestProjectServerDeployParamsRoundTrip 验证部署参数随文档保存与恢复。
 func TestProjectServerDeployParamsRoundTrip(t *testing.T) {
 	dir := t.TempDir()
