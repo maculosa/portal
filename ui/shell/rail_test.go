@@ -134,12 +134,14 @@ func TestModuleRailFollowsRoute(t *testing.T) {
 	}
 }
 
-// TestServerSidebarShowsIP 验证服务器列表项显示 IP（Host 为空时不显示）。
-func TestServerSidebarShowsIP(t *testing.T) {
+// TestServerSidebarCard 验证列表卡片：名称一行、IP 与状态在下一行；
+// IP 为空时只显示状态。
+func TestServerSidebarCard(t *testing.T) {
 	app, s := testApp(t, config{})
-	s.AddServer(store.Server{Name: "生产 web 1", Host: "8.140.53.83"})
-	s.AddServer(store.Server{Name: "别名机", Host: "dev-box"})
-	s.AddServer(store.Server{Name: "未填地址"}) // 外部改动数据才能出现
+	s.AddServer(store.Server{
+		Name: "生产 web 1", Host: "8.140.53.83", Status: store.ServerStatusMaintenance,
+	})
+	s.AddServer(store.Server{Name: "无地址", Status: store.ServerStatusStopped}) // 外部改动数据才能出现
 	tt := railView(t, app)
 
 	if err := tt.Click("切换到服务器"); err != nil {
@@ -149,13 +151,65 @@ func TestServerSidebarShowsIP(t *testing.T) {
 	app.router.Replace(pathWelcome)
 	tt.Frame()
 
-	for _, want := range []string{"8.140.53.83", "dev-box", "未填地址"} {
+	name, ok := tt.Find("生产 web 1")
+	if !ok {
+		t.Fatalf("找不到卡片名称：%q", tt.Texts())
+	}
+	ip, ok := tt.Find("8.140.53.83")
+	if !ok {
+		t.Fatalf("卡片应显示 IP：%q", tt.Texts())
+	}
+	if ip.Y <= name.Y {
+		t.Errorf("IP 应在名称下方：name=%+v ip=%+v", name, ip)
+	}
+	assertSameRow(t, tt, "8.140.53.83", "维护中")
+	if !tt.HasText("维护中") || !tt.HasText("已停止") {
+		t.Errorf("卡片应显示状态：%q", tt.Texts())
+	}
+	if got := countText(tt, "无地址"); got != 1 {
+		t.Errorf("Host 为空时不应额外渲染 IP 文本，得到 %d 次：%q", got, tt.Texts())
+	}
+}
+
+// TestServerSidebarGroupsByCompany 验证按公司分组：公司名排序、「未填公司」最后；搜索时平铺。
+func TestServerSidebarGroupsByCompany(t *testing.T) {
+	app, s := testApp(t, config{})
+	s.AddServer(store.Server{Name: "front-1", Host: "10.0.0.1", Company: "跃莱"})
+	s.AddServer(store.Server{Name: "api-2", Host: "10.0.0.2", Company: "宸阳"})
+	s.AddServer(store.Server{Name: "spare", Host: "10.0.0.3"})
+	tt := railView(t, app)
+
+	if err := tt.Click("切换到服务器"); err != nil {
+		t.Fatalf("切换到服务器：%v", err)
+	}
+	app.router.Replace(pathWelcome)
+	tt.Frame()
+
+	for _, want := range []string{"宸阳", "跃莱", "未填公司", "front-1", "api-2", "spare"} {
 		if !tt.HasText(want) {
-			t.Errorf("列表应显示 %q：%q", want, tt.Texts())
+			t.Fatalf("应显示分组与条目 %q：%q", want, tt.Texts())
 		}
 	}
-	if got := countText(tt, "未填地址"); got != 1 {
-		t.Errorf("Host 为空时不应额外渲染 IP 文本，得到 %d 次：%q", got, tt.Texts())
+	chenyang, ok1 := tt.Find("宸阳")
+	yuelai, ok2 := tt.Find("跃莱")
+	none, ok3 := tt.Find("未填公司")
+	if !ok1 || !ok2 || !ok3 {
+		t.Fatalf("找不到分组标题：%q", tt.Texts())
+	}
+	if !(chenyang.Y < yuelai.Y && yuelai.Y < none.Y) {
+		t.Errorf("分组应按公司名排序、未填公司在最后：%+v %+v %+v", chenyang, yuelai, none)
+	}
+
+	// 搜索时平铺为「搜索结果」，不再按公司分组
+	app.serverQuery = "api"
+	tt.Frame()
+	if !tt.HasText("搜索结果") || !tt.HasText("api-2") {
+		t.Fatalf("搜索时应平铺结果：%q", tt.Texts())
+	}
+	for _, absent := range []string{"未填公司", "宸阳", "跃莱", "front-1", "spare"} {
+		if tt.HasText(absent) {
+			t.Errorf("搜索结果里不应出现 %q：%q", absent, tt.Texts())
+		}
 	}
 }
 
