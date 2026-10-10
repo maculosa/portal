@@ -17,6 +17,9 @@ const defaultAccountPaneWidth = 240
 // accountLabelWidth 是详情清单里标签列的宽度（DIP）。
 const accountLabelWidth = 64
 
+// accountNotesWidth 是详情里凭据备注列的宽度（DIP）：固定宽度让各行的动作按钮纵向对齐。
+const accountNotesWidth = 220
+
 // accountServerNone 是服务器下拉里「不指定」选项的文本。
 const accountServerNone = "不指定"
 
@@ -51,6 +54,7 @@ type accountDraft struct {
 type credentialDraft struct {
 	ID       string // 稳定标识（钥匙串引用名按它组成）
 	Account  string // 登录账号，可空
+	Notes    string // 一句话备注，如「仅后台使用」；可空，明文字段
 	Password string // 密码草稿：非空时随「保存」写入钥匙串
 }
 
@@ -198,8 +202,8 @@ func (a *App) accountDetail(c *ui.Context, p *store.Project, acc store.Account) 
 	})
 }
 
-// accountCredentialsBlock 构建详情里的凭据清单：每行账号与「复制账号 / 复制密码」；
-// 没有任何凭据时显示灰字占位。
+// accountCredentialsBlock 构建详情里的凭据清单：每行账号、（可选）灰色备注与
+// 「复制账号 / 复制密码」；没有任何凭据时显示灰字占位。
 func (a *App) accountCredentialsBlock(c *ui.Context, p *store.Project, acc store.Account) {
 	t := c.Theme()
 	ui.Column(c).Gap(6).Children(func() {
@@ -218,6 +222,11 @@ func (a *App) accountCredentialsBlock(c *ui.Context, p *store.Project, acc store
 				text := ui.Text(c, value).Font("monospace").FontSize(13).Width(160).SingleLine()
 				if missing {
 					text.TextColor(t.TextMuted)
+				}
+				if notes := strings.TrimSpace(cred.Notes); notes != "" {
+					ui.Text(c, notes).FontSize(12).TextColor(t.TextMuted).SingleLine().Width(accountNotesWidth)
+				} else {
+					ui.Text(c, "").Width(accountNotesWidth) // 占位：无备注的行按钮仍与其它行对齐
 				}
 				if ui.Button(c, "复制账号").Label("复制账号 " + name).
 					Disabled(strings.TrimSpace(cred.Account) == "").Clicked() {
@@ -324,8 +333,8 @@ func (a *App) accountEditForm(c *ui.Context, p *store.Project, s *accountState) 
 	})
 }
 
-// accountCredentialsEditor 构建「凭据」编辑器：每行「账号 + 密码 + 移除」，
-// 底部是「＋ 添加凭据」；移除只改草稿，「保存」后生效。
+// accountCredentialsEditor 构建「凭据」编辑器：每条凭据两行——「账号 + 密码 + 移除」
+// 与「备注」；底部是「＋ 添加凭据」。移除只改草稿，「保存」后生效。
 func (a *App) accountCredentialsEditor(c *ui.Context, p *store.Project, d *accountDraft, editing bool) {
 	t := c.Theme()
 	remove := -1
@@ -333,19 +342,25 @@ func (a *App) accountCredentialsEditor(c *ui.Context, p *store.Project, d *accou
 		for i := range d.Credentials {
 			cred := &d.Credentials[i]
 			index := i // 闭包捕获当帧的序号，供提示名与无障碍名使用
-			ui.Row(c).Key(cred.ID).Gap(8).AlignItems(ui.Center).Children(func() {
-				ui.TextInput(c, &cred.Account).Placeholder("账号").
-					Label(fmt.Sprintf("凭据账号 %d", index+1)).Width(160)
-				// 新建尚未落盘时引用留空：钥匙串项要等首次保存后才存在，复制 / 清除不可用。
-				ref := ""
-				if editing {
-					ref = credentialSecretRef(p.ID, cred.ID)
-				}
-				a.passwordRow(c, &cred.Password, ref, accountCredentialWhat(d.Name, cred.Account, index))
-				if ui.Button(c, "移除").Label(fmt.Sprintf("移除凭据 %d", index+1)).
-					TextColor(t.Danger).Clicked() {
-					remove = index
-				}
+			ui.Column(c).Key(cred.ID).Gap(4).Children(func() {
+				ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
+					ui.TextInput(c, &cred.Account).Placeholder("账号").
+						Label(fmt.Sprintf("凭据账号 %d", index+1)).Width(160)
+					// 新建尚未落盘时引用留空：钥匙串项要等首次保存后才存在，复制 / 清除不可用。
+					ref := ""
+					if editing {
+						ref = credentialSecretRef(p.ID, cred.ID)
+					}
+					a.passwordRow(c, &cred.Password, ref, accountCredentialWhat(d.Name, cred.Account, index))
+					if ui.Button(c, "移除").Label(fmt.Sprintf("移除凭据 %d", index+1)).
+						TextColor(t.Danger).Clicked() {
+						remove = index
+					}
+				})
+				ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
+					ui.TextInput(c, &cred.Notes).Placeholder("备注，如「仅后台使用」，可空").
+						Label(fmt.Sprintf("凭据备注 %d", index+1)).Width(400)
+				})
 			})
 		}
 		if remove >= 0 {
@@ -438,7 +453,7 @@ func (a *App) beginEditAccount(projectID, accountID string) {
 	d := &accountDraft{ID: acc.ID, Name: acc.Name, URL: acc.URL, Dir: acc.Dir}
 	d.ServerID, d.ServerLabel, d.serverMissing = a.resolveAccountServer(acc.ServerID)
 	for _, cred := range acc.Credentials {
-		d.Credentials = append(d.Credentials, credentialDraft{ID: cred.ID, Account: cred.Account})
+		d.Credentials = append(d.Credentials, credentialDraft{ID: cred.ID, Account: cred.Account, Notes: cred.Notes})
 	}
 	s.edit = d
 }
@@ -472,10 +487,12 @@ func (a *App) saveAccount(projectID string) {
 	acc := store.Account{ID: draft.ID, Name: draft.Name, URL: draft.URL, ServerID: draft.ServerID, Dir: draft.Dir}
 	for _, cred := range draft.Credentials {
 		account := strings.TrimSpace(cred.Account)
+		notes := strings.TrimSpace(cred.Notes)
+		// 行内账号与密码都为空即丢弃：只填了备注的空白行同样不保存。
 		if account == "" && cred.Password == "" {
-			continue // 完全空白的行不保存
+			continue
 		}
-		acc.Credentials = append(acc.Credentials, store.Credential{ID: cred.ID, Account: account})
+		acc.Credentials = append(acc.Credentials, store.Credential{ID: cred.ID, Account: account, Notes: notes})
 	}
 	saved := a.store.Update(projectID, func(p *store.Project) {
 		for i := range p.Accounts {

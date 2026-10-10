@@ -717,7 +717,7 @@ func TestProjectAccountsRoundTrip(t *testing.T) {
 	}
 }
 
-// TestAccountCredentialsRoundTrip 验证多条凭据（含空账号的一条）随文档保存与恢复。
+// TestAccountCredentialsRoundTrip 验证多条凭据（含备注与空账号的一条）随文档保存与恢复。
 func TestAccountCredentialsRoundTrip(t *testing.T) {
 	dir := t.TempDir()
 	s, _ := Load(dir)
@@ -725,7 +725,11 @@ func TestAccountCredentialsRoundTrip(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	creds := []Credential{{ID: NewID(), Account: "admin"}, {ID: NewID()}, {ID: NewID(), Account: "只读"}}
+	creds := []Credential{
+		{ID: NewID(), Account: "admin", Notes: "仅后台使用"},
+		{ID: NewID()},
+		{ID: NewID(), Account: "只读"},
+	}
 	s.Update(p.ID, func(p *Project) {
 		p.Accounts = []Account{{ID: NewID(), Name: "前台", Credentials: creds}}
 	})
@@ -743,9 +747,32 @@ func TestAccountCredentialsRoundTrip(t *testing.T) {
 		t.Fatalf("凭据数量为 %d，期望 3：%+v", len(got), got)
 	}
 	for i, want := range creds {
-		if got[i].ID != want.ID || got[i].Account != want.Account {
+		if got[i].ID != want.ID || got[i].Account != want.Account || got[i].Notes != want.Notes {
 			t.Errorf("第 %d 条凭据不一致：%+v，期望 %+v", i+1, got[i], want)
 		}
+	}
+
+	// 空备注不写出 notes 键
+	data, err := os.ReadFile(filepath.Join(dir, fileName))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var doc struct {
+		Projects []struct {
+			Accounts []struct {
+				Credentials []map[string]any `json:"credentials"`
+			} `json:"accounts"`
+		} `json:"projects"`
+	}
+	if err := json.Unmarshal(data, &doc); err != nil {
+		t.Fatal(err)
+	}
+	raw := doc.Projects[0].Accounts[0].Credentials
+	if _, ok := raw[0]["notes"]; !ok {
+		t.Errorf("有备注的凭据应写出 notes：%s", data)
+	}
+	if _, ok := raw[1]["notes"]; ok {
+		t.Errorf("空备注不应写出 notes 键：%s", data)
 	}
 }
 

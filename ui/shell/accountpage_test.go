@@ -487,9 +487,9 @@ func TestAccountServerMissing(t *testing.T) {
 	}
 }
 
-// TestAccountMultiCredentialsDetail 验证详情里逐条渲染凭据，并可逐条复制账号 / 复制密码。
+// TestAccountMultiCredentialsDetail 验证详情里逐条渲染凭据（含备注），并可逐条复制账号 / 复制密码。
 func TestAccountMultiCredentialsDetail(t *testing.T) {
-	cred1 := store.Credential{ID: store.NewID(), Account: "admin"}
+	cred1 := store.Credential{ID: store.NewID(), Account: "admin", Notes: "仅后台使用"}
 	cred2 := store.Credential{ID: store.NewID(), Account: "ops"}
 	cred3 := store.Credential{ID: store.NewID()} // 空账号
 	secrets := &fakeSecrets{}
@@ -507,7 +507,7 @@ func TestAccountMultiCredentialsDetail(t *testing.T) {
 	app.router.Push(projectRoute(p.ID, tabNames[accountTabIndex]))
 	tt := ui.NewTester(app.View, 1100, 720)
 
-	for _, want := range []string{"凭据", "admin", "ops", "未填账号"} {
+	for _, want := range []string{"凭据", "admin", "ops", "未填账号", "仅后台使用"} {
 		if !tt.HasText(want) {
 			t.Fatalf("详情应显示 %q：%q", want, tt.Texts())
 		}
@@ -681,6 +681,75 @@ func TestAccountRemovedCredentialCleansKeychain(t *testing.T) {
 	}
 	if ref := credentialSecretRef(p.ID, cred1.ID); slices.Contains(secrets.deletes, ref) {
 		t.Errorf("保留凭据的钥匙串项不应被清理：%q", secrets.deletes)
+	}
+}
+
+// TestAccountCredentialNotes 验证凭据备注可填写、保存（去首尾空白）并在详情显示、重进编辑仍在。
+func TestAccountCredentialNotes(t *testing.T) {
+	app, pid := accountsTestApp(t)
+	tt := accountView(t, app)
+
+	if err := tt.Click("＋ 新建账号"); err != nil {
+		t.Fatalf("点击新建账号：%v", err)
+	}
+	if err := tt.Click("账号服务名"); err != nil {
+		t.Fatalf("聚焦服务名：%v", err)
+	}
+	tt.Type("前台")
+	if err := tt.Click("凭据账号 1"); err != nil {
+		t.Fatalf("聚焦凭据账号：%v", err)
+	}
+	tt.Type("admin")
+	if err := tt.Click("凭据备注 1"); err != nil {
+		t.Fatalf("聚焦凭据备注：%v", err)
+	}
+	tt.Type("  仅后台使用  ")
+	if err := tt.Click("保存"); err != nil {
+		t.Fatalf("点击保存：%v", err)
+	}
+
+	p, _ := app.store.ByID(pid)
+	if len(p.Accounts) != 1 || len(p.Accounts[0].Credentials) != 1 {
+		t.Fatalf("应保存出 1 条凭据：%+v", p.Accounts)
+	}
+	if got := p.Accounts[0].Credentials[0].Notes; got != "仅后台使用" {
+		t.Errorf("备注应落盘并去掉首尾空白：%q", got)
+	}
+	if !tt.HasText("仅后台使用") {
+		t.Errorf("详情应显示备注：%q", tt.Texts())
+	}
+
+	// 重进编辑：备注仍在草稿里
+	if err := tt.Click("编辑"); err != nil {
+		t.Fatalf("点击编辑：%v", err)
+	}
+	if got := app.accountStateOf(pid).edit.Credentials[0].Notes; got != "仅后台使用" {
+		t.Errorf("编辑态应装载备注：%q", got)
+	}
+}
+
+// TestAccountNotesOnlyCredentialDropped 验证只有备注、没有账号与密码的行被丢弃。
+func TestAccountNotesOnlyCredentialDropped(t *testing.T) {
+	app, pid := accountsTestApp(t)
+	tt := accountView(t, app)
+
+	if err := tt.Click("＋ 新建账号"); err != nil {
+		t.Fatalf("点击新建账号：%v", err)
+	}
+	if err := tt.Click("账号服务名"); err != nil {
+		t.Fatalf("聚焦服务名：%v", err)
+	}
+	tt.Type("前台")
+	if err := tt.Click("凭据备注 1"); err != nil {
+		t.Fatalf("聚焦凭据备注：%v", err)
+	}
+	tt.Type("只读")
+	if err := tt.Click("保存"); err != nil {
+		t.Fatalf("点击保存：%v", err)
+	}
+	p, _ := app.store.ByID(pid)
+	if len(p.Accounts) != 1 || len(p.Accounts[0].Credentials) != 0 {
+		t.Errorf("只有备注的行应被丢弃：%+v", p.Accounts)
 	}
 }
 

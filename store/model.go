@@ -161,12 +161,14 @@ type Account struct {
 	Dir string `json:"dir,omitempty"`
 }
 
-// Credential 是账号下的一条登录凭据：登录账号；密码在系统钥匙串里，不落盘。
+// Credential 是账号下的一条登录凭据：登录账号与一句话备注；密码在系统钥匙串里，不落盘。
 type Credential struct {
 	// ID 是稳定标识（NewID 生成）；钥匙串引用名与它绑定，一经保存不再变化。
 	ID string `json:"id"`
 	// Account 是登录账号，可为空。
 	Account string `json:"account,omitempty"`
+	// Notes 是一句话备注，如「仅后台使用」「只读」；可为空。
+	Notes string `json:"notes,omitempty"`
 }
 
 // Task 是一个可执行的任务定义：一条命令加上它在哪跑。
