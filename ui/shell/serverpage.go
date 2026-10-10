@@ -285,7 +285,7 @@ func (a *App) serverAsset(c *ui.Context, d *serverDraft) {
 	sectionHead(c, "归属", "所属公司、云厂商与地区，便于按来源区分", t.TextMuted)
 	ui.Form(c, func() {
 		ui.Field(c, "状态", func() {
-			ui.Select(c, &d.Status, serverStatusNames).Label("服务器状态")
+			ui.Select(c, &d.Status, serverStatusNames).Label("服务器状态").Width(160)
 		})
 		// 以下输入框不再单独命名：无障碍名由字段标签给出，
 		// 避免同名分组节点抢在输入框之前、点标签时落空。

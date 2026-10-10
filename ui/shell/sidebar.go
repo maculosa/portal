@@ -75,16 +75,18 @@ func (a *App) serverSidebar(c *ui.Context) {
 				ui.Text(c, "还没有服务器，点下方新建").FontSize(12).TextColor(t.TextMuted).Padding(4, 8)
 				return
 			}
-			servers := a.matchedServers()
-			if len(servers) == 0 {
+			groups := a.serverGroups()
+			if len(groups) == 0 {
 				ui.Text(c, "没有匹配的服务器").FontSize(12).TextColor(t.TextMuted).Padding(4, 8)
 				return
 			}
-			ui.SidebarSection(c, "服务器", nil, func() {
-				for _, srv := range servers {
-					a.serverSidebarItem(c, srv)
-				}
-			})
+			for _, g := range groups {
+				ui.SidebarSection(c, g.title, nil, func() {
+					for _, srv := range g.servers {
+						serverSidebarCard(c, srv)
+					}
+				})
+			}
 		}).Grow(1).Label("导航").Changed() {
 			a.openSidebarPath(selected)
 		}
@@ -96,14 +98,66 @@ func (a *App) serverSidebar(c *ui.Context) {
 	})
 }
 
-// serverSidebarItem 构建一个服务器项：名称后跟灰色 IP（Host 为空时不显示）。
-func (a *App) serverSidebarItem(c *ui.Context, srv store.Server) {
+// serverSidebarCard 构建服务器列表卡片：第一行名称（超长省略号），
+// 第二行是 IP（灰，为空则跳过）与状态（小圆点 + 文字，语义色）。
+func serverSidebarCard(c *ui.Context, srv store.Server) {
+	t := c.Theme()
 	item := ui.SidebarItem(c, serverRoute(srv.ID), nil, srv.Name)
-	if host := strings.TrimSpace(srv.Host); host != "" {
-		item.Children(func() {
-			ui.Text(c, host).FontSize(11).TextColor(c.Theme().TextMuted).SingleLine().Shrink(0)
+	// 名称占满第一行（框架给它的 Grow），第二行整宽内容换行到下一行：
+	// 名称为行内第一个元素，整宽的第二行放不下，自然换行。
+	item.Wrap().GapY(4)
+	item.Children(func() {
+		ui.Row(c).WidthPercent(100).Gap(6).AlignItems(ui.Center).Children(func() {
+			if host := strings.TrimSpace(srv.Host); host != "" {
+				ui.Text(c, host).FontSize(11).TextColor(t.TextMuted).SingleLine().Shrink(0)
+			}
+			status := serverStatusName(srv.Status)
+			ui.Text(c, "●").FontSize(8).TextColor(serverStatusColor(t, status)).Shrink(0)
+			ui.Text(c, status).FontSize(11).TextColor(serverStatusColor(t, status)).SingleLine().Shrink(0)
 		})
+	})
+}
+
+// serverGroup 是服务器侧栏里的一个公司分组。
+type serverGroup struct {
+	title   string         // 分组标题（公司名、「未填公司」或「搜索结果」）
+	servers []store.Server // 组内服务器，保持清单顺序
+}
+
+// noCompany 是所属公司为空时的分组标题。
+const noCompany = "未填公司"
+
+// serverGroups 返回按公司分组的服务器：有搜索词时平铺为「搜索结果」一组；
+// 否则按所属公司分组（公司名排序，「未填公司」固定最后）——与项目按标签分组同一做法。
+func (a *App) serverGroups() []serverGroup {
+	matched := a.matchedServers()
+	if len(matched) == 0 {
+		return nil
 	}
+	if strings.TrimSpace(a.serverQuery) != "" {
+		return []serverGroup{{title: "搜索结果", servers: matched}}
+	}
+	byCompany := map[string][]store.Server{}
+	for _, srv := range matched {
+		company := strings.TrimSpace(srv.Company)
+		if company == "" {
+			company = noCompany
+		}
+		byCompany[company] = append(byCompany[company], srv)
+	}
+	titles := make([]string, 0, len(byCompany))
+	for title := range byCompany {
+		titles = append(titles, title)
+	}
+	sort.Strings(titles)
+	if i := slices.Index(titles, noCompany); i >= 0 {
+		titles = append(slices.Delete(titles, i, i+1), noCompany)
+	}
+	groups := make([]serverGroup, 0, len(titles))
+	for _, title := range titles {
+		groups = append(groups, serverGroup{title: title, servers: byCompany[title]})
+	}
+	return groups
 }
 
 // matchedServers 返回命中搜索词的服务器；匹配 名称 / IP / 公司 / 厂商 / 地区 / 标签
