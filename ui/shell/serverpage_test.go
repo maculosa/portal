@@ -117,6 +117,8 @@ func TestServerPageSectionsAndHints(t *testing.T) {
 		"连接", "这台机器怎么连", "名称", "IP", "支持 ~/.ssh/config 别名",
 		"端口", "留空用 ssh 默认", "用户", "留空用 IP 里的用户", "远端目录", "留空用登录目录",
 		"凭据", "密码保存在 macOS 钥匙串", "输入后随「保存」生效",
+		"归属", "所属公司、云厂商与地区", "所属公司", "云厂商", "地区", "服务器标签",
+		"配置", "规格与到期时间", "CPU", "内存", "磁盘", "带宽", "操作系统", "到期时间",
 		"管理面板", "＋ 添加面板", "备注",
 		"删除服务器…", "会清理钥匙串里的密码",
 	} {
@@ -165,6 +167,158 @@ func TestServerPageRefsBadge(t *testing.T) {
 	}
 	if tt2.HasText("进入项目") {
 		t.Errorf("无引用时不应展开清单：%q", tt2.Texts())
+	}
+}
+
+// TestServerPageAssetEditing 验证「归属」与「配置」分区：字段与标签编辑后随「保存」落盘。
+func TestServerPageAssetEditing(t *testing.T) {
+	app, s := testApp(t, config{})
+	srv := s.AddServer(store.Server{Name: "生产 web 1", Host: "dev-box"})
+	sid := srv.ID
+	tt := serverView(t, app, sid)
+
+	for _, field := range []struct{ label, text string }{
+		{"所属公司", "宸阳"},
+		{"云厂商", "腾讯云"},
+		{"地区", "华南（广州）"},
+		{"CPU", "2"},
+		{"内存", "4"},
+		{"磁盘", "80"},
+		{"带宽", "5"},
+		{"操作系统", "CentOS 7.9"},
+		{"到期时间", "2026-12-31"},
+	} {
+		if err := tt.Click(field.label); err != nil {
+			t.Fatalf("聚焦 %s：%v", field.label, err)
+		}
+		tt.Type(field.text)
+	}
+
+	// 标签：回车添加两条
+	if err := tt.Click("服务器标签"); err != nil {
+		t.Fatalf("聚焦标签：%v", err)
+	}
+	tt.Type("生产")
+	tt.Key(0, ui.KeyEnter)
+	tt.Type("核心")
+	tt.Key(0, ui.KeyEnter)
+	if got := app.serverDraftFor(sid).Tags; len(got) != 2 || got[0] != "生产" || got[1] != "核心" {
+		t.Fatalf("标签草稿不符：%q", got)
+	}
+
+	if err := tt.Click("保存"); err != nil {
+		t.Fatalf("点击保存：%v", err)
+	}
+	got, _ := s.ServerByID(sid)
+	if got.Company != "宸阳" || got.Vendor != "腾讯云" || got.Region != "华南（广州）" {
+		t.Errorf("资产文本字段未落盘：%+v", got)
+	}
+	if len(got.Tags) != 2 || got.Tags[0] != "生产" || got.Tags[1] != "核心" {
+		t.Errorf("标签未落盘：%q", got.Tags)
+	}
+	want := store.ServerSpec{CPU: "2", Memory: "4", Disk: "80", Bandwidth: "5", OS: "CentOS 7.9", Expiry: "2026-12-31"}
+	if got.Spec != want {
+		t.Errorf("配置规格未落盘：%+v", got.Spec)
+	}
+}
+
+// TestServerPageAssetTagRemoveAndCancel 验证标签的移除与「取消」丢弃：
+// 点 × 只改草稿、「保存」后生效；「取消」恢复已存标签。
+func TestServerPageAssetTagRemoveAndCancel(t *testing.T) {
+	app, s := testApp(t, config{})
+	srv := s.AddServer(store.Server{Name: "生产", Host: "dev-box", Tags: []string{"生产", "核心"}})
+	sid := srv.ID
+	tt := serverView(t, app, sid)
+
+	if err := tt.Click("Remove 生产"); err != nil {
+		t.Fatalf("移除标签：%v", err)
+	}
+	if got := app.serverDraftFor(sid).Tags; len(got) != 1 || got[0] != "核心" {
+		t.Fatalf("移除应只改草稿：%q", got)
+	}
+	if got, _ := s.ServerByID(sid); len(got.Tags) != 2 {
+		t.Fatalf("保存前不应改已存数据：%q", got.Tags)
+	}
+	if err := tt.Click("保存"); err != nil {
+		t.Fatalf("点击保存：%v", err)
+	}
+	if got, _ := s.ServerByID(sid); len(got.Tags) != 1 || got.Tags[0] != "核心" {
+		t.Errorf("保存后应只剩「核心」：%q", got.Tags)
+	}
+
+	// 取消：新增标签被丢弃
+	if err := tt.Click("服务器标签"); err != nil {
+		t.Fatalf("聚焦标签：%v", err)
+	}
+	tt.Type("临时")
+	tt.Key(0, ui.KeyEnter)
+	if err := tt.Click("取消"); err != nil {
+		t.Fatalf("点击取消：%v", err)
+	}
+	if got, _ := s.ServerByID(sid); len(got.Tags) != 1 || got.Tags[0] != "核心" {
+		t.Errorf("取消后标签应恢复已存值：%q", got.Tags)
+	}
+	if got := app.serverDraftFor(sid).Tags; len(got) != 1 || got[0] != "核心" {
+		t.Errorf("取消后草稿应恢复已存值：%q", got)
+	}
+}
+
+// TestServerPageAssetBadge 验证页头资产摘要：公司 · 厂商 · 地区，缺项跳过、全空不显示。
+func TestServerPageAssetBadge(t *testing.T) {
+	app, s := testApp(t, config{})
+	full := s.AddServer(store.Server{
+		Name: "全信息", Host: "dev-box", Company: "宸阳", Vendor: "阿里云", Region: "华东1（杭州）",
+	})
+	tt := serverView(t, app, full.ID)
+	if !tt.HasText("宸阳 · 阿里云 · 华东1（杭州）") {
+		t.Errorf("应显示完整资产摘要：%q", tt.Texts())
+	}
+
+	partial := s.AddServer(store.Server{Name: "部分信息", Host: "dev-box", Vendor: "腾讯云"})
+	tt2 := serverView(t, app, partial.ID)
+	if !tt2.HasText("腾讯云") {
+		t.Errorf("应显示已有项：%q", tt2.Texts())
+	}
+	if tt2.HasText(" · 腾讯云") || tt2.HasText("腾讯云 · ") {
+		t.Errorf("缺项不应留下多余分隔：%q", tt2.Texts())
+	}
+
+	empty := s.AddServer(store.Server{Name: "无信息", Host: "dev-box"})
+	tt3 := serverView(t, app, empty.ID)
+	if tt3.HasText(" · ") {
+		t.Errorf("全空时不应显示摘要：%q", tt3.Texts())
+	}
+}
+
+// TestServerPageAssetDirty 验证未保存指示被资产字段与标签触发。
+func TestServerPageAssetDirty(t *testing.T) {
+	app, s := testApp(t, config{})
+	srv := s.AddServer(store.Server{Name: "生产", Host: "dev-box"})
+	sid := srv.ID
+	tt := serverView(t, app, sid)
+
+	app.serverDraftFor(sid).Vendor = "阿里云"
+	tt.Frame()
+	if !tt.HasText("有未保存的更改") {
+		t.Fatalf("改厂商后应显示未保存指示：%q", tt.Texts())
+	}
+	if err := tt.Click("保存"); err != nil {
+		t.Fatalf("点击保存：%v", err)
+	}
+	if tt.HasText("有未保存的更改") {
+		t.Errorf("保存后未保存指示应消失：%q", tt.Texts())
+	}
+
+	app.serverDraftFor(sid).Tags = []string{"临时"}
+	tt.Frame()
+	if !tt.HasText("有未保存的更改") {
+		t.Errorf("改标签后应显示未保存指示：%q", tt.Texts())
+	}
+	if err := tt.Click("取消"); err != nil {
+		t.Fatalf("点击取消：%v", err)
+	}
+	if tt.HasText("有未保存的更改") {
+		t.Errorf("取消后未保存指示应消失：%q", tt.Texts())
 	}
 }
 

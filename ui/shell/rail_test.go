@@ -134,11 +134,40 @@ func TestModuleRailFollowsRoute(t *testing.T) {
 	}
 }
 
-// TestServerSidebarSearch 验证服务器侧栏搜索：按名称与 IP 过滤，无结果有可读占位。
+// TestServerSidebarShowsIP 验证服务器列表项显示 IP（Host 为空时不显示）。
+func TestServerSidebarShowsIP(t *testing.T) {
+	app, s := testApp(t, config{})
+	s.AddServer(store.Server{Name: "生产 web 1", Host: "8.140.53.83"})
+	s.AddServer(store.Server{Name: "别名机", Host: "dev-box"})
+	s.AddServer(store.Server{Name: "未填地址"}) // 外部改动数据才能出现
+	tt := railView(t, app)
+
+	if err := tt.Click("切换到服务器"); err != nil {
+		t.Fatalf("切换到服务器：%v", err)
+	}
+	// 内容区回到 Welcome，避免页面文本干扰侧栏断言（模块粘住在服务器）
+	app.router.Replace(pathWelcome)
+	tt.Frame()
+
+	for _, want := range []string{"8.140.53.83", "dev-box", "未填地址"} {
+		if !tt.HasText(want) {
+			t.Errorf("列表应显示 %q：%q", want, tt.Texts())
+		}
+	}
+	if got := countText(tt, "未填地址"); got != 1 {
+		t.Errorf("Host 为空时不应额外渲染 IP 文本，得到 %d 次：%q", got, tt.Texts())
+	}
+}
+
+// TestServerSidebarSearch 验证服务器侧栏搜索：按名称 / IP / 公司 / 厂商 / 标签过滤，
+// 无结果有可读占位。
 func TestServerSidebarSearch(t *testing.T) {
 	app, s := testApp(t, config{})
-	s.AddServer(store.Server{Name: "生产 web 1", Host: "dev-box"})
-	s.AddServer(store.Server{Name: "测试机 2", Host: "10.0.0.8"})
+	s.AddServer(store.Server{
+		Name: "生产 web 1", Host: "dev-box", Vendor: "阿里云", Region: "华东1（杭州）",
+		Company: "宸阳", Tags: []string{"生产", "核心"},
+	})
+	s.AddServer(store.Server{Name: "测试机 2", Host: "10.0.0.8", Vendor: "腾讯云", Company: "跃莱"})
 	tt := railView(t, app)
 
 	if err := tt.Click("切换到服务器"); err != nil {
@@ -162,18 +191,26 @@ func TestServerSidebarSearch(t *testing.T) {
 		t.Fatalf("按名称过滤不符：%q", tt.Texts())
 	}
 
-	// 按 IP 过滤，无结果给占位
-	for query, want := range map[string][]string{
-		"10.0.0": {"测试机 2"},
-		"不存在":    {"没有匹配的服务器"},
+	// 其余字段：IP / 厂商 / 公司 / 标签
+	for _, tc := range []struct{ query, want, other string }{
+		{"10.0.0", "测试机 2", "生产 web 1"},
+		{"阿里云", "生产 web 1", "测试机 2"},
+		{"宸阳", "生产 web 1", "测试机 2"},
+		{"跃莱", "测试机 2", "生产 web 1"},
+		{"核心", "生产 web 1", "测试机 2"},
 	} {
-		app.serverQuery = query
+		app.serverQuery = tc.query
 		tt.Frame()
-		for _, w := range want {
-			if !tt.HasText(w) {
-				t.Errorf("搜索 %q 应显示 %q：%q", query, w, tt.Texts())
-			}
+		if !tt.HasText(tc.want) || tt.HasText(tc.other) {
+			t.Errorf("搜索 %q 应只命中 %q：%q", tc.query, tc.want, tt.Texts())
 		}
+	}
+
+	// 无结果给占位
+	app.serverQuery = "不存在的机器"
+	tt.Frame()
+	if !tt.HasText("没有匹配的服务器") {
+		t.Errorf("无结果应给占位：%q", tt.Texts())
 	}
 }
 
