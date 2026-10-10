@@ -4,10 +4,12 @@ import (
 	"github.com/egoist/mygo/ui"
 )
 
-// View 构建窗口界面：左侧栏 + 当前页面。
+// View 构建窗口界面：模块图标栏 + 模块侧栏 + 当前页面。
 func (a *App) View(c *ui.Context) {
 	a.flushPending(c)
+	a.rememberModulePath()
 	ui.Row(c).Fill().AlignItems(ui.Stretch).Children(func() {
+		a.moduleRail(c)
 		a.sidebar(c)
 		ui.Column(c).Grow(1).MinWidth(0).Children(func() {
 			a.router.View(c, func(r *ui.Route) {

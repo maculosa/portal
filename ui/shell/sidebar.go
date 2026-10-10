@@ -19,11 +19,25 @@ type group struct {
 	projects []store.Project // 组内项目，保持清单顺序
 }
 
-// sidebar 构建左侧栏：搜索框、按标签分组的项目列表、全局服务器分区，以及底部的添加按钮。
+// sidebar 构建模块侧栏：按当前模块分派到项目列表或服务器列表。
 func (a *App) sidebar(c *ui.Context) {
+	if a.currentModule() == moduleServers {
+		a.serverSidebar(c)
+		return
+	}
+	a.projectSidebar(c)
+}
+
+// sidebarShell 构建模块侧栏的共用外壳：与图标栏同底色、同宽度与内边距。
+func sidebarShell(c *ui.Context) *ui.Element {
+	return ui.Column(c).Width(sidebarWidth).Padding(12).Gap(10).
+		Background(c.Theme().Surface).Shrink(0)
+}
+
+// projectSidebar 构建项目模块侧栏：搜索框、按标签分组的项目列表与底部「添加项目」。
+func (a *App) projectSidebar(c *ui.Context) {
 	t := c.Theme()
-	side := ui.Column(c).Width(sidebarWidth).Padding(12).Gap(10).Background(t.Surface).Shrink(0)
-	side.Children(func() {
+	sidebarShell(c).Children(func() {
 		ui.TextInput(c, &a.query).Placeholder("搜索项目").Label("搜索项目")
 
 		selected := a.sidebarSelection()
@@ -39,7 +53,6 @@ func (a *App) sidebar(c *ui.Context) {
 					}
 				})
 			}
-			a.sidebarServers(c)
 		}).Grow(1).Label("导航").Changed() {
 			a.openSidebarPath(selected)
 		}
@@ -50,14 +63,54 @@ func (a *App) sidebar(c *ui.Context) {
 	})
 }
 
-// sidebarServers 构建「服务器」分区：全局库里的全部服务器与新建入口。
-func (a *App) sidebarServers(c *ui.Context) {
-	ui.SidebarSection(c, "服务器", nil, func() {
-		for _, srv := range a.store.Servers() {
-			ui.SidebarItem(c, serverRoute(srv.ID), nil, srv.Name)
+// serverSidebar 构建服务器模块侧栏：搜索框、服务器列表与底部「＋ 新建服务器」。
+func (a *App) serverSidebar(c *ui.Context) {
+	t := c.Theme()
+	sidebarShell(c).Children(func() {
+		ui.TextInput(c, &a.serverQuery).Placeholder("搜索服务器").Label("搜索服务器")
+
+		selected := a.sidebarSelection()
+		if ui.Sidebar(c, &selected, func() {
+			if len(a.store.Servers()) == 0 {
+				ui.Text(c, "还没有服务器，点下方新建").FontSize(12).TextColor(t.TextMuted).Padding(4, 8)
+				return
+			}
+			servers := a.matchedServers()
+			if len(servers) == 0 {
+				ui.Text(c, "没有匹配的服务器").FontSize(12).TextColor(t.TextMuted).Padding(4, 8)
+				return
+			}
+			ui.SidebarSection(c, "服务器", nil, func() {
+				for _, srv := range servers {
+					ui.SidebarItem(c, serverRoute(srv.ID), nil, srv.Name)
+				}
+			})
+		}).Grow(1).Label("导航").Changed() {
+			a.openSidebarPath(selected)
 		}
-		ui.SidebarItem(c, serverNewRoute, nil, "＋ 新建服务器")
+
+		if ui.PrimaryButton(c, "＋ 新建服务器").Label("新建服务器").Clicked() {
+			a.router.Push(serverNewRoute)
+			a.invalidate()
+		}
 	})
+}
+
+// matchedServers 返回命中搜索词的服务器（匹配名称与 IP，大小写不敏感）；搜索词为空时返回全部。
+func (a *App) matchedServers() []store.Server {
+	query := strings.ToLower(strings.TrimSpace(a.serverQuery))
+	servers := a.store.Servers()
+	if query == "" {
+		return servers
+	}
+	var out []store.Server
+	for _, srv := range servers {
+		if strings.Contains(strings.ToLower(srv.Name), query) ||
+			strings.Contains(strings.ToLower(srv.Host), query) {
+			out = append(out, srv)
+		}
+	}
+	return out
 }
 
 // sidebarItem 构建一个项目项；已探测出目录失效的项目带「!」标记。

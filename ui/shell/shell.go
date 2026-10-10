@@ -19,6 +19,9 @@ import (
 // sidebarWidth 是左侧栏宽度（DIP）。
 const sidebarWidth = 240
 
+// railWidth 是模块图标栏宽度（DIP）。
+const railWidth = 56
+
 // pathWelcome 是欢迎页的路由路径：没有选中项目时显示。
 const pathWelcome = "/"
 
@@ -49,7 +52,10 @@ type App struct {
 
 	win *mygo.Window // 窗口引用，创建后由 SetWindow 回填
 
-	query        string                  // 侧边栏搜索词
+	query        string                  // 项目侧栏搜索词
+	serverQuery  string                  // 服务器侧栏搜索词
+	module       string                  // 粘性模块：路由不属于任何模块（如欢迎页）时沿用
+	modulePaths  map[string]string       // 模块 → 上次停留的路由，供切换模块时回到原处
 	gitPaneW     float32                 // Git 页分支面板宽度（可拖拽，退出时写回设置）
 	taskPaneW    float32                 // 任务页列表宽度（可拖拽，退出时写回设置）
 	docPaneW     float32                 // 文档页文件列表宽度（可拖拽，退出时写回设置）
@@ -154,6 +160,7 @@ func newApp(s *store.Store, cfg config) *App {
 		taskPaneW:    taskPaneWidth(s),
 		docPaneW:     docPaneWidth(s),
 		remotePaneW:  remotePaneWidth(s),
+		modulePaths:  map[string]string{},
 		probes:       map[string]core.Info{},
 		probing:      map[string]bool{},
 		probeSeq:     map[string]int{},
