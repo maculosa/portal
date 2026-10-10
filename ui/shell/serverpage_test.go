@@ -20,16 +20,22 @@ func serverView(t *testing.T, app *App, id string) *ui.Tester {
 	return ui.NewTester(app.View, 1100, 1600)
 }
 
-// TestSidebarShowsServers 验证侧边栏的「服务器」分区渲染全局库与新建入口，且可点入。
+// TestSidebarShowsServers 验证服务器模块侧栏：切到服务器模块后渲染全局库与新建入口，且可点入。
 func TestSidebarShowsServers(t *testing.T) {
 	app, s := testApp(t, config{})
 	srv := s.AddServer(store.Server{Name: "生产 web 1", Host: "dev-box"})
 	tt := ui.NewTester(app.View, 1100, 720)
 
+	if err := tt.Click("切换到服务器"); err != nil {
+		t.Fatalf("切换到服务器模块：%v", err)
+	}
 	for _, want := range []string{"服务器", "生产 web 1", "＋ 新建服务器"} {
 		if !tt.HasText(want) {
-			t.Errorf("侧边栏应显示 %q：%q", want, tt.Texts())
+			t.Errorf("服务器侧栏应显示 %q：%q", want, tt.Texts())
 		}
+	}
+	if got := app.router.Path(); got != serverRoute(srv.ID) {
+		t.Fatalf("切换后应落在第一台服务器页 %q，得到 %q", serverRoute(srv.ID), got)
 	}
 	if err := tt.Click("生产 web 1"); err != nil {
 		t.Fatalf("点击服务器项：%v", err)
