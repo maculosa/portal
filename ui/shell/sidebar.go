@@ -82,7 +82,7 @@ func (a *App) serverSidebar(c *ui.Context) {
 			}
 			ui.SidebarSection(c, "服务器", nil, func() {
 				for _, srv := range servers {
-					ui.SidebarItem(c, serverRoute(srv.ID), nil, srv.Name)
+					a.serverSidebarItem(c, srv)
 				}
 			})
 		}).Grow(1).Label("导航").Changed() {
@@ -96,7 +96,18 @@ func (a *App) serverSidebar(c *ui.Context) {
 	})
 }
 
-// matchedServers 返回命中搜索词的服务器（匹配名称与 IP，大小写不敏感）；搜索词为空时返回全部。
+// serverSidebarItem 构建一个服务器项：名称后跟灰色 IP（Host 为空时不显示）。
+func (a *App) serverSidebarItem(c *ui.Context, srv store.Server) {
+	item := ui.SidebarItem(c, serverRoute(srv.ID), nil, srv.Name)
+	if host := strings.TrimSpace(srv.Host); host != "" {
+		item.Children(func() {
+			ui.Text(c, host).FontSize(11).TextColor(c.Theme().TextMuted).SingleLine().Shrink(0)
+		})
+	}
+}
+
+// matchedServers 返回命中搜索词的服务器；匹配 名称 / IP / 公司 / 厂商 / 地区 / 标签
+// （大小写不敏感），搜索词为空时返回全部。
 func (a *App) matchedServers() []store.Server {
 	query := strings.ToLower(strings.TrimSpace(a.serverQuery))
 	servers := a.store.Servers()
@@ -105,12 +116,22 @@ func (a *App) matchedServers() []store.Server {
 	}
 	var out []store.Server
 	for _, srv := range servers {
-		if strings.Contains(strings.ToLower(srv.Name), query) ||
-			strings.Contains(strings.ToLower(srv.Host), query) {
+		if serverMatches(srv, query) {
 			out = append(out, srv)
 		}
 	}
 	return out
+}
+
+// serverMatches 报告服务器是否命中（已转小写的）搜索词。
+func serverMatches(srv store.Server, query string) bool {
+	fields := append([]string{srv.Name, srv.Host, srv.Company, srv.Vendor, srv.Region}, srv.Tags...)
+	for _, field := range fields {
+		if strings.Contains(strings.ToLower(field), query) {
+			return true
+		}
+	}
+	return false
 }
 
 // sidebarItem 构建一个项目项；已探测出目录失效的项目带「!」标记。
