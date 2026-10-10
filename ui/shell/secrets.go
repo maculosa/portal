@@ -2,6 +2,7 @@ package shell
 
 import (
 	"errors"
+	"fmt"
 	"slices"
 	"strings"
 
@@ -24,18 +25,30 @@ func panelSecretRef(serverID, panelID string) string {
 	return "server:" + serverID + ":panel:" + panelID
 }
 
-// accountSecretRef 返回一个项目账号密码的钥匙串引用名。
-func accountSecretRef(projectID, accountID string) string {
-	return "project:" + projectID + ":account:" + accountID
+// credentialSecretRef 返回一条登录凭据密码的钥匙串引用名。
+// 引用名按凭据 ID 组成：旧数据迁移出的首条凭据沿用账号 ID，
+// 因此旧版本按「项目 + 账号」写入的密码在新模型下继续可用。
+func credentialSecretRef(projectID, credentialID string) string {
+	return "project:" + projectID + ":account:" + credentialID
 }
 
-// accountSecretWhat 返回账号密码在提示里的名字，如「「前台」的密码」；
-// 服务名留空时用「账号」。
-func accountSecretWhat(name string) string {
-	if strings.TrimSpace(name) == "" {
-		return "账号的密码"
+// accountCredentialName 返回凭据在界面上的名字：登录账号，留空时用序号（「第 2 个账号」）。
+func accountCredentialName(accountName string, index int) string {
+	if name := strings.TrimSpace(accountName); name != "" {
+		return name
 	}
-	return "「" + name + "」的密码"
+	return fmt.Sprintf("第 %d 个账号", index+1)
+}
+
+// accountCredentialWhat 返回凭据密码在提示里的名字，如「「前台」admin 的密码」；
+// 服务名留空时省略前缀（如「admin 的密码」）。
+func accountCredentialWhat(serviceName, accountName string, index int) string {
+	name := accountCredentialName(accountName, index)
+	service := strings.TrimSpace(serviceName)
+	if service == "" {
+		return name + "的密码"
+	}
+	return "「" + service + "」" + name + "的密码"
 }
 
 // secretWrite 是本次保存要写入钥匙串的一项密码。

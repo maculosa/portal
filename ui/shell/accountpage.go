@@ -1,6 +1,7 @@
 package shell
 
 import (
+	"fmt"
 	"slices"
 	"strings"
 
@@ -28,22 +29,29 @@ type accountState struct {
 }
 
 // accountDraft 是账号表单的编辑草稿。
-// ID 在新建时就生成（钥匙串引用名与它绑定）；密码只在内存里，随「保存」写入钥匙串。
+// 账号 ID 在新建时就生成（服务器 / 子目录等字段随「保存」落盘）；
+// 凭据的密码只在内存里，随「保存」写入钥匙串。
 type accountDraft struct {
-	ID      string // 稳定标识
-	Name    string // 服务名（必填），如「前台」「宝塔」
-	URL     string // 域名或地址（可含协议）
-	Account string // 登录账号
+	ID   string // 稳定标识
+	Name string // 服务名（必填），如「前台」「宝塔」
+	URL  string // 域名或地址（可含协议）
+	// Credentials 是登录凭据草稿：凭据 ID 新建时就生成（钥匙串引用与它绑定）。
+	Credentials []credentialDraft
 	// ServerID 是账号指向的项目引用服务器；空表示未指定。
 	ServerID string
 	// ServerLabel 是服务器下拉当前显示的选项文本（与 ServerID 联动）。
 	ServerLabel string
 	Dir         string // monorepo 子目录（相对项目根，空为项目根）
-	// Password 是密码草稿：非空时随「保存」写入钥匙串。
-	Password string
 	// serverMissing 记录进入编辑时指向的服务器已被移除（只用于提示，不落盘）；
 	// 此时 ServerID 已回落为空，保存即清掉这条悬空引用。
 	serverMissing bool
+}
+
+// credentialDraft 是一条登录凭据的编辑草稿。
+type credentialDraft struct {
+	ID       string // 稳定标识（钥匙串引用名按它组成）
+	Account  string // 登录账号，可空
+	Password string // 密码草稿：非空时随「保存」写入钥匙串
 }
 
 // accountStateOf 返回项目的账号页状态，必要时创建。
@@ -143,32 +151,59 @@ func (a *App) accountDetailPane(c *ui.Context, p *store.Project, s *accountState
 	})
 }
 
-// accountDetail 构建账号详情：名称、定义式清单与动作行。
+// accountDetail 构建账号详情：名称、定义式清单、凭据清单与动作行。
 func (a *App) accountDetail(c *ui.Context, p *store.Project, acc store.Account) {
 	ui.Column(c).Gap(10).Children(func() {
 		ui.Text(c, acc.Name).FontSize(15).Bold().SingleLine()
 		ui.Column(c).Gap(6).Children(func() {
 			accountField(c, "域名", acc.URL, "未填域名")
-			accountField(c, "登录账号", acc.Account, "未填账号")
 			a.accountServerRow(c, acc)
 			accountField(c, "子目录", acc.Dir, "项目根")
-			accountField(c, "密码", "保存在 macOS 钥匙串", "")
 		})
+		a.accountCredentialsBlock(c, p, acc)
 		ui.Row(c).Gap(8).Children(func() {
 			if ui.Button(c, "打开域名").Disabled(strings.TrimSpace(acc.URL) == "").Clicked() {
 				a.openIn(core.KindURL, normalizeAddr(acc.URL))
-			}
-			if ui.Button(c, "复制账号").Disabled(strings.TrimSpace(acc.Account) == "").Clicked() {
-				c.WriteClipboard(acc.Account)
-				a.notify(acc.Name + "的账号已复制到剪贴板")
-			}
-			if ui.Button(c, "复制密码").Disabled(!a.secrets.Available()).Clicked() {
-				a.copySecret(c, accountSecretRef(p.ID, acc.ID), accountSecretWhat(acc.Name))
 			}
 			if ui.Button(c, "编辑").Clicked() {
 				a.beginEditAccount(p.ID, acc.ID)
 			}
 		})
+	})
+}
+
+// accountCredentialsBlock 构建详情里的凭据清单：每行账号与「复制账号 / 复制密码」；
+// 没有任何凭据时显示灰字占位。
+func (a *App) accountCredentialsBlock(c *ui.Context, p *store.Project, acc store.Account) {
+	t := c.Theme()
+	ui.Column(c).Gap(6).Children(func() {
+		ui.Row(c).Gap(8).Children(func() {
+			ui.Text(c, "凭据").FontSize(12).TextColor(t.TextMuted)
+			ui.Text(c, "密码保存在 macOS 钥匙串").FontSize(11).TextColor(t.TextMuted)
+		})
+		if len(acc.Credentials) == 0 {
+			ui.Text(c, "未填账号").FontSize(13).TextColor(t.TextMuted)
+			return
+		}
+		for i, cred := range acc.Credentials {
+			name := accountCredentialName(cred.Account, i)
+			value, missing := accountValue(cred.Account, "未填账号")
+			ui.Row(c).Key(cred.ID).Gap(8).AlignItems(ui.Center).Children(func() {
+				text := ui.Text(c, value).Font("monospace").FontSize(13).Width(160).SingleLine()
+				if missing {
+					text.TextColor(t.TextMuted)
+				}
+				if ui.Button(c, "复制账号").Label("复制账号 " + name).
+					Disabled(strings.TrimSpace(cred.Account) == "").Clicked() {
+					c.WriteClipboard(cred.Account)
+					a.notify("「" + acc.Name + "」" + name + "的账号已复制到剪贴板")
+				}
+				if ui.Button(c, "复制密码").Label("复制密码 " + name).
+					Disabled(!a.secrets.Available()).Clicked() {
+					a.copySecret(c, credentialSecretRef(p.ID, cred.ID), accountCredentialWhat(acc.Name, cred.Account, i))
+				}
+			})
+		}
 	})
 }
 
@@ -214,7 +249,7 @@ func accountValue(value, placeholder string) (string, bool) {
 	return value, false
 }
 
-// accountEditForm 构建编辑表单：服务名、域名、登录账号与子目录，
+// accountEditForm 构建编辑表单：服务名、域名、凭据、服务器与子目录，
 // 以及保存 / 删除 / 取消；新建的草稿没有删除。
 func (a *App) accountEditForm(c *ui.Context, p *store.Project, s *accountState) {
 	t := c.Theme()
@@ -235,20 +270,8 @@ func (a *App) accountEditForm(c *ui.Context, p *store.Project, s *accountState) 
 				ui.TextInput(c, &draft.URL).Placeholder("如 https://admin.example.com").
 					Label("账号域名").Font("monospace").Width(420)
 			})
-			ui.Field(c, "登录账号", func() {
-				ui.TextInput(c, &draft.Account).Placeholder("可空").
-					Label("账号登录账号").Width(240)
-			})
-			ui.Field(c, "密码", func() {
-				ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
-					// 新建尚未落盘时引用留空：钥匙串项要等首次保存后才存在，复制 / 清除不可用。
-					ref := ""
-					if editing {
-						ref = accountSecretRef(p.ID, draft.ID)
-					}
-					a.passwordRow(c, &draft.Password, ref, accountSecretWhat(draft.Name))
-					fieldHint(c, "输入后随「保存」生效")
-				})
+			ui.Field(c, "凭据", func() {
+				a.accountCredentialsEditor(c, p, draft, editing)
 			})
 			ui.Field(c, "服务器", func() {
 				a.accountServerSelect(c, p, draft)
@@ -270,6 +293,41 @@ func (a *App) accountEditForm(c *ui.Context, p *store.Project, s *accountState) 
 			}
 			if ui.Button(c, "取消").Clicked() {
 				a.cancelAccountEdit(p.ID)
+			}
+		})
+	})
+}
+
+// accountCredentialsEditor 构建「凭据」编辑器：每行「账号 + 密码 + 移除」，
+// 底部是「＋ 添加凭据」；移除只改草稿，「保存」后生效。
+func (a *App) accountCredentialsEditor(c *ui.Context, p *store.Project, d *accountDraft, editing bool) {
+	t := c.Theme()
+	remove := -1
+	ui.Column(c).Gap(6).Children(func() {
+		for i := range d.Credentials {
+			cred := &d.Credentials[i]
+			index := i // 闭包捕获当帧的序号，供提示名与无障碍名使用
+			ui.Row(c).Key(cred.ID).Gap(8).AlignItems(ui.Center).Children(func() {
+				ui.TextInput(c, &cred.Account).Placeholder("账号").
+					Label(fmt.Sprintf("凭据账号 %d", index+1)).Width(160)
+				// 新建尚未落盘时引用留空：钥匙串项要等首次保存后才存在，复制 / 清除不可用。
+				ref := ""
+				if editing {
+					ref = credentialSecretRef(p.ID, cred.ID)
+				}
+				a.passwordRow(c, &cred.Password, ref, accountCredentialWhat(d.Name, cred.Account, index))
+				if ui.Button(c, "移除").Label(fmt.Sprintf("移除凭据 %d", index+1)).
+					TextColor(t.Danger).Clicked() {
+					remove = index
+				}
+			})
+		}
+		if remove >= 0 {
+			d.Credentials = slices.Delete(d.Credentials, remove, remove+1)
+		}
+		ui.Row(c).Children(func() {
+			if ui.Button(c, "＋ 添加凭据").Clicked() {
+				d.Credentials = append(d.Credentials, credentialDraft{ID: store.NewID()})
 			}
 		})
 	})
@@ -331,10 +389,13 @@ func (a *App) resolveAccountServer(serverID string) (id, label string, missing b
 	return "", accountServerNone, true
 }
 
-// beginCreateAccount 进入新建账号的编辑态。
+// beginCreateAccount 进入新建账号的编辑态：预置一行空白凭据。
 func (a *App) beginCreateAccount(projectID string) {
 	s := a.accountStateOf(projectID)
-	s.edit = &accountDraft{ID: store.NewID(), ServerLabel: accountServerNone}
+	s.edit = &accountDraft{
+		ID: store.NewID(), ServerLabel: accountServerNone,
+		Credentials: []credentialDraft{{ID: store.NewID()}},
+	}
 }
 
 // beginEditAccount 进入已有账号的编辑态（草稿是副本，取消即丢弃）。
@@ -348,8 +409,11 @@ func (a *App) beginEditAccount(projectID, accountID string) {
 		return
 	}
 	s := a.accountStateOf(projectID)
-	d := &accountDraft{ID: acc.ID, Name: acc.Name, URL: acc.URL, Account: acc.Account, Dir: acc.Dir}
+	d := &accountDraft{ID: acc.ID, Name: acc.Name, URL: acc.URL, Dir: acc.Dir}
 	d.ServerID, d.ServerLabel, d.serverMissing = a.resolveAccountServer(acc.ServerID)
+	for _, cred := range acc.Credentials {
+		d.Credentials = append(d.Credentials, credentialDraft{ID: cred.ID, Account: cred.Account})
+	}
 	s.edit = d
 }
 
@@ -359,7 +423,8 @@ func (a *App) cancelAccountEdit(projectID string) {
 }
 
 // saveAccount 保存编辑草稿（新建或更新）；服务名为空时拒绝。
-// 落盘后把非空的密码写入钥匙串；失败不回滚字段，只给可读提示。
+// 空白凭据行（账号与密码都为空）被丢弃；落盘后逐条把非空密码写入钥匙串，
+// 并从已存数据里消失的凭据一并清理其钥匙串项。失败不回滚字段，只给可读提示。
 func (a *App) saveAccount(projectID string) {
 	s := a.accountStateOf(projectID)
 	if s.edit == nil {
@@ -368,15 +433,23 @@ func (a *App) saveAccount(projectID string) {
 	draft := *s.edit
 	draft.Name = strings.TrimSpace(draft.Name)
 	draft.URL = strings.TrimSpace(draft.URL)
-	draft.Account = strings.TrimSpace(draft.Account)
 	draft.Dir = strings.TrimSpace(draft.Dir)
 	if draft.Name == "" {
 		a.notify("服务名不能为空")
 		return
 	}
-	acc := store.Account{
-		ID: draft.ID, Name: draft.Name, URL: draft.URL, Account: draft.Account,
-		ServerID: draft.ServerID, Dir: draft.Dir,
+	p, ok := a.store.ByID(projectID)
+	if !ok {
+		return
+	}
+	old, existed := accountByID(p, draft.ID)
+	acc := store.Account{ID: draft.ID, Name: draft.Name, URL: draft.URL, ServerID: draft.ServerID, Dir: draft.Dir}
+	for _, cred := range draft.Credentials {
+		account := strings.TrimSpace(cred.Account)
+		if account == "" && cred.Password == "" {
+			continue // 完全空白的行不保存
+		}
+		acc.Credentials = append(acc.Credentials, store.Credential{ID: cred.ID, Account: account})
 	}
 	saved := a.store.Update(projectID, func(p *store.Project) {
 		for i := range p.Accounts {
@@ -392,19 +465,34 @@ func (a *App) saveAccount(projectID string) {
 	}
 	a.persist()
 	s.selected, s.edit = acc.ID, nil
-	// 草稿已随保存丢弃（clear 为 nil）；密码写入失败时提示重新编辑保存。
+
+	// 被移除的凭据：钥匙串项一并清理（失败只提示，不阻断保存）。
+	if existed {
+		var removed []string
+		for _, cred := range old.Credentials {
+			if !slices.ContainsFunc(acc.Credentials, func(n store.Credential) bool { return n.ID == cred.ID }) {
+				removed = append(removed, credentialSecretRef(projectID, cred.ID))
+			}
+		}
+		a.deleteSecrets(removed)
+	}
+
+	// 逐条写入非空密码（草稿已随保存丢弃，clear 为 nil）；失败时提示重新编辑保存。
 	var writes []secretWrite
-	if draft.Password != "" {
+	for i, cred := range draft.Credentials {
+		if cred.Password == "" {
+			continue
+		}
 		writes = append(writes, secretWrite{
-			ref:      accountSecretRef(projectID, acc.ID),
-			password: draft.Password,
-			what:     accountSecretWhat(acc.Name),
+			ref:      credentialSecretRef(projectID, cred.ID),
+			password: cred.Password,
+			what:     accountCredentialWhat(acc.Name, cred.Account, i),
 		})
 	}
 	a.writeSecrets(writes, "已保存账号："+acc.Name, "；密码未保存，请重新编辑并保存")
 }
 
-// deleteAccount 删除账号并复位相关状态；钥匙串里的密码一并清理（失败只提示）。
+// deleteAccount 删除账号并复位相关状态；它全部凭据的钥匙串项一并清理（失败只提示）。
 func (a *App) deleteAccount(projectID, accountID string) {
 	p, ok := a.store.ByID(projectID)
 	if !ok {
@@ -433,7 +521,11 @@ func (a *App) deleteAccount(projectID, accountID string) {
 		s.edit = nil
 	}
 	a.persist()
-	a.deleteSecrets([]string{accountSecretRef(projectID, accountID)})
+	refs := make([]string, 0, len(acc.Credentials))
+	for _, cred := range acc.Credentials {
+		refs = append(refs, credentialSecretRef(projectID, cred.ID))
+	}
+	a.deleteSecrets(refs)
 	a.notify("已删除账号：" + acc.Name)
 }
 
