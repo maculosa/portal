@@ -219,6 +219,29 @@ func (a *App) startRemoteRun(projectID, serverID, command string) {
 	pushRemoteHistory(s, serverID, command)
 }
 
+// askRemoveRemoteRef 移除项目对服务器的引用：引用上没有配置时直接移除；
+// 已有远端目录或部署参数时先二次确认——这些配置会随引用一并丢弃。
+func (a *App) askRemoveRemoteRef(p *store.Project, srv *store.Server) {
+	i := projectRefIndex(p, srv.ID)
+	if i < 0 {
+		return
+	}
+	if !projectRefHasConfig(p.Servers[i]) {
+		a.removeRemoteRef(p.ID, srv.ID)
+		return
+	}
+	a.askConfirm("移除引用", "移除后，这台服务器在本项目的远端目录与部署参数会一并删除。", "移除", func() {
+		a.removeRemoteRef(p.ID, srv.ID)
+	})
+}
+
+// projectRefHasConfig 报告项目引用上是否有远端目录或部署参数（决定移除引用是否需要确认）。
+func projectRefHasConfig(ref store.ProjectServer) bool {
+	return strings.TrimSpace(ref.Dir) != "" || strings.TrimSpace(ref.Build) != "" ||
+		strings.TrimSpace(ref.Source) != "" || len(ref.Excludes) > 0 ||
+		ref.DeleteExtraneous || strings.TrimSpace(ref.Post) != ""
+}
+
 // removeRemoteRef 从项目里移除对某台服务器的引用，并断开它的连接。
 func (a *App) removeRemoteRef(projectID, serverID string) {
 	if run := a.remoteStateOf(projectID).runs[serverID]; run != nil && run.session != nil {

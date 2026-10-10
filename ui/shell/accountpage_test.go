@@ -109,7 +109,7 @@ func TestAccountCreateSave(t *testing.T) {
 	if !tt.HasText("新建账号") || !tt.HasText("保存") {
 		t.Fatalf("应显示新建表单：%q", tt.Texts())
 	}
-	if _, ok := tt.Find("删除"); ok {
+	if _, ok := tt.Find("删除账号…"); ok {
 		t.Error("新建的草稿不应有删除按钮")
 	}
 
@@ -215,12 +215,14 @@ func TestAccountEditAndCancel(t *testing.T) {
 	}
 }
 
-// TestAccountDelete 验证删除账号并复位选中与草稿状态，且清理全部凭据的钥匙串项。
+// TestAccountDelete 验证删除账号前的二次确认（取消不删、确认才删），
+// 删除后复位选中与草稿状态，且清理全部凭据的钥匙串项。
 func TestAccountDelete(t *testing.T) {
 	cred1 := store.Credential{ID: store.NewID(), Account: "admin"}
 	cred2 := store.Credential{ID: store.NewID(), Account: "ops"}
 	secrets := &fakeSecrets{}
-	app, s := testApp(t, config{secrets: secrets})
+	confirmed := false
+	app, s := testApp(t, config{secrets: secrets, confirm: func(string, string) bool { return confirmed }})
 	p, err := s.Add(mkProject(t, "demo"), "demo")
 	if err != nil {
 		t.Fatal(err)
@@ -235,8 +237,21 @@ func TestAccountDelete(t *testing.T) {
 	if err := tt.Click("编辑"); err != nil {
 		t.Fatalf("点击编辑：%v", err)
 	}
-	if err := tt.Click("删除"); err != nil {
-		t.Fatalf("点击删除：%v", err)
+	// 取消确认：账号保留、钥匙串不动
+	if err := tt.Click("删除账号…"); err != nil {
+		t.Fatalf("点击删除账号：%v", err)
+	}
+	if len(p.Accounts) != 1 {
+		t.Fatalf("取消确认后账号不应被删除：%+v", p.Accounts)
+	}
+	if len(secrets.deletes) != 0 {
+		t.Errorf("取消确认后不应清理钥匙串：%q", secrets.deletes)
+	}
+
+	// 确认删除
+	confirmed = true
+	if err := tt.Click("删除账号…"); err != nil {
+		t.Fatalf("再次点击删除账号：%v", err)
 	}
 	if len(p.Accounts) != 0 {
 		t.Errorf("账号应被删除：%+v", p.Accounts)
@@ -258,7 +273,7 @@ func TestAccountDelete(t *testing.T) {
 // TestAccountPasswordKeychain 验证密码随保存写入钥匙串、可复制、没有时可读提示、删除时清理。
 func TestAccountPasswordKeychain(t *testing.T) {
 	secrets := &fakeSecrets{}
-	app, s := testApp(t, config{secrets: secrets})
+	app, s := testApp(t, config{secrets: secrets, confirm: func(string, string) bool { return true }})
 	p, err := s.Add(mkProject(t, "demo"), "demo")
 	if err != nil {
 		t.Fatal(err)
@@ -305,8 +320,8 @@ func TestAccountPasswordKeychain(t *testing.T) {
 	if err := tt.Click("编辑"); err != nil {
 		t.Fatalf("点击编辑：%v", err)
 	}
-	if err := tt.Click("删除"); err != nil {
-		t.Fatalf("点击删除：%v", err)
+	if err := tt.Click("删除账号…"); err != nil {
+		t.Fatalf("点击删除账号：%v", err)
 	}
 	if !slices.Contains(secrets.deletes, ref) {
 		t.Errorf("删除账号应清理钥匙串项：%q", secrets.deletes)

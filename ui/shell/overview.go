@@ -69,12 +69,12 @@ func (a *App) projectHeader(c *ui.Context, p *store.Project) {
 	})
 }
 
-// missingBanner 构建路径失效的警示条，并提供移除项目的入口。
+// missingBanner 构建路径失效的警示条，并提供从清单中移除的入口。
 func (a *App) missingBanner(c *ui.Context, p *store.Project) {
 	t := c.Theme()
 	ui.Row(c).Gap(12).AlignItems(ui.Center).Padding(10).Radius(8).Border(1, t.Danger).Children(func() {
 		ui.Text(c, "目录不存在，可能已被移动或删除").TextColor(t.Danger).Grow(1)
-		if ui.Button(c, "移除项目").Clicked() {
+		if ui.Button(c, "从清单中移除").TextColor(t.Danger).Clicked() {
 			a.askRemove(p)
 		}
 	})

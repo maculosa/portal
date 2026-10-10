@@ -323,8 +323,8 @@ func (a *App) accountEditForm(c *ui.Context, p *store.Project, s *accountState) 
 			if ui.PrimaryButton(c, "保存").Clicked() {
 				a.saveAccount(p.ID)
 			}
-			if editing && ui.Button(c, "删除").TextColor(t.Danger).Clicked() {
-				a.deleteAccount(p.ID, draft.ID)
+			if editing && ui.Button(c, "删除账号…").TextColor(t.Danger).Clicked() {
+				a.askDeleteAccount(p.ID, draft.ID)
 			}
 			if ui.Button(c, "取消").Clicked() {
 				a.cancelAccountEdit(p.ID)
@@ -336,7 +336,6 @@ func (a *App) accountEditForm(c *ui.Context, p *store.Project, s *accountState) 
 // accountCredentialsEditor 构建「凭据」编辑器：每条凭据两行——「账号 + 密码 + 移除」
 // 与「备注」；底部是「＋ 添加凭据」。移除只改草稿，「保存」后生效。
 func (a *App) accountCredentialsEditor(c *ui.Context, p *store.Project, d *accountDraft, editing bool) {
-	t := c.Theme()
 	remove := -1
 	ui.Column(c).Gap(6).Children(func() {
 		for i := range d.Credentials {
@@ -352,8 +351,7 @@ func (a *App) accountCredentialsEditor(c *ui.Context, p *store.Project, d *accou
 						ref = credentialSecretRef(p.ID, cred.ID)
 					}
 					a.passwordRow(c, &cred.Password, ref, accountCredentialWhat(d.Name, cred.Account, index))
-					if ui.Button(c, "移除").Label(fmt.Sprintf("移除凭据 %d", index+1)).
-						TextColor(t.Danger).Clicked() {
+					if ui.Button(c, "移除").Label(fmt.Sprintf("移除凭据 %d", index+1)).Clicked() {
 						remove = index
 					}
 				})
@@ -365,6 +363,7 @@ func (a *App) accountCredentialsEditor(c *ui.Context, p *store.Project, d *accou
 		}
 		if remove >= 0 {
 			d.Credentials = slices.Delete(d.Credentials, remove, remove+1)
+			a.notify("已从表单移除，保存后生效")
 		}
 		ui.Row(c).Children(func() {
 			if ui.Button(c, "＋ 添加凭据").Clicked() {
@@ -533,6 +532,25 @@ func (a *App) saveAccount(projectID string) {
 		})
 	}
 	a.writeSecrets(writes, "已保存账号："+acc.Name, "；密码未保存，请重新编辑并保存")
+}
+
+// askDeleteAccount 二次确认后删除账号；文案说明凭据密码会一并从钥匙串清理。
+func (a *App) askDeleteAccount(projectID, accountID string) {
+	p, ok := a.store.ByID(projectID)
+	if !ok {
+		return
+	}
+	acc, ok := accountByID(p, accountID)
+	if !ok {
+		return
+	}
+	message := "确定删除账号「" + acc.Name + "」吗？"
+	if n := len(acc.Credentials); n > 0 {
+		message += fmt.Sprintf("它的 %d 条凭据密码会一并从钥匙串删除。", n)
+	}
+	a.askConfirm("删除账号", message, "删除", func() {
+		a.deleteAccount(projectID, accountID)
+	})
 }
 
 // deleteAccount 删除账号并复位相关状态；它全部凭据的钥匙串项一并清理（失败只提示）。

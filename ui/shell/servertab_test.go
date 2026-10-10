@@ -163,15 +163,17 @@ func TestServerTabStatusMarker(t *testing.T) {
 }
 
 // TestServerTabRemoveRef 验证移除引用：断开运行中的连接并清空列表。
+// 引用上带远端目录，移除前会先确认，这里注入恒真确认。
 func TestServerTabRemoveRef(t *testing.T) {
 	remote := &fakeRemote{hold: true}
 	app, pid, sid := serverTabApp(t, remote, config{})
+	app.confirm = func(string, string) bool { return true }
 	tt := serverTabView(t, app, pid)
 
 	st := app.remoteStateOf(pid)
 	st.cmd = "sleep 30"
 	app.runRemote(pid, sid)
-	if err := tt.Click("移除引用"); err != nil {
+	if err := tt.Click("移除引用…"); err != nil {
 		t.Fatalf("点击移除引用：%v", err)
 	}
 	if remote.stops != 1 {
@@ -368,6 +370,62 @@ func TestServerTabDeployParamsPersist(t *testing.T) {
 	}
 	if !p.Servers[0].DeleteExtraneous {
 		t.Error("删除开关应落盘")
+	}
+}
+
+// TestServerTabDeployParamsInputVisible 防回归：三个单行输入框必须有可见宽度。
+// 做法是点击字段标签右侧 60pt（输入框左段应覆盖的区域）后输入并逐项断言——
+// 修复前 Field 内的 Grow(1) 会让宽度塌陷为 0，该处没有输入框，输入不会落进字段。
+func TestServerTabDeployParamsInputVisible(t *testing.T) {
+	app, pid, _ := serverTabDeployApp(t, &fakeRunner{}, &fakeRemote{}, &fakeSync{}, config{})
+	tt := serverTabView(t, app, pid)
+
+	if err := tt.Click("部署参数"); err != nil {
+		t.Fatalf("展开参数：%v", err)
+	}
+
+	for _, tc := range []struct {
+		label string // 字段标签，用于定位其右侧的输入框区域
+		text  string // 键入内容，落盘后据此断言
+		read  func(p *store.Project) string
+	}{
+		{"构建命令", "make-visible", func(p *store.Project) string { return p.Servers[0].Build }},
+		{"上传内容", "dist-visible", func(p *store.Project) string { return p.Servers[0].Source }},
+		{"发布后命令", "restart-visible", func(p *store.Project) string { return p.Servers[0].Post }},
+	} {
+		r, ok := tt.Find(tc.label)
+		if !ok {
+			t.Fatalf("找不到字段标签 %q", tc.label)
+		}
+		tt.ClickAt(r.X+r.W+60, r.Y+r.H/2)
+		tt.Type(tc.text)
+		p, _ := app.store.ByID(pid)
+		if got := tc.read(p); !strings.Contains(got, tc.text) {
+			t.Errorf("%q 右侧的输入框不可见或未接收输入：落盘值 %q", tc.label, got)
+		}
+	}
+}
+
+// TestServerTabRemoveRefConfirm 验证带部署配置的引用在移除前先二次确认（取消不删）。
+func TestServerTabRemoveRefConfirm(t *testing.T) {
+	app, pid, _ := serverTabDeployApp(t, &fakeRunner{}, &fakeRemote{}, &fakeSync{}, config{})
+	confirmed := false
+	app.confirm = func(string, string) bool { return confirmed }
+	tt := serverTabView(t, app, pid)
+
+	if err := tt.Click("移除引用…"); err != nil {
+		t.Fatalf("点击移除引用：%v", err)
+	}
+	p, _ := app.store.ByID(pid)
+	if len(p.Servers) != 1 {
+		t.Fatalf("取消确认后引用应保留：%+v", p.Servers)
+	}
+	confirmed = true
+	if err := tt.Click("移除引用…"); err != nil {
+		t.Fatalf("再次点击移除引用：%v", err)
+	}
+	if len(p.Servers) != 0 {
+		t.Errorf("确认后引用应被移除：%+v", p.Servers)
 	}
 }
 

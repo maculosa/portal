@@ -36,7 +36,7 @@ func sidebarShell(c *ui.Context) *ui.Element {
 		Background(t.Surface).BorderWidth(0, 1, 0, 0).BorderColor(t.Border).Shrink(0)
 }
 
-// projectSidebar 构建项目模块侧栏：搜索框、按标签分组的项目列表与底部「添加项目」。
+// projectSidebar 构建项目模块侧栏：搜索框、项目列表与底部「添加项目」。
 func (a *App) projectSidebar(c *ui.Context) {
 	t := c.Theme()
 	sidebarShell(c).Children(func() {
@@ -47,14 +47,9 @@ func (a *App) projectSidebar(c *ui.Context) {
 			groups := a.projectGroups()
 			if len(groups) == 0 {
 				ui.Text(c, "没有匹配的项目").FontSize(12).TextColor(t.TextMuted).Padding(4, 8)
+				return
 			}
-			for _, g := range groups {
-				ui.SidebarSection(c, g.title, nil, func() {
-					for _, p := range g.projects {
-						a.sidebarItem(c, p)
-					}
-				})
-			}
+			a.projectGroupList(c, groups)
 		}).Grow(1).Label("导航").Changed() {
 			a.openSidebarPath(selected)
 		}
@@ -63,6 +58,52 @@ func (a *App) projectSidebar(c *ui.Context) {
 			a.AddProjectByPicker()
 		}
 	})
+}
+
+// projectGroupList 渲染项目分组：搜索态平铺为「搜索结果」（始终展开）；
+// 平时只有多项目分组显示标题（可折叠），单项目分组拆出来平铺——
+// 避免只有一个项目的分组标题把列表变成一排「标题 + 单项」的噪音。
+func (a *App) projectGroupList(c *ui.Context, groups []group) {
+	if strings.TrimSpace(a.query) != "" {
+		for _, g := range groups { // 搜索时只有「搜索结果」一组
+			ui.SidebarSection(c, g.title, nil, func() {
+				for _, p := range g.projects {
+					a.sidebarItem(c, p)
+				}
+			})
+		}
+		return
+	}
+	var singles []store.Project
+	for _, g := range groups {
+		if len(g.projects) == 1 {
+			singles = append(singles, g.projects[0])
+			continue
+		}
+		a.projectGroupSection(c, g)
+	}
+	for _, p := range singles {
+		a.sidebarItem(c, p)
+	}
+}
+
+// projectGroupSection 渲染一个可折叠的项目分组；折叠状态记在 App 的会话级 map 里，
+// open 指针每帧由 map 推出，点击翻转后在帧末写回。
+func (a *App) projectGroupSection(c *ui.Context, g group) {
+	before := !a.collapsedGroups[g.title]
+	open := before
+	ui.SidebarSection(c, g.title, &open, func() {
+		for _, p := range g.projects {
+			a.sidebarItem(c, p)
+		}
+	})
+	if open != before {
+		if open {
+			delete(a.collapsedGroups, g.title)
+		} else {
+			a.collapsedGroups[g.title] = true
+		}
+	}
 }
 
 // serverSidebar 构建服务器模块侧栏：搜索框、服务器列表与底部「＋ 新建服务器」。

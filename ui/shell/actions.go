@@ -106,15 +106,14 @@ func (a *App) probeState(id string) (info core.Info, found, probing bool) {
 	return info, found, a.probing[id]
 }
 
-// askRemove 二次确认后移除项目。
-// 系统对话框会阻塞到用户作答，因此在后台协程里弹出，确认结果回到主线程再移除；
-// 测试可注入 confirm 同步替换对话框。
-func (a *App) askRemove(p *store.Project) {
-	id, name := p.ID, p.Name
-	message := "确定把「" + name + "」从清单中移除吗？本地文件不会被删除。"
+// askConfirm 弹系统确认对话框，用户点确认后执行 onOK。
+// 系统对话框会阻塞到用户作答，因此在后台协程里弹出，结果回到主线程再执行；
+// 测试可注入 a.confirm 同步替换对话框。okLabel 是确认按钮的文案（如「删除」「移除」），
+// 默认按钮固定落在「取消」，避免回车误触危险操作。
+func (a *App) askConfirm(title, message, okLabel string, onOK func()) {
 	if a.confirm != nil {
-		if a.confirm("移除项目", message) {
-			a.RemoveProject(id)
+		if a.confirm(title, message) {
+			onOK()
 		}
 		return
 	}
@@ -123,9 +122,9 @@ func (a *App) askRemove(p *store.Project) {
 		result, err := mygo.Dialog.Message(mygo.MessageOptions{
 			Parent:        a.win,
 			Type:          mygo.MessageWarning,
-			Title:         "移除项目",
+			Title:         title,
 			Message:       message,
-			Buttons:       []string{"移除", "取消"},
+			Buttons:       []string{okLabel, "取消"},
 			DefaultButton: 1, // Enter 落在「取消」，默认不误删
 			CancelButton:  1,
 		})
@@ -139,8 +138,16 @@ func (a *App) askRemove(p *store.Project) {
 		case err != nil:
 			a.notify("无法显示确认对话框：" + err.Error())
 		case confirmed:
-			a.RemoveProject(id)
+			onOK()
 		}
+	})
+}
+
+// askRemove 二次确认后移除项目。
+func (a *App) askRemove(p *store.Project) {
+	id, name := p.ID, p.Name
+	a.askConfirm("移除项目", "确定把「"+name+"」从清单中移除吗？本地文件不会被删除。", "移除", func() {
+		a.RemoveProject(id)
 	})
 }
 

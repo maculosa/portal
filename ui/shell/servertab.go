@@ -200,6 +200,8 @@ func (a *App) deployBlock(c *ui.Context, p *store.Project, s *remoteState, srv *
 		if ui.Button(c, toggle).Label("部署参数").Key("deploy-toggle").Clicked() {
 			s.showDeploy = !s.showDeploy
 		}
+		ui.Spacer(c)
+		fieldHint(c, "构建 → 上传 → 发布，可在参数里配置")
 	})
 	if s.showDeploy {
 		a.deployParams(c, p, s, srv)
@@ -230,15 +232,17 @@ func (a *App) deployParams(c *ui.Context, p *store.Project, s *remoteState, srv 
 	s.syncExcludesDraft(srv.ID, ref)
 	ui.Column(c).Padding(10).Radius(8).Border(1, c.Theme().Border).Children(func() {
 		ui.Form(c, func() {
+			// 注意：Field 的内容列是垂直布局，TextInput 必须用 FillWidth 撑宽；
+			// 用 Grow(1) 会在垂直方向生效，输入框宽度塌陷为 0 而不可见。
 			ui.Field(c, "构建命令", func() {
 				if ui.TextInput(c, &ref.Build).Placeholder("在项目根执行，留空跳过").
-					Font("monospace").Grow(1).Changed() {
+					Font("monospace").FillWidth().Changed() {
 					a.persist()
 				}
 			})
 			ui.Field(c, "上传内容", func() {
 				if ui.TextInput(c, &ref.Source).Placeholder("项目内相对目录，留空为项目根").
-					Font("monospace").Grow(1).Changed() {
+					Font("monospace").FillWidth().Changed() {
 					a.persist()
 				}
 			})
@@ -258,7 +262,7 @@ func (a *App) deployParams(c *ui.Context, p *store.Project, s *remoteState, srv 
 			})
 			ui.Field(c, "发布后命令", func() {
 				if ui.TextInput(c, &ref.Post).Placeholder("在远端目录内执行，留空跳过").
-					Font("monospace").Grow(1).Changed() {
+					Font("monospace").FillWidth().Changed() {
 					a.persist()
 				}
 			})
@@ -303,10 +307,19 @@ func (a *App) remoteToolbar(c *ui.Context, p *store.Project, srv *store.Server) 
 		if ui.Button(c, "在终端中打开").Clicked() {
 			a.openServerTerminal(srv.ID)
 		}
-		if ui.Button(c, "移除引用").Clicked() {
-			a.removeRemoteRef(p.ID, srv.ID)
+		if ui.Button(c, removeRefLabel(p, srv.ID)).Clicked() {
+			a.askRemoveRemoteRef(p, srv)
 		}
 	})
+}
+
+// removeRefLabel 返回「移除引用」按钮的文案：引用上已有远端目录或部署参数时带省略号，
+// 表示点击会先弹确认（这些配置会随引用一并丢弃）。
+func removeRefLabel(p *store.Project, serverID string) string {
+	if i := projectRefIndex(p, serverID); i >= 0 && projectRefHasConfig(p.Servers[i]) {
+		return "移除引用…"
+	}
+	return "移除引用"
 }
 
 // remoteTargetText 返回信息条显示的目标：deploy@host:22（端口为 0 时省略）。
@@ -338,7 +351,8 @@ func (a *App) remoteCommandRow(c *ui.Context, p *store.Project, s *remoteState, 
 				if ui.Button(c, "停止").Clicked() {
 					a.stopRemote(p.ID, srv.ID)
 				}
-			} else if ui.PrimaryButton(c, "运行").Disabled(!ready).Clicked() {
+			} else if ui.Button(c, "运行").Disabled(!ready).Clicked() {
+				// 次要样式：页面的唯一主色按钮留给「一键部署」。
 				a.runRemote(p.ID, srv.ID)
 			}
 			if ui.Button(c, "清空").Clicked() {

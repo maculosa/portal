@@ -626,6 +626,49 @@ func TestProjectGroupsByTag(t *testing.T) {
 	}
 }
 
+// TestProjectSidebarGroupFlattenAndCollapse 验证侧栏分组的去噪与折叠：
+// 单项目分组拆成平铺项（不显示标题），多项目分组显示标题且可折叠 / 展开。
+func TestProjectSidebarGroupFlattenAndCollapse(t *testing.T) {
+	app, s := testApp(t, config{})
+	for _, name := range []string{"alpha", "beta", "solo"} {
+		app.AddProject(mkProject(t, name))
+	}
+	projects := s.Projects()
+	s.Update(projects[0].ID, func(p *store.Project) { p.Tags = []string{"工作"} })
+	s.Update(projects[1].ID, func(p *store.Project) { p.Tags = []string{"工作"} })
+	s.Update(projects[2].ID, func(p *store.Project) { p.Tags = []string{"个人"} })
+	app.router.Push(projectRoute(projects[0].ID, tabNames[0]))
+	tt := ui.NewTester(app.View, 1100, 720)
+
+	for _, want := range []string{"工作", "alpha", "beta", "solo"} {
+		if !tt.HasText(want) {
+			t.Fatalf("侧栏应显示 %q：%q", want, tt.Texts())
+		}
+	}
+	if tt.HasText("个人") {
+		t.Errorf("单项目分组不应显示标题：%q", tt.Texts())
+	}
+
+	// 折叠多项目分组：标题留在侧栏、项目项隐藏；再点恢复。
+	// 「alpha / beta」只作为侧栏项目名出现，可精确断言；「工作」在概览页标签处也有，
+	// 用 x 坐标确认命中的是侧栏里的标题（侧栏宽 240 + 图标栏 56）。
+	if err := tt.Click("工作"); err != nil {
+		t.Fatalf("点击分组标题：%v", err)
+	}
+	if _, ok := tt.Find("alpha"); ok {
+		t.Fatalf("折叠后项目项应隐藏：%q", tt.Texts())
+	}
+	if r, ok := tt.Find("工作"); !ok || r.X > 300 {
+		t.Fatalf("折叠后分组标题应留在侧栏：%+v ok=%v", r, ok)
+	}
+	if err := tt.Click("工作"); err != nil {
+		t.Fatalf("再次点击分组标题：%v", err)
+	}
+	if _, ok := tt.Find("alpha"); !ok {
+		t.Errorf("展开后项目项应恢复：%q", tt.Texts())
+	}
+}
+
 // TestSidebarSearchFilters 验证搜索词按名称过滤并平铺为一组，无命中时返回空。
 func TestSidebarSearchFilters(t *testing.T) {
 	app, _ := testApp(t, config{})

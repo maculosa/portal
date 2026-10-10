@@ -583,7 +583,8 @@ func TestServerPageOpenTerminal(t *testing.T) {
 // TestServerPageSecretRow 验证 SSH 密码行：填写后保存写入钥匙串、复制进剪贴板、清除删除。
 func TestServerPageSecretRow(t *testing.T) {
 	secrets := &fakeSecrets{}
-	app, s := testApp(t, config{secrets: secrets})
+	confirmed := false
+	app, s := testApp(t, config{secrets: secrets, confirm: func(string, string) bool { return confirmed }})
 	srv := s.AddServer(store.Server{Name: "生产", Host: "dev-box"})
 	tt := serverView(t, app, srv.ID)
 
@@ -617,9 +618,16 @@ func TestServerPageSecretRow(t *testing.T) {
 		t.Errorf("复制后应提示：%q", tt.Texts())
 	}
 
-	// 清除：删除钥匙串项
+	// 清除：先取消确认（不删），再确认（删钥匙串项）
 	if err := tt.Click("清除 SSH 密码"); err != nil {
 		t.Fatalf("点击清除：%v", err)
+	}
+	if len(secrets.deletes) != 0 {
+		t.Errorf("取消确认后不应删除钥匙串项：%q", secrets.deletes)
+	}
+	confirmed = true
+	if err := tt.Click("清除 SSH 密码"); err != nil {
+		t.Fatalf("再次点击清除：%v", err)
 	}
 	if want := "server:" + srv.ID + ":ssh"; !slices.Contains(secrets.deletes, want) {
 		t.Errorf("删除为 %q，期望含 %q", secrets.deletes, want)
@@ -711,12 +719,12 @@ func TestServerPagePanelCard(t *testing.T) {
 		t.Errorf("打开调用为 %q，期望含 %q", opener.calls, want)
 	}
 
-	// 删除面板：先只从草稿移除，保存后落盘并清理钥匙串项
-	if err := tt.Click("删除面板 宝塔面板"); err != nil {
-		t.Fatalf("删除面板：%v", err)
+	// 移除面板：先只从草稿移除，保存后落盘并清理钥匙串项
+	if err := tt.Click("移除面板 宝塔面板"); err != nil {
+		t.Fatalf("移除面板：%v", err)
 	}
 	if !tt.HasText("点「保存」后生效") || len(app.serverDraftFor(sid).Panels) != 0 {
-		t.Fatalf("删除应只改草稿并提示：%+v %q", app.serverDraftFor(sid).Panels, tt.Texts())
+		t.Fatalf("移除应只改草稿并提示：%+v %q", app.serverDraftFor(sid).Panels, tt.Texts())
 	}
 	if err := tt.Click("保存"); err != nil {
 		t.Fatalf("点击保存：%v", err)

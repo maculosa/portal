@@ -50,6 +50,26 @@ func TestDocPageListsAndPreviews(t *testing.T) {
 	}
 }
 
+// TestDocPageTablePreview 验证预览把 Markdown 表格渲染成表格，而不是原始竖线文本。
+func TestDocPageTablePreview(t *testing.T) {
+	app, pid, _ := docsTestApp(t, map[string]string{
+		"README.md": "# 说明文档\n\n| 列一 | 列二 |\n| --- | --- |\n| `pnpm release` | 发布到 npm |",
+	})
+	tt := docView(t, app, pid)
+	if err := tt.Click("README.md"); err != nil {
+		t.Fatalf("点选文件：%v", err)
+	}
+
+	for _, want := range []string{"列一", "列二", "pnpm release", "发布到 npm"} {
+		if !tt.HasText(want) {
+			t.Errorf("表格应渲染出 %q：%q", want, tt.Texts())
+		}
+	}
+	if tt.HasText("| 列一 | 列二 |") {
+		t.Errorf("表格不应显示为原始竖线文本：%q", tt.Texts())
+	}
+}
+
 // TestDocPageFilter 验证过滤框按相对路径过滤。
 func TestDocPageFilter(t *testing.T) {
 	app, pid, _ := docsTestApp(t, map[string]string{

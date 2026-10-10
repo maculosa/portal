@@ -7,7 +7,6 @@ import (
 	"strings"
 	"time"
 
-	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/ui"
 
 	"portal/core"
@@ -396,24 +395,34 @@ func (a *App) panelRefFor(d *serverDraft, p panelDraft) string {
 	return panelSecretRef(d.forID, p.ID)
 }
 
-// passwordRow 构建一行密码控件：掩码输入（非空即随「保存」写入钥匙串）＋ 复制 / 清除。
-// ref 为空（新建服务器尚未落盘）或平台不支持钥匙串时，复制与清除不可用。
+// passwordRow 构建一行密码编辑：输入框 + 复制密码 + 清除密码（清除前二次确认）。
+// ref 为空（新建尚未落盘）或钥匙串不可用时，复制与清除禁用。
 func (a *App) passwordRow(c *ui.Context, draft *string, ref, what string) {
 	ready := a.secrets.Available() && ref != ""
 	ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
 		ui.TextInput(c, draft).Password().Placeholder("输入新密码，留空不改").
 			Label("输入 " + what).Font("monospace").Width(240).Disabled(!a.secrets.Available())
-		if ui.Button(c, "复制").Label("复制 " + what).Disabled(!ready).Clicked() {
+		if ui.Button(c, "复制密码").Label("复制 " + what).Disabled(!ready).Clicked() {
 			a.copySecret(c, ref, what)
 		}
-		if ui.Button(c, "清除").Label("清除 " + what).Disabled(!ready).Clicked() {
-			a.clearSecret(ref, what)
+		if ui.Button(c, "清除密码…").Label("清除 " + what).Disabled(!ready).Clicked() {
+			a.askConfirm("清除密码", "确定清除"+secretQuoted(what)+"吗？清除后需重新保存才能恢复。", "清除", func() {
+				a.clearSecret(ref, what)
+			})
 		}
 	})
 }
 
+// secretQuoted 给密码的名字加「」；名字本身已以「开头（如「前台」admin的密码）时原样返回。
+func secretQuoted(what string) string {
+	if strings.HasPrefix(what, "「") {
+		return what
+	}
+	return "「" + what + "」"
+}
+
 // panelCards 构建管理面板列表：默认折叠成一行摘要，点「编辑」展开字段；
-// 「删除面板」只从草稿移除，「保存」后生效。
+// 「移除面板」只从草稿移除，「保存」后生效。
 func (a *App) panelCards(c *ui.Context, d *serverDraft) {
 	t := c.Theme()
 	remove := -1
@@ -427,8 +436,7 @@ func (a *App) panelCards(c *ui.Context, d *serverDraft) {
 			a.panelFields(c, d, p)
 			ui.Row(c).Children(func() {
 				ui.Spacer(c)
-				if ui.Button(c, "删除面板").TextColor(t.Danger).
-					Label("删除面板 " + panelName(*p)).Clicked() {
+				if ui.Button(c, "移除面板").Label("移除面板 " + panelName(*p)).Clicked() {
 					remove = i
 				}
 			})
@@ -887,7 +895,6 @@ func (a *App) referringProjects(serverID string) []store.Project {
 }
 
 // askRemoveServer 二次确认后删除服务器；确认框提示引用它的项目数。
-// 系统对话框会阻塞到用户作答，因此在后台协程里弹出；测试可注入 confirm 同步替换。
 func (a *App) askRemoveServer(id string) {
 	srv, ok := a.store.ServerByID(id)
 	if !ok {
@@ -899,35 +906,8 @@ func (a *App) askRemoveServer(id string) {
 	if refs > 0 {
 		message = fmt.Sprintf("有 %d 个项目正在引用「%s」，删除后这些引用会被清理。", refs, name)
 	}
-	if a.confirm != nil {
-		if a.confirm("删除服务器", message) {
-			a.removeServer(id)
-		}
-		return
-	}
-	var confirmed bool
-	a.asyncRun(func() error {
-		result, err := mygo.Dialog.Message(mygo.MessageOptions{
-			Parent:        a.win,
-			Type:          mygo.MessageWarning,
-			Title:         "删除服务器",
-			Message:       message,
-			Buttons:       []string{"删除", "取消"},
-			DefaultButton: 1, // Enter 落在「取消」，默认不误删
-			CancelButton:  1,
-		})
-		if err != nil {
-			return err
-		}
-		confirmed = result.Button == 0
-		return nil
-	}, func(err error) {
-		switch {
-		case err != nil:
-			a.notify("无法显示确认对话框：" + err.Error())
-		case confirmed:
-			a.removeServer(id)
-		}
+	a.askConfirm("删除服务器", message, "删除", func() {
+		a.removeServer(id)
 	})
 }
 

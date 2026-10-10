@@ -178,3 +178,73 @@ func TestMarkdownEmpty(t *testing.T) {
 		}
 	}
 }
+
+// cellDump 把一行单元格还原成以 " | " 连接的文本，便于断言。
+func cellDump(cells []TableCell) string {
+	parts := make([]string, 0, len(cells))
+	for _, cell := range cells {
+		parts = append(parts, inlineDump(cell))
+	}
+	return strings.Join(parts, " | ")
+}
+
+// TestMarkdownTableParses 验证表格解析：表头、对齐分隔行、数据行与单元格内的行内片段。
+func TestMarkdownTableParses(t *testing.T) {
+	blocks := ParseMarkdown("| 命令 | 说明 |\n|:--- | ---:|\n| `pnpm release` | 发布到 npm |\n| **粗体** | 带 *斜体* |")
+	if len(blocks) != 1 || blocks[0].Kind != BlockTable {
+		t.Fatalf("应解析出 1 张表格，得到 %+v", blocks)
+	}
+	tab := blocks[0]
+	if got := cellDump(tab.Header); got != "命令 | 说明" {
+		t.Errorf("表头为 %q", got)
+	}
+	if len(tab.Rows) != 2 {
+		t.Fatalf("应有 2 行数据，得到 %d", len(tab.Rows))
+	}
+	if got := cellDump(tab.Rows[0]); got != "`pnpm release` | 发布到 npm" {
+		t.Errorf("第一行为 %q", got)
+	}
+	if got := cellDump(tab.Rows[1]); got != "**粗体** | 带 *斜体*" {
+		t.Errorf("第二行为 %q", got)
+	}
+}
+
+// TestMarkdownTableColumnAlign 验证列数按表头对齐：缺失列补空、多余列丢弃。
+func TestMarkdownTableColumnAlign(t *testing.T) {
+	blocks := ParseMarkdown("| a | b | c |\n| --- | --- | --- |\n| 1 ||\n| 1 | 2 | 3 | 4 |")
+	if len(blocks) != 1 || blocks[0].Kind != BlockTable {
+		t.Fatalf("应解析出 1 张表格，得到 %+v", blocks)
+	}
+	tab := blocks[0]
+	if len(tab.Rows) != 2 {
+		t.Fatalf("应有 2 行数据，得到 %+v", tab.Rows)
+	}
+	if got := cellDump(tab.Rows[0]); got != "1 |  | " {
+		t.Errorf("缺失列应补空：%q", got)
+	}
+	if got := cellDump(tab.Rows[1]); got != "1 | 2 | 3" {
+		t.Errorf("多余列应丢弃：%q", got)
+	}
+}
+
+// TestMarkdownTableNotTable 验证没有分隔行的竖线文本仍按段落处理。
+func TestMarkdownTableNotTable(t *testing.T) {
+	blocks := ParseMarkdown("a | b\nc | d")
+	if len(blocks) != 1 || blocks[0].Kind != BlockParagraph {
+		t.Fatalf("应按段落处理：%+v", blocks)
+	}
+	if got := inlineDump(blocks[0].Inlines); got != "a | b c | d" {
+		t.Errorf("段落文本为 %q", got)
+	}
+}
+
+// TestMarkdownTableEndsAtBlank 验证空行结束表格，后续内容按段落解析。
+func TestMarkdownTableEndsAtBlank(t *testing.T) {
+	blocks := ParseMarkdown("| a |\n| --- |\n| 1 |\n\n后续段落")
+	if len(blocks) != 2 || blocks[0].Kind != BlockTable || blocks[1].Kind != BlockParagraph {
+		t.Fatalf("空行应结束表格：%+v", blocks)
+	}
+	if got := cellDump(blocks[0].Rows[0]); got != "1" {
+		t.Errorf("数据行为 %q", got)
+	}
+}

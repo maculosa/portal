@@ -55,30 +55,31 @@ type App struct {
 
 	win *mygo.Window // 窗口引用，创建后由 SetWindow 回填
 
-	query         string                   // 项目侧栏搜索词
-	serverQuery   string                   // 服务器侧栏搜索词
-	module        string                   // 粘性模块：路由不属于任何模块（如欢迎页）时沿用
-	modulePaths   map[string]string        // 模块 → 上次停留的路由，供切换模块时回到原处
-	gitPaneW      float32                  // Git 页分支面板宽度（可拖拽，退出时写回设置）
-	taskPaneW     float32                  // 任务页列表宽度（可拖拽，退出时写回设置）
-	docPaneW      float32                  // 文档页文件列表宽度（可拖拽，退出时写回设置）
-	remotePaneW   float32                  // 服务器页引用列表宽度（可拖拽，退出时写回设置）
-	accountPaneW  float32                  // 账号页列表宽度（可拖拽，退出时写回设置）
-	probes        map[string]core.Info     // 项目 ID → 最近一次探测结果
-	probing       map[string]bool          // 项目 ID → 探测进行中
-	probeSeq      map[string]int           // 项目 ID → 探测代号，用于丢弃过期结果
-	gitStates     map[string]*gitState     // 项目 ID → Git 页状态
-	gitSeq        map[string]int           // 项目 ID → Git 加载代号，用于丢弃过期结果
-	taskStates    map[string]*tasksState   // 项目 ID → 任务页状态
-	docStates     map[string]*docsState    // 项目 ID → 文档页状态
-	remoteStates  map[string]*remoteState  // 项目 ID → 服务器页状态
-	accountStates map[string]*accountState // 项目 ID → 账号页状态
-	remoteTests   map[string]*remoteTest   // 服务器 ID → 最近一次连接测试（只在内存里）
-	pending       string                   // 待显示的一次性提示，下一帧作为 toast 显示
-	tagDraft      string                   // 标签输入框草稿
-	notes         notesDraft               // 备注编辑状态
-	serverDraft   *serverDraft             // 全局服务器页的表单草稿；nil 表示按已存数据装载
-	confirm       confirmFunc              // 二次确认（测试注入以避免弹出真实对话框）
+	query           string                   // 项目侧栏搜索词
+	serverQuery     string                   // 服务器侧栏搜索词
+	collapsedGroups map[string]bool          // 项目侧栏分组的折叠状态（会话级，按分组标题记）
+	module          string                   // 粘性模块：路由不属于任何模块（如欢迎页）时沿用
+	modulePaths     map[string]string        // 模块 → 上次停留的路由，供切换模块时回到原处
+	gitPaneW        float32                  // Git 页分支面板宽度（可拖拽，退出时写回设置）
+	taskPaneW       float32                  // 任务页列表宽度（可拖拽，退出时写回设置）
+	docPaneW        float32                  // 文档页文件列表宽度（可拖拽，退出时写回设置）
+	remotePaneW     float32                  // 服务器页引用列表宽度（可拖拽，退出时写回设置）
+	accountPaneW    float32                  // 账号页列表宽度（可拖拽，退出时写回设置）
+	probes          map[string]core.Info     // 项目 ID → 最近一次探测结果
+	probing         map[string]bool          // 项目 ID → 探测进行中
+	probeSeq        map[string]int           // 项目 ID → 探测代号，用于丢弃过期结果
+	gitStates       map[string]*gitState     // 项目 ID → Git 页状态
+	gitSeq          map[string]int           // 项目 ID → Git 加载代号，用于丢弃过期结果
+	taskStates      map[string]*tasksState   // 项目 ID → 任务页状态
+	docStates       map[string]*docsState    // 项目 ID → 文档页状态
+	remoteStates    map[string]*remoteState  // 项目 ID → 服务器页状态
+	accountStates   map[string]*accountState // 项目 ID → 账号页状态
+	remoteTests     map[string]*remoteTest   // 服务器 ID → 最近一次连接测试（只在内存里）
+	pending         string                   // 待显示的一次性提示，下一帧作为 toast 显示
+	tagDraft        string                   // 标签输入框草稿
+	notes           notesDraft               // 备注编辑状态
+	serverDraft     *serverDraft             // 全局服务器页的表单草稿；nil 表示按已存数据装载
+	confirm         confirmFunc              // 二次确认（测试注入以避免弹出真实对话框）
 }
 
 // notesDraft 是备注编辑区的状态。
@@ -148,36 +149,37 @@ func newApp(s *store.Store, cfg config) *App {
 		cfg.sync = core.NewSync()
 	}
 	return &App{
-		store:         s,
-		router:        ui.NewRouter(startPath(s)),
-		picker:        cfg.picker,
-		opener:        cfg.opener,
-		prober:        cfg.prober,
-		git:           cfg.gitReader,
-		runner:        cfg.runner,
-		docs:          cfg.docs,
-		remote:        cfg.remote,
-		sshTerminal:   cfg.sshTerminal,
-		secrets:       cfg.secrets,
-		sync:          cfg.sync,
-		confirm:       cfg.confirm,
-		gitPaneW:      gitPaneWidth(s),
-		taskPaneW:     taskPaneWidth(s),
-		docPaneW:      docPaneWidth(s),
-		remotePaneW:   remotePaneWidth(s),
-		accountPaneW:  accountPaneWidth(s),
-		modulePaths:   map[string]string{},
-		probes:        map[string]core.Info{},
-		probing:       map[string]bool{},
-		probeSeq:      map[string]int{},
-		gitStates:     map[string]*gitState{},
-		gitSeq:        map[string]int{},
-		taskStates:    map[string]*tasksState{},
-		docStates:     map[string]*docsState{},
-		remoteStates:  map[string]*remoteState{},
-		accountStates: map[string]*accountState{},
-		remoteTests:   map[string]*remoteTest{},
-		pending:       s.Warning(), // 启动期的非致命问题（如文件损坏已备份），首帧提示
+		store:           s,
+		router:          ui.NewRouter(startPath(s)),
+		picker:          cfg.picker,
+		opener:          cfg.opener,
+		prober:          cfg.prober,
+		git:             cfg.gitReader,
+		runner:          cfg.runner,
+		docs:            cfg.docs,
+		remote:          cfg.remote,
+		sshTerminal:     cfg.sshTerminal,
+		secrets:         cfg.secrets,
+		sync:            cfg.sync,
+		confirm:         cfg.confirm,
+		gitPaneW:        gitPaneWidth(s),
+		taskPaneW:       taskPaneWidth(s),
+		docPaneW:        docPaneWidth(s),
+		remotePaneW:     remotePaneWidth(s),
+		accountPaneW:    accountPaneWidth(s),
+		modulePaths:     map[string]string{},
+		collapsedGroups: map[string]bool{},
+		probes:          map[string]core.Info{},
+		probing:         map[string]bool{},
+		probeSeq:        map[string]int{},
+		gitStates:       map[string]*gitState{},
+		gitSeq:          map[string]int{},
+		taskStates:      map[string]*tasksState{},
+		docStates:       map[string]*docsState{},
+		remoteStates:    map[string]*remoteState{},
+		accountStates:   map[string]*accountState{},
+		remoteTests:     map[string]*remoteTest{},
+		pending:         s.Warning(), // 启动期的非致命问题（如文件损坏已备份），首帧提示
 	}
 }
 

@@ -13,6 +13,7 @@ const (
 	BlockQuote                      // 引用
 	BlockCode                       // 围栏代码块
 	BlockRule                       // 分隔线
+	BlockTable                      // 表格（表头 + 数据行）
 )
 
 // InlineKind 是行内片段的类型。
@@ -37,6 +38,9 @@ type Inline struct {
 	URL string
 }
 
+// TableCell 是表格里的一个单元格：一段行内片段（至少含一个片段，空单元格是空文本）。
+type TableCell []Inline
+
 // Block 是解析出的一个块。
 type Block struct {
 	// Kind 是块类型。
@@ -49,11 +53,15 @@ type Block struct {
 	Text string
 	// Marker 是列表项的渲染标记：无序为 "•"，有序为原文序号如 "3."。
 	Marker string
+	// Header 是表格的表头各列（每列一格），仅 BlockTable 使用。
+	Header []TableCell
+	// Rows 是表格的数据行（行 × 列），仅 BlockTable 使用；列数已按表头对齐。
+	Rows [][]TableCell
 }
 
 // ParseMarkdown 把 Markdown 文本解析为块列表。
-// 解析是有意的简化子集（见设计文档）：标题、段落、列表、引用、围栏代码块与分隔线，
-// 行内支持粗体、斜体、行内代码与链接；表格、HTML、任务列表、嵌套强调都按文本处理。
+// 解析是有意的简化子集（见设计文档）：标题、段落、列表、引用、围栏代码块、分隔线与表格，
+// 行内支持粗体、斜体、行内代码与链接；HTML、任务列表、嵌套强调都按文本处理。
 // 空输入返回 nil。
 func ParseMarkdown(src string) []Block {
 	lines := strings.Split(normalizeNewlines(src), "\n")
@@ -69,6 +77,9 @@ func ParseMarkdown(src string) []Block {
 			out, i = append(out, block), next
 		case isRule(trimmed):
 			out, i = append(out, Block{Kind: BlockRule}), i+1
+		case isTableStart(lines, i):
+			block, next := parseTable(lines, i)
+			out, i = append(out, block), next
 		case isHeading(trimmed):
 			level, text := parseHeading(trimmed)
 			out, i = append(out, Block{Kind: BlockHeading, Level: level, Inlines: parseInlines(text)}), i+1
@@ -155,6 +166,77 @@ func isRule(trimmed string) bool {
 	return n >= 3
 }
 
+// isTableRow 报告行是否像一个表格行（含 |），用于收集连续的数据行。
+func isTableRow(line string) bool {
+	return strings.Contains(strings.TrimSpace(line), "|")
+}
+
+// isTableDelimiter 报告行是否是表格的分隔行：只由 -、:、| 与空白组成，
+// 至少含一个 - 与一个 |（纯 --- 是分隔线，不算）。
+func isTableDelimiter(trimmed string) bool {
+	if !strings.Contains(trimmed, "|") {
+		return false
+	}
+	dashes := 0
+	for i := 0; i < len(trimmed); i++ {
+		switch trimmed[i] {
+		case '-':
+			dashes++
+		case '|', ':', ' ', '\t':
+		default:
+			return false
+		}
+	}
+	return dashes > 0
+}
+
+// isTableStart 报告从 i 行起是否是一张表格：本行含 | 且下一行是分隔行。
+func isTableStart(lines []string, i int) bool {
+	if i+1 >= len(lines) || !isTableRow(lines[i]) {
+		return false
+	}
+	return isTableDelimiter(strings.TrimSpace(lines[i+1]))
+}
+
+// parseTable 解析一张表格：表头行、分隔行与随后的数据行；
+// 数据行的列数按表头对齐（多余丢弃、缺失补空）。返回块与下一行的下标。
+func parseTable(lines []string, start int) (Block, int) {
+	header := splitTableRow(lines[start])
+	i := start + 2 // 表头与分隔行各占一行
+	var rows [][]TableCell
+	for ; i < len(lines); i++ {
+		if !isTableRow(lines[i]) {
+			break
+		}
+		row := splitTableRow(lines[i])
+		for len(row) < len(header) {
+			row = append(row, TableCell{Inline{Kind: InlineText}})
+		}
+		if len(row) > len(header) {
+			row = row[:len(header)]
+		}
+		rows = append(rows, row)
+	}
+	return Block{Kind: BlockTable, Header: header, Rows: rows}, i
+}
+
+// splitTableRow 按 | 切分表格行并解析每格的行内片段；首尾的 | 只作边界，不产生空单元格。
+func splitTableRow(line string) []TableCell {
+	trimmed := strings.TrimSpace(line)
+	trimmed = strings.TrimPrefix(trimmed, "|")
+	trimmed = strings.TrimSuffix(trimmed, "|")
+	parts := strings.Split(trimmed, "|")
+	out := make([]TableCell, 0, len(parts))
+	for _, part := range parts {
+		cell := TableCell(parseInlines(strings.TrimSpace(part)))
+		if len(cell) == 0 {
+			cell = TableCell{Inline{Kind: InlineText}} // 空单元格：空文本，保证至少一个片段
+		}
+		out = append(out, cell)
+	}
+	return out
+}
+
 // isHeading 报告行是否是标题（# 后必须有空格）。
 func isHeading(trimmed string) bool {
 	level, _ := parseHeading(trimmed)
@@ -231,11 +313,11 @@ func isListItem(line string) bool {
 	return ok
 }
 
-// isBlockStart 报告行是否开启一个新块（用于结束段落与列表项的续行收集）。
-func isBlockStart(line string) bool {
-	trimmed := strings.TrimSpace(line)
+// isBlockStart 报告第 i 行是否开启一个新块（用于结束段落与列表项的续行收集）。
+func isBlockStart(lines []string, i int) bool {
+	trimmed := strings.TrimSpace(lines[i])
 	return trimmed == "" || isFence(trimmed) || isRule(trimmed) || isHeading(trimmed) ||
-		isQuote(trimmed) || isListItem(line)
+		isQuote(trimmed) || isListItem(lines[i]) || isTableStart(lines, i)
 }
 
 // parseListItem 解析一个列表项：缩进的续行并入同一项，嵌套列表平铺为同级项。
@@ -246,7 +328,7 @@ func parseListItem(lines []string, start int) (Block, int) {
 	i := start + 1
 	for ; i < len(lines); i++ {
 		line := lines[i]
-		if isBlockStart(line) || !isIndented(line) {
+		if isBlockStart(lines, i) || !isIndented(line) {
 			break // 空行、新块或未缩进的行都结束本项
 		}
 		text += " " + strings.TrimSpace(line)
@@ -276,7 +358,7 @@ func parseParagraph(lines []string, start int) (Block, int) {
 	var parts []string
 	i := start
 	for ; i < len(lines); i++ {
-		if i > start && isBlockStart(lines[i]) {
+		if i > start && isBlockStart(lines, i) {
 			break
 		}
 		parts = append(parts, strings.TrimSpace(lines[i]))

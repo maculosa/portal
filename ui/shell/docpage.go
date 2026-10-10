@@ -183,9 +183,57 @@ func docBlock(c *ui.Context, b core.Block) {
 			Padding(8).Radius(6).Background(t.Surface).FillWidth()
 	case core.BlockRule:
 		ui.Box(c).Height(1).Background(t.Border).FillWidth().Padding(4, 8)
+	case core.BlockTable:
+		docTable(c, b)
 	default: // BlockParagraph
 		docRichText(c, b.Inlines).Padding(2, 8)
 	}
+}
+
+// docTable 渲染一张表格：表头行 + 表头分隔线 + 各数据行（行间淡线），列宽等分。
+func docTable(c *ui.Context, b core.Block) {
+	t := c.Theme()
+	cols := len(b.Header)
+	if cols == 0 {
+		return
+	}
+	ui.Column(c).FillWidth().Gap(0).Padding(2, 8).Children(func() {
+		docTableRow(c, t, b.Header, cols, true)
+		ui.Box(c).Height(1).Background(t.Border).FillWidth()
+		for i, row := range b.Rows {
+			if i > 0 {
+				ui.Box(c).Height(1).Background(t.Border).FillWidth()
+			}
+			docTableRow(c, t, row, cols, false)
+		}
+	})
+}
+
+// docTableRow 渲染表格的一行：各列等分宽度，单元格内渲染行内片段；列不足时留空。
+func docTableRow(c *ui.Context, t *ui.Theme, cells []core.TableCell, cols int, header bool) {
+	ui.Row(c).FillWidth().AlignItems(ui.Start).Children(func() {
+		for i := 0; i < cols; i++ {
+			var in []core.Inline
+			if i < len(cells) {
+				in = cells[i]
+			}
+			ui.Column(c).WidthPercent(float32(100)/float32(cols)).Padding(3, 6).Children(func() {
+				docCell(c, t, in, header)
+			})
+		}
+	})
+}
+
+// docCell 渲染表格里的一个单元格：行内片段；表头强制加粗。
+// 单元格内的链接按样式文本呈现（预览里的点击打开只服务于段落与列表项）。
+func docCell(c *ui.Context, t *ui.Theme, in []core.Inline, bold bool) {
+	spans := docSpans(t, in)
+	if bold {
+		for i := range spans {
+			spans[i].Weight = 700
+		}
+	}
+	ui.RichText(c, spans...)
 }
 
 // docRichText 构建一个块的行内内容：链接用 ui.Link（点击由系统浏览器打开），

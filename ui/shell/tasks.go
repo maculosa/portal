@@ -263,6 +263,21 @@ func (a *App) saveTask(projectID string) {
 	a.notify("已保存任务：" + draft.Name)
 }
 
+// askDeleteTask 二次确认后删除任务。
+func (a *App) askDeleteTask(projectID, taskID string) {
+	p, ok := a.store.ByID(projectID)
+	if !ok {
+		return
+	}
+	task, ok := taskByID(p, taskID)
+	if !ok {
+		return
+	}
+	a.askConfirm("删除任务", "确定删除任务「"+task.Name+"」吗？", "删除", func() {
+		a.deleteTask(projectID, taskID)
+	})
+}
+
 // deleteTask 删除任务及其运行状态。
 func (a *App) deleteTask(projectID, taskID string) {
 	removed := a.store.Update(projectID, func(p *store.Project) {
