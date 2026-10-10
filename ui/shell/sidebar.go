@@ -28,10 +28,12 @@ func (a *App) sidebar(c *ui.Context) {
 	a.projectSidebar(c)
 }
 
-// sidebarShell 构建模块侧栏的共用外壳：与图标栏同底色、同宽度与内边距。
+// sidebarShell 构建模块侧栏的共用外壳：底色比模块栏亮一档、比内容深一档，
+// 右侧 1px 分隔线与内容区分开。
 func sidebarShell(c *ui.Context) *ui.Element {
+	t := c.Theme()
 	return ui.Column(c).Width(sidebarWidth).Padding(12).Gap(10).
-		Background(c.Theme().Surface).Shrink(0)
+		Background(t.Surface).BorderWidth(0, 1, 0, 0).BorderColor(t.Border).Shrink(0)
 }
 
 // projectSidebar 构建项目模块侧栏：搜索框、按标签分组的项目列表与底部「添加项目」。

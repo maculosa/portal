@@ -95,27 +95,33 @@ func (a *App) defaultModulePath(id string) string {
 }
 
 // moduleRail 构建模块图标栏：自上而下排列模块项，点击切换模块。
+// 底色比侧栏深一档（层次：模块栏 → 侧栏 → 内容，越靠内容越亮），
+// 右侧 1px 分隔线与侧栏分开。
 func (a *App) moduleRail(c *ui.Context) {
 	t := c.Theme()
 	cur := a.currentModule()
-	ui.Column(c).Width(railWidth).Padding(12, 8).Gap(6).Background(t.Surface).Shrink(0).Children(func() {
-		for _, m := range navModules {
-			a.moduleRailItem(c, m, m.id == cur)
-		}
-	})
+	ui.Column(c).Width(railWidth).Padding(12, 8).Gap(6).
+		Background(t.SurfaceHover).BorderWidth(0, 1, 0, 0).BorderColor(t.Border).Shrink(0).
+		Children(func() {
+			for _, m := range navModules {
+				a.moduleRailItem(c, m, m.id == cur)
+			}
+		})
 }
 
-// moduleRailItem 构建一个模块项：图标 + 10px 小字上下居中；
-// 选中项底色加深、图标与文字用强调色，未选中沿用按钮自身的悬停反馈。
+// moduleRailItem 构建一个模块项：图标 + 10px 小字上下居中，三态显式着色——
+// 选中是强调色实心块（图标与文字反白），悬停一档加深，默认只用灰色文字。
 func (a *App) moduleRailItem(c *ui.Context, m navModule, selected bool) {
 	t := c.Theme()
 	iconColor, textColor := t.TextMuted, t.TextMuted
-	if selected {
-		iconColor, textColor = t.Accent, t.Accent
-	}
-	item := ui.Button(c, "").Column().Center().Padding(6, 4).Gap(4).Radius(10).
+	item := ui.ButtonBase(c).Column().Center().Padding(6, 4).Gap(4).Radius(10).
 		Label("切换到" + m.label)
-	if selected {
+	switch {
+	case selected:
+		iconColor, textColor = t.AccentText, t.AccentText
+		item.Background(t.Accent)
+	case item.Hovered():
+		iconColor, textColor = t.Text, t.Text
 		item.Background(t.SurfacePressed)
 	}
 	item.Children(func() {
