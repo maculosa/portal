@@ -117,7 +117,7 @@ func TestServerPageSectionsAndHints(t *testing.T) {
 		"连接", "这台机器怎么连", "名称", "IP", "支持 ~/.ssh/config 别名",
 		"端口", "留空用 ssh 默认", "用户", "留空用 IP 里的用户", "远端目录", "留空用登录目录",
 		"凭据", "密码保存在 macOS 钥匙串", "输入后随「保存」生效",
-		"归属", "所属公司、云厂商与地区", "所属公司", "云厂商", "地区", "服务器标签",
+		"归属", "所属公司、云厂商与地区", "状态", "服务器状态", "所属公司", "云厂商", "地区", "服务器标签",
 		"配置", "规格与到期时间", "CPU", "内存", "磁盘", "带宽", "操作系统", "到期时间",
 		"管理面板", "＋ 添加面板", "备注",
 		"删除服务器…", "会清理钥匙串里的密码",
@@ -179,7 +179,6 @@ func TestServerPageAssetEditing(t *testing.T) {
 
 	for _, field := range []struct{ label, text string }{
 		{"所属公司", "宸阳"},
-		{"云厂商", "腾讯云"},
 		{"地区", "华南（广州）"},
 		{"CPU", "2"},
 		{"内存", "4"},
@@ -192,6 +191,21 @@ func TestServerPageAssetEditing(t *testing.T) {
 			t.Fatalf("聚焦 %s：%v", field.label, err)
 		}
 		tt.Type(field.text)
+	}
+
+	// 云厂商与状态：从下拉里选（点开列表后点选）
+	if err := tt.Click("云厂商"); err != nil {
+		t.Fatalf("聚焦云厂商：%v", err)
+	}
+	tt.Key(0, ui.KeyDown)
+	if err := tt.Click("腾讯云"); err != nil {
+		t.Fatalf("选择云厂商：%v", err)
+	}
+	if err := tt.Click("服务器状态"); err != nil {
+		t.Fatalf("打开状态下拉：%v", err)
+	}
+	if err := tt.Click("维护中"); err != nil {
+		t.Fatalf("选择状态：%v", err)
 	}
 
 	// 标签：回车添加两条
@@ -219,6 +233,9 @@ func TestServerPageAssetEditing(t *testing.T) {
 	want := store.ServerSpec{CPU: "2", Memory: "4", Disk: "80", Bandwidth: "5", OS: "CentOS 7.9", Expiry: "2026-12-31"}
 	if got.Spec != want {
 		t.Errorf("配置规格未落盘：%+v", got.Spec)
+	}
+	if got.Status != store.ServerStatusMaintenance {
+		t.Errorf("状态未落盘：%q", got.Status)
 	}
 }
 
@@ -319,6 +336,23 @@ func TestServerPageAssetDirty(t *testing.T) {
 	}
 	if tt.HasText("有未保存的更改") {
 		t.Errorf("取消后未保存指示应消失：%q", tt.Texts())
+	}
+
+	// 改状态触发，取消后回到已存状态
+	if err := tt.Click("服务器状态"); err != nil {
+		t.Fatalf("打开状态下拉：%v", err)
+	}
+	if err := tt.Click("已下线"); err != nil {
+		t.Fatalf("选择状态：%v", err)
+	}
+	if !tt.HasText("有未保存的更改") {
+		t.Errorf("改状态后应显示未保存指示：%q", tt.Texts())
+	}
+	if err := tt.Click("取消"); err != nil {
+		t.Fatalf("点击取消：%v", err)
+	}
+	if got := app.serverDraftFor(sid).Status; got != "运行中" {
+		t.Errorf("取消后状态应恢复已存值，得到 %q", got)
 	}
 }
 

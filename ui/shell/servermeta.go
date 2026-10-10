@@ -4,10 +4,59 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/egoist/mygo/ui"
+
 	"portal/store"
 )
 
-// cloudVendors 是「云厂商」的输入建议（仅建议，允许自由填写；以国内厂商为主）。
+// serverStatusNames 与 serverStatusCodes 一一对应：状态下拉的显示名与存储代码。
+var (
+	serverStatusNames = []string{"运行中", "维护中", "已停止", "已下线"}
+	serverStatusCodes = []string{
+		store.ServerStatusRunning, store.ServerStatusMaintenance,
+		store.ServerStatusStopped, store.ServerStatusRetired,
+	}
+)
+
+// serverStatusName 返回状态代码的显示名；空与未知代码回落「运行中」。
+func serverStatusName(code string) string {
+	if i := slices.Index(serverStatusCodes, code); i >= 0 {
+		return serverStatusNames[i]
+	}
+	return serverStatusNames[0]
+}
+
+// serverStatusCode 返回显示名对应的存储代码；未知显示名回落「运行中」。
+func serverStatusCode(name string) string {
+	if i := slices.Index(serverStatusNames, name); i >= 0 {
+		return serverStatusCodes[i]
+	}
+	return store.ServerStatusRunning
+}
+
+// normalizeServerStatus 把已存的任意状态值规范成已知代码（空与未知回落「运行中」）。
+func normalizeServerStatus(code string) string {
+	if slices.Contains(serverStatusCodes, code) {
+		return code
+	}
+	return store.ServerStatusRunning
+}
+
+// serverStatusColor 返回状态显示名对应的语义色（列表卡片与表单共用）。
+func serverStatusColor(t *ui.Theme, name string) ui.Color {
+	switch serverStatusCode(name) {
+	case store.ServerStatusMaintenance:
+		return t.Warning
+	case store.ServerStatusStopped:
+		return t.TextMuted
+	case store.ServerStatusRetired:
+		return t.Danger
+	default:
+		return t.Success
+	}
+}
+
+// cloudVendors 是「云厂商」的下拉选项（以国内厂商为主，含「自建机房」「其他厂商」兜底）。
 var cloudVendors = []string{
 	"阿里云", "腾讯云", "华为云", "百度智能云", "京东云", "金山云",
 	"天翼云", "移动云", "联通云", "火山引擎", "UCloud", "青云",

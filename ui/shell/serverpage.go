@@ -48,6 +48,8 @@ type serverDraft struct {
 	Tags []string
 	// Spec 是配置规格草稿（CPU / 内存 / 磁盘 / 带宽 / 系统 / 到期时间）。
 	Spec store.ServerSpec
+	// Status 是状态草稿（下拉的显示名），保存时转回存储代码。
+	Status string
 }
 
 // panelDraft 是面板卡片的编辑草稿；密码只在内存里，不进数据文件。
@@ -80,6 +82,7 @@ func (a *App) serverDraftFor(id string) *serverDraft {
 		d.Vendor, d.Region, d.Company = srv.Vendor, srv.Region, srv.Company
 		d.Tags = slices.Clone(srv.Tags) // 克隆一份：标签编辑不应直接改到已存数据
 		d.Spec = srv.Spec
+		d.Status = serverStatusName(srv.Status) // 空与未知代码按「运行中」显示
 		if srv.Port > 0 {
 			d.Port = strconv.Itoa(srv.Port)
 		}
@@ -275,20 +278,22 @@ func (a *App) serverCredential(c *ui.Context, d *serverDraft) {
 	})
 }
 
-// serverAsset 构建「归属」分区：所属公司、云厂商、地区与标签；
-// 厂商与地区给输入建议但允许自由填写；标签的新增与移除都随「保存」生效。
+// serverAsset 构建「归属」分区：状态、所属公司、云厂商、地区与标签；
+// 状态与厂商从下拉里选，地区给输入建议但允许自由填写；改动都随「保存」生效。
 func (a *App) serverAsset(c *ui.Context, d *serverDraft) {
 	t := c.Theme()
 	sectionHead(c, "归属", "所属公司、云厂商与地区，便于按来源区分", t.TextMuted)
 	ui.Form(c, func() {
+		ui.Field(c, "状态", func() {
+			ui.Select(c, &d.Status, serverStatusNames).Label("服务器状态")
+		})
 		// 以下输入框不再单独命名：无障碍名由字段标签给出，
 		// 避免同名分组节点抢在输入框之前、点标签时落空。
 		ui.Field(c, "所属公司", func() {
 			ui.TextInput(c, &d.Company).Placeholder("如「宸阳」「跃莱」").Width(240)
 		})
 		ui.Field(c, "云厂商", func() {
-			ui.Autocomplete(c, &d.Vendor, cloudVendors).
-				Placeholder("如「阿里云」，可自由填写").Width(240)
+			ui.Combobox(c, &d.Vendor, cloudVendors).Width(240)
 		})
 		ui.Field(c, "地区", func() {
 			ui.Autocomplete(c, &d.Region, commonRegions).
@@ -676,6 +681,9 @@ func (a *App) serverDraftDirty(d *serverDraft) bool {
 		normalizeServerSpec(d.Spec) != srv.Spec {
 		return true
 	}
+	if serverStatusCode(d.Status) != normalizeServerStatus(srv.Status) {
+		return true
+	}
 	return !samePanelDrafts(d.Panels, srv.Panels)
 }
 
@@ -732,6 +740,7 @@ func (a *App) saveServer(d *serverDraft) {
 	d.Company = strings.TrimSpace(d.Company)
 	d.Tags = normalizeServerTags(d.Tags)
 	d.Spec = normalizeServerSpec(d.Spec)
+	d.Status = serverStatusName(serverStatusCode(d.Status)) // 显示名规范化后再转代码
 	if d.Host == "" {
 		a.notify("IP 不能为空")
 		return
@@ -751,7 +760,7 @@ func (a *App) saveServer(d *serverDraft) {
 			Name: d.Name, Host: d.Host, Port: port, User: d.User, Dir: d.Dir,
 			Notes: d.Notes, Panels: panels,
 			Vendor: d.Vendor, Region: d.Region, Company: d.Company,
-			Tags: d.Tags, Spec: d.Spec,
+			Tags: d.Tags, Spec: d.Spec, Status: serverStatusCode(d.Status),
 		})
 		id := srv.ID
 		a.persist()
@@ -766,7 +775,7 @@ func (a *App) saveServer(d *serverDraft) {
 		srv.Name, srv.Host, srv.Port, srv.User, srv.Dir = d.Name, d.Host, port, d.User, d.Dir
 		srv.Notes, srv.Panels = d.Notes, panels
 		srv.Vendor, srv.Region, srv.Company = d.Vendor, d.Region, d.Company
-		srv.Tags, srv.Spec = d.Tags, d.Spec
+		srv.Tags, srv.Spec, srv.Status = d.Tags, d.Spec, serverStatusCode(d.Status)
 	})
 	a.persist()
 	a.writeSecretUpdates(d, d.forID, removed)
