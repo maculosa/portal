@@ -1,7 +1,7 @@
 # Portal 导航重构：模块图标栏 + 模块侧栏
 
 日期：2026-10-10
-状态：待确认（待实现计划）
+状态：已实现（待目视验收）
 上游：[2026-10-10-portal-server-ui-redesign-design.md](2026-10-10-portal-server-ui-redesign-design.md)
 
 本文只重排左侧导航的结构与层级，**页面内容、路由路径、数据与服务层语义零变化**。
