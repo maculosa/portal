@@ -14,6 +14,7 @@ import (
 // 与任务页一样自管滚动，外层不再套 Scroll。
 func (a *App) serverTabPage(c *ui.Context, p *store.Project) {
 	s := a.remoteStateOf(p.ID)
+	a.serverTabShortcuts(c, p, s)
 	if s.selected == "" && len(p.Servers) > 0 {
 		s.selected = p.Servers[0].ServerID // 首次进入选中第一个引用，右侧直接可用
 	}

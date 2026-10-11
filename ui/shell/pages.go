@@ -38,6 +38,7 @@ func (a *App) projectPage(c *ui.Context, r *ui.Route, id, tab string) {
 		return
 	}
 	a.setPageTitle(r, p.Name+" · "+tabLabel(tab))
+	a.pageShortcuts(c, p, tab)
 	a.tabBar(c, p.ID, tab)
 	switch tab {
 	case tabNames[1]:
@@ -66,12 +67,19 @@ func (a *App) missingProject(c *ui.Context, r *ui.Route) {
 	})
 }
 
-// tabBar 构建项目页顶部的页签栏，点击切换到对应页面。
+// tabBar 构建项目页顶部的页签栏：点击切换页面，右侧显示当前页的快捷键提示。
 func (a *App) tabBar(c *ui.Context, id, current string) {
+	t := c.Theme()
 	index := tabIndex(current)
-	if ui.Tabs(c, &index, tabLabels...).Label("页面").Changed() {
-		a.router.Push(projectRoute(id, tabName(index)))
-	}
+	ui.Row(c).Gap(12).AlignItems(ui.Center).Children(func() {
+		if ui.Tabs(c, &index, tabLabels...).Label("页面").Changed() {
+			a.router.Push(projectRoute(id, tabName(index)))
+		}
+		if hint := shortcutHint(current); hint != "" {
+			ui.Spacer(c)
+			ui.Text(c, hint).FontSize(11).TextColor(t.TextMuted).SingleLine()
+		}
+	})
 }
 
 // welcome 构建欢迎页：空库时引导添加项目，已有项目时提示从左侧选择。

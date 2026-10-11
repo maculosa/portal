@@ -114,6 +114,7 @@ func (a *App) accountShortcuts(c *ui.Context, p *store.Project, s *accountState)
 }
 
 // accountListPane 构建左侧面板：账号列表与「＋ 新建账号」入口。
+// 快捷键提示统一显示在页签行右侧（见 shortcutHint），这里不再占两行。
 func (a *App) accountListPane(c *ui.Context, p *store.Project, s *accountState) {
 	t := c.Theme()
 	ui.Column(c).Fill().Gap(8).Padding(4, 10).Children(func() {
@@ -124,8 +125,6 @@ func (a *App) accountListPane(c *ui.Context, p *store.Project, s *accountState) 
 				a.beginCreateAccount(p.ID)
 			}
 		})
-		ui.Text(c, "⌘N 新建 · ⌘E 编辑").FontSize(11).TextColor(t.TextMuted)
-		ui.Text(c, "⌘S 保存 · Esc 取消").FontSize(11).TextColor(t.TextMuted)
 	})
 }
 

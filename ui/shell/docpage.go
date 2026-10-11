@@ -26,6 +26,7 @@ func (a *App) docPage(c *ui.Context, p *store.Project) {
 		docNotice(c, "该目录不存在", "目录可能已被移动或删除，可在概览页移除这个项目")
 		return
 	}
+	a.docShortcuts(c, p.ID, s)
 	ui.Split(c, &a.docPaneW,
 		func() { a.docListPane(c, p, s) },
 		func() { a.docDetailPane(c, p, s) },

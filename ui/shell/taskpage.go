@@ -22,6 +22,7 @@ const (
 func (a *App) taskPage(c *ui.Context, p *store.Project) {
 	a.ensureTasksLoaded(p.ID)
 	s := a.taskStateOf(p.ID)
+	a.taskShortcuts(c, p, s)
 	if s.selected == "" && len(p.Tasks) > 0 {
 		s.selected = p.Tasks[0].ID // 首次进入时选中第一个任务，右侧工具行直接可用
 	}

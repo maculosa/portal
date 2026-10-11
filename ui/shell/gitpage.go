@@ -43,7 +43,8 @@ func (a *App) gitPage(c *ui.Context, p *store.Project) {
 		func() { a.gitBranches(c, p.ID, s) },
 		func() {
 			ui.Column(c).Fill().Gap(10).Children(func() {
-				a.gitToolbar(c, p.ID, s)
+				search := a.gitToolbar(c, p.ID, s)
+				a.gitShortcuts(c, p.ID, s, search)
 				if s.err != "" {
 					ui.Text(c, s.err).TextColor(c.Theme().Danger).FontSize(12)
 				}
@@ -156,10 +157,12 @@ func branchMeta(b core.Branch) string {
 }
 
 // gitToolbar 构建工具行：搜索框、当前查看的分支、加载指示与刷新。
-func (a *App) gitToolbar(c *ui.Context, id string, s *gitState) {
+// 返回搜索输入框元素，供 ⌘F 聚焦。
+func (a *App) gitToolbar(c *ui.Context, id string, s *gitState) *ui.Element {
 	t := c.Theme()
+	var input *ui.Element
 	ui.Row(c).Gap(10).AlignItems(ui.Center).Children(func() {
-		ui.TextInput(c, &s.query).
+		input = ui.TextInput(c, &s.query).
 			Placeholder("搜索提交或作者").
 			Label("搜索提交").Width(320)
 		ui.Text(c, currentBranchLabel(s)).FontSize(12).TextColor(t.TextMuted).Grow(1)
@@ -173,6 +176,7 @@ func (a *App) gitToolbar(c *ui.Context, id string, s *gitState) {
 			a.refreshGit(id)
 		}
 	})
+	return input
 }
 
 // gitLogTable 构建提交表：短哈希、提交信息、作者与时间；滚到末尾时加载更早的提交。
