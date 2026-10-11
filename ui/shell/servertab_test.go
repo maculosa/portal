@@ -38,7 +38,7 @@ func TestServerTabEmptyAndAddRef(t *testing.T) {
 	if tt.HasText("即将实现") {
 		t.Errorf("服务器页签不应再有占位页：%q", tt.Texts())
 	}
-	if !tt.HasText("还没有引用服务器，点「＋ 引用服务器」添加") || !tt.HasText("还没有选中服务器") {
+	if !tt.HasText("还没有引用服务器，点「＋ 引用服务器」添加") || !tt.HasText("点左侧选择服务器") {
 		t.Fatalf("空态提示缺失：%q", tt.Texts())
 	}
 
@@ -495,14 +495,13 @@ func TestServerTabSectionHeads(t *testing.T) {
 	}
 	assertSameRow(t, tt, "部署", "未部署")
 	assertSameRow(t, tt, "输出", "命令输出")
-	// 「远端命令」的状态与列表行共用「未运行」文案，Find 取不到小节里的那个；
-	// 这里断言标题在右栏、且状态出现两次（列表行 + 小节标题行）。
+	// 列表行在空闲时不显示状态（去噪），「未运行」只应剩小节标题行这一处。
 	title, ok := tt.Find("远端命令")
 	if !ok || title.X < 480 {
 		t.Fatalf("「远端命令」标题应在右侧详情栏：%+v", title)
 	}
-	if got := countText(tt, "未运行"); got != 2 {
-		t.Errorf("「未运行」应出现两次（列表行与小节标题行），得到 %d：%q", got, tt.Texts())
+	if got := countText(tt, "未运行"); got != 1 {
+		t.Errorf("空闲时「未运行」应只出现在小节标题行，得到 %d：%q", got, tt.Texts())
 	}
 
 	// 运行后状态仍在「远端命令」小节（耗时随机器而变，这里只断言状态文案在场）

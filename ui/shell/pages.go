@@ -37,7 +37,7 @@ func (a *App) projectPage(c *ui.Context, r *ui.Route, id, tab string) {
 		a.missingProject(c, r)
 		return
 	}
-	r.Title(p.Name + " · " + tabLabel(tab))
+	a.setPageTitle(r, p.Name+" · "+tabLabel(tab))
 	a.tabBar(c, p.ID, tab)
 	switch tab {
 	case tabNames[1]:
@@ -57,7 +57,7 @@ func (a *App) projectPage(c *ui.Context, r *ui.Route, id, tab string) {
 
 // missingProject 构建「项目不存在」页，用于路由指向已移除项目的情况。
 func (a *App) missingProject(c *ui.Context, r *ui.Route) {
-	r.Title("项目不存在")
+	a.setPageTitle(r, "项目不存在")
 	ui.Column(c).Grow(1).Center().Gap(12).Children(func() {
 		ui.Text(c, "项目不存在或已被移除").FontSize(18).Bold()
 		if ui.Button(c, "返回首页").Clicked() {
@@ -77,7 +77,7 @@ func (a *App) tabBar(c *ui.Context, id, current string) {
 // welcome 构建欢迎页：空库时引导添加项目，已有项目时提示从左侧选择。
 func (a *App) welcome(c *ui.Context, r *ui.Route) {
 	t := c.Theme()
-	r.Title("Portal")
+	a.setPageTitle(r, "Portal")
 	ui.Column(c).Grow(1).Center().Gap(12).Children(func() {
 		ui.Text(c, "Portal").FontSize(28).Bold()
 		n := len(a.store.Projects())

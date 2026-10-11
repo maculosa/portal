@@ -237,6 +237,10 @@ func TestAccountDelete(t *testing.T) {
 	if err := tt.Click("编辑"); err != nil {
 		t.Fatalf("点击编辑：%v", err)
 	}
+	// 两条凭据时每条带序号，避免「备注行」与下一条「账号行」串行
+	if !tt.HasText("凭据 1") || !tt.HasText("凭据 2") {
+		t.Fatalf("多条凭据应显示序号：%q", tt.Texts())
+	}
 	// 取消确认：账号保留、钥匙串不动
 	if err := tt.Click("删除账号…"); err != nil {
 		t.Fatalf("点击删除账号：%v", err)
@@ -267,6 +271,31 @@ func TestAccountDelete(t *testing.T) {
 	}
 	if !tt.HasText("已删除账号：前台") {
 		t.Errorf("删除后应提示：%q", tt.Texts())
+	}
+}
+
+// TestAccountDetailDelete 验证详情页的动作行也能删除账号（带确认）。
+func TestAccountDetailDelete(t *testing.T) {
+	acc := store.Account{ID: store.NewID(), Name: "前台",
+		Credentials: []store.Credential{{ID: store.NewID(), Account: "admin"}}}
+	app, pid := accountsTestApp(t, acc)
+	confirmed := false
+	app.confirm = func(string, string) bool { return confirmed }
+	tt := accountView(t, app)
+
+	if err := tt.Click("删除账号…"); err != nil {
+		t.Fatalf("点击删除账号：%v", err)
+	}
+	p, _ := app.store.ByID(pid)
+	if len(p.Accounts) != 1 {
+		t.Fatalf("取消确认后账号应保留：%+v", p.Accounts)
+	}
+	confirmed = true
+	if err := tt.Click("删除账号…"); err != nil {
+		t.Fatalf("再次点击删除账号：%v", err)
+	}
+	if p, _ = app.store.ByID(pid); len(p.Accounts) != 0 {
+		t.Errorf("确认后账号应被删除：%+v", p.Accounts)
 	}
 }
 

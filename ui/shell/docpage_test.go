@@ -125,6 +125,39 @@ func TestDocPageEditAndSave(t *testing.T) {
 	}
 }
 
+// TestDocPageReloadConfirm 验证有未保存改动时「重新加载」先确认：取消保留草稿、确认后放弃。
+func TestDocPageReloadConfirm(t *testing.T) {
+	app, pid, _ := docsTestApp(t, map[string]string{"a.md": "# 磁盘内容"})
+	confirmed := false
+	app.confirm = func(string, string) bool { return confirmed }
+	tt := docView(t, app, pid)
+	if err := tt.Click("a.md"); err != nil {
+		t.Fatalf("点选文件：%v", err)
+	}
+	state := app.docStateOf(pid)
+	state.draft = "# 未保存的改动"
+	state.dirty = true
+	tt.Frame()
+
+	if err := tt.Click("重新加载"); err != nil {
+		t.Fatalf("点击重新加载：%v", err)
+	}
+	if got := app.docStateOf(pid).draft; got != "# 未保存的改动" {
+		t.Fatalf("取消确认后草稿应保留，得到 %q", got)
+	}
+
+	confirmed = true
+	if err := tt.Click("重新加载"); err != nil {
+		t.Fatalf("再次点击重新加载：%v", err)
+	}
+	if got := app.docStateOf(pid).draft; got != "# 磁盘内容" {
+		t.Errorf("确认后应以磁盘内容重载，得到 %q", got)
+	}
+	if app.docStateOf(pid).dirty {
+		t.Error("重载后不应仍是未保存状态")
+	}
+}
+
 // TestDocPageConflictRow 验证冲突说明与「覆盖」。
 func TestDocPageConflictRow(t *testing.T) {
 	app, pid, docs := docsTestApp(t, map[string]string{"a.md": "打开时"})
@@ -167,7 +200,7 @@ func TestDocPageStates(t *testing.T) {
 	if !tt.HasText("这个项目里没有 Markdown 文件") {
 		t.Errorf("空项目应有空态提示：%q", tt.Texts())
 	}
-	if !tt.HasText("还没有选中文档") {
+	if !tt.HasText("点左侧选择文件") {
 		t.Errorf("右侧应提示选中文档：%q", tt.Texts())
 	}
 

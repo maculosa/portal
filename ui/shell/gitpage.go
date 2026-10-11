@@ -63,7 +63,8 @@ func gitNotice(c *ui.Context, title, hint string) {
 	})
 }
 
-// gitBranches 构建分支面板：本地与远程分节，点击即查看该分支的日志（只读查询）。
+// gitBranches 构建分支面板：可按名称过滤，本地与远程分节（分节标题可点击折叠），
+// 点击分支即查看该分支的日志（只读查询）。
 func (a *App) gitBranches(c *ui.Context, id string, s *gitState) {
 	t := c.Theme()
 	ui.Column(c).Fill().Gap(8).Children(func() {
@@ -72,7 +73,13 @@ func (a *App) gitBranches(c *ui.Context, id string, s *gitState) {
 			ui.Text(c, "没有分支").FontSize(12).TextColor(t.TextMuted)
 			return
 		}
-		items := branchItems(s.branches)
+		ui.TextInput(c, &s.branchFilter).Placeholder("过滤分支").Label("过滤分支")
+
+		items := branchItemsFiltered(s.branches, s.branchFilter, s.collapsedSections)
+		if len(items) == 0 {
+			ui.Text(c, "没有匹配的分支").FontSize(12).TextColor(t.TextMuted)
+			return
+		}
 		s.branchRow = branchItemIndex(items, s.branch)
 		s.branchList.Selected = &s.branchRow
 		s.branchList.Header = func(i int) bool { return items[i].title != "" }
@@ -90,9 +97,8 @@ func (a *App) gitBranches(c *ui.Context, id string, s *gitState) {
 		}
 
 		list := ui.List(c, &s.branchList, len(items), func(i int) {
-			if items[i].title != "" { // 分节标题行，随列表滚动并吸顶
-				ui.Text(c, items[i].title).FontSize(11).TextColor(t.TextMuted).
-					Padding(4, 8).Background(t.Background).FillWidth()
+			if items[i].title != "" { // 分节标题行，点击折叠 / 展开，随列表滚动并吸顶
+				gitSectionHeader(c, s, items[i].title)
 				return
 			}
 			a.gitBranchRow(c, items[i].branch)
@@ -101,6 +107,25 @@ func (a *App) gitBranches(c *ui.Context, id string, s *gitState) {
 			a.showGitBranch(id, items[s.branchRow].branch.Name)
 		}
 	})
+}
+
+// gitSectionHeader 构建分支面板的分节标题行：点击切换折叠，三角指示状态；
+// 行底色与列表背景一致，作为吸顶标题遮住滚动上来的分支行。
+func gitSectionHeader(c *ui.Context, s *gitState, title string) {
+	t := c.Theme()
+	arrow := "▾"
+	if s.collapsedSections[title] {
+		arrow = "▸"
+	}
+	// ButtonBase 默认内容居中，这里显式左对齐（标题靠左，纵向保持居中）。
+	item := ui.ButtonBase(c).FillWidth().Justify(ui.Start).AlignItems(ui.Center).
+		Padding(4, 8).Background(t.Background).Label("折叠或展开" + title)
+	item.Children(func() {
+		ui.Text(c, arrow+" "+title).FontSize(11).TextColor(t.TextMuted)
+	})
+	if item.Clicked() {
+		s.toggleSection(title)
+	}
 }
 
 // gitBranchRow 构建分支列表里的一行：名字占满整行，第二行是上游状态与最后提交时间。
@@ -135,7 +160,7 @@ func (a *App) gitToolbar(c *ui.Context, id string, s *gitState) {
 	t := c.Theme()
 	ui.Row(c).Gap(10).AlignItems(ui.Center).Children(func() {
 		ui.TextInput(c, &s.query).
-			Placeholder("搜索提交信息或作者（只过滤已加载的提交）").
+			Placeholder("搜索提交或作者").
 			Label("搜索提交").Width(320)
 		ui.Text(c, currentBranchLabel(s)).FontSize(12).TextColor(t.TextMuted).Grow(1)
 		if s.loading || s.loadingMore {
@@ -260,7 +285,13 @@ type branchItem struct {
 
 // branchItems 生成分支面板的行：本地与远程各自带一个分节标题。
 func branchItems(branches []core.Branch) []branchItem {
-	rows := branchRows(branches)
+	return branchItemsFiltered(branches, "", nil)
+}
+
+// branchItemsFiltered 生成分支面板的行：先按过滤词筛选分支（名称子串，大小写不敏感），
+// 再按本地 / 远程分节排布；折叠的分节只保留标题行（点击标题可再展开）。
+func branchItemsFiltered(branches []core.Branch, filter string, collapsed map[string]bool) []branchItem {
+	rows := branchRows(filterBranches(branches, filter))
 	locals := 0
 	for _, b := range rows {
 		if b.Local {
@@ -270,17 +301,36 @@ func branchItems(branches []core.Branch) []branchItem {
 	var items []branchItem
 	if locals > 0 {
 		items = append(items, branchItem{title: "本地"})
-		for _, b := range rows[:locals] {
-			items = append(items, branchItem{branch: b})
+		if !collapsed["本地"] {
+			for _, b := range rows[:locals] {
+				items = append(items, branchItem{branch: b})
+			}
 		}
 	}
 	if len(rows) > locals {
 		items = append(items, branchItem{title: "远程"})
-		for _, b := range rows[locals:] {
-			items = append(items, branchItem{branch: b})
+		if !collapsed["远程"] {
+			for _, b := range rows[locals:] {
+				items = append(items, branchItem{branch: b})
+			}
 		}
 	}
 	return items
+}
+
+// filterBranches 按名称子串过滤分支（大小写不敏感）；过滤词为空时原样返回。
+func filterBranches(branches []core.Branch, filter string) []core.Branch {
+	needle := strings.ToLower(strings.TrimSpace(filter))
+	if needle == "" {
+		return branches
+	}
+	var out []core.Branch
+	for _, b := range branches {
+		if strings.Contains(strings.ToLower(b.Name), needle) {
+			out = append(out, b)
+		}
+	}
+	return out
 }
 
 // branchRows 排布分支面板的展示顺序：本地在前、远程在后，各自保持 git 的时间倒序。
@@ -349,7 +399,7 @@ func logEmptyHint(s *gitState) string {
 	case s.err != "":
 		return "读取失败，可点击刷新重试"
 	case s.query != "":
-		return "没有匹配的提交"
+		return "没有匹配的提交（只过滤已加载的提交）"
 	default:
 		return "没有提交"
 	}

@@ -101,7 +101,7 @@ func (a *App) docDetailPane(c *ui.Context, p *store.Project, s *docsState) {
 	t := c.Theme()
 	ui.Column(c).Fill().Gap(10).Padding(4, 10).Children(func() {
 		if s.selected == "" {
-			ui.Text(c, "还没有选中文档，点左侧的文件开始阅读").FontSize(12).TextColor(t.TextMuted)
+			ui.Text(c, "点左侧选择文件，开始阅读").FontSize(12).TextColor(t.TextMuted)
 			return
 		}
 		a.docToolbar(c, p, s)
@@ -135,7 +135,7 @@ func (a *App) docToolbar(c *ui.Context, p *store.Project, s *docsState) {
 		ui.Text(c, docStatusText(s)).FontSize(12).TextColor(docStatusColor(t, s))
 		ui.Segmented(c, &s.mode, "编辑", "预览")
 		if ui.Button(c, "重新加载").Clicked() {
-			a.reloadDocs(p.ID)
+			a.askReloadDocs(p.ID)
 		}
 		if ui.Button(c, "在编辑器中打开").Clicked() {
 			a.openDocInEditor(p, s)

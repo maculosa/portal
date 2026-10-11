@@ -1,16 +1,21 @@
 package shell
 
 import (
+	"fmt"
 	"strings"
 	"time"
 
 	"github.com/egoist/mygo/ui"
 
+	"portal/core"
 	"portal/store"
 )
 
 // 任务页的固定尺寸（DIP）。
-const suggestHeight = 150 // 建议区的高度（超出可在区内滚动）
+const (
+	suggestHeight      = 150 // 建议区的高度（超出可在区内滚动）
+	suggestVisibleRows = 5   // 建议区一屏大约可见的条数，用于「可滚动查看」提示
+)
 
 // taskPage 构建任务页：左侧任务列表与新建/建议入口，右侧工具行与实时输出。
 // 与 Git 页一样自管滚动，外层不再套 Scroll。
@@ -79,25 +84,30 @@ func (a *App) taskRow(c *ui.Context, task store.Task, run *execRun) {
 			ui.Text(c, marker).FontSize(12).TextColor(color).Width(14)
 			ui.Text(c, task.Name).SingleLine().Grow(1)
 		})
-		if meta := statusText(run); meta != "" {
+		if meta := listStatusText(run); meta != "" {
 			ui.Text(c, meta).FontSize(11).TextColor(t.TextMuted).SingleLine()
 		}
 	})
 }
 
-// suggestionCard 构建建议区：每条建议一个「＋」把它导入为任务；
+// suggestionCard 构建建议区：每条建议一个「导入」按钮把它导入为任务；
+// 标题行右侧显示条数，超出一屏可见数量时提示可滚动。
 // 探测失败（文件损坏等）时显示一行说明，不影响任务列表。
 func (a *App) suggestionCard(c *ui.Context, projectID string, s *tasksState) {
 	t := c.Theme()
 	ui.Column(c).Gap(4).Padding(10).Radius(8).Border(1, t.Border).Children(func() {
-		ui.Text(c, "建议（探测到）").FontSize(12).TextColor(t.TextMuted)
+		ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
+			ui.Text(c, "建议（探测到）").FontSize(12).TextColor(t.TextMuted)
+			ui.Spacer(c)
+			ui.Text(c, suggestionCountText(s.sugg)).FontSize(11).TextColor(t.TextMuted)
+		})
 		if s.suggErr != "" {
 			ui.Text(c, s.suggErr).FontSize(11).TextColor(t.Warning)
 		}
 		ui.Scroll(c).Height(suggestHeight).Gap(2).Children(func() {
 			for _, sg := range s.sugg {
 				ui.Row(c).Gap(6).AlignItems(ui.Center).Children(func() {
-					if ui.Button(c, "＋").Label("导入 " + sg.Name).Clicked() {
+					if ui.Button(c, "导入").Label("导入 " + sg.Name).Clicked() {
 						a.importSuggestion(projectID, sg)
 					}
 					ui.Text(c, sg.Command).Font("monospace").FontSize(12).Grow(1).SingleLine()
@@ -105,6 +115,15 @@ func (a *App) suggestionCard(c *ui.Context, projectID string, s *tasksState) {
 			}
 		})
 	})
+}
+
+// suggestionCountText 返回建议区的条数说明；超过一屏可见数量时提示可滚动查看。
+func suggestionCountText(sugg []core.Suggestion) string {
+	text := fmt.Sprintf("共 %d 条", len(sugg))
+	if len(sugg) > suggestVisibleRows {
+		text += "，可滚动查看"
+	}
+	return text
 }
 
 // taskDetailPane 构建右侧面板：编辑态显示表单，否则显示工具行与实时输出；
@@ -118,7 +137,7 @@ func (a *App) taskDetailPane(c *ui.Context, p *store.Project, s *tasksState) {
 		}
 		task, ok := taskByID(p, s.selected)
 		if !ok {
-			ui.Text(c, "还没有选中任务，点左侧的任务查看输出，双击即运行").FontSize(12).TextColor(t.TextMuted)
+			ui.Text(c, "点左侧选择任务，查看输出；双击即运行").FontSize(12).TextColor(t.TextMuted)
 			return
 		}
 		a.taskToolbar(c, p, task, s.runs[task.ID])

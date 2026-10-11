@@ -373,6 +373,65 @@ func TestGitPageShowsLogAndBranches(t *testing.T) {
 	}
 }
 
+// TestGitBranchFilterAndCollapse 验证分支面板的过滤与分节折叠。
+func TestGitBranchFilterAndCollapse(t *testing.T) {
+	git := &fakeGit{
+		commits: fakeCommits(1),
+		branches: []core.Branch{
+			{Name: "main", Local: true, Current: true},
+			{Name: "feature-x", Local: true},
+			{Name: "origin/main", Local: false},
+			{Name: "origin/feature-x", Local: false},
+		},
+	}
+	app, id := gitTestApp(t, git)
+	tt := gitView(t, app, id)
+
+	// 过滤：只剩 feature 相关的分支（用精确查找，避开工具行的「分支：main」）
+	if err := tt.Click("过滤分支"); err != nil {
+		t.Fatalf("聚焦过滤框：%v", err)
+	}
+	tt.Type("feature")
+	if _, ok := tt.Find("origin/main"); ok {
+		t.Errorf("过滤后不应显示 origin/main：%q", tt.Texts())
+	}
+	if _, ok := tt.Find("feature-x"); !ok {
+		t.Errorf("过滤后应保留 feature-x：%q", tt.Texts())
+	}
+	if _, ok := tt.Find("origin/feature-x"); !ok {
+		t.Errorf("过滤后应保留 origin/feature-x：%q", tt.Texts())
+	}
+
+	// 清空过滤后应恢复全部
+	app.gitStateOf(id).branchFilter = ""
+	tt.Frame()
+	if _, ok := tt.Find("origin/main"); !ok {
+		t.Fatalf("清空过滤后应恢复全部分支：%q", tt.Texts())
+	}
+
+	// 折叠「远程」：远程分支隐藏、标题保留并带折叠指示
+	if err := tt.Click("折叠或展开远程"); err != nil {
+		t.Fatalf("点击远程分节标题：%v", err)
+	}
+	if _, ok := tt.Find("origin/main"); ok {
+		t.Errorf("折叠后远程分支应隐藏：%q", tt.Texts())
+	}
+	if _, ok := tt.Find("origin/feature-x"); ok {
+		t.Errorf("折叠后远程分支应隐藏：%q", tt.Texts())
+	}
+	if !tt.HasText("▸ 远程") {
+		t.Errorf("折叠后标题应带折叠指示：%q", tt.Texts())
+	}
+
+	// 再点展开
+	if err := tt.Click("折叠或展开远程"); err != nil {
+		t.Fatalf("再次点击远程分节标题：%v", err)
+	}
+	if _, ok := tt.Find("origin/main"); !ok {
+		t.Errorf("展开后远程分支应恢复：%q", tt.Texts())
+	}
+}
+
 // TestGitPageSelectCommitShowsDetail 验证点选提交后显示详情、变更文件与汇总。
 func TestGitPageSelectCommitShowsDetail(t *testing.T) {
 	git := &fakeGit{

@@ -129,6 +129,8 @@ func stacksSummary(info core.Info) string {
 
 // quickActions 构建快捷操作：在 Finder、终端与编辑器中打开项目。
 func (a *App) quickActions(c *ui.Context, p *store.Project) {
+	t := c.Theme()
+	ui.Text(c, "快捷操作").FontSize(12).TextColor(t.TextMuted)
 	ui.Row(c).Gap(8).Children(func() {
 		for _, action := range openActions {
 			if ui.Button(c, action.label).Clicked() {

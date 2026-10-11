@@ -174,7 +174,7 @@ func (a *App) accountDetailPane(c *ui.Context, p *store.Project, s *accountState
 		}
 		acc, ok := accountByID(p, s.selected)
 		if !ok {
-			ui.Text(c, "还没有选中账号，点左侧的账号查看详情").FontSize(12).TextColor(t.TextMuted)
+			ui.Text(c, "点左侧选择账号，查看详情").FontSize(12).TextColor(t.TextMuted)
 			return
 		}
 		a.accountDetail(c, p, acc)
@@ -197,6 +197,9 @@ func (a *App) accountDetail(c *ui.Context, p *store.Project, acc store.Account) 
 			}
 			if ui.Button(c, "编辑").Clicked() {
 				a.beginEditAccount(p.ID, acc.ID)
+			}
+			if ui.Button(c, "删除账号…").TextColor(c.Theme().Danger).Clicked() {
+				a.askDeleteAccount(p.ID, acc.ID)
 			}
 		})
 	})
@@ -337,11 +340,15 @@ func (a *App) accountEditForm(c *ui.Context, p *store.Project, s *accountState) 
 // 与「备注」；底部是「＋ 添加凭据」。移除只改草稿，「保存」后生效。
 func (a *App) accountCredentialsEditor(c *ui.Context, p *store.Project, d *accountDraft, editing bool) {
 	remove := -1
+	multi := len(d.Credentials) > 1 // 多条凭据时显示序号，区分「备注行」与下一条的「账号行」
 	ui.Column(c).Gap(6).Children(func() {
 		for i := range d.Credentials {
 			cred := &d.Credentials[i]
 			index := i // 闭包捕获当帧的序号，供提示名与无障碍名使用
 			ui.Column(c).Key(cred.ID).Gap(4).Children(func() {
+				if multi {
+					ui.Text(c, fmt.Sprintf("凭据 %d", index+1)).FontSize(11).TextColor(c.Theme().TextMuted)
+				}
 				ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
 					ui.TextInput(c, &cred.Account).Placeholder("账号").
 						Label(fmt.Sprintf("凭据账号 %d", index+1)).Width(160)

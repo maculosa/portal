@@ -669,6 +669,33 @@ func TestProjectSidebarGroupFlattenAndCollapse(t *testing.T) {
 	}
 }
 
+// TestProjectSidebarDuplicateNames 验证同名项目在侧栏补一行父目录名以便区分，
+// 非重名项目不显示第二行。
+func TestProjectSidebarDuplicateNames(t *testing.T) {
+	app, _ := testApp(t, config{})
+	dir := t.TempDir()
+	for _, parent := range []string{"a", "b"} { // a/portal 与 b/portal：同名
+		if err := os.MkdirAll(filepath.Join(dir, parent, "portal"), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		app.AddProject(filepath.Join(dir, parent, "portal"))
+	}
+	if err := os.MkdirAll(filepath.Join(dir, "c", "solo"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	app.AddProject(filepath.Join(dir, "c", "solo"))
+	tt := ui.NewTester(app.View, 1100, 720)
+
+	for _, parent := range []string{"a", "b"} {
+		if _, ok := tt.Find(parent); !ok {
+			t.Errorf("同名项目的父目录名 %q 应显示：%q", parent, tt.Texts())
+		}
+	}
+	if _, ok := tt.Find("c"); ok {
+		t.Errorf("非重名项目不应显示父目录名：%q", tt.Texts())
+	}
+}
+
 // TestSidebarSearchFilters 验证搜索词按名称过滤并平铺为一组，无命中时返回空。
 func TestSidebarSearchFilters(t *testing.T) {
 	app, _ := testApp(t, config{})
@@ -687,6 +714,29 @@ func TestSidebarSearchFilters(t *testing.T) {
 	app.query = "不存在的关键字"
 	if groups := app.projectGroups(); groups != nil {
 		t.Errorf("无命中时应返回空，得到 %+v", groups)
+	}
+}
+
+// TestWindowTitleFollowsPage 验证窗口标题缓存跟随当前页面（测试无窗口时只更新缓存）。
+func TestWindowTitleFollowsPage(t *testing.T) {
+	app, s := testApp(t, config{})
+	app.AddProject(mkProject(t, "title-proj"))
+	pid := s.Projects()[0].ID
+	tt := ui.NewTester(app.View, 1100, 720)
+
+	if app.windowTitle != "title-proj · 概览" {
+		t.Fatalf("窗口标题应为「项目 · 页签」，得到 %q", app.windowTitle)
+	}
+	if err := tt.Click("任务"); err != nil {
+		t.Fatalf("点击任务页签：%v", err)
+	}
+	if app.windowTitle != "title-proj · 任务" {
+		t.Errorf("切换页签后标题应跟随，得到 %q", app.windowTitle)
+	}
+	app.RemoveProject(pid)
+	tt.Frame()
+	if app.windowTitle != "Portal" {
+		t.Errorf("欢迎页标题应为 Portal，得到 %q", app.windowTitle)
 	}
 }
 

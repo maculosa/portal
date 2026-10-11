@@ -55,7 +55,7 @@ func TestTaskPageEmptyState(t *testing.T) {
 	if !tt.HasText("还没有任务，点「＋ 新建任务」添加") {
 		t.Errorf("任务列表应显示空态提示：%q", tt.Texts())
 	}
-	if !tt.HasText("还没有选中任务") {
+	if !tt.HasText("点左侧选择任务") {
 		t.Errorf("输出区应提示选中任务：%q", tt.Texts())
 	}
 	if _, ok := tt.Find("运行"); ok {
@@ -145,7 +145,7 @@ func TestTaskPageClearAndCopyOutput(t *testing.T) {
 	}
 }
 
-// TestTaskPageSuggestionImport 验证建议区的渲染与「＋」导入。
+// TestTaskPageSuggestionImport 验证建议区的渲染与「导入」按钮。
 func TestTaskPageSuggestionImport(t *testing.T) {
 	dir := mkProject(t, "suggest-page")
 	if err := os.WriteFile(filepath.Join(dir, "go.mod"), []byte("module demo\n"), 0o644); err != nil {
@@ -158,6 +158,9 @@ func TestTaskPageSuggestionImport(t *testing.T) {
 
 	if !tt.HasText("建议（探测到）") || !tt.HasText("go test ./...") {
 		t.Fatalf("建议区应列出探测结果：%q", tt.Texts())
+	}
+	if !tt.HasText("共 3 条") {
+		t.Errorf("建议区标题行应显示条数：%q", tt.Texts())
 	}
 	if err := tt.Click("导入 测试"); err != nil {
 		t.Fatalf("点击导入：%v", err)

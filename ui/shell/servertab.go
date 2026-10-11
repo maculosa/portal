@@ -93,12 +93,16 @@ func (a *App) remoteRefRow(c *ui.Context, ref store.ProjectServer, srv *store.Se
 	})
 }
 
-// remoteRowStatus 返回引用列表行的状态说明；已移除的服务器给出清理提示。
+// remoteRowStatus 返回引用列表行的状态说明；已移除的服务器给出清理提示，
+// 空闲（未运行）时为空——列表不必每行重复「未运行」。
 func remoteRowStatus(found bool, run *execRun) string {
 	if !found {
 		return "引用已失效，可一键清理"
 	}
-	return remoteStatusText(run)
+	if isConnectFailure(run) {
+		return "连接失败 · " + elapsedText(run.elapsed())
+	}
+	return listStatusText(run)
 }
 
 // remoteRefName 返回引用列表里显示的名称；服务器已删除时返回占位名。
@@ -150,7 +154,7 @@ func (a *App) remoteDetailPane(c *ui.Context, p *store.Project, s *remoteState) 
 	ui.Column(c).Fill().Gap(10).Padding(4, 10).Children(func() {
 		ref, ok := projectRefOf(p, s.selected)
 		if !ok {
-			ui.Text(c, "还没有选中服务器，点左侧的服务器查看输出，双击即运行").FontSize(12).TextColor(t.TextMuted)
+			ui.Text(c, "点左侧选择服务器，查看输出；双击即运行").FontSize(12).TextColor(t.TextMuted)
 			return
 		}
 		srv, found := a.store.ServerByID(ref.ServerID)

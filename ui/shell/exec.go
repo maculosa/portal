@@ -188,6 +188,15 @@ func statusText(run *execRun) string {
 	}
 }
 
+// listStatusText 返回列表行使用的状态说明：空闲（未运行）时为空，让列表保持安静；
+// 运行中与已结束的任务沿用完整文案（含耗时与退出码）。
+func listStatusText(run *execRun) string {
+	if run == nil || run.status == statusIdle {
+		return ""
+	}
+	return statusText(run)
+}
+
 // outputHint 返回输出面板的空态提示。
 func outputHint(run *execRun) string {
 	switch {

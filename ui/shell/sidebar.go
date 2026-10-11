@@ -1,6 +1,7 @@
 package shell
 
 import (
+	"path/filepath"
 	"slices"
 	"sort"
 	"strings"
@@ -64,11 +65,12 @@ func (a *App) projectSidebar(c *ui.Context) {
 // 平时只有多项目分组显示标题（可折叠），单项目分组拆出来平铺——
 // 避免只有一个项目的分组标题把列表变成一排「标题 + 单项」的噪音。
 func (a *App) projectGroupList(c *ui.Context, groups []group) {
+	duplicated := duplicatedNames(groups)
 	if strings.TrimSpace(a.query) != "" {
 		for _, g := range groups { // 搜索时只有「搜索结果」一组
 			ui.SidebarSection(c, g.title, nil, func() {
 				for _, p := range g.projects {
-					a.sidebarItem(c, p)
+					a.sidebarItem(c, p, duplicated[p.Name])
 				}
 			})
 		}
@@ -80,21 +82,38 @@ func (a *App) projectGroupList(c *ui.Context, groups []group) {
 			singles = append(singles, g.projects[0])
 			continue
 		}
-		a.projectGroupSection(c, g)
+		a.projectGroupSection(c, g, duplicated)
 	}
 	for _, p := range singles {
-		a.sidebarItem(c, p)
+		a.sidebarItem(c, p, duplicated[p.Name])
 	}
+}
+
+// duplicatedNames 返回出现多次的项目名集合：同名项目在侧栏补一行父目录名以便区分。
+func duplicatedNames(groups []group) map[string]bool {
+	counts := map[string]int{}
+	for _, g := range groups {
+		for _, p := range g.projects {
+			counts[p.Name]++
+		}
+	}
+	out := map[string]bool{}
+	for name, n := range counts {
+		if n > 1 {
+			out[name] = true
+		}
+	}
+	return out
 }
 
 // projectGroupSection 渲染一个可折叠的项目分组；折叠状态记在 App 的会话级 map 里，
 // open 指针每帧由 map 推出，点击翻转后在帧末写回。
-func (a *App) projectGroupSection(c *ui.Context, g group) {
+func (a *App) projectGroupSection(c *ui.Context, g group, duplicated map[string]bool) {
 	before := !a.collapsedGroups[g.title]
 	open := before
 	ui.SidebarSection(c, g.title, &open, func() {
 		for _, p := range g.projects {
-			a.sidebarItem(c, p)
+			a.sidebarItem(c, p, duplicated[p.Name])
 		}
 	})
 	if open != before {
@@ -231,12 +250,29 @@ func serverMatches(srv store.Server, query string) bool {
 	return false
 }
 
-// sidebarItem 构建一个项目项；已探测出目录失效的项目带「!」标记。
-func (a *App) sidebarItem(c *ui.Context, p store.Project) {
+// sidebarItem 构建一个项目项；已探测出目录失效的项目带「!」标记；
+// duplicate 为真（同名项目）时在其下方补一行父目录名，便于区分。
+// 两行做法与服务器侧栏卡片一致：保留行布局 + Wrap()，第二行整宽自然换行。
+func (a *App) sidebarItem(c *ui.Context, p store.Project, duplicate bool) {
 	item := ui.SidebarItem(c, projectRoute(p.ID, tabNames[0]), nil, p.Name)
+	if duplicate {
+		item.Wrap().GapY(4)
+	}
 	if info, found, _ := a.probeState(p.ID); found && !info.PathExists {
 		item.Children(func() { ui.Badge(c, "!") })
 	}
+	if duplicate {
+		item.Children(func() {
+			ui.Row(c).WidthPercent(100).Children(func() {
+				ui.Text(c, parentDirName(p.Path)).FontSize(11).TextColor(c.Theme().TextMuted).SingleLine()
+			})
+		})
+	}
+}
+
+// parentDirName 返回项目路径的父目录名，用于同名项目在侧栏的区分。
+func parentDirName(path string) string {
+	return filepath.Base(filepath.Dir(path))
 }
 
 // sidebarSelection 返回侧边栏应高亮的项：当前项目对应的概览路径，或服务器页路径。

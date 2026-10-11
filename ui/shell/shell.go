@@ -76,6 +76,7 @@ type App struct {
 	accountStates   map[string]*accountState // 项目 ID → 账号页状态
 	remoteTests     map[string]*remoteTest   // 服务器 ID → 最近一次连接测试（只在内存里）
 	pending         string                   // 待显示的一次性提示，下一帧作为 toast 显示
+	windowTitle     string                   // 最近一次设置到窗口标题栏的文案（相同值不重复设置）
 	tagDraft        string                   // 标签输入框草稿
 	notes           notesDraft               // 备注编辑状态
 	serverDraft     *serverDraft             // 全局服务器页的表单草稿；nil 表示按已存数据装载
@@ -275,6 +276,19 @@ func tabName(i int) string {
 
 // tabLabel 返回页签路由名对应的显示名。
 func tabLabel(tab string) string { return tabLabels[tabIndex(tab)] }
+
+// setPageTitle 设置当前页面的路由标题，并把它同步到窗口标题栏；
+// 相同标题不重复设置，避免每帧调用原生窗口接口。
+func (a *App) setPageTitle(r *ui.Route, title string) {
+	r.Title(title)
+	if a.windowTitle == title {
+		return
+	}
+	a.windowTitle = title
+	if a.win != nil {
+		a.win.SetTitle(title)
+	}
+}
 
 // notify 记录一条提示，在下一帧以 toast 显示；菜单回调等没有 Context 的地方也能调用。
 func (a *App) notify(msg string) {

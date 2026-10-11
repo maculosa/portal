@@ -18,25 +18,27 @@ const (
 
 // gitState 是一个项目在 Git 页的加载状态，各项目各自保留。
 type gitState struct {
-	loaded        bool                         // 是否已触发过首次加载
-	branch        string                       // 正在查看的分支；空表示当前 HEAD
-	commits       []core.Commit                // 已加载的提交，时间倒序
-	branches      []core.Branch                // 分支列表
-	details       map[string]core.CommitDetail // 哈希 → 详情缓存
-	selected      string                       // 选中的提交哈希
-	query         string                       // 搜索词（仅本地过滤）
-	loading       bool                         // 正在加载日志与分支
-	loadingMore   bool                         // 正在加载更早的提交
-	loadingDetail bool                         // 正在加载选中提交的详情
-	more          bool                         // 还有更早的提交可加载
-	notRepo       bool                         // 目录不在 git 仓库中
-	empty         bool                         // 仓库还没有提交
-	err           string                       // 最近一次失败的中文描述
-	detailErr     string                       // 详情加载失败的中文描述
-	logRow        int                          // 提交表的选中行（由选中哈希推导，表格回写）
-	branchRow     int                          // 分支列表的选中行
-	logList       ui.ListState                 // 提交表状态（选中与滚动位置）
-	branchList    ui.ListState                 // 分支列表状态
+	loaded            bool                         // 是否已触发过首次加载
+	branch            string                       // 正在查看的分支；空表示当前 HEAD
+	commits           []core.Commit                // 已加载的提交，时间倒序
+	branches          []core.Branch                // 分支列表
+	details           map[string]core.CommitDetail // 哈希 → 详情缓存
+	selected          string                       // 选中的提交哈希
+	query             string                       // 搜索词（仅本地过滤）
+	branchFilter      string                       // 分支面板的过滤词（名称子串）
+	collapsedSections map[string]bool              // 分支面板分节的折叠状态（按「本地」「远程」记）
+	loading           bool                         // 正在加载日志与分支
+	loadingMore       bool                         // 正在加载更早的提交
+	loadingDetail     bool                         // 正在加载选中提交的详情
+	more              bool                         // 还有更早的提交可加载
+	notRepo           bool                         // 目录不在 git 仓库中
+	empty             bool                         // 仓库还没有提交
+	err               string                       // 最近一次失败的中文描述
+	detailErr         string                       // 详情加载失败的中文描述
+	logRow            int                          // 提交表的选中行（由选中哈希推导，表格回写）
+	branchRow         int                          // 分支列表的选中行
+	logList           ui.ListState                 // 提交表状态（选中与滚动位置）
+	branchList        ui.ListState                 // 分支列表状态
 }
 
 // gitStateOf 返回项目的 Git 状态，必要时创建。
@@ -187,19 +189,30 @@ func (a *App) showGitBranch(id, branch string) {
 	a.loadGit(id)
 }
 
-// refreshGit 清空列表并重新加载，保留正在查看的分支与搜索词。
+// refreshGit 清空列表并重新加载，保留正在查看的分支、搜索词与面板的展示状态。
 func (a *App) refreshGit(id string) {
 	s := a.gitStateOf(id)
 	branch, query := s.branch, s.query
+	filter, collapsed := s.branchFilter, s.collapsedSections
 	*s = gitState{
-		loaded:     true,
-		branch:     branch,
-		query:      query,
-		details:    map[string]core.CommitDetail{},
-		branchList: s.branchList,
+		loaded:            true,
+		branch:            branch,
+		query:             query,
+		branchFilter:      filter,
+		collapsedSections: collapsed,
+		details:           map[string]core.CommitDetail{},
+		branchList:        s.branchList,
 	}
 	a.gitSeq[id]++
 	a.loadGit(id)
+}
+
+// toggleSection 切换分支面板某分节（「本地」「远程」）的折叠状态。
+func (s *gitState) toggleSection(title string) {
+	if s.collapsedSections == nil {
+		s.collapsedSections = map[string]bool{}
+	}
+	s.collapsedSections[title] = !s.collapsedSections[title]
 }
 
 // applyGitError 把加载失败落到状态上：非仓库是空态，其余记错误并提示。

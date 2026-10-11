@@ -106,6 +106,19 @@ func (a *App) scanDocs(id string) {
 	})
 }
 
+// askReloadDocs 重新读取当前文档：有未保存改动时先确认（放弃草稿不可逆）；
+// 冲突态（外部已改动）下重载本就是解决手段，直接执行。
+func (a *App) askReloadDocs(id string) {
+	s := a.docStateOf(id)
+	if !s.dirty || s.conflict {
+		a.reloadDocs(id)
+		return
+	}
+	a.askConfirm("重新加载", "会放弃未保存的改动并重新读取文件。", "放弃并重载", func() {
+		a.reloadDocs(id)
+	})
+}
+
 // reloadDocs 重新扫描文件列表并重读当前文件（工具行的「重新加载」）。
 // 未保存的草稿会先被放弃：这里读的就是磁盘上的版本。
 func (a *App) reloadDocs(id string) {

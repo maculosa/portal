@@ -158,9 +158,9 @@ func (a *App) serverPage(c *ui.Context, r *ui.Route, id string) {
 	}
 	creating := id == "new"
 	if creating {
-		r.Title("新建服务器")
+		a.setPageTitle(r, "新建服务器")
 	} else if srv, ok := a.store.ServerByID(id); ok {
-		r.Title(srv.Name)
+		a.setPageTitle(r, srv.Name)
 	}
 	ui.Scroll(c).Grow(1).Padding(20, 28, 24).Gap(16).Children(func() {
 		a.serverHeader(c, draft, creating)
@@ -190,7 +190,7 @@ func (a *App) serverPage(c *ui.Context, r *ui.Route, id string) {
 
 // missingServer 构建「服务器不存在」页，用于路由指向已删除的服务器。
 func (a *App) missingServer(c *ui.Context, r *ui.Route) {
-	r.Title("服务器不存在")
+	a.setPageTitle(r, "服务器不存在")
 	ui.Column(c).Grow(1).Center().Gap(12).Children(func() {
 		ui.Text(c, "服务器不存在或已被移除").FontSize(18).Bold()
 		ui.Row(c).Gap(8).Children(func() {
