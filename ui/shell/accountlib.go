@@ -1,0 +1,407 @@
+package shell
+
+import (
+	"fmt"
+	"slices"
+	"strings"
+
+	"github.com/egoist/mygo/ui"
+
+	"portal/core"
+	"portal/store"
+)
+
+// accountLibState 是「账号管理」模块的会话状态。
+type accountLibState struct {
+	draft     *accountDraft // 编辑草稿；nil 表示按已存数据展示详情
+	refAdding bool          // 「＋ 关联项目」候选面板是否展开
+}
+
+// accountLibPage 构建「账号管理」模块的一页：新建表单、编辑表单或账号详情。
+func (a *App) accountLibPage(c *ui.Context, r *ui.Route, id string) {
+	a.libShortcuts(c, id)
+	if id == "new" {
+		a.setPageTitle(r, "新建账号")
+		// 草稿为空（或残留着某个已存账号的草稿）时换一份新的，避免把旧内容当成新建。
+		if d := a.accountLib.draft; d == nil || a.accountExists(d.ID) {
+			a.accountLib.draft = newAccountDraft()
+		}
+		ui.Scroll(c).Grow(1).Padding(20, 28, 24).Gap(16).Children(func() {
+			a.accountLibForm(c, false, id)
+		})
+		return
+	}
+	acc, ok := a.store.AccountByID(id)
+	if !ok {
+		a.accountLib.draft = nil
+		a.missingAccount(c, r)
+		return
+	}
+	a.setPageTitle(r, "账号管理 · "+acc.Name)
+	if d := a.accountLib.draft; d != nil && d.ID != acc.ID {
+		a.accountLib.draft = nil // 切到别的账号：丢弃过期草稿
+	}
+	ui.Scroll(c).Grow(1).Padding(20, 28, 24).Gap(16).Children(func() {
+		if a.accountLib.draft != nil {
+			a.accountLibForm(c, true, id)
+			return
+		}
+		a.accountLibDetail(c, *acc)
+	})
+}
+
+// accountExists 报告这个 ID 是否已经是库里的账号（用于区分新建草稿与编辑草稿）。
+func (a *App) accountExists(id string) bool {
+	_, ok := a.store.AccountByID(id)
+	return ok
+}
+
+// missingAccount 构建「账号不存在」页，用于路由指向已删除的账号。
+func (a *App) missingAccount(c *ui.Context, r *ui.Route) {
+	a.setPageTitle(r, "账号不存在")
+	ui.Column(c).Grow(1).Center().Gap(12).Children(func() {
+		ui.Text(c, "账号不存在或已被删除").FontSize(18).Bold()
+		if ui.Button(c, "返回账号管理").Clicked() {
+			a.router.Replace(a.defaultModulePath(moduleAccounts))
+		}
+	})
+}
+
+// libShortcuts 处理「账号管理」页的键盘快捷键：⌘N 新建、⌘E 编辑、⌘S 保存、Esc 取消，
+// 以及列表操作 ⌘⇧O 打开域名、⌘⇧C 复制域名、⌘P 置顶 / 取消置顶、⌘⌫ 删除。
+// 与右键菜单一一对应（菜单项里显示同一组键）；编辑态优先，除取消与保存外都忽略。
+// 所有键每帧都注册、只对动作设条件（既有教训）。
+func (a *App) libShortcuts(c *ui.Context, id string) {
+	newAcc := c.Shortcut(ui.Cmd, ui.KeyN)
+	editAcc := c.Shortcut(ui.Cmd, ui.KeyE)
+	save := c.Shortcut(ui.Cmd, ui.KeyS)
+	cancel := c.Shortcut(0, ui.KeyEscape)
+	pin := c.Shortcut(ui.Cmd, ui.KeyP)
+	del := c.Shortcut(ui.Cmd, ui.KeyBackspace)
+	openURL := c.Shortcut(ui.Cmd|ui.Shift, ui.KeyO)
+	copyURL := c.Shortcut(ui.Cmd|ui.Shift, ui.KeyC)
+
+	d := a.accountLib.draft
+	selected := a.currentAccountID() != ""
+	switch {
+	case d == nil && newAcc && id != "new":
+		a.router.Push(accountNewRoute)
+	case d == nil && editAcc && selected:
+		a.beginEditLibAccount(id)
+	case d == nil && pin && selected:
+		a.toggleAccountPin(id)
+	case d == nil && del && selected:
+		a.askDeleteLibAccount(id)
+	case d == nil && openURL && selected:
+		a.openAccountURL(id)
+	case d == nil && copyURL && selected:
+		a.copyAccountURL(c, id)
+	case d != nil && save:
+		a.saveLibAccount(id)
+	case d != nil && cancel:
+		a.cancelLibEdit(id)
+	}
+}
+
+// accountMenu 构建账号列表项的右键菜单：菜单项与页面快捷键一一对应
+// （⌘⇧O 打开域名、⌘⇧C 复制域名、⌘E 编辑、⌘P 置顶 / 取消置顶、⌘⌫ 删除）。
+func (a *App) accountMenu(c *ui.Context, m *ui.Menu, acc store.Account) {
+	empty := strings.TrimSpace(acc.URL) == ""
+	if m.Item("打开域名").Shortcut(ui.Cmd|ui.Shift, ui.KeyO).Disabled(empty).Chosen() {
+		a.openAccountURL(acc.ID)
+	}
+	if m.Item("复制域名").Shortcut(ui.Cmd|ui.Shift, ui.KeyC).Disabled(empty).Chosen() {
+		a.copyAccountURL(c, acc.ID)
+	}
+	if m.Item("编辑").Shortcut(ui.Cmd, ui.KeyE).Chosen() {
+		a.editAccount(acc.ID)
+	}
+	m.Separator()
+	pinLabel := "置顶"
+	if !acc.PinnedAt.IsZero() {
+		pinLabel = "取消置顶"
+	}
+	if m.Item(pinLabel).Shortcut(ui.Cmd, ui.KeyP).Chosen() {
+		a.toggleAccountPin(acc.ID)
+	}
+	m.Separator()
+	if m.Item("删除账号…").Shortcut(ui.Cmd, ui.KeyBackspace).Chosen() {
+		a.askDeleteLibAccount(acc.ID)
+	}
+}
+
+// openAccountURL 在浏览器打开账号的域名；没有域名时忽略（菜单项与按钮同时禁用）。
+func (a *App) openAccountURL(id string) {
+	acc, ok := a.store.AccountByID(id)
+	if !ok || strings.TrimSpace(acc.URL) == "" {
+		return
+	}
+	a.openIn(core.KindURL, normalizeAddr(acc.URL))
+}
+
+// copyAccountURL 把账号域名写入剪贴板并提示；没有域名时忽略。
+func (a *App) copyAccountURL(c *ui.Context, id string) {
+	acc, ok := a.store.AccountByID(id)
+	if !ok || strings.TrimSpace(acc.URL) == "" {
+		return
+	}
+	c.WriteClipboard(acc.URL)
+	a.notify("「" + acc.Name + "」的域名已复制到剪贴板")
+}
+
+// editAccount 切到该账号并进入编辑态（右键菜单里编辑的未必是当前选中的账号）。
+func (a *App) editAccount(id string) {
+	if a.currentAccountID() != id {
+		a.router.Push(accountRoute(id))
+	}
+	a.beginEditLibAccount(id)
+}
+
+// toggleAccountPin 切换账号的置顶状态并提示；列表按置顶时间把最近置顶的排在前面。
+func (a *App) toggleAccountPin(id string) {
+	acc, ok := a.store.AccountByID(id)
+	if !ok {
+		return
+	}
+	if acc.PinnedAt.IsZero() {
+		if a.store.PinAccount(id) {
+			a.persist()
+			a.notify("已置顶：" + acc.Name)
+		}
+		return
+	}
+	if a.store.UnpinAccount(id) {
+		a.persist()
+		a.notify("已取消置顶：" + acc.Name)
+	}
+}
+
+// accountLibDetail 构建账号详情：名称、定义式清单、关联项目、凭据清单与动作行。
+func (a *App) accountLibDetail(c *ui.Context, acc store.Account) {
+	t := c.Theme()
+	ui.Column(c).Gap(10).Children(func() {
+		ui.Text(c, acc.Name).FontSize(15).Bold().SingleLine()
+		ui.Column(c).Gap(6).Children(func() {
+			accountField(c, "域名", acc.URL, "未填域名")
+			a.accountServerRow(c, acc)
+		})
+		a.accountRefsBlock(c, acc)
+		a.accountCredentialsBlock(c, acc)
+		ui.Row(c).Gap(8).Children(func() {
+			if ui.Button(c, "打开域名").Disabled(strings.TrimSpace(acc.URL) == "").Clicked() {
+				a.openIn(core.KindURL, normalizeAddr(acc.URL))
+			}
+			if ui.Button(c, "编辑 ⌘E").Label("编辑").Clicked() {
+				a.beginEditLibAccount(acc.ID)
+			}
+			if ui.Button(c, "删除账号…").TextColor(t.Danger).Clicked() {
+				a.askDeleteLibAccount(acc.ID)
+			}
+		})
+	})
+}
+
+// accountRefView 是「关联项目」块里的一行：项目与它的引用（含子目录）。
+type accountRefView struct {
+	project store.Project
+	ref     store.ProjectAccount
+}
+
+// accountRefsBlock 构建「关联项目」块：每个引用一行——项目名、子目录（改动即落盘）与
+// 移除关联；「＋ 关联项目」展开候选面板（未被引用的项目，点击即关联）。
+func (a *App) accountRefsBlock(c *ui.Context, acc store.Account) {
+	t := c.Theme()
+	refs := a.accountRefViews(acc.ID)
+	ui.Column(c).Gap(6).Children(func() {
+		ui.Text(c, "关联项目").FontSize(12).TextColor(t.TextMuted)
+		if len(refs) == 0 {
+			ui.Text(c, "未被任何项目引用").FontSize(13).TextColor(t.TextMuted)
+		}
+		for _, v := range refs {
+			ref, ok := a.store.AccountRef(v.project.ID, acc.ID)
+			if !ok {
+				continue
+			}
+			ui.Row(c).Key(v.project.ID).Gap(8).AlignItems(ui.Center).Children(func() {
+				ui.Text(c, v.project.Name).FontSize(13).SingleLine().Width(180)
+				// 绑定引用上的子目录：与项目页的「子目录」是同一份数据，改动即落盘。
+				input := ui.TextInput(c, &ref.Dir).Placeholder("子目录，留空为项目根").
+					Label("关联项目子目录 " + v.project.Name).Font("monospace").Width(240)
+				if input.Changed() {
+					a.persist()
+				}
+				if ui.Button(c, removeAccountRefLabel(v.ref)).Label("移除关联 " + v.project.Name).Clicked() {
+					a.askRemoveAccountRef(v.project.ID, acc, v.ref)
+				}
+			})
+		}
+		// 按钮包在 Row 里：Column 的按钮会被拉成整宽，这里保持自然宽度、左对齐。
+		ui.Row(c).Children(func() {
+			if ui.Button(c, "＋ 关联项目").Clicked() {
+				a.accountLib.refAdding = !a.accountLib.refAdding
+			}
+		})
+		if a.accountLib.refAdding {
+			a.accountRefCandidates(c, acc)
+		}
+	})
+}
+
+// accountRefViews 返回引用了某账号的项目与引用，保持项目清单顺序。
+func (a *App) accountRefViews(accountID string) []accountRefView {
+	var out []accountRefView
+	for _, p := range a.store.Projects() {
+		for _, ref := range p.Accounts {
+			if ref.AccountID == accountID {
+				out = append(out, accountRefView{project: p, ref: ref})
+			}
+		}
+	}
+	return out
+}
+
+// accountRefCandidates 构建候选项目面板：点击即把账号关联到该项目。
+func (a *App) accountRefCandidates(c *ui.Context, acc store.Account) {
+	t := c.Theme()
+	cands := a.projectsWithoutRef(acc.ID)
+	ui.Column(c).Gap(4).Padding(8).Radius(8).Border(1, t.Border).Children(func() {
+		if len(a.store.Projects()) == 0 {
+			ui.Text(c, "还没有项目，先到「项目」模块添加").FontSize(12).TextColor(t.TextMuted)
+			return
+		}
+		if len(cands) == 0 {
+			ui.Text(c, "所有项目都已关联").FontSize(12).TextColor(t.TextMuted)
+			return
+		}
+		ui.Text(c, "选择要关联的项目").FontSize(12).TextColor(t.TextMuted)
+		for _, p := range cands {
+			if ui.Button(c, p.Name).Label("关联 " + p.Name).Clicked() {
+				if a.addAccountRef(p.ID, acc.ID) != "" {
+					a.accountLib.refAdding = false
+				}
+			}
+		}
+	})
+}
+
+// projectsWithoutRef 返回还没有引用某账号的项目。
+func (a *App) projectsWithoutRef(accountID string) []store.Project {
+	var out []store.Project
+	for _, p := range a.store.Projects() {
+		if !slices.ContainsFunc(p.Accounts, func(r store.ProjectAccount) bool { return r.AccountID == accountID }) {
+			out = append(out, p)
+		}
+	}
+	return out
+}
+
+// accountLibForm 构建全局页的编辑/新建表单：共用字段 + 保存 / 删除 / 取消。
+func (a *App) accountLibForm(c *ui.Context, editing bool, id string) {
+	t := c.Theme()
+	draft := a.accountLib.draft
+	if draft == nil {
+		return
+	}
+	title := "新建账号"
+	if editing {
+		title = "编辑账号"
+	}
+	ui.Column(c).Gap(12).Children(func() {
+		ui.Text(c, title).FontSize(15).Bold()
+		ui.Divider(c)
+		a.accountFormFields(c, draft, editing)
+		ui.Row(c).Gap(8).Children(func() {
+			// 动作行加固定 Key：条件按钮（删除）与邻帧布局变化不应让点击身份漂移。
+			if ui.PrimaryButton(c, "保存 ⌘S").Label("保存").Key("lib-save").Clicked() {
+				a.saveLibAccount(id)
+			}
+			if editing && ui.Button(c, "删除账号…").Key("lib-delete").TextColor(t.Danger).Clicked() {
+				a.askDeleteLibAccount(draft.ID)
+			}
+			if ui.Button(c, "取消 Esc").Label("取消").Key("lib-cancel").Clicked() {
+				a.cancelLibEdit(id)
+			}
+		})
+	})
+}
+
+// beginEditLibAccount 进入全局页的编辑态（草稿是副本，取消即丢弃）。
+func (a *App) beginEditLibAccount(accountID string) {
+	acc, ok := a.store.AccountByID(accountID)
+	if !ok {
+		return
+	}
+	a.accountLib.draft = a.draftOfAccount(*acc)
+	a.accountLib.refAdding = false
+}
+
+// cancelLibEdit 退出编辑态，丢弃草稿；在新建页取消时回到第一个账号
+// （没有任何账号时留在空表单上，等价于清空重填）。
+func (a *App) cancelLibEdit(id string) {
+	a.accountLib.draft = nil
+	a.accountLib.refAdding = false
+	if id == "new" {
+		if accounts := a.store.Accounts(); len(accounts) > 0 {
+			a.router.Replace(accountRoute(accounts[0].ID))
+		}
+	}
+}
+
+// saveLibAccount 保存全局页的编辑草稿；新建保存后切到该账号的详情页。
+func (a *App) saveLibAccount(id string) {
+	if a.accountLib.draft == nil {
+		return
+	}
+	acc, ok := a.saveAccountDraft(*a.accountLib.draft, "")
+	if !ok {
+		return
+	}
+	a.accountLib.draft, a.accountLib.refAdding = nil, false
+	if id == "new" {
+		a.router.Replace(accountRoute(acc.ID))
+	}
+}
+
+// askDeleteLibAccount 二次确认后删除账号；文案说明被引用的项目数与钥匙串清理。
+func (a *App) askDeleteLibAccount(accountID string) {
+	acc, ok := a.store.AccountByID(accountID)
+	if !ok {
+		return
+	}
+	message := "确定删除账号「" + acc.Name + "」吗？"
+	if n := a.store.AccountRefCount(accountID); n > 0 {
+		message += fmt.Sprintf("它被 %d 个项目引用，这些引用会一并移除。", n)
+	}
+	if n := len(acc.Credentials); n > 0 {
+		message += fmt.Sprintf("它的 %d 条凭据密码会一并从钥匙串删除。", n)
+	}
+	a.askConfirm("删除账号", message, "删除", func() {
+		a.deleteLibAccount(accountID)
+	})
+}
+
+// deleteLibAccount 从全局库删除账号（所有项目里的引用由 store 一并清理），
+// 同步清理凭据的钥匙串项；正在查看这个账号时回到账号模块的落地页。
+func (a *App) deleteLibAccount(accountID string) {
+	acc, ok := a.store.AccountByID(accountID)
+	if !ok {
+		return
+	}
+	name, creds := acc.Name, slices.Clone(acc.Credentials)
+	if !a.store.RemoveAccount(accountID) {
+		return
+	}
+	if a.accountLib.draft != nil && a.accountLib.draft.ID == accountID {
+		a.accountLib.draft = nil
+	}
+	a.persist()
+	refs := make([]string, 0, len(creds))
+	for _, cred := range creds {
+		refs = append(refs, cred.SecretRefName())
+	}
+	a.deleteSecrets(refs)
+	a.notify("已删除账号：" + name)
+	if a.currentAccountID() == accountID {
+		a.router.Replace(a.defaultModulePath(moduleAccounts))
+	}
+}

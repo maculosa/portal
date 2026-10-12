@@ -1,0 +1,101 @@
+package shell
+
+import (
+	"fmt"
+	"os"
+	"path/filepath"
+	"time"
+
+	"portal/store"
+)
+
+// exportKind 描述设置页的一个导出入口（服务器 / 账号）：静态文案、当前条目数
+// 与构建函数；两行共用同一套渲染与导出流程。
+type exportKind struct {
+	rowLabel   string // 行首标签，如「服务器」
+	title      string // 对话框标题与提示里的类别名，如「导出服务器」
+	filePrefix string // 默认文件名前缀，如 portal-servers
+	unit       string // 提示里的量词，如「台服务器」
+	countUnit  string // 条目数小字里的量词，如「台」
+	emptyMsg   string // 条目数为 0 时的提示（按钮禁用时的兜底）
+	secretWhat string // 含密码确认里对密码的称呼，如「服务器 SSH / 面板密码」
+	total      int    // 当前可导出的条目数（设置页行尾小字）
+	build      func(includeSecrets bool, lookup store.SecretLookup) (store.ExportResult, error)
+}
+
+// exportKinds 返回设置页两个导出入口（顺序即行序）。
+func (a *App) exportKinds() []exportKind {
+	return []exportKind{
+		{
+			rowLabel: "服务器", title: "导出服务器", filePrefix: "portal-servers",
+			unit: "台服务器", countUnit: "台", emptyMsg: "还没有服务器可导出",
+			secretWhat: "服务器 SSH / 面板密码",
+			total:      len(a.store.Servers()),
+			build:      a.store.ExportServers,
+		},
+		{
+			rowLabel: "账号", title: "导出账号", filePrefix: "portal-accounts",
+			unit: "个账号", countUnit: "个", emptyMsg: "还没有账号可导出",
+			secretWhat: "账号凭据密码",
+			total:      len(a.store.Accounts()),
+			build:      a.store.ExportAccounts,
+		},
+	}
+}
+
+// exportDefaultName 返回带当天日期的默认文件名，如 portal-servers-2026-10-12.json。
+func exportDefaultName(prefix string) string {
+	return prefix + "-" + time.Now().Format("2006-01-02") + ".json"
+}
+
+// secretLookup 把钥匙串适配成 store.SecretLookup（导出时的密码读取）。
+func (a *App) secretLookup() store.SecretLookup { return a.secrets.Get }
+
+// exportLibrary 执行一次导出：后台弹「另存为」对话框、构建 JSON、写文件，
+// 回主线程提示结果；用户取消保存则静默。含密码时先经二次确认。
+func (a *App) exportLibrary(kind exportKind, includeSecrets bool) {
+	if kind.total == 0 {
+		a.notify(kind.emptyMsg)
+		return
+	}
+	run := func() {
+		var saved string // 成功写入的文件名（完整路径太长，提示里只回显文件名）
+		var missing, count int
+		a.asyncRun(func() error {
+			path, err := a.fileSaver.SaveFile(kind.title, exportDefaultName(kind.filePrefix))
+			if err != nil || path == "" {
+				return err
+			}
+			res, err := kind.build(includeSecrets, a.secretLookup())
+			if err != nil {
+				return err
+			}
+			// 导出文件可能含明文密码，权限统一收紧为仅本人可读。
+			if err := os.WriteFile(path, res.Data, 0o600); err != nil {
+				return err
+			}
+			saved, missing, count = filepath.Base(path), res.MissingSecrets, res.Count
+			return nil
+		}, func(err error) {
+			switch {
+			case err != nil:
+				a.notify("导出失败：" + err.Error())
+			case saved == "":
+				// 用户取消保存：静默
+			default:
+				msg := fmt.Sprintf("已导出 %d %s → %s", count, kind.unit, saved)
+				if missing > 0 {
+					msg += fmt.Sprintf("（%d 项密码未读到，已留空）", missing)
+				}
+				a.notify(msg)
+			}
+		})
+	}
+	if !includeSecrets {
+		run()
+		return
+	}
+	a.askConfirm("导出包含明文密码",
+		"导出文件会把"+kind.secretWhat+"以明文写入，请确认文件将保存在安全的位置。",
+		"继续导出", run)
+}

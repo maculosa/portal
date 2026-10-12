@@ -17,8 +17,9 @@ const defaultAccountPaneWidth = 240
 // accountLabelWidth 是详情清单里标签列的宽度（DIP）。
 const accountLabelWidth = 64
 
-// accountNotesWidth 是详情里凭据备注列的宽度（DIP）：固定宽度让各行的动作按钮纵向对齐。
-const accountNotesWidth = 220
+// accountNotesWidth 是详情里凭据备注列的宽度（DIP）：固定宽度让各行的动作按钮纵向对齐，
+// 又要让整行（账号 + 备注 + 两个复制按钮）在窄的详情面板里放得下。
+const accountNotesWidth = 180
 
 // accountServerNone 是服务器下拉里「不指定」选项的文本。
 const accountServerNone = "不指定"
@@ -27,24 +28,24 @@ const accountServerNone = "不指定"
 type accountState struct {
 	selected string        // 当前选中的账号 ID
 	edit     *accountDraft // 编辑态草稿；nil 表示详情态
+	refCand  bool          // 「引用已有账号」候选面板是否展开
 	list     ui.ListState  // 账号列表
 	listRow  int           // 列表选中行（每帧由 selected 推出）
 }
 
-// accountDraft 是账号表单的编辑草稿。
-// 账号 ID 在新建时就生成（服务器 / 子目录等字段随「保存」落盘）；
-// 凭据的密码只在内存里，随「保存」写入钥匙串。
+// accountDraft 是账号表单的编辑草稿（「账号管理」全局页与项目页签共用）。
+// 账号 ID 在新建时就生成；凭据的密码只在内存里，随「保存」写入钥匙串。
 type accountDraft struct {
 	ID   string // 稳定标识
 	Name string // 服务名（必填），如「前台」「宝塔」
 	URL  string // 域名或地址（可含协议）
-	// Credentials 是登录凭据草稿：凭据 ID 新建时就生成（钥匙串引用与它绑定）。
+	// Credentials 是登录凭据草稿：凭据 ID 新建时就生成（钥匙串引用与它绑定）；
+	// SecretRef 为迁移数据的旧引用名，原样保留。
 	Credentials []credentialDraft
-	// ServerID 是账号指向的项目引用服务器；空表示未指定。
+	// ServerID 是账号指向的全局服务器库服务器；空表示未指定。
 	ServerID string
 	// ServerLabel 是服务器下拉当前显示的选项文本（与 ServerID 联动）。
 	ServerLabel string
-	Dir         string // monorepo 子目录（相对项目根，空为项目根）
 	// serverMissing 记录进入编辑时指向的服务器已被移除（只用于提示，不落盘）；
 	// 此时 ServerID 已回落为空，保存即清掉这条悬空引用。
 	serverMissing bool
@@ -52,10 +53,11 @@ type accountDraft struct {
 
 // credentialDraft 是一条登录凭据的编辑草稿。
 type credentialDraft struct {
-	ID       string // 稳定标识（钥匙串引用名按它组成）
-	Account  string // 登录账号，可空
-	Notes    string // 一句话备注，如「仅后台使用」；可空，明文字段
-	Password string // 密码草稿：非空时随「保存」写入钥匙串
+	ID        string // 稳定标识（钥匙串引用名按它组成）
+	Account   string // 登录账号，可空
+	Notes     string // 一句话备注，如「仅后台使用」；可空，明文字段
+	Password  string // 密码草稿：非空时随「保存」写入钥匙串
+	SecretRef string // 迁移数据的旧钥匙串引用名；新凭据为空
 }
 
 // accountStateOf 返回项目的账号页状态，必要时创建。
@@ -76,13 +78,13 @@ func accountPaneWidth(s *store.Store) float32 {
 	return defaultAccountPaneWidth
 }
 
-// accountPage 构建项目页的「账号」页签：左侧账号列表，右侧详情或编辑表单。
+// accountPage 构建项目页的「账号」页签：左侧本项目引用的账号列表，右侧详情或编辑表单。
 // 与任务页一样自管滚动，外层不再套 Scroll。
 func (a *App) accountPage(c *ui.Context, p *store.Project) {
 	s := a.accountStateOf(p.ID)
 	a.accountShortcuts(c, p, s)
 	if s.selected == "" && len(p.Accounts) > 0 {
-		s.selected = p.Accounts[0].ID // 首次进入选中第一个账号，右侧直接可用
+		s.selected = p.Accounts[0].AccountID // 首次进入选中第一个账号，右侧直接可用
 	}
 	ui.Split(c, &a.accountPaneW,
 		func() { a.accountListPane(c, p, s) },
@@ -113,45 +115,60 @@ func (a *App) accountShortcuts(c *ui.Context, p *store.Project, s *accountState)
 	}
 }
 
-// accountListPane 构建左侧面板：账号列表与「＋ 新建账号」入口。
+// accountListPane 构建左侧面板：本项目引用的账号列表、新建与引用入口。
 // 快捷键提示统一显示在页签行右侧（见 shortcutHint），这里不再占两行。
 func (a *App) accountListPane(c *ui.Context, p *store.Project, s *accountState) {
 	t := c.Theme()
 	ui.Column(c).Fill().Gap(8).Padding(4, 10).Children(func() {
-		ui.Text(c, "本项目登记的账号").FontSize(12).TextColor(t.TextMuted)
+		ui.Text(c, "本项目引用的账号").FontSize(12).TextColor(t.TextMuted)
 		a.accountList(c, p, s)
-		ui.Row(c).Children(func() {
-			if ui.Button(c, "＋ 新建账号").Clicked() {
+		ui.Row(c).Gap(8).Children(func() {
+			if ui.Button(c, "＋ 新建账号 ⌘N").Label("＋ 新建账号").Clicked() {
 				a.beginCreateAccount(p.ID)
 			}
+			if ui.Button(c, "引用已有账号").Clicked() {
+				s.refCand = !s.refCand
+			}
 		})
+		if s.refCand {
+			a.accountCandidates(c, p, s)
+		}
 	})
 }
 
-// accountList 构建账号列表：服务名 + 域名，点选查看详情。
+// accountList 构建引用列表：解析全局账号库显示服务名 + 域名，点选查看详情。
 func (a *App) accountList(c *ui.Context, p *store.Project, s *accountState) {
 	t := c.Theme()
-	s.listRow = accountRowIndex(p.Accounts, s.selected)
+	s.listRow = refRowIndex(p.Accounts, s.selected)
 	s.list.Selected = &s.listRow
-	s.list.Key = func(i int) any { return p.Accounts[i].ID }
-	s.list.Label = func(i int) string { return p.Accounts[i].Name }
+	s.list.Key = func(i int) any { return p.Accounts[i].AccountID }
+	s.list.Label = func(i int) string { return a.refAccountName(p, i) }
 
 	list := ui.List(c, &s.list, len(p.Accounts), func(i int) {
-		a.accountRow(c, p.Accounts[i])
+		a.accountRefRow(c, p.Accounts[i])
 	}).Grow(1).Label("账号列表")
 	list.Children(func() {
 		if len(p.Accounts) == 0 {
-			ui.Text(c, "还没有登记账号，点「＋ 新建账号」添加").FontSize(12).TextColor(t.TextMuted).Padding(10)
+			ui.Text(c, "还没有引用账号，点「＋ 新建账号」或「引用已有账号」添加").FontSize(12).TextColor(t.TextMuted).Padding(10)
 		}
 	})
 	if list.Changed() && s.listRow >= 0 && s.listRow < len(p.Accounts) {
-		s.selected = p.Accounts[s.listRow].ID
+		s.selected = p.Accounts[s.listRow].AccountID
 	}
 }
 
-// accountRow 构建列表里的一行：服务名与域名（域名留空时显示灰色占位）。
-func (a *App) accountRow(c *ui.Context, acc store.Account) {
+// accountRefRow 构建列表里的一行：服务名与域名（域名留空时显示灰色占位）；
+// 账号已不存在（手改文件等）时显示危险占位行，可移除引用。
+func (a *App) accountRefRow(c *ui.Context, ref store.ProjectAccount) {
 	t := c.Theme()
+	acc, ok := a.store.AccountByID(ref.AccountID)
+	if !ok {
+		ui.Column(c).Gap(2).Padding(6, 8).Children(func() {
+			ui.Text(c, "已移除的账号").TextColor(t.Danger).SingleLine()
+			ui.Text(c, "引用已失效，可移除引用").FontSize(11).TextColor(t.TextMuted).SingleLine()
+		})
+		return
+	}
 	ui.Column(c).Gap(2).Padding(6, 8).Children(func() {
 		ui.Text(c, acc.Name).SingleLine()
 		value, missing := accountValue(acc.URL, "未填域名")
@@ -160,6 +177,71 @@ func (a *App) accountRow(c *ui.Context, acc store.Account) {
 			text.TextColor(t.TextMuted)
 		}
 	})
+}
+
+// refAccountName 返回引用在列表里的无障碍名：账号名；账号已移除时为占位名。
+func (a *App) refAccountName(p *store.Project, i int) string {
+	if acc, ok := a.store.AccountByID(p.Accounts[i].AccountID); ok {
+		return acc.Name
+	}
+	return "已移除的账号"
+}
+
+// refRowIndex 返回账号引用在列表里的行号；不在列表里时返回 -1。
+func refRowIndex(refs []store.ProjectAccount, accountID string) int {
+	if accountID == "" {
+		return -1
+	}
+	for i, ref := range refs {
+		if ref.AccountID == accountID {
+			return i
+		}
+	}
+	return -1
+}
+
+// accountCandidates 构建可引用的账号清单（全局库里未被本项目引用的），点击即加入引用。
+func (a *App) accountCandidates(c *ui.Context, p *store.Project, s *accountState) {
+	t := c.Theme()
+	cands := a.unreferencedAccounts(p)
+	ui.Column(c).Gap(4).Padding(8).Radius(8).Border(1, t.Border).Children(func() {
+		if len(cands) == 0 {
+			ui.Text(c, "全局账号库里没有更多可引用的账号").FontSize(12).TextColor(t.TextMuted)
+			return
+		}
+		ui.Text(c, "选择要引用的账号").FontSize(12).TextColor(t.TextMuted)
+		for _, acc := range cands {
+			if ui.Button(c, acc.Name).Label("引用 " + acc.Name).Clicked() {
+				a.addAccountRef(p.ID, acc.ID)
+				s.selected, s.refCand = acc.ID, false
+			}
+		}
+	})
+}
+
+// unreferencedAccounts 返回全局库里还没有被本项目引用的账号。
+func (a *App) unreferencedAccounts(p *store.Project) []store.Account {
+	var out []store.Account
+	for _, acc := range a.store.Accounts() {
+		if !slices.ContainsFunc(p.Accounts, func(r store.ProjectAccount) bool { return r.AccountID == acc.ID }) {
+			out = append(out, acc)
+		}
+	}
+	return out
+}
+
+// addAccountRef 让项目引用一个账号，成功后落盘并提示；失败返回空串。
+func (a *App) addAccountRef(projectID, accountID string) string {
+	name := accountID
+	if acc, ok := a.store.AccountByID(accountID); ok {
+		name = acc.Name
+	}
+	if !a.store.AddAccountRef(projectID, accountID) {
+		return ""
+	}
+	a.persist()
+	a.notify("已引用账号：" + name)
+	return name
 }
 
 // accountDetailPane 构建右侧面板：编辑态显示表单，否则显示账号详情；
@@ -171,42 +253,130 @@ func (a *App) accountDetailPane(c *ui.Context, p *store.Project, s *accountState
 			a.accountEditForm(c, p, s)
 			return
 		}
-		acc, ok := accountByID(p, s.selected)
+		acc, ref, ok := a.projectAccount(p, s.selected)
 		if !ok {
+			if ref, hasRef := projectAccountRef(p, s.selected); hasRef {
+				// 账号已被删除（手改文件等）：给出移除失效引用的入口。
+				ui.Text(c, "这个引用指向的账号已不存在").FontSize(13).TextColor(t.Danger)
+				ui.Text(c, "移除引用即可清掉这条失效条目，账号本身在「账号管理」里维护").FontSize(11).TextColor(t.TextMuted)
+				if ui.Button(c, "移除引用").Clicked() {
+					a.removeAccountRef(p.ID, ref.AccountID, "已移除的账号")
+				}
+				return
+			}
 			ui.Text(c, "点左侧选择账号，查看详情").FontSize(12).TextColor(t.TextMuted)
 			return
 		}
-		a.accountDetail(c, p, acc)
+		a.projectAccountDetail(c, p, acc, ref)
 	})
 }
 
-// accountDetail 构建账号详情：名称、定义式清单、凭据清单与动作行。
-func (a *App) accountDetail(c *ui.Context, p *store.Project, acc store.Account) {
+// projectAccount 把项目里的一个引用解析成账号与引用本身；账号已移除时返回 false。
+func (a *App) projectAccount(p *store.Project, accountID string) (store.Account, store.ProjectAccount, bool) {
+	ref, ok := projectAccountRef(p, accountID)
+	if !ok {
+		return store.Account{}, store.ProjectAccount{}, false
+	}
+	acc, ok := a.store.AccountByID(accountID)
+	if !ok {
+		return store.Account{}, store.ProjectAccount{}, false
+	}
+	return *acc, ref, true
+}
+
+// projectAccountRef 返回项目里指定账号的引用；未引用时返回 false。
+func projectAccountRef(p *store.Project, accountID string) (store.ProjectAccount, bool) {
+	for _, ref := range p.Accounts {
+		if ref.AccountID == accountID {
+			return ref, true
+		}
+	}
+	return store.ProjectAccount{}, false
+}
+
+// projectAccountDetail 构建项目里的账号详情：名称、定义式清单（含本项目的子目录）、
+// 凭据清单与动作行；动作是「编辑」与「移除引用」，删除账号只在账号管理页。
+func (a *App) projectAccountDetail(c *ui.Context, p *store.Project, acc store.Account, ref store.ProjectAccount) {
 	ui.Column(c).Gap(10).Children(func() {
 		ui.Text(c, acc.Name).FontSize(15).Bold().SingleLine()
 		ui.Column(c).Gap(6).Children(func() {
 			accountField(c, "域名", acc.URL, "未填域名")
 			a.accountServerRow(c, acc)
-			accountField(c, "子目录", acc.Dir, "项目根")
+			a.accountRefDirRow(c, p.ID, acc.ID)
 		})
-		a.accountCredentialsBlock(c, p, acc)
+		a.accountCredentialsBlock(c, acc)
 		ui.Row(c).Gap(8).Children(func() {
 			if ui.Button(c, "打开域名").Disabled(strings.TrimSpace(acc.URL) == "").Clicked() {
 				a.openIn(core.KindURL, normalizeAddr(acc.URL))
 			}
-			if ui.Button(c, "编辑").Clicked() {
+			if ui.Button(c, "编辑 ⌘E").Label("编辑").Clicked() {
 				a.beginEditAccount(p.ID, acc.ID)
 			}
-			if ui.Button(c, "删除账号…").TextColor(c.Theme().Danger).Clicked() {
-				a.askDeleteAccount(p.ID, acc.ID)
+			if ui.Button(c, removeAccountRefLabel(ref)).Label("移除引用").Clicked() {
+				a.askRemoveAccountRef(p.ID, acc, ref)
 			}
 		})
 	})
 }
 
+// accountRefDirRow 构建「子目录」行：直接绑定项目引用上的字段，改动即落盘
+// （与服务器页的「项目远端目录」同一做法）。
+func (a *App) accountRefDirRow(c *ui.Context, projectID, accountID string) {
+	ref, ok := a.store.AccountRef(projectID, accountID)
+	if !ok {
+		accountField(c, "子目录", "", "项目根")
+		return
+	}
+	ui.Row(c).Gap(10).AlignItems(ui.Center).Children(func() {
+		ui.Text(c, "子目录").FontSize(12).TextColor(c.Theme().TextMuted).Width(accountLabelWidth).Shrink(0)
+		input := ui.TextInput(c, &ref.Dir).Placeholder("如 apps/admin").
+			Label("账号子目录").Font("monospace").Width(300)
+		if input.Changed() {
+			a.persist()
+		}
+		fieldHint(c, "相对项目根，留空为项目根")
+	})
+}
+
+// removeAccountRefLabel 返回「移除引用」按钮的文案：引用上已有子目录时带省略号，
+// 表示点击会先弹确认（子目录配置会随引用一并丢弃）。
+func removeAccountRefLabel(ref store.ProjectAccount) string {
+	if strings.TrimSpace(ref.Dir) != "" {
+		return "移除引用…"
+	}
+	return "移除引用"
+}
+
+// askRemoveAccountRef 移除项目对账号的引用；引用上带子目录时先确认。
+func (a *App) askRemoveAccountRef(projectID string, acc store.Account, ref store.ProjectAccount) {
+	if strings.TrimSpace(ref.Dir) != "" {
+		a.askConfirm("移除引用", "「"+acc.Name+"」在本项目还有子目录配置（"+ref.Dir+"），移除引用会一并丢弃。", "移除", func() {
+			a.removeAccountRef(projectID, acc.ID, acc.Name)
+		})
+		return
+	}
+	a.removeAccountRef(projectID, acc.ID, acc.Name)
+}
+
+// removeAccountRef 去掉项目对账号的引用并复位相关状态；name 用于提示文案。
+func (a *App) removeAccountRef(projectID, accountID, name string) {
+	if !a.store.RemoveAccountRef(projectID, accountID) {
+		return
+	}
+	a.persist()
+	s := a.accountStateOf(projectID)
+	if s.selected == accountID {
+		s.selected = ""
+	}
+	if s.edit != nil && s.edit.ID == accountID {
+		s.edit = nil
+	}
+	a.notify("已移除引用：" + name)
+}
+
 // accountCredentialsBlock 构建详情里的凭据清单：每行账号、（可选）灰色备注与
 // 「复制账号 / 复制密码」；没有任何凭据时显示灰字占位。
-func (a *App) accountCredentialsBlock(c *ui.Context, p *store.Project, acc store.Account) {
+func (a *App) accountCredentialsBlock(c *ui.Context, acc store.Account) {
 	t := c.Theme()
 	ui.Column(c).Gap(6).Children(func() {
 		ui.Row(c).Gap(8).Children(func() {
@@ -237,7 +407,7 @@ func (a *App) accountCredentialsBlock(c *ui.Context, p *store.Project, acc store
 				}
 				if ui.Button(c, "复制密码").Label("复制密码 " + name).
 					Disabled(!a.secrets.Available()).Clicked() {
-					a.copySecret(c, credentialSecretRef(p.ID, cred.ID), accountCredentialWhat(acc.Name, cred.Account, i))
+					a.copySecret(c, cred.SecretRefName(), accountCredentialWhat(acc.Name, cred.Account, i))
 				}
 			})
 		}
@@ -286,58 +456,54 @@ func accountValue(value, placeholder string) (string, bool) {
 	return value, false
 }
 
-// accountEditForm 构建编辑表单：服务名、域名、凭据、服务器与子目录，
-// 以及保存 / 删除 / 取消；新建的草稿没有删除。
+// accountEditForm 构建项目页签的编辑表单：共用字段 + 保存 / 取消。
+// 删除账号只在「账号管理」页；这里从草稿去掉引用用详情里的「移除引用」。
 func (a *App) accountEditForm(c *ui.Context, p *store.Project, s *accountState) {
-	t := c.Theme()
 	draft := s.edit
-	_, editing := accountByID(p, draft.ID)
+	_, editing := a.store.AccountByID(draft.ID)
+	title := "新建账号"
+	if editing {
+		title = "编辑账号"
+	}
 	ui.Column(c).Fill().Gap(12).Children(func() {
-		title := "新建账号"
-		if editing {
-			title = "编辑账号"
-		}
 		ui.Text(c, title).FontSize(15).Bold()
-		ui.Form(c, func() {
-			ui.Field(c, "服务名", func() {
-				ui.TextInput(c, &draft.Name).Placeholder("如「前台」「宝塔」").
-					Label("账号服务名").Width(360)
-			})
-			ui.Field(c, "域名", func() {
-				ui.TextInput(c, &draft.URL).Placeholder("如 https://admin.example.com").
-					Label("账号域名").Font("monospace").Width(420)
-			})
-			ui.Field(c, "凭据", func() {
-				a.accountCredentialsEditor(c, p, draft, editing)
-			})
-			ui.Field(c, "服务器", func() {
-				a.accountServerSelect(c, p, draft)
-			})
-			ui.Field(c, "子目录", func() {
-				ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
-					ui.TextInput(c, &draft.Dir).Placeholder("如 apps/admin").
-						Label("账号子目录").Font("monospace").Width(360)
-					fieldHint(c, "monorepo 子目录，相对项目根，留空为项目根")
-				})
-			})
-		})
+		a.accountFormFields(c, draft, editing)
 		ui.Row(c).Gap(8).Children(func() {
-			if ui.PrimaryButton(c, "保存").Clicked() {
+			// 动作行加固定 Key：邻帧布局/字号测量的微小变化不应让点击身份漂移。
+			if ui.PrimaryButton(c, "保存 ⌘S").Label("保存").Key("account-save").Clicked() {
 				a.saveAccount(p.ID)
 			}
-			if editing && ui.Button(c, "删除账号…").TextColor(t.Danger).Clicked() {
-				a.askDeleteAccount(p.ID, draft.ID)
-			}
-			if ui.Button(c, "取消").Clicked() {
+			if ui.Button(c, "取消 Esc").Label("取消").Key("account-cancel").Clicked() {
 				a.cancelAccountEdit(p.ID)
 			}
 		})
 	})
 }
 
+// accountFormFields 构建账号表单字段：服务名、域名、凭据与服务器；两个入口共用。
+// editing 为真表示编辑已有账号（复制密码 / 清除可用，空行丢弃规则一致）。
+func (a *App) accountFormFields(c *ui.Context, d *accountDraft, editing bool) {
+	ui.Form(c, func() {
+		ui.Field(c, "服务名", func() {
+			ui.TextInput(c, &d.Name).Placeholder("如「前台」「宝塔」").
+				Label("账号服务名").Width(360)
+		})
+		ui.Field(c, "域名", func() {
+			ui.TextInput(c, &d.URL).Placeholder("如 https://admin.example.com").
+				Label("账号域名").Font("monospace").Width(420)
+		})
+		ui.Field(c, "凭据", func() {
+			a.accountCredentialsEditor(c, d, editing)
+		})
+		ui.Field(c, "服务器", func() {
+			a.accountServerSelect(c, d)
+		})
+	})
+}
+
 // accountCredentialsEditor 构建「凭据」编辑器：每条凭据两行——「账号 + 密码 + 移除」
 // 与「备注」；底部是「＋ 添加凭据」。移除只改草稿，「保存」后生效。
-func (a *App) accountCredentialsEditor(c *ui.Context, p *store.Project, d *accountDraft, editing bool) {
+func (a *App) accountCredentialsEditor(c *ui.Context, d *accountDraft, editing bool) {
 	remove := -1
 	multi := len(d.Credentials) > 1 // 多条凭据时显示序号，区分「备注行」与下一条的「账号行」
 	ui.Column(c).Gap(6).Children(func() {
@@ -354,7 +520,7 @@ func (a *App) accountCredentialsEditor(c *ui.Context, p *store.Project, d *accou
 					// 新建尚未落盘时引用留空：钥匙串项要等首次保存后才存在，复制 / 清除不可用。
 					ref := ""
 					if editing {
-						ref = credentialSecretRef(p.ID, cred.ID)
+						ref = store.Credential{ID: cred.ID, SecretRef: cred.SecretRef}.SecretRefName()
 					}
 					a.passwordRow(c, &cred.Password, ref, accountCredentialWhat(d.Name, cred.Account, index))
 					if ui.Button(c, "移除").Label(fmt.Sprintf("移除凭据 %d", index+1)).Clicked() {
@@ -379,20 +545,10 @@ func (a *App) accountCredentialsEditor(c *ui.Context, p *store.Project, d *accou
 	})
 }
 
-// accountServerSelect 构建服务器下拉：从本项目已引用的服务器里选（首项「不指定」）；
-// 项目没有引用时改为提示与前往「服务器」页签的入口。
-func (a *App) accountServerSelect(c *ui.Context, p *store.Project, d *accountDraft) {
+// accountServerSelect 构建服务器下拉：从全局服务器库里选（首项「不指定」）。
+func (a *App) accountServerSelect(c *ui.Context, d *accountDraft) {
 	t := c.Theme()
-	labels, ids := a.accountServerOptions(p)
-	if len(labels) == 1 {
-		ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
-			ui.Text(c, "本项目还没有引用服务器，先到「服务器」页签引用一台").FontSize(12).TextColor(t.TextMuted)
-			if ui.Button(c, "去「服务器」页签").Clicked() {
-				a.router.Push(projectRoute(p.ID, tabNames[4]))
-			}
-		})
-		return
-	}
+	labels, ids := a.accountServerOptions()
 	ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
 		sel := ui.Select(c, &d.ServerLabel, labels).Label("账号服务器").Width(240)
 		if sel.Changed() {
@@ -400,7 +556,7 @@ func (a *App) accountServerSelect(c *ui.Context, p *store.Project, d *accountDra
 				d.ServerID = ids[i]
 			}
 		}
-		fieldHint(c, "指向本项目引用的服务器")
+		fieldHint(c, "指向全局服务器库里的服务器")
 	})
 	if d.serverMissing {
 		ui.Text(c, "原服务器已移除，已重置为「不指定」").FontSize(11).TextColor(t.Warning)
@@ -408,15 +564,11 @@ func (a *App) accountServerSelect(c *ui.Context, p *store.Project, d *accountDra
 }
 
 // accountServerOptions 返回服务器下拉的选项与对应 ID：首项是「不指定」，
-// 之后是本项目已引用的服务器（引用已失效的服务器不进选项）。
+// 之后是全局服务器库里的全部服务器（含未被任何项目引用的）。
 // 同名服务器在回映射时取先出现的匹配（显示名与代码互为映射，与面板类型同一做法）。
-func (a *App) accountServerOptions(p *store.Project) (labels, ids []string) {
+func (a *App) accountServerOptions() (labels, ids []string) {
 	labels, ids = []string{accountServerNone}, []string{""}
-	for _, ref := range p.Servers {
-		srv, ok := a.store.ServerByID(ref.ServerID)
-		if !ok {
-			continue
-		}
+	for _, srv := range a.store.Servers() {
 		labels = append(labels, srv.Name)
 		ids = append(ids, srv.ID)
 	}
@@ -435,32 +587,38 @@ func (a *App) resolveAccountServer(serverID string) (id, label string, missing b
 	return "", accountServerNone, true
 }
 
-// beginCreateAccount 进入新建账号的编辑态：预置一行空白凭据。
-func (a *App) beginCreateAccount(projectID string) {
-	s := a.accountStateOf(projectID)
-	s.edit = &accountDraft{
+// newAccountDraft 返回一份新的账号草稿：新 ID 与一行空白凭据。
+func newAccountDraft() *accountDraft {
+	return &accountDraft{
 		ID: store.NewID(), ServerLabel: accountServerNone,
 		Credentials: []credentialDraft{{ID: store.NewID()}},
 	}
 }
 
-// beginEditAccount 进入已有账号的编辑态（草稿是副本，取消即丢弃）。
-func (a *App) beginEditAccount(projectID, accountID string) {
-	p, ok := a.store.ByID(projectID)
-	if !ok {
-		return
-	}
-	acc, ok := accountByID(p, accountID)
-	if !ok {
-		return
-	}
-	s := a.accountStateOf(projectID)
-	d := &accountDraft{ID: acc.ID, Name: acc.Name, URL: acc.URL, Dir: acc.Dir}
+// draftOfAccount 把已存账号转成编辑草稿（含迁移凭据的旧钥匙串引用名）。
+func (a *App) draftOfAccount(acc store.Account) *accountDraft {
+	d := &accountDraft{ID: acc.ID, Name: acc.Name, URL: acc.URL}
 	d.ServerID, d.ServerLabel, d.serverMissing = a.resolveAccountServer(acc.ServerID)
 	for _, cred := range acc.Credentials {
-		d.Credentials = append(d.Credentials, credentialDraft{ID: cred.ID, Account: cred.Account, Notes: cred.Notes})
+		d.Credentials = append(d.Credentials, credentialDraft{
+			ID: cred.ID, Account: cred.Account, Notes: cred.Notes, SecretRef: cred.SecretRef,
+		})
 	}
-	s.edit = d
+	return d
+}
+
+// beginCreateAccount 进入新建账号的编辑态（保存时自动引用本项目）。
+func (a *App) beginCreateAccount(projectID string) {
+	a.accountStateOf(projectID).edit = newAccountDraft()
+}
+
+// beginEditAccount 进入已有账号的编辑态（草稿是副本，取消即丢弃）。
+func (a *App) beginEditAccount(projectID, accountID string) {
+	acc, ok := a.store.AccountByID(accountID)
+	if !ok {
+		return
+	}
+	a.accountStateOf(projectID).edit = a.draftOfAccount(*acc)
 }
 
 // cancelAccountEdit 退出编辑态，丢弃草稿。
@@ -468,58 +626,66 @@ func (a *App) cancelAccountEdit(projectID string) {
 	a.accountStateOf(projectID).edit = nil
 }
 
-// saveAccount 保存编辑草稿（新建或更新）；服务名为空时拒绝。
-// 空白凭据行（账号与密码都为空）被丢弃；落盘后逐条把非空密码写入钥匙串，
-// 并从已存数据里消失的凭据一并清理其钥匙串项。失败不回滚字段，只给可读提示。
+// saveAccount 保存项目页签的编辑草稿到全局账号库；新建的账号自动被本项目引用。
 func (a *App) saveAccount(projectID string) {
 	s := a.accountStateOf(projectID)
 	if s.edit == nil {
 		return
 	}
-	draft := *s.edit
-	draft.Name = strings.TrimSpace(draft.Name)
-	draft.URL = strings.TrimSpace(draft.URL)
-	draft.Dir = strings.TrimSpace(draft.Dir)
-	if draft.Name == "" {
-		a.notify("服务名不能为空")
-		return
-	}
-	p, ok := a.store.ByID(projectID)
+	acc, ok := a.saveAccountDraft(*s.edit, projectID)
 	if !ok {
 		return
 	}
-	old, existed := accountByID(p, draft.ID)
-	acc := store.Account{ID: draft.ID, Name: draft.Name, URL: draft.URL, ServerID: draft.ServerID, Dir: draft.Dir}
-	for _, cred := range draft.Credentials {
-		account := strings.TrimSpace(cred.Account)
-		notes := strings.TrimSpace(cred.Notes)
-		// 行内账号与密码都为空即丢弃：只填了备注的空白行同样不保存。
+	s.selected, s.edit = acc.ID, nil
+}
+
+// buildAccountFromDraft 把编辑草稿转成待落盘的账号：行内账号与密码都为空即丢弃
+// （只填备注的空白行同样不保存）；凭据的 SecretRef 原样保留（迁移数据的旧引用名）。
+func buildAccountFromDraft(d accountDraft) store.Account {
+	acc := store.Account{ID: d.ID, Name: d.Name, URL: d.URL, ServerID: d.ServerID}
+	for _, cred := range d.Credentials {
+		account, notes := strings.TrimSpace(cred.Account), strings.TrimSpace(cred.Notes)
 		if account == "" && cred.Password == "" {
 			continue
 		}
-		acc.Credentials = append(acc.Credentials, store.Credential{ID: cred.ID, Account: account, Notes: notes})
+		acc.Credentials = append(acc.Credentials, store.Credential{
+			ID: cred.ID, Account: account, Notes: notes, SecretRef: cred.SecretRef,
+		})
 	}
-	saved := a.store.Update(projectID, func(p *store.Project) {
-		for i := range p.Accounts {
-			if p.Accounts[i].ID == acc.ID {
-				p.Accounts[i] = acc
-				return
-			}
-		}
-		p.Accounts = append(p.Accounts, acc)
-	})
-	if !saved {
-		return
+	return acc
+}
+
+// saveAccountDraft 把草稿落盘到全局账号库，并处理钥匙串写入与清理；服务名为空时拒绝。
+// ensureRefProject 非空时保证该项目引用这个账号（项目页新建时自动引用本项目）。
+// 返回保存后的账号与是否成功；失败不回滚字段，只给可读提示。
+func (a *App) saveAccountDraft(d accountDraft, ensureRefProject string) (store.Account, bool) {
+	d.Name = strings.TrimSpace(d.Name)
+	d.URL = strings.TrimSpace(d.URL)
+	if d.Name == "" {
+		a.notify("服务名不能为空")
+		return store.Account{}, false
+	}
+	acc := buildAccountFromDraft(d)
+
+	var old store.Account
+	existed := false
+	if cur, ok := a.store.AccountByID(acc.ID); ok {
+		old, existed = *cur, true // 先留一份旧值，供清理被移除凭据的钥匙串项
+		a.store.UpdateAccount(acc.ID, func(x *store.Account) { *x = acc })
+	} else {
+		a.store.AddAccount(acc)
+	}
+	if ensureRefProject != "" {
+		a.store.AddAccountRef(ensureRefProject, acc.ID)
 	}
 	a.persist()
-	s.selected, s.edit = acc.ID, nil
 
 	// 被移除的凭据：钥匙串项一并清理（失败只提示，不阻断保存）。
 	if existed {
 		var removed []string
 		for _, cred := range old.Credentials {
 			if !slices.ContainsFunc(acc.Credentials, func(n store.Credential) bool { return n.ID == cred.ID }) {
-				removed = append(removed, credentialSecretRef(projectID, cred.ID))
+				removed = append(removed, cred.SecretRefName())
 			}
 		}
 		a.deleteSecrets(removed)
@@ -527,94 +693,16 @@ func (a *App) saveAccount(projectID string) {
 
 	// 逐条写入非空密码（草稿已随保存丢弃，clear 为 nil）；失败时提示重新编辑保存。
 	var writes []secretWrite
-	for i, cred := range draft.Credentials {
+	for i, cred := range d.Credentials {
 		if cred.Password == "" {
 			continue
 		}
 		writes = append(writes, secretWrite{
-			ref:      credentialSecretRef(projectID, cred.ID),
+			ref:      store.Credential{ID: cred.ID, SecretRef: cred.SecretRef}.SecretRefName(),
 			password: cred.Password,
 			what:     accountCredentialWhat(acc.Name, cred.Account, i),
 		})
 	}
 	a.writeSecrets(writes, "已保存账号："+acc.Name, "；密码未保存，请重新编辑并保存")
-}
-
-// askDeleteAccount 二次确认后删除账号；文案说明凭据密码会一并从钥匙串清理。
-func (a *App) askDeleteAccount(projectID, accountID string) {
-	p, ok := a.store.ByID(projectID)
-	if !ok {
-		return
-	}
-	acc, ok := accountByID(p, accountID)
-	if !ok {
-		return
-	}
-	message := "确定删除账号「" + acc.Name + "」吗？"
-	if n := len(acc.Credentials); n > 0 {
-		message += fmt.Sprintf("它的 %d 条凭据密码会一并从钥匙串删除。", n)
-	}
-	a.askConfirm("删除账号", message, "删除", func() {
-		a.deleteAccount(projectID, accountID)
-	})
-}
-
-// deleteAccount 删除账号并复位相关状态；它全部凭据的钥匙串项一并清理（失败只提示）。
-func (a *App) deleteAccount(projectID, accountID string) {
-	p, ok := a.store.ByID(projectID)
-	if !ok {
-		return
-	}
-	acc, ok := accountByID(p, accountID)
-	if !ok {
-		return
-	}
-	removed := a.store.Update(projectID, func(p *store.Project) {
-		for i := range p.Accounts {
-			if p.Accounts[i].ID == accountID {
-				p.Accounts = append(p.Accounts[:i], p.Accounts[i+1:]...)
-				return
-			}
-		}
-	})
-	if !removed {
-		return
-	}
-	s := a.accountStateOf(projectID)
-	if s.selected == accountID {
-		s.selected = ""
-	}
-	if s.edit != nil && s.edit.ID == accountID {
-		s.edit = nil
-	}
-	a.persist()
-	refs := make([]string, 0, len(acc.Credentials))
-	for _, cred := range acc.Credentials {
-		refs = append(refs, credentialSecretRef(projectID, cred.ID))
-	}
-	a.deleteSecrets(refs)
-	a.notify("已删除账号：" + acc.Name)
-}
-
-// accountByID 返回项目里指定 ID 的账号。
-func accountByID(p *store.Project, id string) (store.Account, bool) {
-	for _, acc := range p.Accounts {
-		if acc.ID == id {
-			return acc, true
-		}
-	}
-	return store.Account{}, false
-}
-
-// accountRowIndex 返回选中账号在列表里的行号；不在列表里时返回 -1。
-func accountRowIndex(accounts []store.Account, id string) int {
-	if id == "" {
-		return -1
-	}
-	for i, acc := range accounts {
-		if acc.ID == id {
-			return i
-		}
-	}
-	return -1
+	return acc, true
 }

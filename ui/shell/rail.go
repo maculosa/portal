@@ -10,6 +10,8 @@ import (
 const (
 	moduleProjects = "projects"
 	moduleServers  = "servers"
+	moduleAccounts = "accounts"
+	moduleSettings = "settings"
 )
 
 // navModule 是图标栏里的一个模块项。
@@ -29,12 +31,30 @@ var (
 		`<rect x="3.6" y="12.8" width="16.8" height="6.6" rx="1.9" fill="none" stroke="currentColor" stroke-width="1.7"/>` +
 		`<circle cx="7.3" cy="7.9" r="1" fill="currentColor"/><circle cx="7.3" cy="16.1" r="1" fill="currentColor"/>` +
 		`</svg>`))
+	personIcon = ui.MustParseSVG([]byte(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="24" height="24">` +
+		`<circle cx="12" cy="8.4" r="3.6" fill="none" stroke="currentColor" stroke-width="1.7"/>` +
+		`<path d="M5.2 19.6c1.2-3.2 3.7-5 6.8-5s5.6 1.8 6.8 5" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/>` +
+		`</svg>`))
+	// 齿轮：8 齿（齿根圆弧相连）+ 中心圆环；齿形轮廓坐标由脚本按齿数算出。
+	gearIcon = ui.MustParseSVG([]byte(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="24" height="24">` +
+		`<path d="M 9.98 5.19 L 10.20 2.27 L 13.80 2.27 L 14.02 5.19 A 7.1 7.1 0 0 1 15.39 5.76` +
+		` L 17.61 3.84 L 20.16 6.39 L 18.24 8.61 A 7.1 7.1 0 0 1 18.81 9.98` +
+		` L 21.73 10.20 L 21.73 13.80 L 18.81 14.02 A 7.1 7.1 0 0 1 18.24 15.39` +
+		` L 20.16 17.61 L 17.61 20.16 L 15.39 18.24 A 7.1 7.1 0 0 1 14.02 18.81` +
+		` L 13.80 21.73 L 10.20 21.73 L 9.98 18.81 A 7.1 7.1 0 0 1 8.61 18.24` +
+		` L 6.39 20.16 L 3.84 17.61 L 5.76 15.39 A 7.1 7.1 0 0 1 5.19 14.02` +
+		` L 2.27 13.80 L 2.27 10.20 L 5.19 9.98 A 7.1 7.1 0 0 1 5.76 8.61` +
+		` L 3.84 6.39 L 6.39 3.84 L 8.61 5.76 A 7.1 7.1 0 0 1 9.98 5.19 Z" fill="none" stroke="currentColor" stroke-width="1.7"/>` +
+		`<circle cx="12" cy="12" r="3.1" fill="none" stroke="currentColor" stroke-width="1.7"/>` +
+		`</svg>`))
 )
 
 // navModules 是图标栏的模块表：新增模块在这里加一项，并配一个侧栏构建函数与路由分支。
 var navModules = []navModule{
 	{id: moduleProjects, label: "项目", icon: folderIcon},
 	{id: moduleServers, label: "服务器", icon: serverIcon},
+	{id: moduleAccounts, label: "账号", icon: personIcon},
+	{id: moduleSettings, label: "设置", icon: gearIcon},
 }
 
 // moduleOf 返回路由所属的模块；不属于任何模块（欢迎页、未知路径）时返回空串。
@@ -44,6 +64,10 @@ func moduleOf(path string) string {
 		return moduleProjects
 	case strings.HasPrefix(path, "/s/"):
 		return moduleServers
+	case strings.HasPrefix(path, pathAccounts):
+		return moduleAccounts
+	case strings.HasPrefix(path, pathSettings):
+		return moduleSettings
 	}
 	return ""
 }
@@ -83,13 +107,23 @@ func (a *App) switchModule(id string) {
 }
 
 // defaultModulePath 返回模块没有记忆时的落地页：
-// 项目去最近打开的项目（没有项目回欢迎页），服务器去第一台服务器（没有服务器去新建页）。
+// 项目去最近打开的项目（没有项目回欢迎页），服务器去第一台服务器（没有服务器去新建页），
+// 账号去第一个账号（没有账号去新建页），设置去设置页。
 func (a *App) defaultModulePath(id string) string {
+	if id == moduleSettings {
+		return pathSettings
+	}
 	if id == moduleServers {
 		if servers := a.store.Servers(); len(servers) > 0 {
 			return serverRoute(servers[0].ID)
 		}
 		return serverNewRoute
+	}
+	if id == moduleAccounts {
+		if accounts := accountsInListOrder(a.store.Accounts()); len(accounts) > 0 {
+			return accountRoute(accounts[0].ID)
+		}
+		return accountNewRoute
 	}
 	return startPath(a.store)
 }

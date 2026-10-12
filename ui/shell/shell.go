@@ -25,6 +25,18 @@ const railWidth = 56
 // pathWelcome 是欢迎页的路由路径：没有选中项目时显示。
 const pathWelcome = "/"
 
+// pathSettings 是设置页的路由。
+const pathSettings = "/settings"
+
+// pathAccounts 是「账号管理」模块的路由前缀。
+const pathAccounts = "/accounts"
+
+// accountNewRoute 是新建账号的路由路径（与 /accounts/{id} 共用处理分支）。
+const accountNewRoute = pathAccounts + "/new"
+
+// accountRoute 返回账号管理页里某个账号的路由路径。
+func accountRoute(id string) string { return pathAccounts + "/" + id }
+
 // tabNames 与 tabLabels 一一对应：项目页的页签路由名与显示名。
 var (
 	tabNames  = []string{"overview", "tasks", "git", "docs", "servers", "accounts"}
@@ -57,6 +69,8 @@ type App struct {
 
 	query           string                   // 项目侧栏搜索词
 	serverQuery     string                   // 服务器侧栏搜索词
+	accountQuery    string                   // 账号模块侧栏搜索词
+	accountLib      accountLibState          // 「账号管理」模块的会话状态
 	collapsedGroups map[string]bool          // 项目侧栏分组的折叠状态（会话级，按分组标题记）
 	module          string                   // 粘性模块：路由不属于任何模块（如欢迎页）时沿用
 	modulePaths     map[string]string        // 模块 → 上次停留的路由，供切换模块时回到原处
@@ -74,6 +88,8 @@ type App struct {
 	docStates       map[string]*docsState    // 项目 ID → 文档页状态
 	remoteStates    map[string]*remoteState  // 项目 ID → 服务器页状态
 	accountStates   map[string]*accountState // 项目 ID → 账号页状态
+	termApps        []core.AppChoice         // 探测到的终端候选（设置页与默认解析共用）
+	editorApps      []core.AppChoice         // 探测到的编辑器候选
 	remoteTests     map[string]*remoteTest   // 服务器 ID → 最近一次连接测试（只在内存里）
 	pending         string                   // 待显示的一次性提示，下一帧作为 toast 显示
 	windowTitle     string                   // 最近一次设置到窗口标题栏的文案（相同值不重复设置）
@@ -81,6 +97,11 @@ type App struct {
 	notes           notesDraft               // 备注编辑状态
 	serverDraft     *serverDraft             // 全局服务器页的表单草稿；nil 表示按已存数据装载
 	confirm         confirmFunc              // 二次确认（测试注入以避免弹出真实对话框）
+	fileSaver       fileSaver                // 导出文件的保存位置选择（测试注入以避免弹出真实对话框）
+
+	// 设置页「导出」分区里两个「包含密码」开关：会话级、默认关、不持久化。
+	exportServersSecrets  bool
+	exportAccountsSecrets bool
 }
 
 // notesDraft 是备注编辑区的状态。
@@ -105,6 +126,9 @@ type config struct {
 	secrets     core.SecretStore
 	sync        core.SyncEngine
 	confirm     confirmFunc
+	fileSaver   fileSaver
+	terms       []core.AppChoice // 终端候选；测试注入固定列表，缺省时真实探测
+	editors     []core.AppChoice // 编辑器候选；同上
 }
 
 // New 加载 dir 下的数据并组装应用（生产入口）。
@@ -122,8 +146,23 @@ func newApp(s *store.Store, cfg config) *App {
 	if cfg.picker == nil {
 		cfg.picker = &dialogPicker{}
 	}
+	if cfg.fileSaver == nil {
+		cfg.fileSaver = &dialogSaver{}
+	}
+	// 应用候选：缺省时真实探测一次（供默认选择与界面选择器共用）。
+	if cfg.terms == nil || cfg.editors == nil {
+		terms, editors := core.DetectApps()
+		if cfg.terms == nil {
+			cfg.terms = terms
+		}
+		if cfg.editors == nil {
+			cfg.editors = editors
+		}
+	}
+	// 选择解析：每次打开时读最新设置并解析，切换应用后立即生效。
+	chooser := appChooser{settings: s.Settings, terms: cfg.terms, editors: cfg.editors}
 	if cfg.opener == nil {
-		cfg.opener = core.NewOpener(s.Settings().Editor)
+		cfg.opener = core.NewOpener(chooser)
 	}
 	if cfg.prober == nil {
 		cfg.prober = core.NewProber()
@@ -141,7 +180,7 @@ func newApp(s *store.Store, cfg config) *App {
 		cfg.remote = core.NewRemote()
 	}
 	if cfg.sshTerminal == nil {
-		cfg.sshTerminal = core.NewSSHTerminal()
+		cfg.sshTerminal = core.NewSSHTerminal(chooser)
 	}
 	if cfg.secrets == nil {
 		cfg.secrets = core.NewSecrets()
@@ -163,6 +202,7 @@ func newApp(s *store.Store, cfg config) *App {
 		secrets:         cfg.secrets,
 		sync:            cfg.sync,
 		confirm:         cfg.confirm,
+		fileSaver:       cfg.fileSaver,
 		gitPaneW:        gitPaneWidth(s),
 		taskPaneW:       taskPaneWidth(s),
 		docPaneW:        docPaneWidth(s),
@@ -179,6 +219,8 @@ func newApp(s *store.Store, cfg config) *App {
 		docStates:       map[string]*docsState{},
 		remoteStates:    map[string]*remoteState{},
 		accountStates:   map[string]*accountState{},
+		termApps:        cfg.terms,
+		editorApps:      cfg.editors,
 		remoteTests:     map[string]*remoteTest{},
 		pending:         s.Warning(), // 启动期的非致命问题（如文件损坏已备份），首帧提示
 	}
@@ -189,6 +231,9 @@ func (a *App) SetWindow(w *mygo.Window) {
 	a.win = w
 	if p, ok := a.picker.(*dialogPicker); ok {
 		p.win = w
+	}
+	if s, ok := a.fileSaver.(*dialogSaver); ok {
+		s.win = w
 	}
 }
 
@@ -251,6 +296,15 @@ func (a *App) currentTab() string {
 func (a *App) currentServerID() string {
 	rest, ok := strings.CutPrefix(a.router.Path(), "/s/")
 	if !ok || rest == "" || strings.Contains(rest, "/") {
+		return ""
+	}
+	return rest
+}
+
+// currentAccountID 返回当前路由所在账号的 ID；不在账号详情页（新建、其它模块）时返回空串。
+func (a *App) currentAccountID() string {
+	rest, ok := strings.CutPrefix(a.router.Path(), pathAccounts+"/")
+	if !ok || rest == "" || rest == "new" || strings.Contains(rest, "/") {
 		return ""
 	}
 	return rest

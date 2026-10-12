@@ -384,7 +384,7 @@ func (a *App) sshRefFor(d *serverDraft) string {
 	if d.forID == "new" {
 		return ""
 	}
-	return sshSecretRef(d.forID)
+	return store.SSHSecretRef(d.forID)
 }
 
 // panelRefFor 返回面板草稿密码的钥匙串引用名；新建服务器尚未落盘时返回空串。
@@ -392,7 +392,7 @@ func (a *App) panelRefFor(d *serverDraft, p panelDraft) string {
 	if d.forID == "new" {
 		return ""
 	}
-	return panelSecretRef(d.forID, p.ID)
+	return store.PanelSecretRef(d.forID, p.ID)
 }
 
 // passwordRow 构建一行密码编辑：输入框 + 复制密码 + 清除密码（清除前二次确认）。
@@ -829,7 +829,7 @@ func (a *App) writeSecretUpdates(d *serverDraft, serverID string, removedPanels 
 	writes := make([]secretWrite, 0, len(d.Panels)+1)
 	if d.SSHPassword != "" {
 		writes = append(writes, secretWrite{
-			ref: sshSecretRef(serverID), password: d.SSHPassword, what: sshSecretWhat,
+			ref: store.SSHSecretRef(serverID), password: d.SSHPassword, what: sshSecretWhat,
 			clear: func() { d.SSHPassword = "" },
 		})
 	}
@@ -839,7 +839,7 @@ func (a *App) writeSecretUpdates(d *serverDraft, serverID string, removedPanels 
 			continue
 		}
 		writes = append(writes, secretWrite{
-			ref: panelSecretRef(serverID, p.ID), password: p.Password,
+			ref: store.PanelSecretRef(serverID, p.ID), password: p.Password,
 			what:  panelSecretWhat(*p),
 			clear: func() { p.Password = "" },
 		})
@@ -847,7 +847,7 @@ func (a *App) writeSecretUpdates(d *serverDraft, serverID string, removedPanels 
 	if len(removedPanels) > 0 {
 		refs := make([]string, 0, len(removedPanels))
 		for _, id := range removedPanels {
-			refs = append(refs, panelSecretRef(serverID, id))
+			refs = append(refs, store.PanelSecretRef(serverID, id))
 		}
 		a.deleteSecrets(refs)
 	}
@@ -919,9 +919,9 @@ func (a *App) removeServer(id string) {
 		return
 	}
 	// 删除记录前收集钥匙串引用：记录删掉后就找不到它的面板了。
-	refs := []string{sshSecretRef(id)}
+	refs := []string{store.SSHSecretRef(id)}
 	for _, p := range srv.Panels {
-		refs = append(refs, panelSecretRef(id, p.ID))
+		refs = append(refs, store.PanelSecretRef(id, p.ID))
 	}
 	if !a.store.RemoveServer(id) {
 		return

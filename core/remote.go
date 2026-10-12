@@ -36,21 +36,22 @@ type SSHTerminal interface {
 	OpenSSH(target RemoteTarget) error
 }
 
-// NewSSHTerminal 返回用 WezTerm 打开 ssh 会话的 SSHTerminal。
-func NewSSHTerminal() SSHTerminal { return &sshTerminal{launch: execStart} }
+// NewSSHTerminal 返回用当前选择的终端打开 ssh 会话的 SSHTerminal。
+func NewSSHTerminal(chooser AppChooser) SSHTerminal {
+	return &sshTerminal{launch: execStart, chooser: chooser}
+}
 
-// sshTerminal 是 SSHTerminal 的生产实现：wezterm start -- ssh ...
+// sshTerminal 是 SSHTerminal 的生产实现：按当前终端选择构造命令
+// （CLI 型如 wezterm start -- ssh …；iTerm2 与系统终端经 osascript）。
 type sshTerminal struct {
-	launch starter // 驻留程序的分离启动，生产为 execStart（说明见 open.go）
+	launch  starter    // 驻留程序的分离启动，生产为 execStart（说明见 open.go）
+	chooser AppChooser // 当前终端选择
 }
 
 // OpenSSH 见 SSHTerminal 接口说明。
 func (t *sshTerminal) OpenSSH(target RemoteTarget) error {
-	argv := []string{"start", "--", "ssh"}
-	if target.Port > 0 {
-		argv = append(argv, "-p", strconv.Itoa(target.Port))
-	}
-	return t.launch("wezterm", append(argv, sshHost(target))...)
+	name, argv := terminalSSHArgv(t.chooser.Terminal(), target)
+	return t.launch(name, argv...)
 }
 
 // remoteRunner 用 `ssh` 在远端执行命令；凭据完全交给系统 ssh（密钥、agent、config）。

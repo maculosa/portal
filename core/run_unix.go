@@ -63,13 +63,17 @@ func execArgv(argv []string, dir string, env []string,
 	}
 
 	s := &session{cmd: cmd, pgid: cmd.Process.Pid, done: make(chan struct{})}
+	// 读取协程：逐行投递；投递完成后关闭 readDone，供退出协程等待。
+	readDone := make(chan struct{})
 	go func() {
 		scanLines(pr, onLine)
 		_ = pr.Close()
+		close(readDone)
 	}()
 	go func() {
-		err := cmd.Wait() // 等到所有输出复制完成
-		_ = pw.Close()    // 让读取协程读到 EOF 后收尾
+		err := cmd.Wait() // 等到 os/exec 的输出复制完成（数据都已写进管道）
+		_ = pw.Close()    // 让读取协程读到 EOF
+		<-readDone        // 等最后几行都投递完，onExit 才可能晚于它们
 		code, stopped := exitResult(err, s.stopped.Load())
 		onExit(code, stopped)
 		close(s.done)

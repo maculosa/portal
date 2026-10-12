@@ -8,9 +8,13 @@ import (
 	"time"
 )
 
-// TestOpenCommands 验证三种打开方式构造出的命令与参数。
+// TestOpenCommands 验证三种打开方式按当前选择构造出的命令与参数。
 func TestOpenCommands(t *testing.T) {
 	const path = "/tmp/项目"
+	choose := chooserOf(
+		AppChoice{ID: "wezterm", Name: "WezTerm", bin: "wezterm"},
+		AppChoice{ID: "vscode", Name: "VS Code", bin: "code"},
+	)
 	cases := []struct {
 		kind OpenKind
 		want []string
@@ -23,7 +27,7 @@ func TestOpenCommands(t *testing.T) {
 		var got []string
 		record := func(name string, args ...string) { got = append([]string{name}, args...) }
 		o := &opener{
-			editor: "code",
+			chooser: choose,
 			run: func(_ context.Context, name string, args ...string) ([]byte, error) {
 				record(name, args...)
 				return nil, nil
@@ -42,11 +46,47 @@ func TestOpenCommands(t *testing.T) {
 	}
 }
 
+// TestOpenEditorAppVariant 验证 App 型编辑器经 open -a 打开文件。
+func TestOpenEditorAppVariant(t *testing.T) {
+	var got []string
+	o := &opener{
+		chooser: chooserOf(AppChoice{}, AppChoice{ID: "nova", Name: "Nova", app: "Nova"}),
+		run: func(_ context.Context, name string, args ...string) ([]byte, error) {
+			got = append([]string{name}, args...)
+			return nil, nil
+		},
+	}
+	if err := o.Open(KindEditor, "/tmp/a.md"); err != nil {
+		t.Fatalf("Open: %v", err)
+	}
+	if want := []string{"open", "-a", "Nova", "/tmp/a.md"}; !slices.Equal(got, want) {
+		t.Errorf("命令为 %v，期望 %v", got, want)
+	}
+}
+
+// TestOpenTerminalAppVariant 验证 App 型终端经 open -a 打开目录。
+func TestOpenTerminalAppVariant(t *testing.T) {
+	var got []string
+	o := &opener{
+		chooser: chooserOf(AppChoice{ID: "terminal", Name: "系统终端", app: "Terminal"}, AppChoice{}),
+		launch: func(name string, args ...string) error {
+			got = append([]string{name}, args...)
+			return nil
+		},
+	}
+	if err := o.Open(KindTerminal, "/tmp/x"); err != nil {
+		t.Fatalf("Open: %v", err)
+	}
+	if want := []string{"open", "-a", "Terminal", "/tmp/x"}; !slices.Equal(got, want) {
+		t.Errorf("命令为 %v，期望 %v", got, want)
+	}
+}
+
 // TestOpenURL 验证面板地址用系统默认浏览器打开。
 func TestOpenURL(t *testing.T) {
 	var got []string
 	o := &opener{
-		editor: "code",
+		chooser: chooserOf(AppChoice{bin: "wezterm"}, AppChoice{bin: "code"}),
 		run: func(_ context.Context, name string, args ...string) ([]byte, error) {
 			got = append([]string{name}, args...)
 			return nil, nil
@@ -61,11 +101,11 @@ func TestOpenURL(t *testing.T) {
 }
 
 // TestOpenTerminalIsDetached 验证终端用分离启动：不经过等待式执行，
-// 避免驻留的 wezterm 被超时杀掉、连带关闭刚打开的窗口。
+// 避免驻留的终端进程被超时杀掉、连带关闭刚打开的窗口。
 func TestOpenTerminalIsDetached(t *testing.T) {
 	var launched []string
 	o := &opener{
-		editor: "code",
+		chooser: chooserOf(AppChoice{ID: "wezterm", bin: "wezterm"}, AppChoice{}),
 		run: func(context.Context, string, ...string) ([]byte, error) {
 			t.Error("终端不应走等待式执行")
 			return nil, errors.New("不应调用")
@@ -101,7 +141,7 @@ func TestExecStartDoesNotWait(t *testing.T) {
 func TestOpenErrors(t *testing.T) {
 	boom := errors.New("boom")
 	o := &opener{
-		editor: "code",
+		chooser: chooserOf(AppChoice{bin: "wezterm"}, AppChoice{bin: "code"}),
 		run: func(context.Context, string, ...string) ([]byte, error) {
 			return nil, boom
 		},
@@ -115,15 +155,5 @@ func TestOpenErrors(t *testing.T) {
 	}
 	if err := o.Open("其它", "/tmp/x"); err == nil {
 		t.Error("未知打开方式应返回错误")
-	}
-}
-
-// TestNewOpenerEditor 验证编辑器命令的默认值与自定义值。
-func TestNewOpenerEditor(t *testing.T) {
-	if got := NewOpener("").(*opener).editor; got != "code" {
-		t.Errorf("空编辑器应回落为 code，得到 %q", got)
-	}
-	if got := NewOpener("cursor").(*opener).editor; got != "cursor" {
-		t.Errorf("自定义编辑器命令应生效，得到 %q", got)
 	}
 }

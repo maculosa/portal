@@ -17,21 +17,6 @@ const sshSecretWhat = "SSH 密码"
 // panelSecretWhat 返回面板密码在提示里的名字，如「宝塔面板的密码」。
 func panelSecretWhat(p panelDraft) string { return panelName(p) + "的密码" }
 
-// sshSecretRef 返回一台服务器 SSH 密码的钥匙串引用名。
-func sshSecretRef(serverID string) string { return "server:" + serverID + ":ssh" }
-
-// panelSecretRef 返回一个面板密码的钥匙串引用名。
-func panelSecretRef(serverID, panelID string) string {
-	return "server:" + serverID + ":panel:" + panelID
-}
-
-// credentialSecretRef 返回一条登录凭据密码的钥匙串引用名。
-// 引用名按凭据 ID 组成：旧数据迁移出的首条凭据沿用账号 ID，
-// 因此旧版本按「项目 + 账号」写入的密码在新模型下继续可用。
-func credentialSecretRef(projectID, credentialID string) string {
-	return "project:" + projectID + ":account:" + credentialID
-}
-
 // accountCredentialName 返回凭据在界面上的名字：登录账号，留空时用序号（「第 2 个账号」）。
 func accountCredentialName(accountName string, index int) string {
 	if name := strings.TrimSpace(accountName); name != "" {

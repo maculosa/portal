@@ -2,6 +2,7 @@ package shell
 
 import (
 	"slices"
+	"strings"
 	"testing"
 
 	"github.com/egoist/mygo/ui"
@@ -9,7 +10,16 @@ import (
 	"portal/store"
 )
 
+// seedAccounts 把账号装进全局账号库并让项目引用它们（保持传入顺序）。
+func seedAccounts(s *store.Store, projectID string, accounts ...store.Account) {
+	for _, acc := range accounts {
+		added := s.AddAccount(acc)
+		s.AddAccountRef(projectID, added.ID)
+	}
+}
+
 // accountsTestApp 构造带一个项目（与可选账号）的应用，并停在账号页签。
+// 传入的账号进全局账号库，并被项目引用。
 func accountsTestApp(t *testing.T, accounts ...store.Account) (*App, string) {
 	t.Helper()
 	app, s := testApp(t, config{})
@@ -17,9 +27,7 @@ func accountsTestApp(t *testing.T, accounts ...store.Account) (*App, string) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(accounts) > 0 {
-		s.Update(p.ID, func(p *store.Project) { p.Accounts = accounts })
-	}
+	seedAccounts(s, p.ID, accounts...)
 	app.router.Push(projectRoute(p.ID, tabNames[accountTabIndex]))
 	return app, p.ID
 }
@@ -43,17 +51,19 @@ func TestAccountTabNavigation(t *testing.T) {
 	if !tt.HasText("账号") {
 		t.Fatalf("页签栏应出现「账号」：%q", tt.Texts())
 	}
-	if err := tt.Click("账号"); err != nil {
-		t.Fatalf("点击账号页签：%v", err)
-	}
+	// 用 ⌘6 进入账号页签（页签文本与 rail 的「账号」同名，点击按树序会命中 rail）
+	tt.Key(ui.Cmd, ui.Key6)
 	if got, want := app.router.Path(), projectRoute(p.ID, tabNames[accountTabIndex]); got != want {
 		t.Errorf("路由为 %q，期望 %q", got, want)
 	}
-	if !tt.HasText("本项目登记的账号") || !tt.HasText("还没有登记账号，点「＋ 新建账号」添加") {
+	if !tt.HasText("本项目引用的账号") || !tt.HasText("还没有引用账号，点「＋ 新建账号」或「引用已有账号」添加") {
 		t.Errorf("账号页应显示空态：%q", tt.Texts())
 	}
-	if !tt.HasText("⌘N 新建 · ⌘E 编辑") || !tt.HasText("⌘S 保存 · Esc 取消") {
-		t.Errorf("左列应显示快捷键提示：%q", tt.Texts())
+	if !tt.HasText("＋ 新建账号 ⌘N") {
+		t.Errorf("新建按钮应标出快捷键：%q", tt.Texts())
+	}
+	if tt.HasText("⌘N 新建 · ⌘E 编辑") {
+		t.Errorf("不应再有页签行的集中提示（键已标在按钮上）：%q", tt.Texts())
 	}
 }
 
@@ -92,13 +102,18 @@ func TestAccountShortcuts(t *testing.T) {
 
 	// ⌘S：保存
 	tt.Key(ui.Cmd, ui.KeyS)
+	if len(app.store.Accounts()) != 2 || app.accountStateOf(pid).edit != nil {
+		t.Errorf("⌘S 应保存进全局库并退出编辑态：%+v", app.store.Accounts())
+	}
+	// 新建的账号自动被本项目引用
 	p, _ := app.store.ByID(pid)
-	if len(p.Accounts) != 2 || app.accountStateOf(pid).edit != nil {
-		t.Errorf("⌘S 应保存并退出编辑态：%+v", p.Accounts)
+	if len(p.Accounts) != 2 || p.Accounts[1].AccountID != s.selected {
+		t.Errorf("新建的账号应自动被本项目引用：%+v", p.Accounts)
 	}
 }
 
-// TestAccountCreateSave 验证新建账号：填写表单、保存并落盘。
+// TestAccountCreateSave 验证新建账号：填写表单、保存到全局库并自动引用本项目，
+// 「子目录」在详情里就地编辑并落盘。
 func TestAccountCreateSave(t *testing.T) {
 	app, pid := accountsTestApp(t)
 	tt := accountView(t, app)
@@ -117,7 +132,6 @@ func TestAccountCreateSave(t *testing.T) {
 		{"账号服务名", "前台"},
 		{"账号域名", "admin.example.com"},
 		{"凭据账号 1", "admin"},
-		{"账号子目录", "apps/admin"},
 	} {
 		if err := tt.Click(step.label); err != nil {
 			t.Fatalf("聚焦 %s：%v", step.label, err)
@@ -128,16 +142,20 @@ func TestAccountCreateSave(t *testing.T) {
 		t.Fatalf("点击保存：%v", err)
 	}
 
-	p, _ := app.store.ByID(pid)
-	if len(p.Accounts) != 1 {
-		t.Fatalf("应保存出 1 个账号：%+v", p.Accounts)
+	accs := app.store.Accounts()
+	if len(accs) != 1 {
+		t.Fatalf("应保存出 1 个账号：%+v", accs)
 	}
-	acc := p.Accounts[0]
-	if acc.ID == "" || acc.Name != "前台" || acc.URL != "admin.example.com" || acc.Dir != "apps/admin" {
+	acc := accs[0]
+	if acc.ID == "" || acc.Name != "前台" || acc.URL != "admin.example.com" {
 		t.Errorf("账号未按表单保存：%+v", acc)
 	}
 	if len(acc.Credentials) != 1 || acc.Credentials[0].Account != "admin" || acc.Credentials[0].ID == "" {
 		t.Errorf("凭据未按表单保存：%+v", acc.Credentials)
+	}
+	p, _ := app.store.ByID(pid)
+	if len(p.Accounts) != 1 || p.Accounts[0].AccountID != acc.ID {
+		t.Errorf("新建的账号应自动被本项目引用：%+v", p.Accounts)
 	}
 	s := app.accountStateOf(pid)
 	if s.edit != nil || s.selected != acc.ID {
@@ -145,6 +163,15 @@ func TestAccountCreateSave(t *testing.T) {
 	}
 	if !tt.HasText("已保存账号：前台") {
 		t.Errorf("保存后应提示：%q", tt.Texts())
+	}
+
+	// 详情里的「子目录」就地编辑：改动即落盘（本项目引用上）
+	if err := tt.Click("账号子目录"); err != nil {
+		t.Fatalf("聚焦子目录：%v", err)
+	}
+	tt.Type("apps/admin")
+	if ref, ok := app.store.AccountRef(pid, acc.ID); !ok || ref.Dir != "apps/admin" {
+		t.Errorf("子目录应写到项目引用上：%+v", ref)
 	}
 }
 
@@ -160,8 +187,8 @@ func TestAccountCreateValidation(t *testing.T) {
 		t.Fatalf("点击保存：%v", err)
 	}
 	p, _ := app.store.ByID(pid)
-	if len(p.Accounts) != 0 || !tt.HasText("服务名不能为空") {
-		t.Errorf("空服务名应被拒绝并提示：%+v %q", p.Accounts, tt.Texts())
+	if len(app.store.Accounts()) != 0 || len(p.Accounts) != 0 || !tt.HasText("服务名不能为空") {
+		t.Errorf("空服务名应被拒绝并提示：%+v %q", app.store.Accounts(), tt.Texts())
 	}
 }
 
@@ -172,8 +199,9 @@ func TestAccountEditAndCancel(t *testing.T) {
 	app, pid := accountsTestApp(t, acc)
 	tt := accountView(t, app)
 
-	// 详情态：清单、凭据与动作
-	for _, want := range []string{"前台", "域名", "https://admin.example.com", "子目录", "项目根",
+	// 详情态：清单（含本项目子目录）、凭据与动作
+	for _, want := range []string{"前台", "域名", "https://admin.example.com", "子目录",
+		"相对项目根，留空为项目根",
 		"凭据", "admin", "密码保存在 macOS 钥匙串", "编辑"} {
 		if !tt.HasText(want) {
 			t.Errorf("详情应显示 %q：%q", want, tt.Texts())
@@ -190,13 +218,13 @@ func TestAccountEditAndCancel(t *testing.T) {
 	if err := tt.Click("保存"); err != nil {
 		t.Fatalf("点击保存：%v", err)
 	}
-	p, _ := app.store.ByID(pid)
-	if len(p.Accounts) != 1 || p.Accounts[0].Name != "管理后台" {
-		t.Fatalf("编辑未保存：%+v", p.Accounts)
+	got, ok := app.store.AccountByID(acc.ID)
+	if !ok || got.Name != "管理后台" {
+		t.Fatalf("编辑未保存：%+v", got)
 	}
-	if p.Accounts[0].URL != "https://admin.example.com" ||
-		len(p.Accounts[0].Credentials) != 1 || p.Accounts[0].Credentials[0].Account != "admin" {
-		t.Errorf("未改动的字段应保留：%+v", p.Accounts[0])
+	if got.URL != "https://admin.example.com" ||
+		len(got.Credentials) != 1 || got.Credentials[0].Account != "admin" {
+		t.Errorf("未改动的字段应保留：%+v", got)
 	}
 
 	// 取消不落盘
@@ -207,102 +235,138 @@ func TestAccountEditAndCancel(t *testing.T) {
 	if err := tt.Click("取消"); err != nil {
 		t.Fatalf("点击取消：%v", err)
 	}
-	if got := p.Accounts[0].Credentials[0].Account; got != "admin" {
-		t.Errorf("取消后账号不应被改动：%+v", p.Accounts[0])
+	got, _ = app.store.AccountByID(acc.ID)
+	if got.Credentials[0].Account != "admin" {
+		t.Errorf("取消后账号不应被改动：%+v", got)
 	}
 	if app.accountStateOf(pid).edit != nil {
 		t.Error("取消后应退出编辑态")
 	}
 }
 
-// TestAccountDelete 验证删除账号前的二次确认（取消不删、确认才删），
-// 删除后复位选中与草稿状态，且清理全部凭据的钥匙串项。
-func TestAccountDelete(t *testing.T) {
-	cred1 := store.Credential{ID: store.NewID(), Account: "admin"}
-	cred2 := store.Credential{ID: store.NewID(), Account: "ops"}
-	secrets := &fakeSecrets{}
-	confirmed := false
-	app, s := testApp(t, config{secrets: secrets, confirm: func(string, string) bool { return confirmed }})
-	p, err := s.Add(mkProject(t, "demo"), "demo")
-	if err != nil {
-		t.Fatal(err)
-	}
-	acc := store.Account{ID: store.NewID(), Name: "前台", Credentials: []store.Credential{cred1, cred2}}
-	s.Update(p.ID, func(p *store.Project) { p.Accounts = []store.Account{acc} })
-	secrets.seed(credentialSecretRef(p.ID, cred1.ID), "pwd-1")
-	secrets.seed(credentialSecretRef(p.ID, cred2.ID), "pwd-2")
-	app.router.Push(projectRoute(p.ID, tabNames[accountTabIndex]))
-	tt := ui.NewTester(app.View, 1100, 720)
+// TestAccountRemoveRef 验证移除引用：引用上没有子目录时直接移除，账号仍在全局库。
+func TestAccountRemoveRef(t *testing.T) {
+	app, pid := accountsTestApp(t, store.Account{ID: store.NewID(), Name: "前台"})
+	tt := accountView(t, app)
 
-	if err := tt.Click("编辑"); err != nil {
-		t.Fatalf("点击编辑：%v", err)
+	if err := tt.Click("移除引用"); err != nil {
+		t.Fatalf("点击移除引用：%v", err)
 	}
-	// 两条凭据时每条带序号，避免「备注行」与下一条「账号行」串行
-	if !tt.HasText("凭据 1") || !tt.HasText("凭据 2") {
-		t.Fatalf("多条凭据应显示序号：%q", tt.Texts())
-	}
-	// 取消确认：账号保留、钥匙串不动
-	if err := tt.Click("删除账号…"); err != nil {
-		t.Fatalf("点击删除账号：%v", err)
-	}
-	if len(p.Accounts) != 1 {
-		t.Fatalf("取消确认后账号不应被删除：%+v", p.Accounts)
-	}
-	if len(secrets.deletes) != 0 {
-		t.Errorf("取消确认后不应清理钥匙串：%q", secrets.deletes)
-	}
-
-	// 确认删除
-	confirmed = true
-	if err := tt.Click("删除账号…"); err != nil {
-		t.Fatalf("再次点击删除账号：%v", err)
-	}
+	p, _ := app.store.ByID(pid)
 	if len(p.Accounts) != 0 {
-		t.Errorf("账号应被删除：%+v", p.Accounts)
+		t.Errorf("引用应被移除：%+v", p.Accounts)
 	}
-	s2 := app.accountStateOf(p.ID)
-	if s2.edit != nil || s2.selected != "" {
-		t.Errorf("删除后应复位状态：%+v", s2)
+	if len(app.store.Accounts()) != 1 {
+		t.Errorf("账号本身应保留在全局账号库：%+v", app.store.Accounts())
 	}
-	for _, id := range []string{cred1.ID, cred2.ID} {
-		if ref := credentialSecretRef(p.ID, id); !slices.Contains(secrets.deletes, ref) {
-			t.Errorf("删除账号应清理凭据钥匙串项 %q：%q", ref, secrets.deletes)
-		}
-	}
-	if !tt.HasText("已删除账号：前台") {
-		t.Errorf("删除后应提示：%q", tt.Texts())
+	if !tt.HasText("已移除引用：前台") {
+		t.Errorf("应提示已移除引用：%q", tt.Texts())
 	}
 }
 
-// TestAccountDetailDelete 验证详情页的动作行也能删除账号（带确认）。
-func TestAccountDetailDelete(t *testing.T) {
-	acc := store.Account{ID: store.NewID(), Name: "前台",
-		Credentials: []store.Credential{{ID: store.NewID(), Account: "admin"}}}
+// TestAccountRemoveRefConfirm 验证引用上带子目录时，移除引用先确认。
+func TestAccountRemoveRefConfirm(t *testing.T) {
+	acc := store.Account{ID: store.NewID(), Name: "前台"}
 	app, pid := accountsTestApp(t, acc)
+	if ref, ok := app.store.AccountRef(pid, acc.ID); ok {
+		ref.Dir = "apps/admin"
+	}
 	confirmed := false
 	app.confirm = func(string, string) bool { return confirmed }
 	tt := accountView(t, app)
 
-	if err := tt.Click("删除账号…"); err != nil {
-		t.Fatalf("点击删除账号：%v", err)
+	if !tt.HasText("移除引用…") {
+		t.Fatalf("带子目录时文案应带省略号：%q", tt.Texts())
+	}
+	// 取消确认：引用保留
+	if err := tt.Click("移除引用"); err != nil {
+		t.Fatalf("点击移除引用：%v", err)
 	}
 	p, _ := app.store.ByID(pid)
 	if len(p.Accounts) != 1 {
-		t.Fatalf("取消确认后账号应保留：%+v", p.Accounts)
+		t.Fatalf("取消确认后引用应保留：%+v", p.Accounts)
 	}
+	// 确认后移除
 	confirmed = true
-	if err := tt.Click("删除账号…"); err != nil {
-		t.Fatalf("再次点击删除账号：%v", err)
+	if err := tt.Click("移除引用"); err != nil {
+		t.Fatalf("再次点击移除引用：%v", err)
 	}
 	if p, _ = app.store.ByID(pid); len(p.Accounts) != 0 {
-		t.Errorf("确认后账号应被删除：%+v", p.Accounts)
+		t.Errorf("确认后引用应被移除：%+v", p.Accounts)
 	}
 }
 
-// TestAccountPasswordKeychain 验证密码随保存写入钥匙串、可复制、没有时可读提示、删除时清理。
+// TestAccountRefCandidates 验证「引用已有账号」：只列未被引用的账号，点击即引用。
+func TestAccountRefCandidates(t *testing.T) {
+	app, s := testApp(t, config{})
+	p, err := s.Add(mkProject(t, "demo"), "demo")
+	if err != nil {
+		t.Fatal(err)
+	}
+	used := s.AddAccount(store.Account{ID: store.NewID(), Name: "前台"})
+	free := s.AddAccount(store.Account{ID: store.NewID(), Name: "宝塔"})
+	s.AddAccountRef(p.ID, used.ID)
+	app.router.Push(projectRoute(p.ID, tabNames[accountTabIndex]))
+	tt := ui.NewTester(app.View, 1100, 720)
+
+	if err := tt.Click("引用已有账号"); err != nil {
+		t.Fatalf("展开候选面板：%v", err)
+	}
+	if !tt.HasText("选择要引用的账号") || !tt.HasText("引用 宝塔") {
+		t.Fatalf("面板应列出未被引用的账号：%q", tt.Texts())
+	}
+	if tt.HasText("引用 前台") {
+		t.Errorf("已引用的账号不应出现在候选里：%q", tt.Texts())
+	}
+	if err := tt.Click("引用 宝塔"); err != nil {
+		t.Fatalf("点击候选账号：%v", err)
+	}
+	if len(p.Accounts) != 2 || p.Accounts[1].AccountID != free.ID {
+		t.Errorf("应追加引用：%+v", p.Accounts)
+	}
+	if app.accountStateOf(p.ID).selected != free.ID {
+		t.Errorf("引用后应选中该账号：%+v", app.accountStateOf(p.ID))
+	}
+	if app.accountStateOf(p.ID).refCand {
+		t.Error("引用后候选面板应关闭")
+	}
+	if !tt.HasText("已引用账号：宝塔") {
+		t.Errorf("应提示引用成功：%q", tt.Texts())
+	}
+}
+
+// TestAccountRefMissing 验证引用指向的账号不存在时：列表显示占位行，详情可移除失效引用。
+func TestAccountRefMissing(t *testing.T) {
+	app, s := testApp(t, config{})
+	p, err := s.Add(mkProject(t, "demo"), "demo")
+	if err != nil {
+		t.Fatal(err)
+	}
+	s.Update(p.ID, func(p *store.Project) {
+		p.Accounts = []store.ProjectAccount{{AccountID: "gone"}}
+	})
+	app.router.Push(projectRoute(p.ID, tabNames[accountTabIndex]))
+	tt := ui.NewTester(app.View, 1100, 720)
+
+	if !tt.HasText("已移除的账号") || !tt.HasText("引用已失效，可移除引用") {
+		t.Fatalf("列表应显示失效占位行：%q", tt.Texts())
+	}
+	// 首次进入自动选中第一个引用：详情给出移除入口
+	if !tt.HasText("这个引用指向的账号已不存在") {
+		t.Fatalf("详情应提示账号不存在：%q", tt.Texts())
+	}
+	if err := tt.Click("移除引用"); err != nil {
+		t.Fatalf("点击移除引用：%v", err)
+	}
+	if p, _ = app.store.ByID(p.ID); len(p.Accounts) != 0 {
+		t.Errorf("失效引用应被移除：%+v", p.Accounts)
+	}
+}
+
+// TestAccountPasswordKeychain 验证密码随保存写入钥匙串、可复制。
 func TestAccountPasswordKeychain(t *testing.T) {
 	secrets := &fakeSecrets{}
-	app, s := testApp(t, config{secrets: secrets, confirm: func(string, string) bool { return true }})
+	app, s := testApp(t, config{secrets: secrets})
 	p, err := s.Add(mkProject(t, "demo"), "demo")
 	if err != nil {
 		t.Fatal(err)
@@ -329,10 +393,14 @@ func TestAccountPasswordKeychain(t *testing.T) {
 		t.Fatalf("点击保存：%v", err)
 	}
 
-	if len(p.Accounts) != 1 || len(p.Accounts[0].Credentials) != 1 {
-		t.Fatalf("应保存出 1 个账号与 1 条凭据：%+v", p.Accounts)
+	accs := app.store.Accounts()
+	if len(accs) != 1 || len(accs[0].Credentials) != 1 {
+		t.Fatalf("应保存出 1 个账号与 1 条凭据：%+v", accs)
 	}
-	ref := credentialSecretRef(p.ID, p.Accounts[0].Credentials[0].ID)
+	ref := accs[0].Credentials[0].SecretRefName()
+	if !strings.HasPrefix(ref, "account:") {
+		t.Errorf("新凭据的引用名应为 account:<ID>：%q", ref)
+	}
 	if want := ref + "=pwd-123"; !slices.Contains(secrets.sets, want) {
 		t.Errorf("密码应写入钥匙串：%q", secrets.sets)
 	}
@@ -344,16 +412,31 @@ func TestAccountPasswordKeychain(t *testing.T) {
 	if got := tt.Clipboard(); got != "pwd-123" {
 		t.Errorf("剪贴板应为 pwd-123，得到 %q", got)
 	}
+}
 
-	// 删除账号：钥匙串项一并清理
+// TestAccountLegacySecretRefPreserved 验证迁移数据（带 SecretRef）的旧引用名在编辑保存后保留。
+func TestAccountLegacySecretRefPreserved(t *testing.T) {
+	cred := store.Credential{ID: "c1", Account: "admin", SecretRef: "project:p1:account:c1"}
+	acc := store.Account{ID: "a1", Name: "前台", Credentials: []store.Credential{cred}}
+	app, pid := accountsTestApp(t, acc)
+	tt := accountView(t, app)
+
 	if err := tt.Click("编辑"); err != nil {
 		t.Fatalf("点击编辑：%v", err)
 	}
-	if err := tt.Click("删除账号…"); err != nil {
-		t.Fatalf("点击删除账号：%v", err)
+	app.accountStateOf(pid).edit.URL = "admin.example.com"
+	if err := tt.Click("保存"); err != nil {
+		t.Fatalf("点击保存：%v", err)
 	}
-	if !slices.Contains(secrets.deletes, ref) {
-		t.Errorf("删除账号应清理钥匙串项：%q", secrets.deletes)
+	got, ok := app.store.AccountByID("a1")
+	if !ok || len(got.Credentials) != 1 {
+		t.Fatalf("账号应保存：%+v", got)
+	}
+	if got.Credentials[0].SecretRef != "project:p1:account:c1" {
+		t.Errorf("迁移凭据的旧引用名应保留：%+v", got.Credentials[0])
+	}
+	if ref := got.Credentials[0].SecretRefName(); ref != "project:p1:account:c1" {
+		t.Errorf("钥匙串引用名应沿用旧名：%q", ref)
 	}
 }
 
@@ -365,10 +448,8 @@ func TestAccountCopyPasswordMissing(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	s.Update(p.ID, func(p *store.Project) {
-		p.Accounts = []store.Account{{ID: store.NewID(), Name: "前台",
-			Credentials: []store.Credential{{ID: store.NewID(), Account: "admin"}}}}
-	})
+	seedAccounts(s, p.ID, store.Account{ID: store.NewID(), Name: "前台",
+		Credentials: []store.Credential{{ID: store.NewID(), Account: "admin"}}})
 	app.router.Push(projectRoute(p.ID, tabNames[accountTabIndex]))
 	tt := ui.NewTester(app.View, 1100, 720)
 
@@ -391,10 +472,8 @@ func TestAccountOpenURLAndCopyAccount(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	s.Update(p.ID, func(p *store.Project) {
-		p.Accounts = []store.Account{{ID: store.NewID(), Name: "前台", URL: "admin.example.com",
-			Credentials: []store.Credential{{ID: store.NewID(), Account: "admin"}}}}
-	})
+	seedAccounts(s, p.ID, store.Account{ID: store.NewID(), Name: "前台", URL: "admin.example.com",
+		Credentials: []store.Credential{{ID: store.NewID(), Account: "admin"}}})
 	app.router.Push(projectRoute(p.ID, tabNames[accountTabIndex]))
 	tt := ui.NewTester(app.View, 1100, 720)
 
@@ -418,10 +497,8 @@ func TestAccountOpenURLAndCopyAccount(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	s2.Update(p2.ID, func(p *store.Project) {
-		p.Accounts = []store.Account{{ID: store.NewID(), Name: "宝塔",
-			Credentials: []store.Credential{{ID: store.NewID()}}}}
-	})
+	seedAccounts(s2, p2.ID, store.Account{ID: store.NewID(), Name: "宝塔",
+		Credentials: []store.Credential{{ID: store.NewID()}}})
 	app2.router.Push(projectRoute(p2.ID, tabNames[accountTabIndex]))
 	tt2 := ui.NewTester(app2.View, 1100, 720)
 
@@ -439,18 +516,15 @@ func TestAccountOpenURLAndCopyAccount(t *testing.T) {
 	}
 }
 
-// TestAccountServerSelect 验证服务器下拉只列本项目引用的服务器，选择后落盘。
+// TestAccountServerSelect 验证服务器下拉列出全局服务器库（含未被项目引用的），选择后落盘。
 func TestAccountServerSelect(t *testing.T) {
 	app, s := testApp(t, config{})
-	srv := s.AddServer(store.Server{Name: "生产 web 1", Host: "dev-box"})
-	s.AddServer(store.Server{Name: "闲置机", Host: "idle-box"}) // 未被项目引用
+	s.AddServer(store.Server{Name: "生产 web 1", Host: "dev-box"})
+	idle := s.AddServer(store.Server{Name: "闲置机", Host: "idle-box"}) // 未被任何项目引用
 	p, err := s.Add(mkProject(t, "demo"), "demo")
 	if err != nil {
 		t.Fatal(err)
 	}
-	s.Update(p.ID, func(p *store.Project) {
-		p.Servers = []store.ProjectServer{{ServerID: srv.ID}}
-	})
 	app.router.Push(projectRoute(p.ID, tabNames[accountTabIndex]))
 	tt := ui.NewTester(app.View, 1100, 720)
 
@@ -460,40 +534,19 @@ func TestAccountServerSelect(t *testing.T) {
 	if err := tt.Click("账号服务器"); err != nil {
 		t.Fatalf("打开服务器下拉：%v", err)
 	}
-	if !tt.HasText("生产 web 1") {
-		t.Errorf("下拉应列出已引用的服务器：%q", tt.Texts())
+	if !tt.HasText("生产 web 1") || !tt.HasText("闲置机") {
+		t.Errorf("下拉应列出全局服务器库（含未被项目引用的）：%q", tt.Texts())
 	}
-	if tt.HasText("闲置机") {
-		t.Errorf("未引用的服务器不应出现在下拉：%q", tt.Texts())
-	}
-	if err := tt.Click("生产 web 1"); err != nil {
+	if err := tt.Click("闲置机"); err != nil {
 		t.Fatalf("选择服务器：%v", err)
 	}
 	app.accountStateOf(p.ID).edit.Name = "前台"
 	if err := tt.Click("保存"); err != nil {
 		t.Fatalf("点击保存：%v", err)
 	}
-	if len(p.Accounts) != 1 || p.Accounts[0].ServerID != srv.ID {
-		t.Errorf("服务器选择应落盘：%+v", p.Accounts)
-	}
-}
-
-// TestAccountServerNoRefs 验证项目没有引用服务器时的提示与跳转入口。
-func TestAccountServerNoRefs(t *testing.T) {
-	app, pid := accountsTestApp(t)
-	tt := accountView(t, app)
-
-	if err := tt.Click("＋ 新建账号"); err != nil {
-		t.Fatalf("点击新建账号：%v", err)
-	}
-	if !tt.HasText("本项目还没有引用服务器，先到「服务器」页签引用一台") {
-		t.Fatalf("应提示先引用服务器：%q", tt.Texts())
-	}
-	if err := tt.Click("去「服务器」页签"); err != nil {
-		t.Fatalf("点击去服务器页签：%v", err)
-	}
-	if got := app.router.Path(); got != projectRoute(pid, tabNames[4]) {
-		t.Errorf("应跳到服务器页签 %q，得到 %q", projectRoute(pid, tabNames[4]), got)
+	accs := app.store.Accounts()
+	if len(accs) != 1 || accs[0].ServerID != idle.ID {
+		t.Errorf("服务器选择应落盘（未被项目引用的也可选）：%+v", accs)
 	}
 }
 
@@ -501,16 +554,13 @@ func TestAccountServerNoRefs(t *testing.T) {
 func TestAccountServerMissing(t *testing.T) {
 	app, s := testApp(t, config{})
 	gone := s.AddServer(store.Server{Name: "临时机", Host: "tmp-box"})
-	keep := s.AddServer(store.Server{Name: "生产 web 1", Host: "prod-box"})
+	s.AddServer(store.Server{Name: "生产 web 1", Host: "prod-box"})
 	p, err := s.Add(mkProject(t, "demo"), "demo")
 	if err != nil {
 		t.Fatal(err)
 	}
-	s.Update(p.ID, func(p *store.Project) {
-		p.Servers = []store.ProjectServer{{ServerID: gone.ID}, {ServerID: keep.ID}}
-		p.Accounts = []store.Account{{ID: store.NewID(), Name: "前台", ServerID: gone.ID}}
-	})
-	s.RemoveServer(gone.ID) // 清理了项目的引用，但账号仍指向它
+	seedAccounts(s, p.ID, store.Account{ID: store.NewID(), Name: "前台", ServerID: gone.ID})
+	s.RemoveServer(gone.ID)
 	app.router.Push(projectRoute(p.ID, tabNames[accountTabIndex]))
 	tt := ui.NewTester(app.View, 1100, 720)
 
@@ -526,8 +576,9 @@ func TestAccountServerMissing(t *testing.T) {
 	if err := tt.Click("保存"); err != nil {
 		t.Fatalf("点击保存：%v", err)
 	}
-	if len(p.Accounts) != 1 || p.Accounts[0].ServerID != "" {
-		t.Errorf("保存应清掉悬空引用：%+v", p.Accounts)
+	accs := app.store.Accounts()
+	if len(accs) != 1 || accs[0].ServerID != "" {
+		t.Errorf("保存应清掉悬空引用：%+v", accs)
 	}
 }
 
@@ -542,12 +593,10 @@ func TestAccountMultiCredentialsDetail(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	s.Update(p.ID, func(p *store.Project) {
-		p.Accounts = []store.Account{{ID: store.NewID(), Name: "前台", URL: "admin.example.com",
-			Credentials: []store.Credential{cred1, cred2, cred3}}}
-	})
-	secrets.seed(credentialSecretRef(p.ID, cred1.ID), "pwd-1")
-	secrets.seed(credentialSecretRef(p.ID, cred2.ID), "pwd-2")
+	seedAccounts(s, p.ID, store.Account{ID: store.NewID(), Name: "前台", URL: "admin.example.com",
+		Credentials: []store.Credential{cred1, cred2, cred3}})
+	secrets.seed(cred1.SecretRefName(), "pwd-1")
+	secrets.seed(cred2.SecretRefName(), "pwd-2")
 	app.router.Push(projectRoute(p.ID, tabNames[accountTabIndex]))
 	tt := ui.NewTester(app.View, 1100, 720)
 
@@ -627,10 +676,9 @@ func TestAccountAddAndRemoveCredential(t *testing.T) {
 	if err := tt.Click("保存"); err != nil {
 		t.Fatalf("点击保存：%v", err)
 	}
-	p, _ := app.store.ByID(pid)
-	if len(p.Accounts) != 1 || len(p.Accounts[0].Credentials) != 1 ||
-		p.Accounts[0].Credentials[0].Account != "ops" {
-		t.Errorf("保存后应只剩 ops 一条凭据：%+v", p.Accounts)
+	accs := app.store.Accounts()
+	if len(accs) != 1 || len(accs[0].Credentials) != 1 || accs[0].Credentials[0].Account != "ops" {
+		t.Errorf("保存后应只剩 ops 一条凭据：%+v", accs)
 	}
 }
 
@@ -675,12 +723,12 @@ func TestAccountCredentialPasswordsWritten(t *testing.T) {
 		t.Fatalf("点击保存：%v", err)
 	}
 
-	creds := p.Accounts[0].Credentials
+	creds := app.store.Accounts()[0].Credentials
 	if len(creds) != 2 {
 		t.Fatalf("应有 2 条凭据：%+v", creds)
 	}
 	for i, password := range []string{"pwd-1", "pwd-2"} {
-		ref := credentialSecretRef(p.ID, creds[i].ID)
+		ref := creds[i].SecretRefName()
 		if got := ref + "=" + password; !slices.Contains(secrets.sets, got) {
 			t.Errorf("第 %d 条密码应写入钥匙串：期望 %q，得到 %q", i+1, got, secrets.sets)
 		}
@@ -700,11 +748,9 @@ func TestAccountRemovedCredentialCleansKeychain(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	s.Update(p.ID, func(p *store.Project) {
-		p.Accounts = []store.Account{{ID: store.NewID(), Name: "前台",
-			Credentials: []store.Credential{cred1, cred2}}}
-	})
-	secrets.seed(credentialSecretRef(p.ID, cred2.ID), "pwd-2")
+	seedAccounts(s, p.ID, store.Account{ID: store.NewID(), Name: "前台",
+		Credentials: []store.Credential{cred1, cred2}})
+	secrets.seed(cred2.SecretRefName(), "pwd-2")
 	app.router.Push(projectRoute(p.ID, tabNames[accountTabIndex]))
 	tt := ui.NewTester(app.View, 1100, 720)
 
@@ -717,13 +763,14 @@ func TestAccountRemovedCredentialCleansKeychain(t *testing.T) {
 	if err := tt.Click("保存"); err != nil {
 		t.Fatalf("点击保存：%v", err)
 	}
-	if got := p.Accounts[0].Credentials; len(got) != 1 || got[0].Account != "admin" {
+	got := app.store.Accounts()[0].Credentials
+	if len(got) != 1 || got[0].Account != "admin" {
 		t.Fatalf("保存后应只剩 admin：%+v", got)
 	}
-	if ref := credentialSecretRef(p.ID, cred2.ID); !slices.Contains(secrets.deletes, ref) {
+	if ref := cred2.SecretRefName(); !slices.Contains(secrets.deletes, ref) {
 		t.Errorf("被移除凭据的钥匙串项应被清理 %q：%q", ref, secrets.deletes)
 	}
-	if ref := credentialSecretRef(p.ID, cred1.ID); slices.Contains(secrets.deletes, ref) {
+	if ref := cred1.SecretRefName(); slices.Contains(secrets.deletes, ref) {
 		t.Errorf("保留凭据的钥匙串项不应被清理：%q", secrets.deletes)
 	}
 }
@@ -752,11 +799,11 @@ func TestAccountCredentialNotes(t *testing.T) {
 		t.Fatalf("点击保存：%v", err)
 	}
 
-	p, _ := app.store.ByID(pid)
-	if len(p.Accounts) != 1 || len(p.Accounts[0].Credentials) != 1 {
-		t.Fatalf("应保存出 1 条凭据：%+v", p.Accounts)
+	accs := app.store.Accounts()
+	if len(accs) != 1 || len(accs[0].Credentials) != 1 {
+		t.Fatalf("应保存出 1 条凭据：%+v", accs)
 	}
-	if got := p.Accounts[0].Credentials[0].Notes; got != "仅后台使用" {
+	if got := accs[0].Credentials[0].Notes; got != "仅后台使用" {
 		t.Errorf("备注应落盘并去掉首尾空白：%q", got)
 	}
 	if !tt.HasText("仅后台使用") {
@@ -774,7 +821,7 @@ func TestAccountCredentialNotes(t *testing.T) {
 
 // TestAccountNotesOnlyCredentialDropped 验证只有备注、没有账号与密码的行被丢弃。
 func TestAccountNotesOnlyCredentialDropped(t *testing.T) {
-	app, pid := accountsTestApp(t)
+	app, _ := accountsTestApp(t)
 	tt := accountView(t, app)
 
 	if err := tt.Click("＋ 新建账号"); err != nil {
@@ -791,15 +838,15 @@ func TestAccountNotesOnlyCredentialDropped(t *testing.T) {
 	if err := tt.Click("保存"); err != nil {
 		t.Fatalf("点击保存：%v", err)
 	}
-	p, _ := app.store.ByID(pid)
-	if len(p.Accounts) != 1 || len(p.Accounts[0].Credentials) != 0 {
-		t.Errorf("只有备注的行应被丢弃：%+v", p.Accounts)
+	accs := app.store.Accounts()
+	if len(accs) != 1 || len(accs[0].Credentials) != 0 {
+		t.Errorf("只有备注的行应被丢弃：%+v", accs)
 	}
 }
 
 // TestAccountBlankCredentialDropped 验证完全空白的凭据行在保存时被丢弃。
 func TestAccountBlankCredentialDropped(t *testing.T) {
-	app, pid := accountsTestApp(t)
+	app, _ := accountsTestApp(t)
 	tt := accountView(t, app)
 
 	if err := tt.Click("＋ 新建账号"); err != nil {
@@ -812,9 +859,9 @@ func TestAccountBlankCredentialDropped(t *testing.T) {
 	if err := tt.Click("保存"); err != nil {
 		t.Fatalf("点击保存：%v", err)
 	}
-	p, _ := app.store.ByID(pid)
-	if len(p.Accounts) != 1 || len(p.Accounts[0].Credentials) != 0 {
-		t.Errorf("空白凭据行应被丢弃：%+v", p.Accounts)
+	accs := app.store.Accounts()
+	if len(accs) != 1 || len(accs[0].Credentials) != 0 {
+		t.Errorf("空白凭据行应被丢弃：%+v", accs)
 	}
 	if !tt.HasText("未填账号") {
 		t.Errorf("详情应显示未填账号占位：%q", tt.Texts())

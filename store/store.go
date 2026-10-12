@@ -51,6 +51,7 @@ func Load(dir string) (*Store, error) {
 		s.recoverCorrupt(path, err)
 		return s, nil
 	}
+	s.migrateV1(data)
 	s.applyDefaults()
 	return s, nil
 }
@@ -80,22 +81,66 @@ func (s *Store) applyDefaults() {
 	if s.doc.Servers == nil {
 		s.doc.Servers = []Server{}
 	}
-	for i := range s.doc.Projects {
-		migrateAccountCredentials(&s.doc.Projects[i])
+	if s.doc.Accounts == nil {
+		s.doc.Accounts = []Account{}
 	}
 }
 
-// migrateAccountCredentials 把旧版单账号（Account 字段）迁移成凭据列表：
-// 凭据 ID 沿用账号 ID，使钥匙串里按账号 ID 引用写入的旧密码继续可用；
-// 迁移后清空旧字段，下一次保存即为新结构。
-func migrateAccountCredentials(p *Project) {
-	for i := range p.Accounts {
-		acc := &p.Accounts[i]
-		if acc.Account != "" && len(acc.Credentials) == 0 {
-			acc.Credentials = []Credential{{ID: acc.ID, Account: acc.Account}}
-		}
-		acc.Account = ""
+// legacyDocV1 只用于从 v1 文件里取回项目下的旧账号（新结构已无法表达它们）。
+type legacyDocV1 struct {
+	Projects []struct {
+		ID       string            `json:"id"`
+		Accounts []legacyAccountV1 `json:"accounts"`
+	} `json:"projects"`
+}
+
+// legacyAccountV1 是 v1 里项目下的账号：含旧版单账号字段与项目级子目录。
+type legacyAccountV1 struct {
+	ID          string       `json:"id"`
+	Name        string       `json:"name"`
+	URL         string       `json:"url"`
+	Account     string       `json:"account"`
+	Credentials []Credential `json:"credentials"`
+	ServerID    string       `json:"serverId"`
+	Dir         string       `json:"dir"`
+}
+
+// migrateV1 把 v1 文档升级为当前结构：项目下的账号整体提升进全局账号库，
+// 项目侧改建引用（各自保留子目录）；每条凭据记下旧的钥匙串引用名（SecretRef），
+// 旧密码不做任何搬运即可继续使用。v1 文件里被新结构解出的空引用整表替换，不叠加。
+func (s *Store) migrateV1(data []byte) {
+	if s.doc.Version >= Version {
+		return
 	}
+	// 双解码：新结构已经读不出旧账号，这里再按 v1 形状读一遍同一份数据。
+	var legacy legacyDocV1
+	if err := json.Unmarshal(data, &legacy); err != nil {
+		legacy = legacyDocV1{}
+	}
+	refs := make(map[string][]ProjectAccount, len(legacy.Projects))
+	for _, lp := range legacy.Projects {
+		for _, la := range lp.Accounts {
+			refs[lp.ID] = append(refs[lp.ID], ProjectAccount{AccountID: la.ID, Dir: la.Dir})
+			s.doc.Accounts = append(s.doc.Accounts, la.upgrade(lp.ID))
+		}
+	}
+	for i := range s.doc.Projects {
+		s.doc.Projects[i].Accounts = refs[s.doc.Projects[i].ID]
+	}
+	s.doc.Version = Version
+}
+
+// upgrade 把一条 v1 账号升级为全局账号：旧的单账号字段迁移成凭据
+// （凭据 ID 沿用账号 ID，旧钥匙串引用继续有效），并为每条凭据记下旧引用名。
+func (la legacyAccountV1) upgrade(projectID string) Account {
+	creds := la.Credentials
+	if la.Account != "" && len(creds) == 0 {
+		creds = []Credential{{ID: la.ID, Account: la.Account}}
+	}
+	for i := range creds {
+		creds[i].SecretRef = "project:" + projectID + ":account:" + creds[i].ID
+	}
+	return Account{ID: la.ID, Name: la.Name, URL: la.URL, Credentials: creds, ServerID: la.ServerID}
 }
 
 // Save 把文档原子写入 portal.json。
@@ -117,6 +162,16 @@ func (s *Store) Projects() []Project { return s.doc.Projects }
 
 // Settings 返回应用级设置。
 func (s *Store) Settings() Settings { return s.doc.Settings }
+
+// SetTerminalApp 记录「在终端中打开」使用的终端应用 ID；空串回到自动。
+func (s *Store) SetTerminalApp(id string) {
+	s.doc.Settings.Terminal = id
+}
+
+// SetEditorApp 记录「用编辑器打开」使用的编辑器应用 ID；空串回到自动。
+func (s *Store) SetEditorApp(id string) {
+	s.doc.Settings.Editor = id
+}
 
 // SetGitBranchWidth 记录 Git 页分支面板的宽度；0 表示回到默认值。
 func (s *Store) SetGitBranchWidth(width float32) {
@@ -198,6 +253,121 @@ func (s *Store) RemoveServer(id string) bool {
 		})
 	}
 	return true
+}
+
+// Accounts 返回全局账号库清单。切片为内部数据，调用方只读、不得修改。
+func (s *Store) Accounts() []Account { return s.doc.Accounts }
+
+// AccountByID 返回 ID 对应的账号，便于在原地读取字段。
+// 指针指向内部切片，在下一次 AddAccount/RemoveAccount 之后可能失效，不要跨帧保存。
+func (s *Store) AccountByID(id string) (*Account, bool) {
+	for i := range s.doc.Accounts {
+		if s.doc.Accounts[i].ID == id {
+			return &s.doc.Accounts[i], true
+		}
+	}
+	return nil, false
+}
+
+// AddAccount 把账号追加到全局库末尾；ID 为空时自动生成。
+func (s *Store) AddAccount(acc Account) *Account {
+	if acc.ID == "" {
+		acc.ID = NewID()
+	}
+	s.doc.Accounts = append(s.doc.Accounts, acc)
+	return &s.doc.Accounts[len(s.doc.Accounts)-1]
+}
+
+// UpdateAccount 就地修改 ID 对应的账号；未找到返回 false。
+func (s *Store) UpdateAccount(id string, fn func(*Account)) bool {
+	acc, ok := s.AccountByID(id)
+	if !ok {
+		return false
+	}
+	fn(acc)
+	return true
+}
+
+// PinAccount 把账号置顶（记下置顶时间，列表按它把最近置顶的排在前面）；
+// 未找到返回 false。
+func (s *Store) PinAccount(id string) bool {
+	return s.UpdateAccount(id, func(acc *Account) {
+		acc.PinnedAt = time.Now()
+	})
+}
+
+// UnpinAccount 取消账号的置顶；未找到返回 false。
+func (s *Store) UnpinAccount(id string) bool {
+	return s.UpdateAccount(id, func(acc *Account) {
+		acc.PinnedAt = time.Time{}
+	})
+}
+
+// RemoveAccount 删除 ID 对应的账号，并同步清理所有项目里对它的引用，
+// 避免留下悬空引用；未找到返回 false。
+func (s *Store) RemoveAccount(id string) bool {
+	idx := slices.IndexFunc(s.doc.Accounts, func(a Account) bool { return a.ID == id })
+	if idx < 0 {
+		return false
+	}
+	s.doc.Accounts = slices.Delete(s.doc.Accounts, idx, idx+1)
+	for i := range s.doc.Projects {
+		s.doc.Projects[i].Accounts = slices.DeleteFunc(s.doc.Projects[i].Accounts,
+			func(r ProjectAccount) bool { return r.AccountID == id })
+	}
+	return true
+}
+
+// AccountRefCount 返回账号被多少个项目引用（删除确认文案用）。
+func (s *Store) AccountRefCount(id string) int {
+	n := 0
+	for i := range s.doc.Projects {
+		if slices.ContainsFunc(s.doc.Projects[i].Accounts, func(r ProjectAccount) bool {
+			return r.AccountID == id
+		}) {
+			n++
+		}
+	}
+	return n
+}
+
+// AddAccountRef 让项目引用一个账号；已引用时幂等（返回 true）。
+func (s *Store) AddAccountRef(projectID, accountID string) bool {
+	p, ok := s.ByID(projectID)
+	if !ok {
+		return false
+	}
+	if slices.ContainsFunc(p.Accounts, func(r ProjectAccount) bool { return r.AccountID == accountID }) {
+		return true
+	}
+	p.Accounts = append(p.Accounts, ProjectAccount{AccountID: accountID})
+	return true
+}
+
+// RemoveAccountRef 去掉项目对账号的引用；未引用返回 false。
+func (s *Store) RemoveAccountRef(projectID, accountID string) bool {
+	p, ok := s.ByID(projectID)
+	if !ok {
+		return false
+	}
+	before := len(p.Accounts)
+	p.Accounts = slices.DeleteFunc(p.Accounts, func(r ProjectAccount) bool { return r.AccountID == accountID })
+	return len(p.Accounts) != before
+}
+
+// AccountRef 返回项目对账号的引用指针，供界面就地编辑子目录；
+// 未引用时返回 false。指针约定与 ServerByID 相同。
+func (s *Store) AccountRef(projectID, accountID string) (*ProjectAccount, bool) {
+	p, ok := s.ByID(projectID)
+	if !ok {
+		return nil, false
+	}
+	for i := range p.Accounts {
+		if p.Accounts[i].AccountID == accountID {
+			return &p.Accounts[i], true
+		}
+	}
+	return nil, false
 }
 
 // ByID 返回 ID 对应的项目指针，便于在原地读取字段。

@@ -8,6 +8,7 @@ import (
 func (a *App) View(c *ui.Context) {
 	a.flushPending(c)
 	a.rememberModulePath()
+	a.appShortcuts(c)
 	ui.Row(c).Fill().AlignItems(ui.Stretch).Children(func() {
 		a.moduleRail(c)
 		a.sidebar(c)
@@ -20,6 +21,10 @@ func (a *App) View(c *ui.Context) {
 					a.projectPage(c, r, r.Param("id"), tabNames[0])
 				case r.Match("/s/{id}"):
 					a.serverPage(c, r, r.Param("id")) // 含 /s/new：id 为 "new" 时是新建
+				case r.Match("/accounts/{id}"):
+					a.accountLibPage(c, r, r.Param("id")) // 含 /accounts/new：id 为 "new" 时是新建
+				case r.Match(pathSettings):
+					a.settingsPage(c, r)
 				default:
 					a.welcome(c, r)
 				}

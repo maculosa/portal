@@ -172,7 +172,7 @@ func (a *App) gitToolbar(c *ui.Context, id string, s *gitState) *ui.Element {
 		if len(s.commits) >= gitMaxCommits {
 			ui.Text(c, fmt.Sprintf("已加载 %d 条，达到上限", gitMaxCommits)).FontSize(12).TextColor(t.TextMuted)
 		}
-		if ui.Button(c, "刷新").Clicked() {
+		if ui.Button(c, "刷新 ⌘R").Label("刷新").Clicked() {
 			a.refreshGit(id)
 		}
 	})

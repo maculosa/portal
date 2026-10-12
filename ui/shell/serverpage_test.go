@@ -707,7 +707,7 @@ func TestServerPagePanelCard(t *testing.T) {
 	if got.Panels[0].URL != "http://1.2.3.4:8888/abc" {
 		t.Errorf("地址应补 scheme：%q", got.Panels[0].URL)
 	}
-	if want := panelSecretRef(sid, pid) + "=panel-pwd"; !slices.Contains(secrets.sets, want) {
+	if want := store.PanelSecretRef(sid, pid) + "=panel-pwd"; !slices.Contains(secrets.sets, want) {
 		t.Errorf("面板密码应写入钥匙串：%q", secrets.sets)
 	}
 
@@ -733,7 +733,7 @@ func TestServerPagePanelCard(t *testing.T) {
 	if len(got.Panels) != 0 {
 		t.Errorf("保存后面板应被移除：%+v", got.Panels)
 	}
-	if !slices.Contains(secrets.deletes, panelSecretRef(sid, pid)) {
+	if !slices.Contains(secrets.deletes, store.PanelSecretRef(sid, pid)) {
 		t.Errorf("被删面板的钥匙串项应被清理：%q", secrets.deletes)
 	}
 }
@@ -817,7 +817,7 @@ func TestServerPagePanelCopyPassword(t *testing.T) {
 	srv := s.AddServer(store.Server{Name: "生产", Host: "dev-box", Panels: []store.Panel{
 		{ID: "p1", Kind: store.PanelKindBT, URL: "http://a", Account: "admin"},
 	}})
-	secrets.seed(panelSecretRef(srv.ID, "p1"), "panel-pwd")
+	secrets.seed(store.PanelSecretRef(srv.ID, "p1"), "panel-pwd")
 	tt := serverView(t, app, srv.ID)
 
 	if err := tt.Click("复制密码 宝塔面板"); err != nil {

@@ -20,10 +20,17 @@ type group struct {
 	projects []store.Project // 组内项目，保持清单顺序
 }
 
-// sidebar 构建模块侧栏：按当前模块分派到项目列表或服务器列表。
+// sidebar 构建模块侧栏：按当前模块分派到项目列表、服务器列表或账号列表；
+// 设置页通栏显示，不渲染侧栏。
 func (a *App) sidebar(c *ui.Context) {
-	if a.currentModule() == moduleServers {
+	switch a.currentModule() {
+	case moduleSettings:
+		return
+	case moduleServers:
 		a.serverSidebar(c)
+		return
+	case moduleAccounts:
+		a.accountSidebar(c)
 		return
 	}
 	a.projectSidebar(c)
@@ -145,7 +152,7 @@ func (a *App) serverSidebar(c *ui.Context) {
 			for _, g := range groups {
 				ui.SidebarSection(c, g.title, nil, func() {
 					for _, srv := range g.servers {
-						serverSidebarCard(c, srv)
+						serverSidebarCard(c, srv, selected == serverRoute(srv.ID))
 					}
 				})
 			}
@@ -160,9 +167,19 @@ func (a *App) serverSidebar(c *ui.Context) {
 	})
 }
 
+// sidebarSubtext 给侧栏卡片的次要行上色：未选中时用给定的次要色（如灰色、语义色），
+// 选中时不上色、继承框架给选中项设的前景色——选中项是强调色底 + AccentText 前景，
+// 灰字在蓝底上看不清；侧栏失焦时选中项是灰底，继承的深色前景同样可读。
+func sidebarSubtext(chosen bool, text *ui.Element, secondary ui.Color) {
+	if !chosen {
+		text.TextColor(secondary)
+	}
+}
+
 // serverSidebarCard 构建服务器列表卡片：第一行名称（超长省略号），
-// 第二行是 IP（灰，为空则跳过）与状态（小圆点 + 文字，语义色）。
-func serverSidebarCard(c *ui.Context, srv store.Server) {
+// 第二行是 IP（灰，为空则跳过）与状态（小圆点 + 文字，语义色）；
+// 选中时两行都随选中项前景色，次要色只在未选中时使用。
+func serverSidebarCard(c *ui.Context, srv store.Server, chosen bool) {
 	t := c.Theme()
 	item := ui.SidebarItem(c, serverRoute(srv.ID), nil, srv.Name)
 	// 名称占满第一行（框架给它的 Grow），第二行整宽内容换行到下一行：
@@ -171,11 +188,11 @@ func serverSidebarCard(c *ui.Context, srv store.Server) {
 	item.Children(func() {
 		ui.Row(c).WidthPercent(100).Gap(6).AlignItems(ui.Center).Children(func() {
 			if host := strings.TrimSpace(srv.Host); host != "" {
-				ui.Text(c, host).FontSize(11).TextColor(t.TextMuted).SingleLine().Shrink(0)
+				sidebarSubtext(chosen, ui.Text(c, host).FontSize(11).SingleLine().Shrink(0), t.TextMuted)
 			}
 			status := serverStatusName(srv.Status)
-			ui.Text(c, "●").FontSize(8).TextColor(serverStatusColor(t, status)).Shrink(0)
-			ui.Text(c, status).FontSize(11).TextColor(serverStatusColor(t, status)).SingleLine().Shrink(0)
+			sidebarSubtext(chosen, ui.Text(c, "●").FontSize(8).Shrink(0), serverStatusColor(t, status))
+			sidebarSubtext(chosen, ui.Text(c, status).FontSize(11).SingleLine().Shrink(0), serverStatusColor(t, status))
 		})
 	})
 }
@@ -250,6 +267,107 @@ func serverMatches(srv store.Server, query string) bool {
 	return false
 }
 
+// accountSidebar 构建账号模块侧栏：搜索框、账号列表与底部「＋ 新建账号」。
+func (a *App) accountSidebar(c *ui.Context) {
+	t := c.Theme()
+	sidebarShell(c).Children(func() {
+		ui.TextInput(c, &a.accountQuery).Placeholder("搜索账号").Label("搜索账号")
+
+		selected := a.sidebarSelection()
+		if ui.Sidebar(c, &selected, func() {
+			if len(a.store.Accounts()) == 0 {
+				ui.Text(c, "还没有账号，点下方新建").FontSize(12).TextColor(t.TextMuted).Padding(4, 8)
+				return
+			}
+			accounts := a.matchedAccounts()
+			if len(accounts) == 0 {
+				ui.Text(c, "没有匹配的账号").FontSize(12).TextColor(t.TextMuted).Padding(4, 8)
+				return
+			}
+			for _, acc := range accounts {
+				a.accountSidebarCard(c, acc)
+			}
+		}).Grow(1).Label("导航").Changed() {
+			a.openSidebarPath(selected)
+		}
+
+		if ui.PrimaryButton(c, "＋ 新建账号 ⌘N").Label("新建账号").Clicked() {
+			a.router.Push(accountNewRoute)
+			a.invalidate()
+		}
+	})
+}
+
+// accountSidebarCard 构建账号列表卡片：第一行服务名（超长省略号），
+// 第二行域名（灰，空显示「未填域名」占位）；做法与服务器卡片一致。
+// 卡片带右键菜单：打开域名 / 复制域名 / 编辑 / 置顶 / 删除，菜单项显示对应快捷键。
+func (a *App) accountSidebarCard(c *ui.Context, acc store.Account) {
+	t := c.Theme()
+	item := ui.SidebarItem(c, accountRoute(acc.ID), nil, acc.Name)
+	item.Wrap().GapY(4)
+	chosen := a.sidebarSelection() == accountRoute(acc.ID)
+	item.Children(func() {
+		value, _ := accountValue(acc.URL, "未填域名")
+		ui.Row(c).WidthPercent(100).Children(func() {
+			sidebarSubtext(chosen, ui.Text(c, value).FontSize(11).SingleLine(), t.TextMuted)
+		})
+	})
+	item.ContextMenu(func(m *ui.Menu) { a.accountMenu(c, m, acc) })
+}
+
+// matchedAccounts 返回命中搜索词的账号（置顶的在前）；匹配 服务名 / 域名 / 凭据账号 /
+// 凭据备注（大小写不敏感），搜索词为空时返回全部。
+func (a *App) matchedAccounts() []store.Account {
+	query := strings.ToLower(strings.TrimSpace(a.accountQuery))
+	accounts := a.store.Accounts()
+	if query == "" {
+		return accountsInListOrder(accounts)
+	}
+	var out []store.Account
+	for _, acc := range accounts {
+		if accountMatches(acc, query) {
+			out = append(out, acc)
+		}
+	}
+	return accountsInListOrder(out)
+}
+
+// accountsInListOrder 返回账号管理列表的顺序：置顶的在前（最近置顶的在前），
+// 其余保持库内顺序；用稳定排序，未置顶的账号相对次序不变。
+func accountsInListOrder(accounts []store.Account) []store.Account {
+	out := slices.Clone(accounts)
+	slices.SortStableFunc(out, func(a, b store.Account) int {
+		switch {
+		case a.PinnedAt.IsZero() && b.PinnedAt.IsZero():
+			return 0
+		case a.PinnedAt.IsZero():
+			return 1
+		case b.PinnedAt.IsZero():
+			return -1
+		case a.PinnedAt.After(b.PinnedAt):
+			return -1
+		case b.PinnedAt.After(a.PinnedAt):
+			return 1
+		}
+		return 0
+	})
+	return out
+}
+
+// accountMatches 报告账号是否命中（已转小写的）搜索词。
+func accountMatches(acc store.Account, query string) bool {
+	fields := []string{acc.Name, acc.URL}
+	for _, cred := range acc.Credentials {
+		fields = append(fields, cred.Account, cred.Notes)
+	}
+	for _, field := range fields {
+		if strings.Contains(strings.ToLower(field), query) {
+			return true
+		}
+	}
+	return false
+}
+
 // sidebarItem 构建一个项目项；已探测出目录失效的项目带「!」标记；
 // duplicate 为真（同名项目）时在其下方补一行父目录名，便于区分。
 // 两行做法与服务器侧栏卡片一致：保留行布局 + Wrap()，第二行整宽自然换行。
@@ -275,7 +393,8 @@ func parentDirName(path string) string {
 	return filepath.Base(filepath.Dir(path))
 }
 
-// sidebarSelection 返回侧边栏应高亮的项：当前项目对应的概览路径，或服务器页路径。
+// sidebarSelection 返回侧边栏应高亮的项：当前项目对应的概览路径、服务器页路径
+// 或账号详情路径。
 func (a *App) sidebarSelection() string {
 	if id := a.currentProjectID(); id != "" {
 		return projectRoute(id, tabNames[0])
@@ -283,17 +402,20 @@ func (a *App) sidebarSelection() string {
 	if id := a.currentServerID(); id != "" {
 		return serverRoute(id)
 	}
+	if id := a.currentAccountID(); id != "" {
+		return accountRoute(id)
+	}
 	return ""
 }
 
-// openSidebarPath 处理侧边栏选择：项目路径交给导航，服务器路径直接入栈。
+// openSidebarPath 处理侧边栏选择：项目路径交给导航，服务器与账号路径直接入栈。
 func (a *App) openSidebarPath(path string) {
 	if strings.HasPrefix(path, "/p/") {
 		id, _, _ := strings.Cut(strings.TrimPrefix(path, "/p/"), "/")
 		a.openProject(id)
 		return
 	}
-	if strings.HasPrefix(path, "/s/") {
+	if strings.HasPrefix(path, "/s/") || strings.HasPrefix(path, pathAccounts) {
 		a.router.Push(path)
 		a.invalidate()
 	}

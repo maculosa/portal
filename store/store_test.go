@@ -668,8 +668,8 @@ func TestProjectServerDeployOmitEmpty(t *testing.T) {
 	}
 }
 
-// TestProjectAccountsRoundTrip 验证服务账号（含凭据、指向的服务器与子目录）随文档保存与恢复。
-func TestProjectAccountsRoundTrip(t *testing.T) {
+// TestAccountLibraryRoundTrip 验证全局账号库与项目引用（含子目录）随文档保存与恢复。
+func TestAccountLibraryRoundTrip(t *testing.T) {
 	dir := t.TempDir()
 	s, err := Load(dir)
 	if err != nil {
@@ -680,59 +680,20 @@ func TestProjectAccountsRoundTrip(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	s.Update(p.ID, func(p *Project) {
-		p.Accounts = []Account{
-			{ID: NewID(), Name: "前台", URL: "https://admin.example.com",
-				Credentials: []Credential{
-					{ID: NewID(), Account: "admin"},
-					{ID: NewID(), Account: "ops"},
-				},
-				ServerID: srv.ID, Dir: "apps/admin"},
-			{ID: NewID(), Name: "宝塔"},
-		}
-	})
-	if err := s.Save(); err != nil {
-		t.Fatal(err)
-	}
-
-	again, err := Load(dir)
-	if err != nil {
-		t.Fatal(err)
-	}
-	proj, ok := again.ByID(p.ID)
-	if !ok || len(proj.Accounts) != 2 {
-		t.Fatalf("账号未随文件恢复：%+v", proj)
-	}
-	first := proj.Accounts[0]
-	if first.ID == "" || first.Name != "前台" || first.URL != "https://admin.example.com" ||
-		first.Account != "" || first.ServerID != srv.ID || first.Dir != "apps/admin" {
-		t.Errorf("第一个账号不一致：%+v", first)
-	}
-	if len(first.Credentials) != 2 || first.Credentials[0].Account != "admin" ||
-		first.Credentials[1].Account != "ops" || first.Credentials[0].ID == "" {
-		t.Errorf("凭据不一致：%+v", first.Credentials)
-	}
-	if second := proj.Accounts[1]; second.Name != "宝塔" || second.URL != "" || second.ServerID != "" {
-		t.Errorf("第二个账号不一致：%+v", second)
-	}
-}
-
-// TestAccountCredentialsRoundTrip 验证多条凭据（含备注与空账号的一条）随文档保存与恢复。
-func TestAccountCredentialsRoundTrip(t *testing.T) {
-	dir := t.TempDir()
-	s, _ := Load(dir)
-	p, err := s.Add(filepath.Join(dir, "proj"), "")
-	if err != nil {
-		t.Fatal(err)
-	}
 	creds := []Credential{
 		{ID: NewID(), Account: "admin", Notes: "仅后台使用"},
 		{ID: NewID()},
 		{ID: NewID(), Account: "只读"},
 	}
-	s.Update(p.ID, func(p *Project) {
-		p.Accounts = []Account{{ID: NewID(), Name: "前台", Credentials: creds}}
-	})
+	acc1 := s.AddAccount(Account{Name: "前台", URL: "https://admin.example.com",
+		Credentials: creds, ServerID: srv.ID})
+	acc2 := s.AddAccount(Account{Name: "宝塔"})
+	if !s.AddAccountRef(p.ID, acc1.ID) || !s.AddAccountRef(p.ID, acc2.ID) {
+		t.Fatal("引用账号失败")
+	}
+	if ref, ok := s.AccountRef(p.ID, acc1.ID); ok {
+		ref.Dir = "apps/admin"
+	}
 	if err := s.Save(); err != nil {
 		t.Fatal(err)
 	}
@@ -741,8 +702,16 @@ func TestAccountCredentialsRoundTrip(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	proj, _ := again.ByID(p.ID)
-	got := proj.Accounts[0].Credentials
+	accs := again.Accounts()
+	if len(accs) != 2 {
+		t.Fatalf("账号未随文件恢复：%+v", accs)
+	}
+	first := accs[0]
+	if first.ID != acc1.ID || first.Name != "前台" || first.URL != "https://admin.example.com" ||
+		first.ServerID != srv.ID {
+		t.Errorf("第一个账号不一致：%+v", first)
+	}
+	got := first.Credentials
 	if len(got) != 3 {
 		t.Fatalf("凭据数量为 %d，期望 3：%+v", len(got), got)
 	}
@@ -750,38 +719,65 @@ func TestAccountCredentialsRoundTrip(t *testing.T) {
 		if got[i].ID != want.ID || got[i].Account != want.Account || got[i].Notes != want.Notes {
 			t.Errorf("第 %d 条凭据不一致：%+v，期望 %+v", i+1, got[i], want)
 		}
+		if got[i].SecretRef != "" {
+			t.Errorf("新凭据不应写出 SecretRef：%+v", got[i])
+		}
 	}
 
-	// 空备注不写出 notes 键
+	proj, ok := again.ByID(p.ID)
+	if !ok || len(proj.Accounts) != 2 {
+		t.Fatalf("引用未随文件恢复：%+v", proj)
+	}
+	if ref := proj.Accounts[0]; ref.AccountID != acc1.ID || ref.Dir != "apps/admin" {
+		t.Errorf("第一条引用（含子目录）不一致：%+v", ref)
+	}
+	if ref := proj.Accounts[1]; ref.AccountID != acc2.ID || ref.Dir != "" {
+		t.Errorf("第二条引用不一致：%+v", ref)
+	}
+
+	// 空字段省略：第二条账号只写出 id 与 name（url / credentials / serverId / secretRef 都不写）
 	data, err := os.ReadFile(filepath.Join(dir, fileName))
 	if err != nil {
 		t.Fatal(err)
 	}
-	var doc struct {
-		Projects []struct {
-			Accounts []struct {
-				Credentials []map[string]any `json:"credentials"`
-			} `json:"accounts"`
-		} `json:"projects"`
+	var raw struct {
+		Accounts []map[string]any `json:"accounts"`
 	}
-	if err := json.Unmarshal(data, &doc); err != nil {
+	if err := json.Unmarshal(data, &raw); err != nil {
 		t.Fatal(err)
 	}
-	raw := doc.Projects[0].Accounts[0].Credentials
-	if _, ok := raw[0]["notes"]; !ok {
-		t.Errorf("有备注的凭据应写出 notes：%s", data)
+	if len(raw.Accounts) != 2 {
+		t.Fatalf("顶层账号库应写出 2 条：%s", data)
 	}
-	if _, ok := raw[1]["notes"]; ok {
-		t.Errorf("空备注不应写出 notes 键：%s", data)
+	for _, key := range []string{"url", "credentials", "serverId"} {
+		if _, ok := raw.Accounts[1][key]; ok {
+			t.Errorf("空账号不应写出 %s 键：%s", key, data)
+		}
+	}
+	if strings.Contains(string(data), "secretRef") {
+		t.Errorf("新凭据不应写出 secretRef 键：%s", data)
 	}
 }
 
-// TestAccountLegacyAccountMigrates 验证旧版单账号在装载时迁移成一条凭据（ID 沿用账号 ID），
-// 且保存后文件里不再有账号级的 account 键。
-func TestAccountLegacyAccountMigrates(t *testing.T) {
+// TestAccountLibraryMigrationV1 验证 v1 文件装载时把项目下的账号提升进全局账号库：
+// 项目改建引用（保留子目录）、旧单账号与既有凭据记下旧钥匙串引用名、版本升到 2。
+func TestAccountLibraryMigrationV1(t *testing.T) {
 	dir := t.TempDir()
-	legacy := `{"version":1,"settings":{"editor":"code"},"projects":[{"id":"p1","name":"旧项目","path":"/tmp/old",
-		"accounts":[{"id":"a1","name":"前台","url":"https://admin.example.com","account":"admin"}]}]}`
+	legacy := `{
+	  "version": 1,
+	  "settings": {"editor": "code"},
+	  "projects": [
+	    {"id": "p1", "name": "一号", "path": "/tmp/p1", "accounts": [
+	      {"id": "a1", "name": "前台", "url": "https://admin.example.com", "account": "admin",
+	       "serverId": "srv1", "dir": "apps/admin"},
+	      {"id": "a2", "name": "宝塔", "credentials": [{"id": "c1", "account": "ops", "notes": "只读"}]}
+	    ]},
+	    {"id": "p2", "name": "二号", "path": "/tmp/p2", "accounts": [
+	      {"id": "a3", "name": "工行", "dir": "apps/bank", "credentials": [{"id": "c2", "account": "abc"}]}
+	    ]},
+	    {"id": "p3", "name": "没账号", "path": "/tmp/p3"}
+	  ]
+	}`
 	if err := os.WriteFile(filepath.Join(dir, fileName), []byte(legacy), 0o644); err != nil {
 		t.Fatal(err)
 	}
@@ -790,22 +786,45 @@ func TestAccountLegacyAccountMigrates(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	proj, ok := s.ByID("p1")
-	if !ok {
-		t.Fatal("旧项目未随文件恢复")
+	accs := s.Accounts()
+	if len(accs) != 3 {
+		t.Fatalf("应提升出 3 个账号：%+v", accs)
 	}
-	acc := proj.Accounts[0]
-	if acc.Account != "" {
-		t.Errorf("旧字段应在装载后清空：%q", acc.Account)
+	// a1：旧单账号字段迁成凭据（ID 沿用账号 ID），域名与服务器原样保留
+	a1, ok := s.AccountByID("a1")
+	if !ok || a1.Name != "前台" || a1.URL != "https://admin.example.com" || a1.ServerID != "srv1" {
+		t.Fatalf("a1 不一致：%+v", a1)
 	}
-	if len(acc.Credentials) != 1 {
-		t.Fatalf("应迁移出 1 条凭据：%+v", acc.Credentials)
+	if len(a1.Credentials) != 1 {
+		t.Fatalf("a1 应迁移出 1 条凭据：%+v", a1.Credentials)
 	}
-	if cred := acc.Credentials[0]; cred.ID != "a1" || cred.Account != "admin" {
-		t.Errorf("迁移的凭据应沿用账号 ID 与账号：%+v", cred)
+	if cred := a1.Credentials[0]; cred.ID != "a1" || cred.Account != "admin" ||
+		cred.SecretRef != "project:p1:account:a1" {
+		t.Errorf("a1 的凭据应沿用旧引用名：%+v", cred)
+	}
+	// a2：既有凭据同样记下旧引用名
+	a2, _ := s.AccountByID("a2")
+	if len(a2.Credentials) != 1 || a2.Credentials[0].SecretRef != "project:p1:account:c1" {
+		t.Errorf("a2 的凭据应沿用旧引用名：%+v", a2.Credentials)
+	}
+	// 项目侧引用：保留各自子目录与顺序；没有旧账号的项目为空
+	p1, _ := s.ByID("p1")
+	if len(p1.Accounts) != 2 || p1.Accounts[0].AccountID != "a1" || p1.Accounts[0].Dir != "apps/admin" ||
+		p1.Accounts[1].AccountID != "a2" || p1.Accounts[1].Dir != "" {
+		t.Errorf("p1 的引用不一致：%+v", p1.Accounts)
+	}
+	p2, _ := s.ByID("p2")
+	if len(p2.Accounts) != 1 || p2.Accounts[0].AccountID != "a3" || p2.Accounts[0].Dir != "apps/bank" {
+		t.Errorf("p2 的引用不一致：%+v", p2.Accounts)
+	}
+	if p3, _ := s.ByID("p3"); len(p3.Accounts) != 0 {
+		t.Errorf("没有旧账号的项目不应有引用：%+v", p3.Accounts)
+	}
+	if s.doc.Version != Version {
+		t.Errorf("迁移后版本应为 %d，得到 %d", Version, s.doc.Version)
 	}
 
-	// 保存后为新结构：写出凭据列表，账号级的 account 键已被清空
+	// 保存后为新结构：顶层账号库写出，项目下是引用（accountId），不再有凭据对象
 	if err := s.Save(); err != nil {
 		t.Fatal(err)
 	}
@@ -814,6 +833,8 @@ func TestAccountLegacyAccountMigrates(t *testing.T) {
 		t.Fatal(err)
 	}
 	var doc struct {
+		Version  int              `json:"version"`
+		Accounts []map[string]any `json:"accounts"`
 		Projects []struct {
 			Accounts []map[string]any `json:"accounts"`
 		} `json:"projects"`
@@ -821,45 +842,111 @@ func TestAccountLegacyAccountMigrates(t *testing.T) {
 	if err := json.Unmarshal(data, &doc); err != nil {
 		t.Fatal(err)
 	}
-	raw := doc.Projects[0].Accounts[0]
-	if _, ok := raw["account"]; ok {
-		t.Errorf("账号级的 account 键应被清空：%s", data)
+	if doc.Version != Version || len(doc.Accounts) != 3 {
+		t.Fatalf("保存后应为 v%d 且写出 3 个账号：%s", Version, data)
 	}
-	if _, ok := raw["credentials"]; !ok {
-		t.Errorf("保存后应写出凭据列表：%s", data)
+	ref := doc.Projects[0].Accounts[0]
+	if ref["accountId"] != "a1" || ref["dir"] != "apps/admin" {
+		t.Errorf("项目下应写出引用：%s", data)
+	}
+	if _, ok := ref["credentials"]; ok {
+		t.Errorf("项目下不应再写出凭据：%s", data)
 	}
 }
 
-// TestAccountOmitEmpty 验证账号的可空字段（域名 / 登录账号 / 服务器 / 子目录）不写出。
-func TestAccountOmitEmpty(t *testing.T) {
+// TestAccountPinRoundTrip 验证账号置顶时间随文档保存与恢复，取消置顶后不再写出。
+func TestAccountPinRoundTrip(t *testing.T) {
 	dir := t.TempDir()
 	s, _ := Load(dir)
-	p, err := s.Add(filepath.Join(dir, "proj"), "")
-	if err != nil {
+	acc := s.AddAccount(Account{Name: "前台"})
+	if s.PinAccount("missing") {
+		t.Error("置顶不存在的账号应返回 false")
+	}
+	if !s.PinAccount(acc.ID) {
+		t.Fatal("置顶应成功")
+	}
+	if got, _ := s.AccountByID(acc.ID); got.PinnedAt.IsZero() {
+		t.Error("置顶应记下时间")
+	}
+	if err := s.Save(); err != nil {
 		t.Fatal(err)
 	}
-	s.Update(p.ID, func(p *Project) {
-		// 一条空账号的凭据：credentials 键写出，但里面的 account 键应省略。
-		p.Accounts = []Account{{ID: NewID(), Name: "宝塔", Credentials: []Credential{{ID: NewID()}}}}
-	})
-	if err := s.Save(); err != nil {
+
+	again, _ := Load(dir)
+	got, ok := again.AccountByID(acc.ID)
+	if !ok || got.PinnedAt.IsZero() {
+		t.Fatalf("置顶状态应随文件恢复：%+v", got)
+	}
+	if !again.UnpinAccount(acc.ID) {
+		t.Fatal("取消置顶应成功")
+	}
+	if got, _ := again.AccountByID(acc.ID); !got.PinnedAt.IsZero() {
+		t.Errorf("取消置顶应清掉时间：%+v", got.PinnedAt)
+	}
+	if err := again.Save(); err != nil {
 		t.Fatal(err)
 	}
 	data, err := os.ReadFile(filepath.Join(dir, fileName))
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(string(data), `"accounts":`) || !strings.Contains(string(data), "宝塔") {
-		t.Fatalf("账号应被写出：%s", data)
+	if strings.Contains(string(data), "pinnedAt") {
+		t.Errorf("未置顶时不应写出 pinnedAt 键：%s", data)
 	}
-	if !strings.Contains(string(data), `"credentials":`) {
-		t.Fatalf("凭据列表应被写出：%s", data)
+}
+
+// TestAccountRefAPI 验证引用的增删、幂等、计数与删除账号时的引用清理。
+func TestAccountRefAPI(t *testing.T) {
+	dir := t.TempDir()
+	s, _ := Load(dir)
+	p1, err := s.Add(filepath.Join(dir, "p1"), "")
+	if err != nil {
+		t.Fatal(err)
 	}
-	// 用「引号 + 冒号」精确匹配键名：容器键 accounts 不误伤 account。
-	for _, key := range []string{`"url":`, `"account":`, `"serverId":`, `"dir":`} {
-		if strings.Contains(string(data), key) {
-			t.Errorf("账号的空字段不应写出 %s：%s", key, data)
-		}
+	p2, err := s.Add(filepath.Join(dir, "p2"), "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	acc := s.AddAccount(Account{Name: "前台"})
+	if !s.AddAccountRef(p1.ID, acc.ID) {
+		t.Fatal("添加引用失败")
+	}
+	if !s.AddAccountRef(p1.ID, acc.ID) {
+		t.Error("重复添加应幂等并返回 true")
+	}
+	if s.AccountRefCount(acc.ID) != 1 {
+		t.Errorf("引用计数应为 1，得到 %d", s.AccountRefCount(acc.ID))
+	}
+	s.AddAccountRef(p2.ID, acc.ID)
+	if s.AccountRefCount(acc.ID) != 2 {
+		t.Errorf("引用计数应为 2，得到 %d", s.AccountRefCount(acc.ID))
+	}
+	if ref, ok := s.AccountRef(p1.ID, acc.ID); !ok || ref.AccountID != acc.ID {
+		t.Errorf("应取到引用指针：%+v", ref)
+	}
+	if !s.RemoveAccountRef(p1.ID, acc.ID) {
+		t.Error("移除引用应返回 true")
+	}
+	if s.RemoveAccountRef(p1.ID, acc.ID) {
+		t.Error("未引用时移除应返回 false")
+	}
+
+	// 删除账号：清理所有项目里的引用
+	if !s.RemoveAccount(acc.ID) {
+		t.Fatal("删除账号失败")
+	}
+	if s.RemoveAccount(acc.ID) {
+		t.Error("重复删除应返回 false")
+	}
+	if _, ok := s.AccountByID(acc.ID); ok {
+		t.Error("账号应已删除")
+	}
+	if s.AccountRefCount(acc.ID) != 0 {
+		t.Errorf("删除后引用计数应为 0，得到 %d", s.AccountRefCount(acc.ID))
+	}
+	p, _ := s.ByID(p2.ID)
+	if len(p.Accounts) != 0 {
+		t.Errorf("删除账号应清理项目引用：%+v", p.Accounts)
 	}
 }
 

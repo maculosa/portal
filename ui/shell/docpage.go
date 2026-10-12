@@ -83,7 +83,8 @@ func (a *App) docListPane(c *ui.Context, p *store.Project, s *docsState) {
 		if list.Changed() && s.listRow >= 0 && items[s.listRow].title == "" {
 			a.pickDoc(p.ID, items[s.listRow].doc.Rel)
 		}
-		ui.Text(c, docListFooter(s)).FontSize(11).TextColor(t.TextMuted)
+		// 应用选择器集中在设置页；此处只留文件统计。
+		ui.Text(c, docListFooter(s)).FontSize(11).TextColor(t.TextMuted).SingleLine()
 	})
 }
 
@@ -133,9 +134,9 @@ func (a *App) docToolbar(c *ui.Context, p *store.Project, s *docsState) {
 	t := c.Theme()
 	ui.Row(c).Gap(10).AlignItems(ui.Center).Children(func() {
 		ui.Text(c, s.selected).Font("monospace").SingleLine().Grow(1)
-		ui.Text(c, docStatusText(s)).FontSize(12).TextColor(docStatusColor(t, s))
+		ui.Text(c, docStatusText(s)).FontSize(12).TextColor(docStatusColor(t, s)).SingleLine().Shrink(0)
 		ui.Segmented(c, &s.mode, "编辑", "预览")
-		if ui.Button(c, "重新加载").Clicked() {
+		if ui.Button(c, "重新加载 ⌘R").Label("重新加载").Clicked() {
 			a.askReloadDocs(p.ID)
 		}
 		if ui.Button(c, "在编辑器中打开").Clicked() {

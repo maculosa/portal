@@ -33,22 +33,72 @@ func TestTabShortcuts(t *testing.T) {
 	}
 }
 
-// TestShortcutHints 验证各页的快捷键提示文案与概览页不显示提示。
+// TestShortcutHints 验证页签行提示只显示没有按钮可挂的键。
 func TestShortcutHints(t *testing.T) {
 	cases := []struct{ tab, want string }{
-		{tabNames[1], "⌘N 新建"},
 		{tabNames[2], "⌘F 搜索"},
 		{tabNames[docTabIndex], "⌘E 编辑 / 预览"},
-		{tabNames[4], "⌘D 部署"},
-		{tabNames[accountTabIndex], "Esc 取消"},
 	}
 	for _, c := range cases {
 		if got := shortcutHint(c.tab); !strings.Contains(got, c.want) {
 			t.Errorf("%s 的提示应含 %q，得到 %q", c.tab, c.want, got)
 		}
 	}
-	if shortcutHint(tabNames[0]) != "" {
-		t.Error("概览页不应有提示")
+	// 有按钮承载的键（⌘N/⌘E/⌘R/⌘K/⌘D/⌘S/Esc）不再占页签行
+	for _, tab := range []string{tabNames[0], tabNames[1], tabNames[4], tabNames[accountTabIndex]} {
+		if got := shortcutHint(tab); got != "" {
+			t.Errorf("%s 不应有页签行提示（键已标在按钮上），得到 %q", tab, got)
+		}
+	}
+}
+
+// TestShortcutLabelsOnButtons 验证快捷键标识直接标在按钮文案里（各页抽样）。
+func TestShortcutLabelsOnButtons(t *testing.T) {
+	// 任务页
+	app, pid := tasksTestApp(t, &fakeRunner{})
+	addTask(t, app, pid, "构建", "make build")
+	tt := taskView(t, app, pid)
+	for _, want := range []string{"运行 ⌘R", "清空 ⌘K", "编辑 ⌘E", "＋ 新建任务 ⌘N"} {
+		if !tt.HasText(want) {
+			t.Errorf("任务页按钮应标出 %q：%q", want, tt.Texts())
+		}
+	}
+
+	// 服务器页
+	app2, pid2, _ := serverTabApp(t, &fakeRemote{}, config{})
+	tt2 := serverTabView(t, app2, pid2)
+	for _, want := range []string{"运行 ⌘R", "一键部署 ⌘D"} {
+		if !tt2.HasText(want) {
+			t.Errorf("服务器页按钮应标出 %q：%q", want, tt2.Texts())
+		}
+	}
+
+	// 账号页
+	app3, _ := accountsTestApp(t)
+	tt3 := accountView(t, app3)
+	if !tt3.HasText("＋ 新建账号 ⌘N") {
+		t.Errorf("账号页应标出新建快捷键：%q", tt3.Texts())
+	}
+
+	// Git 页
+	git := &fakeGit{
+		commits:  fakeCommits(1),
+		branches: []core.Branch{{Name: "main", Local: true, Current: true}},
+	}
+	app4, id4 := gitTestApp(t, git)
+	tt4 := gitView(t, app4, id4)
+	if !tt4.HasText("刷新 ⌘R") {
+		t.Errorf("Git 页应标出刷新快捷键：%q", tt4.Texts())
+	}
+
+	// 文档页
+	app5, pid5, _ := docsTestApp(t, map[string]string{"a.md": "# 内容"})
+	tt5 := docView(t, app5, pid5)
+	if err := tt5.Click("a.md"); err != nil {
+		t.Fatalf("点选文件：%v", err)
+	}
+	if !tt5.HasText("重新加载 ⌘R") {
+		t.Errorf("文档页应标出重新加载快捷键：%q", tt5.Texts())
 	}
 }
 

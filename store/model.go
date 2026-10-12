@@ -7,7 +7,8 @@ package store
 import "time"
 
 // 数据结构版本号，写入 portal.json 的 version 字段，供后续演进判断。
-const Version = 1
+// v2 起账号提升为全局账号库，项目只保留引用。
+const Version = 2
 
 // Project 表示一个被 Portal 管理的本地项目。
 type Project struct {
@@ -33,9 +34,9 @@ type Project struct {
 	Tasks []Task `json:"tasks,omitempty"`
 	// Servers 是这个项目引用的服务器（含项目专属的远端目录），可为空切片。
 	Servers []ProjectServer `json:"servers,omitempty"`
-	// Accounts 是这个项目下登记的服务账号（域名、登录账号、密码、指向的服务器与子目录），
-	// 按用户维护的顺序保存；密码存在系统钥匙串里，不落盘。
-	Accounts []Account `json:"accounts,omitempty"`
+	// Accounts 是这个项目引用的全局账号库条目（引用上带项目级子目录），
+	// 按用户维护的顺序保存。
+	Accounts []ProjectAccount `json:"accounts,omitempty"`
 }
 
 // Server 是一台可执行远端命令的服务器；凭据不在这里，全部交给系统 ssh。
@@ -142,21 +143,28 @@ type ProjectServer struct {
 	Post string `json:"post,omitempty"`
 }
 
-// Account 是项目下一项服务的账号登记：域名、登录凭据列表，以及它指向的
-// 项目引用服务器与代码子目录。密码存在系统钥匙串里（引用名由项目 ID 与凭据 ID 推出），不落盘。
+// Account 是全局账号库里的一个账号：服务名、域名、凭据列表与关联服务器。
+// 账号可被多个项目引用（见 ProjectAccount），也可以不属于任何项目；
+// 密码存在系统钥匙串里（引用名见 Credential.SecretRef），不落盘。
 type Account struct {
-	// ID 是稳定标识（NewID 生成）；旧数据的单账号密码按它引用，迁移时由首条凭据沿用。
+	// ID 是稳定标识（NewID 生成）；旧数据的密码按它引用，迁移时原样保留。
 	ID string `json:"id"`
 	// Name 是服务名，如「前台」「宝塔」；必填。
 	Name string `json:"name"`
 	// URL 是域名或地址（可含协议），可为空。
 	URL string `json:"url,omitempty"`
-	// Account 是旧版单账号的登录账号：只为读取旧文件保留，装载时迁移进 Credentials 并清空。
-	Account string `json:"account,omitempty"`
 	// Credentials 是这个服务下的登录凭据（账号 + 各自的密码），可为空切片。
 	Credentials []Credential `json:"credentials,omitempty"`
-	// ServerID 指向本项目引用的服务器（Project.Servers 里的 ServerID），可为空（未指定）。
+	// ServerID 指向全局服务器库（Server.ID），可为空（未指定）。
 	ServerID string `json:"serverId,omitempty"`
+	// PinnedAt 是最近一次置顶的时间，零值表示未置顶；账号管理列表把置顶的排在前面。
+	PinnedAt time.Time `json:"pinnedAt,omitzero"`
+}
+
+// ProjectAccount 是项目对全局账号库里一个账号的引用。
+type ProjectAccount struct {
+	// AccountID 指向全局账号库里的账号。
+	AccountID string `json:"accountId"`
 	// Dir 是服务代码的相对目录（monorepo 子目录，相对项目根）；空表示项目根。
 	Dir string `json:"dir,omitempty"`
 }
@@ -169,6 +177,9 @@ type Credential struct {
 	Account string `json:"account,omitempty"`
 	// Notes 是一句话备注，如「仅后台使用」「只读」；可为空。
 	Notes string `json:"notes,omitempty"`
+	// SecretRef 是这条密码的钥匙串引用名：只为读取 v1 迁移数据保留
+	// （旧数据用 project:<项目ID>:account:<凭据ID>）；新凭据留空，按 account:<凭据ID> 推出。
+	SecretRef string `json:"secretRef,omitempty"`
 }
 
 // Task 是一个可执行的任务定义：一条命令加上它在哪跑。
@@ -187,7 +198,11 @@ type Task struct {
 
 // Settings 是应用级设置。
 type Settings struct {
-	// Editor 是「用编辑器打开」使用的命令，默认 code（VS Code 的命令行工具）。
+	// Terminal 是「在终端中打开」使用的终端应用 ID（见 core 终端候选表，
+	// 如 wezterm / iterm2 / terminal）；空表示自动（探测结果第一项）。
+	Terminal string `json:"terminal,omitempty"`
+	// Editor 是「用编辑器打开」使用的编辑器应用 ID（如 vscode / cursor / zed）；
+	// 空表示自动。旧值 code / cursor 与候选 ID 一致，继续生效。
 	Editor string `json:"editor"`
 	// GitBranchWidth 是 Git 页分支面板的宽度（DIP）；0 表示用默认值。
 	GitBranchWidth float32 `json:"gitBranchWidth,omitzero"`
@@ -211,6 +226,8 @@ type Document struct {
 	Projects []Project `json:"projects"`
 	// Servers 是全局服务器库，保持用户添加的先后顺序。
 	Servers []Server `json:"servers,omitempty"`
+	// Accounts 是全局账号库，保持用户添加的先后顺序。
+	Accounts []Account `json:"accounts,omitempty"`
 }
 
 // newDocument 返回带默认值的空文档。
@@ -220,5 +237,6 @@ func newDocument() Document {
 		Settings: Settings{Editor: "code"},
 		Projects: []Project{},
 		Servers:  []Server{},
+		Accounts: []Account{},
 	}
 }

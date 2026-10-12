@@ -11,6 +11,21 @@ import (
 // tabShortcutKeys 是页签切换的 ⌘1–⌘6；显式列出，不依赖枚举算术。
 var tabShortcutKeys = []ui.Key{ui.Key1, ui.Key2, ui.Key3, ui.Key4, ui.Key5, ui.Key6}
 
+// appShortcuts 注册全局快捷键：⌘, 打开设置页、⌘⇧A 打开账号管理。
+// 每帧无条件注册（既有教训）；已在对应模块时不重复入栈。
+func (a *App) appShortcuts(c *ui.Context) {
+	if c.Shortcut(ui.Cmd, ui.KeyComma) && moduleOf(a.router.Path()) != moduleSettings {
+		a.router.Push(pathSettings)
+	}
+	if c.Shortcut(ui.Cmd|ui.Shift, ui.KeyA) && moduleOf(a.router.Path()) != moduleAccounts {
+		path := a.modulePaths[moduleAccounts] // 回到上次停留的账号页，没有记忆时用落地页
+		if path == "" {
+			path = a.defaultModulePath(moduleAccounts)
+		}
+		a.router.Push(path)
+	}
+}
+
 // pageShortcuts 注册项目页共有的快捷键：⌘1–⌘6 切换页签。
 // 每帧无条件注册、只对动作设条件：注册发生在上一次构建、按键在下一次投递，
 // 把注册放进条件会吞掉状态刚变化后的第一次按键（既有教训）。
@@ -23,19 +38,14 @@ func (a *App) pageShortcuts(c *ui.Context, p *store.Project, tab string) {
 }
 
 // shortcutHint 返回页签行右侧的快捷键提示；没有快捷键的页返回空串。
-// 这里是提示文案的唯一来源，与各页注册的键位保持一致。
+// 有按钮承载的键（⌘N/⌘E/⌘R/⌘K/⌘D/⌘S/Esc）已直接标在按钮文案里，
+// 这里只显示没有按钮可挂的键；提示文案与各页注册的键位保持一致。
 func shortcutHint(tab string) string {
 	switch tab {
-	case tabNames[1]:
-		return "⌘N 新建 · ⌘R 运行 · ⌘E 编辑 · ⌘K 清空"
 	case tabNames[2]:
-		return "⌘R 刷新 · ⌘F 搜索"
+		return "⌘F 搜索"
 	case tabNames[docTabIndex]:
-		return "⌘E 编辑 / 预览 · ⌘R 重新加载"
-	case tabNames[4]:
-		return "⌘R 运行 · ⌘D 部署"
-	case tabNames[accountTabIndex]:
-		return "⌘N 新建 · ⌘E 编辑 · ⌘S 保存 · Esc 取消"
+		return "⌘E 编辑 / 预览"
 	}
 	return ""
 }

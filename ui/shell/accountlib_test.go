@@ -1,0 +1,494 @@
+package shell
+
+import (
+	"slices"
+	"strings"
+	"testing"
+
+	"github.com/egoist/mygo/ui"
+
+	"portal/store"
+)
+
+// TestAccountLibEntry 验证 rail 入口：点击「切换到账号」进入第一个账号的详情。
+func TestAccountLibEntry(t *testing.T) {
+	app, s := testApp(t, config{})
+	acc := s.AddAccount(store.Account{ID: store.NewID(), Name: "前台"})
+	tt := ui.NewTester(app.View, 1100, 720)
+
+	if err := tt.Click("切换到账号"); err != nil {
+		t.Fatalf("点击 rail 账号入口：%v", err)
+	}
+	if got, want := app.router.Path(), accountRoute(acc.ID); got != want {
+		t.Errorf("应进入第一个账号 %q，得到 %q", want, got)
+	}
+	// 侧栏：搜索框、两行列表与新建入口；内容区是账号详情
+	for _, want := range []string{"搜索账号", "前台", "未填域名", "＋ 新建账号 ⌘N", "未被任何项目引用", "删除账号…"} {
+		if !tt.HasText(want) {
+			t.Errorf("账号管理页应显示 %q：%q", want, tt.Texts())
+		}
+	}
+}
+
+// TestAccountLibEmpty 验证没有任何账号时落地到新建页。
+func TestAccountLibEmpty(t *testing.T) {
+	app, _ := testApp(t, config{})
+	tt := ui.NewTester(app.View, 1100, 720)
+
+	if err := tt.Click("切换到账号"); err != nil {
+		t.Fatalf("点击 rail 账号入口：%v", err)
+	}
+	if got := app.router.Path(); got != accountNewRoute {
+		t.Errorf("空库应落地新建页，得到 %q", got)
+	}
+	if !tt.HasText("新建账号") || !tt.HasText("保存") {
+		t.Errorf("应显示新建表单：%q", tt.Texts())
+	}
+}
+
+// TestAccountLibShortcut 验证 ⌘⇧A 进入账号管理，且已在模块内时不重复入栈。
+func TestAccountLibShortcut(t *testing.T) {
+	app, s := testApp(t, config{})
+	acc := s.AddAccount(store.Account{ID: store.NewID(), Name: "前台"})
+	tt := ui.NewTester(app.View, 1100, 720)
+
+	tt.Key(ui.Cmd|ui.Shift, ui.KeyA)
+	if got, want := app.router.Path(), accountRoute(acc.ID); got != want {
+		t.Errorf("⌘⇧A 应进入账号管理 %q，得到 %q", want, got)
+	}
+	// 已在模块内：再按不应改变路由（不重复入栈）
+	tt.Key(ui.Cmd|ui.Shift, ui.KeyA)
+	if got, want := app.router.Path(), accountRoute(acc.ID); got != want {
+		t.Errorf("已在账号模块时 ⌘⇧A 不应重复入栈，得到 %q", got)
+	}
+}
+
+// TestAccountLibSearch 验证侧栏搜索：命中 服务名 / 域名 / 凭据账号 / 凭据备注。
+func TestAccountLibSearch(t *testing.T) {
+	app, s := testApp(t, config{})
+	first := s.AddAccount(store.Account{ID: store.NewID(), Name: "前台", URL: "admin.example.com",
+		Credentials: []store.Credential{{ID: store.NewID(), Account: "ops", Notes: "只读"}}})
+	s.AddAccount(store.Account{ID: store.NewID(), Name: "宝塔"})
+	app.router.Push(accountRoute(first.ID))
+	tt := ui.NewTester(app.View, 1100, 720)
+
+	// 命中凭据账号
+	if err := tt.Click("搜索账号"); err != nil {
+		t.Fatalf("聚焦搜索框：%v", err)
+	}
+	tt.Type("ops")
+	if !tt.HasText("前台") || tt.HasText("宝塔") {
+		t.Errorf("搜索 ops 应只留前台：%q", tt.Texts())
+	}
+	// 无匹配
+	app.accountQuery = "zzz"
+	tt.Frame()
+	if !tt.HasText("没有匹配的账号") {
+		t.Errorf("无匹配时应提示：%q", tt.Texts())
+	}
+}
+
+// TestAccountLibCreate 验证在账号管理页新建：落全局库、不关联任何项目、切到详情。
+// 先入路由再建测试器（与服务器页测试同一约定）：切换后的首帧布局还在收敛，
+// 紧接的点击可能因按下与松开之间位移而丢；输入后的保存改用 ⌘S。
+func TestAccountLibCreate(t *testing.T) {
+	app, s := testApp(t, config{})
+	app.router.Push(accountNewRoute)
+	tt := ui.NewTester(app.View, 1100, 720)
+
+	// 先用按钮保存一次空表单：验证「保存」按钮与校验都已接上
+	if err := tt.Click("保存"); err != nil {
+		t.Fatalf("点击保存：%v", err)
+	}
+	if !tt.HasText("服务名不能为空") {
+		t.Fatalf("空表单应被拒绝并提示：%q", tt.Texts())
+	}
+	if err := tt.Click("账号服务名"); err != nil {
+		t.Fatalf("聚焦服务名：%v", err)
+	}
+	tt.Type("前台")
+	if err := tt.Click("凭据账号 1"); err != nil {
+		t.Fatalf("聚焦凭据账号：%v", err)
+	}
+	tt.Type("admin")
+	tt.Key(ui.Cmd, ui.KeyS)
+	tt.Frame()
+
+	accs := s.Accounts()
+	if len(accs) != 1 || accs[0].Name != "前台" || len(accs[0].Credentials) != 1 {
+		t.Fatalf("应保存出 1 个账号：%+v", accs)
+	}
+	if got, want := app.router.Path(), accountRoute(accs[0].ID); got != want {
+		t.Errorf("保存后应切到详情 %q，得到 %q", want, got)
+	}
+	if app.accountLib.draft != nil {
+		t.Error("保存后应退出编辑态")
+	}
+	if !tt.HasText("已保存账号：前台") || !tt.HasText("未被任何项目引用") {
+		t.Errorf("应提示保存并显示未关联：%q", tt.Texts())
+	}
+}
+
+// TestAccountLibEdit 验证在账号管理页编辑：更新全局账号，迁移凭据的旧引用名保留。
+func TestAccountLibEdit(t *testing.T) {
+	app, s := testApp(t, config{})
+	cred := store.Credential{ID: "c1", Account: "admin", SecretRef: "project:p1:account:c1"}
+	acc := s.AddAccount(store.Account{ID: "a1", Name: "前台", Credentials: []store.Credential{cred}})
+	app.router.Push(accountRoute(acc.ID))
+	tt := ui.NewTester(app.View, 1100, 720)
+
+	if err := tt.Click("编辑"); err != nil {
+		t.Fatalf("点击编辑：%v", err)
+	}
+	app.accountLib.draft.URL = "admin.example.com" // 直接改草稿，避免在测试里敲中文回退
+	if err := tt.Click("保存"); err != nil {
+		t.Fatalf("点击保存：%v", err)
+	}
+
+	got, ok := s.AccountByID("a1")
+	if !ok || got.URL != "admin.example.com" || got.Name != "前台" {
+		t.Fatalf("编辑未保存：%+v", got)
+	}
+	if len(got.Credentials) != 1 || got.Credentials[0].SecretRef != "project:p1:account:c1" {
+		t.Errorf("迁移凭据的旧引用名应保留：%+v", got.Credentials)
+	}
+	if ref := got.Credentials[0].SecretRefName(); ref != "project:p1:account:c1" {
+		t.Errorf("钥匙串引用名应沿用旧名：%q", ref)
+	}
+}
+
+// TestAccountLibDelete 验证删除账号：确认文案带引用数与钥匙串说明；
+// 确认后账号、项目引用与钥匙串项一并清理，路由回到落地页。
+func TestAccountLibDelete(t *testing.T) {
+	secrets := &fakeSecrets{}
+	app, s := testApp(t, config{secrets: secrets})
+	p, err := s.Add(mkProject(t, "demo"), "demo")
+	if err != nil {
+		t.Fatal(err)
+	}
+	cred := store.Credential{ID: store.NewID(), Account: "admin"}
+	acc := s.AddAccount(store.Account{ID: store.NewID(), Name: "前台", Credentials: []store.Credential{cred}})
+	s.AddAccountRef(p.ID, acc.ID)
+	secrets.seed(cred.SecretRefName(), "pwd")
+	confirmed := false
+	var message string
+	app.confirm = func(_ string, m string) bool { message = m; return confirmed }
+	app.router.Push(accountRoute(acc.ID))
+	tt := ui.NewTester(app.View, 1100, 720)
+
+	// 取消确认：账号、引用与钥匙串都不动
+	if err := tt.Click("删除账号…"); err != nil {
+		t.Fatalf("点击删除账号：%v", err)
+	}
+	if len(s.Accounts()) != 1 {
+		t.Fatalf("取消确认后账号不应被删除：%+v", s.Accounts())
+	}
+	if len(secrets.deletes) != 0 {
+		t.Errorf("取消确认后不应清理钥匙串：%q", secrets.deletes)
+	}
+
+	// 确认删除
+	confirmed = true
+	if err := tt.Click("删除账号…"); err != nil {
+		t.Fatalf("再次点击删除账号：%v", err)
+	}
+	if len(s.Accounts()) != 0 {
+		t.Errorf("账号应被删除：%+v", s.Accounts())
+	}
+	if p2, _ := s.ByID(p.ID); len(p2.Accounts) != 0 {
+		t.Errorf("项目引用应一并清理：%+v", p2.Accounts)
+	}
+	if ref := cred.SecretRefName(); !slices.Contains(secrets.deletes, ref) {
+		t.Errorf("删除账号应清理凭据钥匙串项 %q：%q", ref, secrets.deletes)
+	}
+	if !strings.Contains(message, "它被 1 个项目引用") || !strings.Contains(message, "1 条凭据密码") {
+		t.Errorf("确认文案应说明引用与钥匙串：%q", message)
+	}
+	if !tt.HasText("已删除账号：前台") {
+		t.Errorf("删除后应提示：%q", tt.Texts())
+	}
+	// 库已空：回到新建页
+	if got := app.router.Path(); got != accountNewRoute {
+		t.Errorf("删除后应回到落地页 %q，得到 %q", accountNewRoute, got)
+	}
+}
+
+// TestAccountLibRefs 验证关联项目：候选面板添加、子目录就地编辑、移除关联。
+func TestAccountLibRefs(t *testing.T) {
+	app, s := testApp(t, config{})
+	p1, err := s.Add(mkProject(t, "一号"), "一号")
+	if err != nil {
+		t.Fatal(err)
+	}
+	p2, err := s.Add(mkProject(t, "二号"), "二号")
+	if err != nil {
+		t.Fatal(err)
+	}
+	acc := s.AddAccount(store.Account{ID: store.NewID(), Name: "前台"})
+	app.confirm = func(string, string) bool { return true }
+	app.router.Push(accountRoute(acc.ID))
+	tt := ui.NewTester(app.View, 1100, 720)
+
+	if !tt.HasText("未被任何项目引用") {
+		t.Fatalf("初始应显示未关联：%q", tt.Texts())
+	}
+
+	// 添加关联
+	if err := tt.Click("＋ 关联项目"); err != nil {
+		t.Fatalf("展开候选面板：%v", err)
+	}
+	if !tt.HasText("选择要关联的项目") || !tt.HasText("关联 一号") {
+		t.Fatalf("面板应列出未关联的项目：%q", tt.Texts())
+	}
+	if err := tt.Click("关联 一号"); err != nil {
+		t.Fatalf("关联到一号：%v", err)
+	}
+	// 注意：s.Add 的返回值在后续 Add 之后可能失效，断言时按 ID 重新取。
+	if pp, _ := s.ByID(p1.ID); len(pp.Accounts) != 1 || pp.Accounts[0].AccountID != acc.ID {
+		t.Fatalf("一号应引用该账号：%+v", pp.Accounts)
+	}
+	if !tt.HasText("已引用账号：前台") {
+		t.Errorf("应提示关联成功：%q", tt.Texts())
+	}
+
+	// 子目录就地编辑（落在项目引用上）
+	if err := tt.Click("关联项目子目录 一号"); err != nil {
+		t.Fatalf("聚焦子目录：%v", err)
+	}
+	tt.Type("apps/admin")
+	tt.Frame() // 吸收输入后的布局收敛，避免紧接着的点击被丢
+	if ref, ok := s.AccountRef(p1.ID, acc.ID); !ok || ref.Dir != "apps/admin" {
+		t.Errorf("子目录应写到引用上：%+v", ref)
+	}
+
+	// 再关联二号
+	if err := tt.Click("＋ 关联项目"); err != nil {
+		t.Fatalf("再次展开候选面板：%v", err)
+	}
+	if err := tt.Click("关联 二号"); err != nil {
+		t.Fatalf("关联到二号：%v", err)
+	}
+	if pp, _ := s.ByID(p2.ID); len(pp.Accounts) != 1 {
+		t.Fatalf("二号应引用该账号：%+v", pp.Accounts)
+	}
+	// 添加成功后候选面板自动关闭；再展开时已无候选
+	if err := tt.Click("＋ 关联项目"); err != nil {
+		t.Fatalf("再次展开候选面板：%v", err)
+	}
+	if !tt.HasText("所有项目都已关联") {
+		t.Errorf("全部关联后候选面板应提示：%q", tt.Texts())
+	}
+
+	// 移除一号的关联（带子目录：文案带省略号并先确认）；账号本身保留
+	if !tt.HasText("移除引用…") {
+		t.Fatalf("带子目录的关联文案应带省略号：%q", tt.Texts())
+	}
+	if err := tt.Click("移除关联 一号"); err != nil {
+		t.Fatalf("移除关联：%v", err)
+	}
+	if pp, _ := s.ByID(p1.ID); len(pp.Accounts) != 0 {
+		t.Errorf("一号的关联应被移除：%+v", pp.Accounts)
+	}
+	if len(s.Accounts()) != 1 {
+		t.Errorf("账号本身应保留在全局库：%+v", s.Accounts())
+	}
+}
+
+// TestAccountLibMenu 验证账号列表的右键菜单：条目与快捷键一一对应，选择即执行。
+func TestAccountLibMenu(t *testing.T) {
+	opener := &fakeOpener{}
+	app, s := testApp(t, config{opener: opener, confirm: func(string, string) bool { return true }})
+	// 记 ID 字符串而不是 AddAccount 返回的指针：删除会把被删元素的槽位清零。
+	firstID, secondID := store.NewID(), store.NewID()
+	s.AddAccount(store.Account{ID: firstID, Name: "前台", URL: "admin.example.com"})
+	s.AddAccount(store.Account{ID: secondID, Name: "宝塔"})
+	app.router.Push(accountRoute(firstID))
+	tt := ui.NewTester(app.View, 1100, 720)
+
+	// 右键账号项：菜单条目固定（分隔线为 "-"）
+	if err := tt.RightClick("前台"); err != nil {
+		t.Fatalf("右键账号项：%v", err)
+	}
+	want := []string{"打开域名", "复制域名", "编辑", "-", "置顶", "-", "删除账号…"}
+	if got := tt.Menu(); !slices.Equal(got, want) {
+		t.Fatalf("菜单条目为 %q，期望 %q", got, want)
+	}
+
+	// 打开域名：无协议补 http://
+	if err := tt.ChooseMenuItem("打开域名"); err != nil {
+		t.Fatalf("选择打开域名：%v", err)
+	}
+	if want := "url:http://admin.example.com"; !slices.Contains(opener.calls, want) {
+		t.Errorf("打开调用为 %q，期望含 %q", opener.calls, want)
+	}
+
+	// 复制域名：写入剪贴板
+	if err := tt.RightClick("前台"); err != nil {
+		t.Fatalf("再次右键：%v", err)
+	}
+	if err := tt.ChooseMenuItem("复制域名"); err != nil {
+		t.Fatalf("选择复制域名：%v", err)
+	}
+	if got := tt.Clipboard(); got != "admin.example.com" {
+		t.Errorf("剪贴板应为域名，得到 %q", got)
+	}
+
+	// 置顶宝塔：落盘、提示，并排到列表最前
+	if err := tt.RightClick("宝塔"); err != nil {
+		t.Fatalf("右键宝塔：%v", err)
+	}
+	if err := tt.ChooseMenuItem("置顶"); err != nil {
+		t.Fatalf("选择置顶：%v", err)
+	}
+	if got, _ := s.AccountByID(secondID); got.PinnedAt.IsZero() {
+		t.Error("置顶应落盘")
+	}
+	if !tt.HasText("已置顶：宝塔") {
+		t.Errorf("应提示已置顶：%q", tt.Texts())
+	}
+	if got := app.matchedAccounts(); len(got) != 2 || got[0].ID != secondID {
+		t.Errorf("置顶的账号应排在列表最前：%+v", got)
+	}
+
+	// 再右键：条目变为「取消置顶」，选择后取消
+	if err := tt.RightClick("宝塔"); err != nil {
+		t.Fatalf("再次右键宝塔：%v", err)
+	}
+	if got := tt.Menu(); !slices.Contains(got, "取消置顶") {
+		t.Fatalf("已置顶的账号应显示取消置顶：%q", got)
+	}
+	if err := tt.ChooseMenuItem("取消置顶"); err != nil {
+		t.Fatalf("选择取消置顶：%v", err)
+	}
+	if got, _ := s.AccountByID(secondID); !got.PinnedAt.IsZero() {
+		t.Error("取消置顶应清掉置顶时间")
+	}
+	if !tt.HasText("已取消置顶：宝塔") {
+		t.Errorf("应提示已取消置顶：%q", tt.Texts())
+	}
+
+	// 删除账号…：确认后删除（确认已注入为同意）
+	if err := tt.RightClick("前台"); err != nil {
+		t.Fatalf("第三次右键：%v", err)
+	}
+	if err := tt.ChooseMenuItem("删除账号…"); err != nil {
+		t.Fatalf("选择删除账号：%v", err)
+	}
+	if len(s.Accounts()) != 1 {
+		t.Errorf("账号应被删除：%+v", s.Accounts())
+	}
+	if !tt.HasText("已删除账号：前台") {
+		t.Errorf("应提示已删除：%q", tt.Texts())
+	}
+	// 删除当前账号后回到落地页（剩下的宝塔）
+	if got, want := app.router.Path(), accountRoute(secondID); got != want {
+		t.Errorf("删除后应回到 %q，得到 %q", want, got)
+	}
+}
+
+// TestAccountLibMenuEdit 验证右键菜单的「编辑」：切到该账号并进入编辑态。
+func TestAccountLibMenuEdit(t *testing.T) {
+	app, s := testApp(t, config{})
+	firstID, secondID := store.NewID(), store.NewID()
+	s.AddAccount(store.Account{ID: firstID, Name: "前台"})
+	s.AddAccount(store.Account{ID: secondID, Name: "宝塔"})
+	app.router.Push(accountRoute(firstID))
+	tt := ui.NewTester(app.View, 1100, 720)
+
+	if err := tt.RightClick("宝塔"); err != nil {
+		t.Fatalf("右键账号项：%v", err)
+	}
+	if err := tt.ChooseMenuItem("编辑"); err != nil {
+		t.Fatalf("选择编辑：%v", err)
+	}
+	if got, want := app.router.Path(), accountRoute(secondID); got != want {
+		t.Errorf("编辑应切到该账号 %q，得到 %q", want, got)
+	}
+	if d := app.accountLib.draft; d == nil || d.ID != secondID {
+		t.Errorf("编辑应进入该账号的编辑态：%+v", d)
+	}
+	if !tt.HasText("编辑账号") {
+		t.Errorf("应显示编辑表单：%q", tt.Texts())
+	}
+}
+
+// TestAccountLibListShortcuts 验证列表操作的快捷键：⌘P 置顶 / 取消置顶、⌘⇧O 打开域名、
+// ⌘⇧C 复制域名、⌘⌫ 删除（与右键菜单同一组动作）。
+func TestAccountLibListShortcuts(t *testing.T) {
+	opener := &fakeOpener{}
+	app, s := testApp(t, config{opener: opener, confirm: func(string, string) bool { return true }})
+	acc := s.AddAccount(store.Account{ID: store.NewID(), Name: "前台", URL: "admin.example.com"})
+	s.AddAccount(store.Account{ID: store.NewID(), Name: "宝塔"})
+	app.router.Push(accountRoute(acc.ID))
+	tt := ui.NewTester(app.View, 1100, 720)
+
+	// ⌘P：置顶选中账号，再按取消
+	tt.Key(ui.Cmd, ui.KeyP)
+	if got, _ := s.AccountByID(acc.ID); got.PinnedAt.IsZero() {
+		t.Error("⌘P 应置顶选中账号")
+	}
+	if !tt.HasText("已置顶：前台") {
+		t.Errorf("应提示已置顶：%q", tt.Texts())
+	}
+	tt.Key(ui.Cmd, ui.KeyP)
+	if got, _ := s.AccountByID(acc.ID); !got.PinnedAt.IsZero() {
+		t.Error("再按 ⌘P 应取消置顶")
+	}
+
+	// ⌘⇧O：打开域名；⌘⇧C：复制域名
+	tt.Key(ui.Cmd|ui.Shift, ui.KeyO)
+	if want := "url:http://admin.example.com"; !slices.Contains(opener.calls, want) {
+		t.Errorf("⌘⇧O 应打开域名，调用为 %q", opener.calls)
+	}
+	tt.Key(ui.Cmd|ui.Shift, ui.KeyC)
+	if got := tt.Clipboard(); got != "admin.example.com" {
+		t.Errorf("⌘⇧C 应复制域名，剪贴板为 %q", got)
+	}
+
+	// ⌘⌫：删除（确认已注入为同意）
+	tt.Key(ui.Cmd, ui.KeyBackspace)
+	if len(s.Accounts()) != 1 {
+		t.Errorf("⌘⌫ 应删除选中账号：%+v", s.Accounts())
+	}
+}
+
+// TestAccountLibPinnedFirst 验证置顶账号排在列表最前，模块落地页也落在置顶账号上。
+func TestAccountLibPinnedFirst(t *testing.T) {
+	app, s := testApp(t, config{})
+	firstID, secondID := store.NewID(), store.NewID()
+	s.AddAccount(store.Account{ID: firstID, Name: "前台"})
+	s.AddAccount(store.Account{ID: secondID, Name: "宝塔"})
+	if !s.PinAccount(secondID) {
+		t.Fatal("置顶失败")
+	}
+	if got := app.matchedAccounts(); len(got) != 2 || got[0].ID != secondID || got[1].ID != firstID {
+		t.Errorf("置顶的账号应排在最前：%+v", got)
+	}
+
+	// 从欢迎页切到账号模块：落在置顶账号的详情
+	app.router.Push(pathWelcome)
+	tt := ui.NewTester(app.View, 1100, 720)
+	if err := tt.Click("切换到账号"); err != nil {
+		t.Fatalf("点击 rail 账号入口：%v", err)
+	}
+	if got, want := app.router.Path(), accountRoute(secondID); got != want {
+		t.Errorf("落地页应是置顶账号 %q，得到 %q", want, got)
+	}
+}
+
+// TestAccountLibFormHasNoServerHint 验证全局页表单不再提示「先去项目引用服务器」。
+func TestAccountLibFormHasNoServerHint(t *testing.T) {
+	app, _ := testApp(t, config{})
+	app.router.Push(accountNewRoute)
+	tt := ui.NewTester(app.View, 1100, 720)
+
+	if tt.HasText("本项目还没有引用服务器，先到「服务器」页签引用一台") {
+		t.Errorf("全局账号库不应有项目服务器限制提示：%q", tt.Texts())
+	}
+	if err := tt.Click("账号服务器"); err != nil {
+		t.Fatalf("打开服务器下拉：%v", err)
+	}
+	if !tt.HasText("不指定") {
+		t.Errorf("没有服务器时下拉仍应有「不指定」：%q", tt.Texts())
+	}
+}
