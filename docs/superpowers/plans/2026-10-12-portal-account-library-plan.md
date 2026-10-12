@@ -1,0 +1,56 @@
+# Portal 账号管理（独立账号库）实现计划
+
+日期：2026-10-12
+对应设计：[2026-10-12-portal-account-library-design.md](../specs/2026-10-12-portal-account-library-design.md)
+
+## 步骤
+
+1. **store/model.go**：`Version = 2`；新增 `ProjectAccount{AccountID, Dir}`；
+   `Credential.SecretRef`；`Document.Accounts`；`Account` 去掉 `Account`（旧单账号）与
+   `Dir`（子目录）字段；`Project.Accounts` 类型改为 `[]ProjectAccount`。
+2. **store/store.go**：v1 影子结构（`legacyDocV1` / `legacyAccountV1`）双解码；
+   `migrateToV2`（旧单账号→凭据、写 `SecretRef`、账号提升、项目引用重建、版本号）；
+   `applyDefaults` 挂接；账号库 API：`Accounts` / `AccountByID` / `AddAccount` /
+   `UpdateAccount` / `RemoveAccount`（连带清理引用）/ `AccountRefCount` /
+   `AddAccountRef` / `RemoveAccountRef` / `SetAccountRefDir`。
+3. **store/store_test.go**：v1 迁移（旧 JSON fixture：两项目、子目录、旧单账号字段与
+   凭据）、保存往返、删除清理引用、引用 API 边界。
+4. **ui/shell/secrets.go**：`credentialSecretRef(cred store.Credential)` 新签名
+   （`SecretRef` 优先，否则 `account:<id>`）；调用点同步（accountpage.go 与测试）。
+5. **ui/shell/rail.go**：`moduleAccounts`、人形图标、`navModules` 插入「账号」、
+   `moduleOf` 前缀分支、`defaultModulePath` 分支；**shell.go**：`pathAccounts` /
+   `accountRoute` / `accountNewRoute` 常量、App 增加全局页状态字段。
+6. **ui/shell/sidebar.go**：`sidebar` 分派 + `accountSidebar`（搜索、两行列表、
+   「＋ 新建账号 ⌘N」、空态）。
+7. **ui/shell/accountlib.go（新增）**：全局页——`accountLibPage` 路由分派、
+   详情（定义式清单、关联项目块含子目录 inline 输入与候选面板、凭据块、动作行）、
+   共用编辑表单、`libShortcuts`（⌘N/⌘E/⌘S/Esc）、删除确认与清理（含 `AccountRefCount`
+   文案）、`credentialSecretRef` 调用。
+8. **ui/shell/accountpage.go 改造**：列表/详情/编辑全部改为「引用解析全局库」形态；
+   账号表单抽成共用组件（服务名/域名/凭据/服务器，两个入口）；「＋ 新建账号」自动
+   引用本项目；「引用已有账号」候选面板；「移除引用」（有子目录时带省略号并确认）；
+   去掉「删除账号」；子目录改为详情内 inline 输入（改动即落盘）。
+9. **ui/shell/pages.go / shortcuts.go**：`/accounts*` 路由分支；
+   `appShortcuts` 加 ⌘⇧A（已在账号模块时不重复入栈）。
+10. **测试更新（ui/shell）**：accountpage_test 改造为引用形态 + 新动作用例；
+    accountlib_test 新增（入口、⌘⇧A、空态、列表搜索、新建、编辑、删除确认与清理、
+    关联项目、服务器下拉含未被项目引用的服务器）；相关快捷键/rail 既有测试适配。
+11. **全量验证**：gofmt → go vet → go test ./... → -race → 交叉编译
+    （linux/windows/darwin）→ headless 导图目视抽查（rail 四项、全局页列表/详情/表单、
+    项目账号页签）。
+12. **文档回写**：若实现与设计有出入，同步更新设计文档；完成后汇报并等待提交指令
+    （当前工作区已有三批未提交改动）。
+
+## 决策备忘
+
+- **钥匙串零搬运**：迁移只把旧引用名写进 `Credential.SecretRef`，不做任何 keychain
+  读写；新凭据用 `account:<凭据ID>`。
+- **删除只在全局页**：项目页签是「移除引用」（引用有子目录时先确认），删除账号
+  （红，含被引用数与钥匙串说明）只出现在账号管理页。
+- **引用与子目录即时生效**：关联项目/子目录绑定引用指针、`Changed()` 即 persist，
+  与服务器页「项目远端目录」一致；不塞进表单草稿。
+- **表单共用**：服务名/域名/凭据/服务器为一份组件；全局页与项目页签各自提供保存
+  回调（项目页新建时补引用）。
+- **命名**：rail 标签「账号」（与其他两字标签一致），页面标题「账号管理」。
+- **不做**：账号新字段（标签/公司/备注）、导入导出、密码生成、跨页跳转按钮；
+  全局页复用模块侧栏，不引入新的 Split 与设置项。
