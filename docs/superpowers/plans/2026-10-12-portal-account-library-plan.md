@@ -73,3 +73,20 @@
    密码不写钥匙串）；⌘D；编辑态忽略。
 3. **全量验证**：gofmt → vet → 测试 → race → 交叉编译 → headless 导图抽查
    （复制后表单预填、菜单项）。
+
+## 修订 3（2026-10-13）：账号列表拖拽排序与置顶底色
+
+设计见设计文档 §14（已确认：分区拖拽 / 强调色淡底）。
+
+1. **store/store.go**：`SetAccountOrder(ids []string) bool`（集合不一致或含未知 ID 时
+   拒绝、不改动）；`PinAccount` 附加「移到库首」（其余账号相对顺序不变）；
+   显示顺序不再依赖 `PinnedAt` 排序。
+2. **ui/shell/sidebar.go**：`accountsInListOrder` 改为「置顶稳定过滤 + 段内保持库内
+   顺序」；卡片 `.Drag(acc.ID)` / `ui.Drop[string]`（搜索态不挂）；列表容器
+   Drop = 移到本段末尾；顺序计算纯函数 `accountMoveOrder` /
+   `accountMoveToSectionEnd`；置顶底色 `accountCardBackground(pinned, chosen)`
+   （未选中才铺强调色淡底）。落点提示不额外画（拖拽副本盖住目标卡片，见设计 §14.3）。
+3. **测试**：store 两则；ui/shell 拖拽换位与落盘、跨段无效、拖空白到段末、
+   搜索态禁用、底色组合、置顶后位置。
+4. **全量验证**：gofmt → vet → 测试 → race → 交叉编译 → headless 导图抽查
+   （置顶底色、置顶后顺序）。
