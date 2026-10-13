@@ -44,6 +44,7 @@ func (a *App) projectPage(c *ui.Context, r *ui.Route, id, tab string) {
 	}
 	a.setPageTitle(r, p.Name+" · "+tabLabel(tab))
 	a.pageShortcuts(c, p, tab)
+	a.projectShortcuts(c, p)
 	a.tabBar(c, p.ID, tab)
 	switch tab {
 	case tabNames[1]:

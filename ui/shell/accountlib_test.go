@@ -753,16 +753,16 @@ func accountOrderOf(s *store.Store) []string {
 	return accountIDs(s.Accounts())
 }
 
-// TestAccountCardBackground 验证置顶底色的三种组合。
-func TestAccountCardBackground(t *testing.T) {
+// TestPinnedCardBackground 验证置顶底色的三种组合（项目与账号列表共用）。
+func TestPinnedCardBackground(t *testing.T) {
 	th := ui.LightTheme()
-	if got := accountCardBackground(th, true, false); got != th.Accent.Alpha(0.08) {
+	if got := pinnedCardBackground(th, true, false); got != th.Accent.Alpha(0.08) {
 		t.Errorf("置顶未选中应铺强调色淡底：%+v", got)
 	}
-	if got := accountCardBackground(th, true, true); got != ui.Transparent {
+	if got := pinnedCardBackground(th, true, true); got != ui.Transparent {
 		t.Errorf("置顶但选中不应叠加底色：%+v", got)
 	}
-	if got := accountCardBackground(th, false, false); got != ui.Transparent {
+	if got := pinnedCardBackground(th, false, false); got != ui.Transparent {
 		t.Errorf("未置顶不应铺底色：%+v", got)
 	}
 }

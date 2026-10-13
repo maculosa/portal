@@ -8,15 +8,16 @@ import (
 
 	"github.com/egoist/mygo/ui"
 
+	"portal/core"
 	"portal/store"
 )
 
-// untagged 是无标签项目所在分组的标题。
-const untagged = "未分组"
+// unowned 是没有归属（Owner 为空）的项目所在分组的标题。
+const unowned = "未归属"
 
 // group 是侧边栏里的一个项目分组。
 type group struct {
-	title    string          // 分组标题（标签名、「未分组」或「搜索结果」）
+	title    string          // 分组标题（归属名、「未归属」或「搜索结果」）
 	projects []store.Project // 组内项目，保持清单顺序
 }
 
@@ -44,7 +45,7 @@ func sidebarShell(c *ui.Context) *ui.Element {
 		Background(t.Surface).BorderWidth(0, 1, 0, 0).BorderColor(t.Border).Shrink(0)
 }
 
-// projectSidebar 构建项目模块侧栏：搜索框、项目列表与底部「添加项目」。
+// projectSidebar 构建项目模块侧栏：搜索框、置顶区与标签分组、底部「添加项目」。
 func (a *App) projectSidebar(c *ui.Context) {
 	t := c.Theme()
 	sidebarShell(c).Children(func() {
@@ -52,12 +53,16 @@ func (a *App) projectSidebar(c *ui.Context) {
 
 		selected := a.sidebarSelection()
 		if ui.Sidebar(c, &selected, func() {
-			groups := a.projectGroups()
-			if len(groups) == 0 {
+			pinned, groups := a.projectDisplay()
+			if len(pinned) == 0 && len(groups) == 0 {
 				ui.Text(c, "没有匹配的项目").FontSize(12).TextColor(t.TextMuted).Padding(4, 8)
 				return
 			}
-			a.projectGroupList(c, groups)
+			duplicated := duplicatedNames(pinned, groups)
+			for _, p := range pinned { // 置顶区：平铺在整个列表最前（不带分组标题）
+				a.sidebarItem(c, p, duplicated[p.Name])
+			}
+			a.projectGroupList(c, groups, duplicated)
 		}).Grow(1).Label("导航").Changed() {
 			a.openSidebarPath(selected)
 		}
@@ -69,10 +74,10 @@ func (a *App) projectSidebar(c *ui.Context) {
 }
 
 // projectGroupList 渲染项目分组：搜索态平铺为「搜索结果」（始终展开）；
-// 平时只有多项目分组显示标题（可折叠），单项目分组拆出来平铺——
-// 避免只有一个项目的分组标题把列表变成一排「标题 + 单项」的噪音。
-func (a *App) projectGroupList(c *ui.Context, groups []group) {
-	duplicated := duplicatedNames(groups)
+// 平时分组都显示标题（可折叠），只有「未分组」的孤项拆出来平铺——
+// 标签是用户显式设置的分类，哪怕只有一个项目也应看得见；
+// 「未分组」不是分类，不值得为单个项目显示一个孤零零的标题。
+func (a *App) projectGroupList(c *ui.Context, groups []group, duplicated map[string]bool) {
 	if strings.TrimSpace(a.query) != "" {
 		for _, g := range groups { // 搜索时只有「搜索结果」一组
 			ui.SidebarSection(c, g.title, nil, func() {
@@ -85,7 +90,7 @@ func (a *App) projectGroupList(c *ui.Context, groups []group) {
 	}
 	var singles []store.Project
 	for _, g := range groups {
-		if len(g.projects) == 1 {
+		if len(g.projects) == 1 && g.title == unowned {
 			singles = append(singles, g.projects[0])
 			continue
 		}
@@ -97,8 +102,12 @@ func (a *App) projectGroupList(c *ui.Context, groups []group) {
 }
 
 // duplicatedNames 返回出现多次的项目名集合：同名项目在侧栏补一行父目录名以便区分。
-func duplicatedNames(groups []group) map[string]bool {
+// 置顶区与各归属组一起统计，跨区同名也能区分。
+func duplicatedNames(pinned []store.Project, groups []group) map[string]bool {
 	counts := map[string]int{}
+	for _, p := range pinned {
+		counts[p.Name]++
+	}
 	for _, g := range groups {
 		for _, p := range g.projects {
 			counts[p.Name]++
@@ -314,7 +323,7 @@ func (a *App) accountSidebarCard(c *ui.Context, acc store.Account) {
 	item := ui.SidebarItem(c, accountRoute(acc.ID), nil, acc.Name)
 	item.Wrap().GapY(4)
 	chosen := a.sidebarSelection() == accountRoute(acc.ID)
-	if bg := accountCardBackground(t, !acc.PinnedAt.IsZero(), chosen); bg != ui.Transparent {
+	if bg := pinnedCardBackground(t, !acc.PinnedAt.IsZero(), chosen); bg != ui.Transparent {
 		item.Background(bg)
 	}
 	item.Children(func() {
@@ -327,9 +336,9 @@ func (a *App) accountSidebarCard(c *ui.Context, acc store.Account) {
 	a.accountCardDrag(item, acc)
 }
 
-// accountCardBackground 返回账号卡片的区隔底色：置顶且未选中时铺强调色淡底，
-// 其余情况透明（选中态用框架的实色高亮，两种底色不叠加）。
-func accountCardBackground(t *ui.Theme, pinned, chosen bool) ui.Color {
+// pinnedCardBackground 返回列表卡片（项目 / 账号）的置顶区隔底色：
+// 置顶且未选中时铺强调色淡底，其余情况透明（选中态用框架的实色高亮，两种底色不叠加）。
+func pinnedCardBackground(t *ui.Theme, pinned, chosen bool) ui.Color {
 	if !pinned || chosen {
 		return ui.Transparent
 	}
@@ -380,7 +389,7 @@ func accountMoveOrder(accounts []store.Account, draggedID, targetID string) []st
 	if display[from].PinnedAt.IsZero() != display[to].PinnedAt.IsZero() {
 		return nil // 跨段拖拽无效：置顶与否仍由菜单 / ⌘P 决定
 	}
-	return accountIDs(moveAccountInDisplay(display, from, to))
+	return accountIDs(moveInDisplay(display, from, to))
 }
 
 // accountMoveToSectionEnd 计算把 draggedID 移到所在段末尾后的显示顺序；
@@ -401,12 +410,12 @@ func accountMoveToSectionEnd(accounts []store.Account, draggedID string) []strin
 	if from == end {
 		return nil
 	}
-	return accountIDs(moveAccountInDisplay(display, from, end))
+	return accountIDs(moveInDisplay(display, from, end))
 }
 
-// moveAccountInDisplay 返回把下标 from 的元素移动到下标 to 后的新顺序
-// （拖拽项占据 to 处元素的位置，其余顺移）。
-func moveAccountInDisplay(display []store.Account, from, to int) []store.Account {
+// moveInDisplay 返回把下标 from 的元素移动到下标 to 后的新顺序
+// （拖拽项占据 to 处元素的位置，其余顺移）；项目与账号列表共用。
+func moveInDisplay[T any](display []T, from, to int) []T {
 	moved := display[from]
 	display = slices.Delete(display, from, from+1)
 	return slices.Insert(display, to, moved)
@@ -477,10 +486,17 @@ func accountMatches(acc store.Account, query string) bool {
 // sidebarItem 构建一个项目项；已探测出目录失效的项目带「!」标记；
 // duplicate 为真（同名项目）时在其下方补一行父目录名，便于区分。
 // 两行做法与服务器侧栏卡片一致：保留行布局 + Wrap()，第二行整宽自然换行。
+// 项目项带右键菜单（打开三件套 / 复制路径 / 置顶 / 移除）与同组拖拽排序；
+// 置顶且未选中的项铺强调色淡底做区隔。
 func (a *App) sidebarItem(c *ui.Context, p store.Project, duplicate bool) {
+	t := c.Theme()
 	item := ui.SidebarItem(c, projectRoute(p.ID, tabNames[0]), nil, p.Name)
 	if duplicate {
 		item.Wrap().GapY(4)
+	}
+	chosen := a.sidebarSelection() == projectRoute(p.ID, tabNames[0])
+	if bg := pinnedCardBackground(t, !p.PinnedAt.IsZero(), chosen); bg != ui.Transparent {
+		item.Background(bg)
 	}
 	if info, found, _ := a.probeState(p.ID); found && !info.PathExists {
 		item.Children(func() { ui.Badge(c, "!") })
@@ -488,10 +504,163 @@ func (a *App) sidebarItem(c *ui.Context, p store.Project, duplicate bool) {
 	if duplicate {
 		item.Children(func() {
 			ui.Row(c).WidthPercent(100).Children(func() {
-				ui.Text(c, parentDirName(p.Path)).FontSize(11).TextColor(c.Theme().TextMuted).SingleLine()
+				ui.Text(c, parentDirName(p.Path)).FontSize(11).TextColor(t.TextMuted).SingleLine()
 			})
 		})
 	}
+	item.ContextMenu(func(m *ui.Menu) { a.projectMenu(c, m, p) })
+	a.projectCardDrag(item, p)
+}
+
+// projectMenu 构建项目项的右键菜单：菜单项与项目模块快捷键一一对应
+// （⌘⇧F 在访达中显示、⌘⇧T 在终端中打开、⌘⇧E 用编辑器打开、⌘⇧C 复制路径、
+// ⌘P 置顶 / 取消置顶、⌘⌫ 从清单中移除）。
+func (a *App) projectMenu(c *ui.Context, m *ui.Menu, p store.Project) {
+	if m.Item("在访达中显示").Shortcut(ui.Cmd|ui.Shift, ui.KeyF).Chosen() {
+		a.openIn(core.KindFinder, p.Path)
+	}
+	if m.Item("在终端中打开").Shortcut(ui.Cmd|ui.Shift, ui.KeyT).Chosen() {
+		a.openIn(core.KindTerminal, p.Path)
+	}
+	if m.Item("用编辑器打开").Shortcut(ui.Cmd|ui.Shift, ui.KeyE).Chosen() {
+		a.openIn(core.KindEditor, p.Path)
+	}
+	if m.Item("复制路径").Shortcut(ui.Cmd|ui.Shift, ui.KeyC).Chosen() {
+		a.copyProjectPath(c, p)
+	}
+	m.Separator()
+	pinLabel := "置顶"
+	if !p.PinnedAt.IsZero() {
+		pinLabel = "取消置顶"
+	}
+	if m.Item(pinLabel).Shortcut(ui.Cmd, ui.KeyP).Chosen() {
+		a.toggleProjectPin(p.ID)
+	}
+	m.Separator()
+	if m.Item("从清单中移除").Shortcut(ui.Cmd, ui.KeyBackspace).Chosen() {
+		a.askRemove(&p)
+	}
+}
+
+// copyProjectPath 把项目路径写入剪贴板并提示。
+func (a *App) copyProjectPath(c *ui.Context, p store.Project) {
+	c.WriteClipboard(p.Path)
+	a.notify("「" + p.Name + "」的路径已复制到剪贴板")
+}
+
+// toggleProjectPin 切换项目的置顶状态并提示；置顶会把它排到列表最前（置顶区首位）。
+//
+// 名字先取好：PinProject 会把项目移到清单最前，清单一变 ByID 拿到的指针就失效了。
+func (a *App) toggleProjectPin(id string) {
+	p, ok := a.store.ByID(id)
+	if !ok {
+		return
+	}
+	name, pinned := p.Name, !p.PinnedAt.IsZero()
+	if !pinned {
+		if a.store.PinProject(id) {
+			a.persist()
+			a.notify("已置顶：" + name)
+		}
+		return
+	}
+	if a.store.UnpinProject(id) {
+		a.persist()
+		a.notify("已取消置顶：" + name)
+	}
+}
+
+// projectCardDrag 给项目卡片挂拖拽排序：同组内落到别的卡片上换位置。
+// 跨组 / 跨置顶段（含与置顶项互拖）无效；搜索过滤时完全不挂；
+// 拖到列表空白不生效（项目的「段」是标签组，组末有明确的卡片落点）。
+func (a *App) projectCardDrag(item *ui.Element, p store.Project) {
+	if strings.TrimSpace(a.query) != "" {
+		return
+	}
+	item.Drag(p.ID)
+	if dragged, ok := ui.Drop[string](item); ok {
+		a.moveProjectTo(dragged, p.ID)
+	}
+}
+
+// moveProjectTo 处理拖拽落到某个项目上：把拖拽的项目移到目标项目的位置（同组才生效）。
+func (a *App) moveProjectTo(draggedID, targetID string) {
+	a.applyProjectOrder(projectMoveOrder(a.store.Projects(), draggedID, targetID))
+}
+
+// applyProjectOrder 把新的显示顺序写回项目清单并落盘；nil（无效拖拽）时什么都不做。
+func (a *App) applyProjectOrder(ids []string) {
+	if ids == nil || !a.store.SetProjectOrder(ids) {
+		return
+	}
+	a.persist()
+}
+
+// projectMoveOrder 计算把 draggedID 移到 targetID 位置后的显示顺序。
+// 两者必须同段：都置顶，或都未置顶且同属一个标签组（第一个标签相同，含都未分组）；
+// 跨段 / 跨组、找不到或落到自己身上返回 nil。返回完整的显示顺序（与侧栏渲染一致），
+// 可直接交给 Store.SetProjectOrder 回写。
+func projectMoveOrder(projects []store.Project, draggedID, targetID string) []string {
+	display := projectDisplayOrder(projects)
+	from, to := projectIndex(display, draggedID), projectIndex(display, targetID)
+	if from < 0 || to < 0 || from == to {
+		return nil
+	}
+	if !projectSameSection(display[from], display[to]) {
+		return nil
+	}
+	return projectIDs(moveInDisplay(display, from, to))
+}
+
+// projectSameSection 报告两个项目是否属于同一拖拽范围：都置顶，或都未置顶且
+// 归属相同（都未归属按同组算）。
+func projectSameSection(a, b store.Project) bool {
+	aPinned, bPinned := !a.PinnedAt.IsZero(), !b.PinnedAt.IsZero()
+	if aPinned != bPinned {
+		return false
+	}
+	if aPinned {
+		return true
+	}
+	return projectOwner(a) == projectOwner(b)
+}
+
+// projectDisplayOrder 返回项目列表的完整显示顺序（与侧栏渲染一致）：
+// 置顶区（库内顺序）+ 各归属组（组间按归属名排序、未归属最后；组内按库内顺序，
+// 有归属的单项目分组同样按标题成组）+ 「未归属」的孤项平铺在最后。
+func projectDisplayOrder(projects []store.Project) []store.Project {
+	var pinned, rest []store.Project
+	for _, p := range projects {
+		if p.PinnedAt.IsZero() {
+			rest = append(rest, p)
+		} else {
+			pinned = append(pinned, p)
+		}
+	}
+	out := pinned
+	var singles []store.Project
+	for _, g := range groupByOwner(rest) {
+		if len(g.projects) == 1 && g.title == unowned {
+			singles = append(singles, g.projects[0]) // 与渲染一致：未归属的孤项平铺在最后
+			continue
+		}
+		out = append(out, g.projects...)
+	}
+	return append(out, singles...)
+}
+
+// projectIndex 返回项目在清单里的下标；找不到返回 -1。
+func projectIndex(projects []store.Project, id string) int {
+	return slices.IndexFunc(projects, func(p store.Project) bool { return p.ID == id })
+}
+
+// projectIDs 取出项目清单的 ID 序列。
+func projectIDs(projects []store.Project) []string {
+	ids := make([]string, 0, len(projects))
+	for _, p := range projects {
+		ids = append(ids, p.ID)
+	}
+	return ids
 }
 
 // parentDirName 返回项目路径的父目录名，用于同名项目在侧栏的区分。
@@ -527,9 +696,10 @@ func (a *App) openSidebarPath(path string) {
 	}
 }
 
-// projectGroups 返回按标签分组的项目列表。
-// 有搜索词时平铺为「搜索结果」一组；否则按项目的第一个标签分组，无标签归入「未分组」。
-func (a *App) projectGroups() []group {
+// projectDisplay 返回项目侧栏的显示内容：置顶区（平铺在最前）与归属分组。
+// 置顶的排在置顶区（库内顺序）；平时它们从归属组里摘出来，搜索时并入
+// 「搜索结果」一组并排在最前。
+func (a *App) projectDisplay() (pinned []store.Project, groups []group) {
 	query := strings.ToLower(strings.TrimSpace(a.query))
 	var matched []store.Project
 	for _, p := range a.store.Projects() {
@@ -538,38 +708,65 @@ func (a *App) projectGroups() []group {
 		}
 	}
 	if len(matched) == 0 {
-		return nil
+		return nil, nil
+	}
+	var rest []store.Project
+	for _, p := range matched {
+		if p.PinnedAt.IsZero() {
+			rest = append(rest, p)
+		} else {
+			pinned = append(pinned, p)
+		}
 	}
 	if query != "" {
-		return []group{{title: "搜索结果", projects: matched}}
+		// 搜索态平铺为一组：置顶的仍在最前（库内顺序）。
+		return nil, []group{{title: "搜索结果", projects: append(slices.Clone(pinned), rest...)}}
 	}
+	return pinned, groupByOwner(rest)
+}
 
-	byTag := make(map[string][]store.Project)
-	for _, p := range matched {
-		tag := untagged
-		if len(p.Tags) > 0 {
-			tag = p.Tags[0]
-		}
-		byTag[tag] = append(byTag[tag], p)
+// groupByOwner 把项目按归属分组：归属名排序，「未归属」固定排在最后；
+// 组内保持传入顺序（即库内顺序）。
+func groupByOwner(projects []store.Project) []group {
+	byOwner := make(map[string][]store.Project)
+	for _, p := range projects {
+		owner := projectOwner(p)
+		byOwner[owner] = append(byOwner[owner], p)
 	}
-	titles := make([]string, 0, len(byTag))
-	for tag := range byTag {
-		titles = append(titles, tag)
+	titles := make([]string, 0, len(byOwner))
+	for owner := range byOwner {
+		titles = append(titles, owner)
 	}
 	sort.Strings(titles)
-	// 「未分组」固定排在最后。
-	if i := slices.Index(titles, untagged); i >= 0 {
-		titles = append(slices.Delete(titles, i, i+1), untagged)
+	if i := slices.Index(titles, unowned); i >= 0 {
+		titles = append(slices.Delete(titles, i, i+1), unowned)
 	}
 	groups := make([]group, 0, len(titles))
-	for _, tag := range titles {
-		groups = append(groups, group{title: tag, projects: byTag[tag]})
+	for _, owner := range titles {
+		groups = append(groups, group{title: owner, projects: byOwner[owner]})
 	}
 	return groups
 }
 
-// matchesQuery 判断项目是否命中搜索词（名称或路径，大小写不敏感）。
+// projectOwner 返回项目分组用的归属；没有归属时归入「未归属」。
+func projectOwner(p store.Project) string {
+	if strings.TrimSpace(p.Owner) != "" {
+		return p.Owner
+	}
+	return unowned
+}
+
+// matchesQuery 判断项目是否命中搜索词（名称 / 路径 / 归属 / 标签，大小写不敏感）。
 func matchesQuery(p store.Project, query string) bool {
-	return strings.Contains(strings.ToLower(p.Name), query) ||
-		strings.Contains(strings.ToLower(p.Path), query)
+	if strings.Contains(strings.ToLower(p.Name), query) ||
+		strings.Contains(strings.ToLower(p.Path), query) ||
+		strings.Contains(strings.ToLower(p.Owner), query) {
+		return true
+	}
+	for _, tag := range p.Tags {
+		if strings.Contains(strings.ToLower(tag), query) {
+			return true
+		}
+	}
+	return false
 }

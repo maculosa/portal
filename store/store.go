@@ -10,6 +10,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strings"
 	"time"
 )
 
@@ -171,6 +172,46 @@ func (s *Store) SetTerminalApp(id string) {
 // SetEditorApp 记录「用编辑器打开」使用的编辑器应用 ID；空串回到自动。
 func (s *Store) SetEditorApp(id string) {
 	s.doc.Settings.Editor = id
+}
+
+// Owners 返回归属清单（项目「所属」与服务器「所属公司」共用）。
+// 切片为内部数据，调用方只读、不得修改。
+func (s *Store) Owners() []string { return s.doc.Settings.Owners }
+
+// AddOwner 把归属名追加进清单：去首尾空白，空串或重名时返回 false、不追加。
+func (s *Store) AddOwner(name string) bool {
+	name = strings.TrimSpace(name)
+	if name == "" || slices.Contains(s.doc.Settings.Owners, name) {
+		return false
+	}
+	s.doc.Settings.Owners = append(s.doc.Settings.Owners, name)
+	return true
+}
+
+// RemoveOwner 按名从清单里移除归属；不存在返回 false。
+// 项目与服务器上已有的值不清洗（保留原值，重新添加同名条目即可恢复可选）。
+func (s *Store) RemoveOwner(name string) bool {
+	i := slices.Index(s.doc.Settings.Owners, name)
+	if i < 0 {
+		return false
+	}
+	s.doc.Settings.Owners = slices.Delete(s.doc.Settings.Owners, i, i+1)
+	return true
+}
+
+// OwnerUsage 返回归属名被多少个项目与多少台服务器使用（移除条目时的确认文案用）。
+func (s *Store) OwnerUsage(name string) (projects, servers int) {
+	for _, p := range s.doc.Projects {
+		if p.Owner == name {
+			projects++
+		}
+	}
+	for _, srv := range s.doc.Servers {
+		if srv.Company == name {
+			servers++
+		}
+	}
+	return projects, servers
 }
 
 // SetGitBranchWidth 记录 Git 页分支面板的宽度；0 表示回到默认值。
@@ -405,7 +446,8 @@ func (s *Store) AccountRef(projectID, accountID string) (*ProjectAccount, bool) 
 }
 
 // ByID 返回 ID 对应的项目指针，便于在原地读取字段。
-// 指针指向内部切片，在下一次 Add/Remove 之后可能失效，不要跨帧保存。
+// 指针指向内部切片，在 Add / Remove / PinProject / SetProjectOrder
+// 之后可能失效，不要跨帧保存。
 func (s *Store) ByID(id string) (*Project, bool) {
 	for i := range s.doc.Projects {
 		if s.doc.Projects[i].ID == id {
@@ -457,6 +499,54 @@ func (s *Store) Remove(id string) bool {
 		}
 	}
 	return false
+}
+
+// PinProject 把项目置顶：记下置顶时间，并把项目移到清单最前
+// （侧栏据此把它排在置顶区最前、体现「最近置顶的在前」）；未找到返回 false。
+func (s *Store) PinProject(id string) bool {
+	idx := slices.IndexFunc(s.doc.Projects, func(p Project) bool { return p.ID == id })
+	if idx < 0 {
+		return false
+	}
+	s.doc.Projects[idx].PinnedAt = time.Now()
+	if idx > 0 {
+		p := s.doc.Projects[idx]
+		s.doc.Projects = slices.Delete(s.doc.Projects, idx, idx+1)
+		s.doc.Projects = slices.Insert(s.doc.Projects, 0, p)
+	}
+	return true
+}
+
+// UnpinProject 取消项目的置顶；未找到返回 false。
+// 位置不动：显示上它回到自己的标签组（组内顺序不变）。
+func (s *Store) UnpinProject(id string) bool {
+	return s.Update(id, func(p *Project) {
+		p.PinnedAt = time.Time{}
+	})
+}
+
+// SetProjectOrder 按给定 ID 序列重排项目清单（界面拖拽排序后回写）。
+// 序列必须与清单一一对应（数量一致、无未知或重复 ID），否则拒绝并返回 false、
+// 不改动任何数据。
+func (s *Store) SetProjectOrder(ids []string) bool {
+	if len(ids) != len(s.doc.Projects) {
+		return false
+	}
+	byID := make(map[string]Project, len(s.doc.Projects))
+	for _, p := range s.doc.Projects {
+		byID[p.ID] = p
+	}
+	ordered := make([]Project, 0, len(ids))
+	for _, id := range ids {
+		p, ok := byID[id]
+		if !ok {
+			return false // 未知或重复的 ID
+		}
+		delete(byID, id)
+		ordered = append(ordered, p)
+	}
+	s.doc.Projects = ordered
+	return true
 }
 
 // Update 就地修改 ID 对应的项目，并把 UpdatedAt 记为当前时间；未找到返回 false。

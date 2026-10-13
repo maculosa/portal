@@ -154,6 +154,16 @@ func (a *App) projectMeta(c *ui.Context, p *store.Project) {
 		a.bumpAndSave(p.ID)
 	}
 
+	ui.Text(c, "所属").FontSize(12).TextColor(t.TextMuted)
+	choice := ownerChoiceLabel(p.Owner)
+	sel := ui.Combobox(c, &choice, ownerOptions(a.store.Owners(), p.Owner)).Label("项目所属").Width(240)
+	if sel.Changed() {
+		if owner := ownerChoiceValue(choice); owner != p.Owner {
+			a.store.Update(p.ID, func(q *store.Project) { q.Owner = owner })
+			a.persist()
+		}
+	}
+
 	ui.Text(c, "标签").FontSize(12).TextColor(t.TextMuted)
 	a.tagChips(c, p)
 	if input := ui.TextInput(c, &a.tagDraft).Placeholder("输入标签后回车添加").Label("添加标签").Width(220); input.Submitted() {

@@ -20,7 +20,10 @@ type Project struct {
 	Path string `json:"path"`
 	// Description 是一句话描述，可为空。
 	Description string `json:"description"`
-	// Tags 是用于侧边栏分组的标签集合，可为空切片。
+	// Owner 是项目的归属（数字资产所属方），取值来自设置页维护的归属清单（Settings.Owners）；
+	// 空表示未指定。
+	Owner string `json:"owner,omitempty"`
+	// Tags 是附在项目上的标签集合（可被搜索命中；侧栏分组按 Owner 归属进行），可为空切片。
 	Tags []string `json:"tags"`
 	// Notes 是 Markdown 格式的备注文本。
 	Notes string `json:"notes"`
@@ -30,6 +33,8 @@ type Project struct {
 	UpdatedAt time.Time `json:"updatedAt"`
 	// LastOpenedAt 是最近一次在 Portal 中被选中的时间；零值表示从未打开，序列化时省略。
 	LastOpenedAt time.Time `json:"lastOpenedAt,omitzero"`
+	// PinnedAt 是最近一次置顶的时间，零值表示未置顶；项目侧栏把置顶的排在整个列表最前。
+	PinnedAt time.Time `json:"pinnedAt,omitzero"`
 	// Tasks 是这个项目下可执行的任务，按用户维护的顺序保存。
 	Tasks []Task `json:"tasks,omitempty"`
 	// Servers 是这个项目引用的服务器（含项目专属的远端目录），可为空切片。
@@ -201,6 +206,8 @@ type Settings struct {
 	// Terminal 是「在终端中打开」使用的终端应用 ID（见 core 终端候选表，
 	// 如 wezterm / iterm2 / terminal）；空表示自动（探测结果第一项）。
 	Terminal string `json:"terminal,omitempty"`
+	// Owners 是归属清单：项目的「所属」与服务器的「所属公司」共用；空切片表示清单为空。
+	Owners []string `json:"owners,omitempty"`
 	// Editor 是「用编辑器打开」使用的编辑器应用 ID（如 vscode / cursor / zed）；
 	// 空表示自动。旧值 code / cursor 与候选 ID 一致，继续生效。
 	Editor string `json:"editor"`

@@ -290,7 +290,10 @@ func (a *App) serverAsset(c *ui.Context, d *serverDraft) {
 		// 以下输入框不再单独命名：无障碍名由字段标签给出，
 		// 避免同名分组节点抢在输入框之前、点标签时落空。
 		ui.Field(c, "所属公司", func() {
-			ui.TextInput(c, &d.Company).Placeholder("如「宸阳」「跃莱」").Width(240)
+			// 取值来自设置页维护的归属清单；旧值不在清单时并入选项，不丢数据。
+			choice := ownerChoiceLabel(d.Company)
+			ui.Combobox(c, &choice, ownerOptions(a.store.Owners(), d.Company)).Width(240)
+			d.Company = ownerChoiceValue(choice) // 选中即同步进草稿；保存才生效
 		})
 		ui.Field(c, "云厂商", func() {
 			ui.Combobox(c, &d.Vendor, cloudVendors).Width(240)

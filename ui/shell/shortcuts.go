@@ -5,6 +5,7 @@ import (
 
 	"github.com/egoist/mygo/ui"
 
+	"portal/core"
 	"portal/store"
 )
 
@@ -34,6 +35,32 @@ func (a *App) pageShortcuts(c *ui.Context, p *store.Project, tab string) {
 		if c.Shortcut(ui.Cmd, key) && tabNames[i] != tab {
 			a.router.Push(projectRoute(p.ID, tabNames[i]))
 		}
+	}
+}
+
+// projectShortcuts 注册项目模块（任一页签）的列表快捷键，作用于当前项目：
+// ⌘P 置顶 / 取消置顶、⌘⇧C 复制路径、⌘⇧F / ⌘⇧T / ⌘⇧E 在访达 / 终端 / 编辑器中打开、
+// ⌘⌫ 从清单中移除。与项目项的右键菜单一一对应；每帧无条件注册（既有教训）。
+func (a *App) projectShortcuts(c *ui.Context, p *store.Project) {
+	pin := c.Shortcut(ui.Cmd, ui.KeyP)
+	copyPath := c.Shortcut(ui.Cmd|ui.Shift, ui.KeyC)
+	finder := c.Shortcut(ui.Cmd|ui.Shift, ui.KeyF)
+	terminal := c.Shortcut(ui.Cmd|ui.Shift, ui.KeyT)
+	editor := c.Shortcut(ui.Cmd|ui.Shift, ui.KeyE)
+	remove := c.Shortcut(ui.Cmd, ui.KeyBackspace)
+	switch {
+	case pin:
+		a.toggleProjectPin(p.ID)
+	case copyPath:
+		a.copyProjectPath(c, *p)
+	case finder:
+		a.openIn(core.KindFinder, p.Path)
+	case terminal:
+		a.openIn(core.KindTerminal, p.Path)
+	case editor:
+		a.openIn(core.KindEditor, p.Path)
+	case remove:
+		a.askRemove(p)
 	}
 }
 

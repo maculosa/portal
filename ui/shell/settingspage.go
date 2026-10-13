@@ -2,6 +2,7 @@ package shell
 
 import (
 	"fmt"
+	"strings"
 
 	"github.com/egoist/mygo/ui"
 
@@ -11,7 +12,7 @@ import (
 // appAutoLabel 是设置页里「自动」选项的显示文本：按识别顺序取第一项。
 const appAutoLabel = "自动"
 
-// settingsPage 构建设置页：外部应用（终端与编辑器）与导出。
+// settingsPage 构建设置页：外部应用（终端与编辑器）、归属清单与导出。
 func (a *App) settingsPage(c *ui.Context, r *ui.Route) {
 	t := c.Theme()
 	a.setPageTitle(r, "设置")
@@ -25,6 +26,12 @@ func (a *App) settingsPage(c *ui.Context, r *ui.Route) {
 			a.appSettingRow(c, core.AppEditor)
 		})
 		ui.Column(c).Gap(12).Padding(16).Radius(8).Border(1, t.Border).Children(func() {
+			ui.Text(c, "归属").Bold()
+			ui.Text(c, "项目「所属」与服务器「所属公司」共用的清单；只在这里维护，两处只能从中选择。").
+				FontSize(12).TextColor(t.TextMuted)
+			a.ownerSettingRows(c)
+		})
+		ui.Column(c).Gap(12).Padding(16).Radius(8).Border(1, t.Border).Children(func() {
 			ui.Text(c, "导出").Bold()
 			ui.Text(c, "把服务器与账号数据导出为 JSON 文件，保存位置在系统「另存为」对话框中选。"+
 				"密码只在系统钥匙串里，默认不导出；勾选「包含密码」会以明文写入文件，导出前会再确认。").
@@ -34,6 +41,88 @@ func (a *App) settingsPage(c *ui.Context, r *ui.Route) {
 			a.exportSettingRow(c, kinds[1], &a.exportAccountsSecrets)
 		})
 	})
+}
+
+// ownerSettingRows 构建归属清单：条目 chip（× 移除）、输入框回车添加。
+// 移除仍被引用的条目先二次确认；已有数据不清洗（保留原值）。
+func (a *App) ownerSettingRows(c *ui.Context) {
+	t := c.Theme()
+	owners := a.store.Owners()
+	if len(owners) == 0 {
+		ui.Text(c, "清单为空，先在下方添加").FontSize(12).TextColor(t.TextMuted)
+	}
+	remove := -1
+	ui.Row(c).Gap(6).Children(func() {
+		for i, name := range owners {
+			ui.Row(c).Key(name).Gap(6).AlignItems(ui.Center).Padding(3, 10).Radius(999).Background(t.Surface).Children(func() {
+				ui.Text(c, name).FontSize(12)
+				if ui.ButtonBase(c).Children(func() {
+					ui.Text(c, "×").FontSize(12).TextColor(t.TextMuted)
+				}).Clicked() {
+					remove = i
+				}
+			})
+		}
+	})
+	if remove >= 0 {
+		a.askRemoveOwner(owners[remove])
+	}
+	if input := ui.TextInput(c, &a.ownerDraft).Placeholder("输入归属名后回车添加").Label("添加归属").Width(220); input.Submitted() {
+		a.addOwner(a.ownerDraft)
+	}
+}
+
+// addOwner 把输入草稿加进归属清单并落盘；空串、重名或占位文本时提示。
+func (a *App) addOwner(name string) {
+	a.ownerDraft = ""
+	name = strings.TrimSpace(name)
+	if name == ownerUnsetLabel {
+		a.notify("「" + ownerUnsetLabel + "」是下拉里的空值占位，不能作为归属名")
+		return
+	}
+	if !a.store.AddOwner(name) {
+		a.notify("归属名不能为空或在清单中已存在：" + name)
+		return
+	}
+	a.persist()
+	a.notify("已添加归属：" + name)
+}
+
+// askRemoveOwner 从清单移除归属：仍被项目 / 服务器使用时先二次确认
+// （已有数据保留原值，重新添加同名条目即可恢复可选）。
+func (a *App) askRemoveOwner(name string) {
+	projects, servers := a.store.OwnerUsage(name)
+	if projects == 0 && servers == 0 {
+		a.removeOwner(name)
+		return
+	}
+	msg := "确定从清单移除「" + name + "」吗？"
+	if projects > 0 || servers > 0 {
+		msg += "已有 " + ownerUsageText(projects, servers) +
+			"使用它；移除后它们的归属保留原值（不再出现在清单里），重新添加同名条目即可恢复选择。"
+	}
+	a.askConfirm("移除归属", msg, "移除", func() { a.removeOwner(name) })
+}
+
+// ownerUsageText 返回引用计数的说明，如「2 个项目 / 1 台服务器」。
+func ownerUsageText(projects, servers int) string {
+	var parts []string
+	if projects > 0 {
+		parts = append(parts, fmt.Sprintf("%d 个项目", projects))
+	}
+	if servers > 0 {
+		parts = append(parts, fmt.Sprintf("%d 台服务器", servers))
+	}
+	return strings.Join(parts, " / ")
+}
+
+// removeOwner 从清单移除归属并落盘。
+func (a *App) removeOwner(name string) {
+	if !a.store.RemoveOwner(name) {
+		return
+	}
+	a.persist()
+	a.notify("已移除归属：" + name)
 }
 
 // exportSettingRow 构建一项导出设置：标签、包含密码开关、导出按钮与条目数小字；

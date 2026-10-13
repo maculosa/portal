@@ -968,6 +968,155 @@ func TestSetAccountOrder(t *testing.T) {
 	}
 }
 
+// projectOrder 取出项目清单的 ID 顺序（项目顺序类用例共用）。
+func projectOrder(s *Store) []string {
+	ids := make([]string, 0, len(s.Projects()))
+	for _, p := range s.Projects() {
+		ids = append(ids, p.ID)
+	}
+	return ids
+}
+
+// addProjects 往库里按顺序添加几个项目并返回它们的 ID（顺序类用例共用）。
+func addProjects(t *testing.T, s *Store, dir string, names ...string) []string {
+	t.Helper()
+	ids := make([]string, 0, len(names))
+	for _, name := range names {
+		p, err := s.Add(filepath.Join(dir, name), name)
+		if err != nil {
+			t.Fatalf("Add(%s): %v", name, err)
+		}
+		ids = append(ids, p.ID)
+	}
+	return ids
+}
+
+// TestPinProjectMovesToFront 验证项目置顶：移到清单最前、其余保持相对顺序、
+// 顺序随文件保存与恢复，取消置顶只清标记。
+func TestPinProjectMovesToFront(t *testing.T) {
+	dir := t.TempDir()
+	s, _ := Load(dir)
+	ids := addProjects(t, s, dir, "a", "b", "c")
+
+	if s.PinProject("missing") {
+		t.Error("置顶不存在的项目应返回 false")
+	}
+	if !s.PinProject(ids[2]) {
+		t.Fatal("置顶应成功")
+	}
+	if got := projectOrder(s); !slices.Equal(got, []string{ids[2], ids[0], ids[1]}) {
+		t.Errorf("置顶后顺序应为 c,a,b：%v", got)
+	}
+	if got, _ := s.ByID(ids[2]); got.PinnedAt.IsZero() {
+		t.Error("置顶应记下时间")
+	}
+	if err := s.Save(); err != nil {
+		t.Fatal(err)
+	}
+
+	again, _ := Load(dir)
+	if got := projectOrder(again); !slices.Equal(got, []string{ids[2], ids[0], ids[1]}) {
+		t.Errorf("顺序应随文件恢复：%v", got)
+	}
+	if !again.UnpinProject(ids[2]) {
+		t.Fatal("取消置顶应成功")
+	}
+	if got, _ := again.ByID(ids[2]); !got.PinnedAt.IsZero() {
+		t.Errorf("取消置顶应清掉时间：%+v", got.PinnedAt)
+	}
+	if got := projectOrder(again); !slices.Equal(got, []string{ids[2], ids[0], ids[1]}) {
+		t.Errorf("取消置顶不应改变顺序：%v", got)
+	}
+}
+
+// TestSetProjectOrder 验证按 ID 序列重排项目清单：合法序列落盘，非法序列拒绝且不改动。
+func TestSetProjectOrder(t *testing.T) {
+	dir := t.TempDir()
+	s, _ := Load(dir)
+	ids := addProjects(t, s, dir, "a", "b", "c")
+
+	if s.SetProjectOrder(ids[:2]) {
+		t.Error("数量不一致应拒绝")
+	}
+	if s.SetProjectOrder([]string{ids[0], ids[1], "x"}) {
+		t.Error("未知 ID 应拒绝")
+	}
+	if s.SetProjectOrder([]string{ids[0], ids[0], ids[2]}) {
+		t.Error("重复 ID 应拒绝")
+	}
+	if got := projectOrder(s); !slices.Equal(got, ids) {
+		t.Errorf("拒绝时不应改动顺序：%v", got)
+	}
+
+	if !s.SetProjectOrder([]string{ids[2], ids[0], ids[1]}) {
+		t.Fatal("合法序列应重排成功")
+	}
+	if err := s.Save(); err != nil {
+		t.Fatal(err)
+	}
+	again, _ := Load(dir)
+	if got := projectOrder(again); !slices.Equal(got, []string{ids[2], ids[0], ids[1]}) {
+		t.Errorf("顺序应随文件恢复：%v", got)
+	}
+}
+
+// TestOwnerList 验证归属清单的增删、去重与引用计数，以及项目归属的保存往返
+// （移除清单条目不清洗已有数据）。
+func TestOwnerList(t *testing.T) {
+	dir := t.TempDir()
+	s, _ := Load(dir)
+	if s.AddOwner("  ") || s.AddOwner("") {
+		t.Error("空名不应加入清单")
+	}
+	if !s.AddOwner(" 宸阳 ") {
+		t.Fatal("添加应成功（去首尾空白）")
+	}
+	if !s.AddOwner("跃莱") {
+		t.Fatal("添加应成功")
+	}
+	if s.AddOwner("宸阳") {
+		t.Error("重名不应再次加入")
+	}
+	if got := s.Owners(); !slices.Equal(got, []string{"宸阳", "跃莱"}) {
+		t.Fatalf("清单不符：%v", got)
+	}
+
+	ids := addProjects(t, s, dir, "a", "b")
+	s.Update(ids[0], func(p *Project) { p.Owner = "宸阳" })
+	srv := s.AddServer(Server{Name: "s1", Host: "h", Company: "宸阳"})
+	if pj, sv := s.OwnerUsage("宸阳"); pj != 1 || sv != 1 {
+		t.Errorf("引用计数不符：项目 %d 服务器 %d", pj, sv)
+	}
+	if pj, sv := s.OwnerUsage("不存在"); pj != 0 || sv != 0 {
+		t.Errorf("未使用应为 0：%d / %d", pj, sv)
+	}
+
+	if !s.RemoveOwner("跃莱") || s.RemoveOwner("跃莱") {
+		t.Error("移除应成功一次、第二次返回 false")
+	}
+	if err := s.Save(); err != nil {
+		t.Fatal(err)
+	}
+	again, _ := Load(dir)
+	if got := again.Owners(); !slices.Equal(got, []string{"宸阳"}) {
+		t.Errorf("清单应随文件恢复：%v", got)
+	}
+	if got, _ := again.ByID(ids[0]); got.Owner != "宸阳" {
+		t.Errorf("项目归属应随文件恢复：%q", got.Owner)
+	}
+
+	// 移除仍被使用的条目：已有数据保留原值，不清洗
+	if !again.RemoveOwner("宸阳") {
+		t.Fatal("移除应成功")
+	}
+	if got, _ := again.ByID(ids[0]); got.Owner != "宸阳" {
+		t.Errorf("移除条目不应清洗项目上的值：%q", got.Owner)
+	}
+	if got, _ := again.ServerByID(srv.ID); got.Company != "宸阳" {
+		t.Errorf("移除条目不应清洗服务器上的值：%q", got.Company)
+	}
+}
+
 // TestAccountRefAPI 验证引用的增删、幂等、计数与删除账号时的引用清理。
 func TestAccountRefAPI(t *testing.T) {
 	dir := t.TempDir()

@@ -170,15 +170,39 @@ func TestServerPageRefsBadge(t *testing.T) {
 	}
 }
 
+// TestServerCompanyOrphanKept 验证服务器上的旧公司名不在清单时：下拉选项并入该值，
+// 保存后仍保留原值（清单条目被删过也不丢数据）。
+func TestServerCompanyOrphanKept(t *testing.T) {
+	app, s := testApp(t, config{})
+	srv := s.AddServer(store.Server{Name: "旧机", Host: "old", Company: "旧公司"})
+	tt := serverView(t, app, srv.ID)
+
+	if err := tt.Click("所属公司"); err != nil {
+		t.Fatalf("展开所属公司：%v", err)
+	}
+	if !tt.HasText("旧公司") {
+		t.Fatalf("下拉选项应并入旧值：%q", tt.Texts())
+	}
+	tt.Key(0, ui.KeyEscape)
+	if err := tt.Click("保存"); err != nil {
+		t.Fatalf("点击保存：%v", err)
+	}
+	if got, _ := s.ServerByID(srv.ID); got.Company != "旧公司" {
+		t.Errorf("保存后应保留旧值：%q", got.Company)
+	}
+}
+
 // TestServerPageAssetEditing 验证「归属」与「配置」分区：字段与标签编辑后随「保存」落盘。
 func TestServerPageAssetEditing(t *testing.T) {
 	app, s := testApp(t, config{})
+	if !s.AddOwner("宸阳") { // 所属公司改成从设置页维护的归属清单里选，先预置清单
+		t.Fatal("预置归属清单失败")
+	}
 	srv := s.AddServer(store.Server{Name: "生产 web 1", Host: "dev-box"})
 	sid := srv.ID
 	tt := serverView(t, app, sid)
 
 	for _, field := range []struct{ label, text string }{
-		{"所属公司", "宸阳"},
 		{"地区", "华南（广州）"},
 		{"CPU", "2"},
 		{"内存", "4"},
@@ -191,6 +215,18 @@ func TestServerPageAssetEditing(t *testing.T) {
 			t.Fatalf("聚焦 %s：%v", field.label, err)
 		}
 		tt.Type(field.text)
+	}
+
+	// 所属公司：从归属清单里选（与项目「所属」共用同一份清单）
+	if err := tt.Click("所属公司"); err != nil {
+		t.Fatalf("展开所属公司：%v", err)
+	}
+	tt.Key(0, ui.KeyDown)
+	if err := tt.Click("宸阳"); err != nil {
+		t.Fatalf("选择所属公司：%v", err)
+	}
+	if got := app.serverDraftFor(sid).Company; got != "宸阳" {
+		t.Fatalf("所属公司草稿不符：%q", got)
 	}
 
 	// 云厂商与状态：从下拉里选（点开列表后点选）

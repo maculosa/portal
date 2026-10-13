@@ -613,47 +613,50 @@ func TestNameEditPersists(t *testing.T) {
 	}
 }
 
-// TestProjectGroupsByTag 验证按标签分组：标签排序，且「未分组」置底。
-func TestProjectGroupsByTag(t *testing.T) {
+// TestProjectGroupsByOwner 验证按归属分组：归属名排序，且「未归属」置底。
+func TestProjectGroupsByOwner(t *testing.T) {
 	app, s := testApp(t, config{})
 	for _, name := range []string{"a", "b", "c"} {
 		app.AddProject(mkProject(t, name))
 	}
 	projects := s.Projects()
-	s.Update(projects[0].ID, func(p *store.Project) { p.Tags = []string{"web"} })
-	s.Update(projects[1].ID, func(p *store.Project) { p.Tags = []string{"go"} })
-	// projects[2] 保持无标签
+	s.Update(projects[0].ID, func(p *store.Project) { p.Owner = "web" })
+	s.Update(projects[1].ID, func(p *store.Project) { p.Owner = "go" })
+	// projects[2] 保持未指定归属
 
 	got := make([]string, 0, 3)
-	for _, g := range app.projectGroups() {
+	_, groups := app.projectDisplay()
+	for _, g := range groups {
 		got = append(got, g.title)
 	}
-	if want := []string{"go", "web", untagged}; !slices.Equal(got, want) {
+	if want := []string{"go", "web", unowned}; !slices.Equal(got, want) {
 		t.Errorf("分组顺序为 %v，期望 %v", got, want)
 	}
 }
 
-// TestProjectSidebarGroupFlattenAndCollapse 验证侧栏分组的去噪与折叠：
-// 单项目分组拆成平铺项（不显示标题），多项目分组显示标题且可折叠 / 展开。
+// TestProjectSidebarGroupFlattenAndCollapse 验证侧栏分组的标题规则与折叠：
+// 有归属的分组（含单项目）都显示标题；「未归属」的孤项拆成平铺、不显示孤标题；
+// 多项目分组可折叠 / 展开。
 func TestProjectSidebarGroupFlattenAndCollapse(t *testing.T) {
 	app, s := testApp(t, config{})
-	for _, name := range []string{"alpha", "beta", "solo"} {
+	for _, name := range []string{"alpha", "beta", "solo", "loose"} {
 		app.AddProject(mkProject(t, name))
 	}
 	projects := s.Projects()
-	s.Update(projects[0].ID, func(p *store.Project) { p.Tags = []string{"工作"} })
-	s.Update(projects[1].ID, func(p *store.Project) { p.Tags = []string{"工作"} })
-	s.Update(projects[2].ID, func(p *store.Project) { p.Tags = []string{"个人"} })
+	s.Update(projects[0].ID, func(p *store.Project) { p.Owner = "工作" })
+	s.Update(projects[1].ID, func(p *store.Project) { p.Owner = "工作" })
+	s.Update(projects[2].ID, func(p *store.Project) { p.Owner = "个人" })
+	// projects[3]（loose）保持未指定归属：孤项应平铺、无「未归属」孤标题
 	app.router.Push(projectRoute(projects[0].ID, tabNames[0]))
 	tt := ui.NewTester(app.View, 1100, 720)
 
-	for _, want := range []string{"工作", "alpha", "beta", "solo"} {
+	for _, want := range []string{"工作", "个人", "alpha", "beta", "solo", "loose"} {
 		if !tt.HasText(want) {
 			t.Fatalf("侧栏应显示 %q：%q", want, tt.Texts())
 		}
 	}
-	if tt.HasText("个人") {
-		t.Errorf("单项目分组不应显示标题：%q", tt.Texts())
+	if tt.HasText(unowned) {
+		t.Errorf("未归属的孤项不应显示孤标题：%q", tt.Texts())
 	}
 
 	// 折叠多项目分组：标题留在侧栏、项目项隐藏；再点恢复。
@@ -673,6 +676,145 @@ func TestProjectSidebarGroupFlattenAndCollapse(t *testing.T) {
 	}
 	if _, ok := tt.Find("alpha"); !ok {
 		t.Errorf("展开后项目项应恢复：%q", tt.Texts())
+	}
+}
+
+// TestProjectOwnerGroupTitleShown 验证给单个项目设置归属后侧栏出现同名分组标题
+// （回归：单项目分组的标题曾被「拆平铺」规则隐藏，归属在列表里完全不可见）。
+func TestProjectOwnerGroupTitleShown(t *testing.T) {
+	app, s := testApp(t, config{})
+	app.AddProject(mkProject(t, "crm"))
+	s.Update(s.Projects()[0].ID, func(p *store.Project) { p.Owner = "万利财务" })
+	tt := ui.NewTester(app.View, 1100, 720)
+
+	if !tt.HasText("万利财务") {
+		t.Errorf("归属分组应显示标题：%q", tt.Texts())
+	}
+	if !tt.HasText("crm") {
+		t.Errorf("分组内应显示项目：%q", tt.Texts())
+	}
+}
+
+// TestProjectOwnerPick 验证概览页从清单选择「所属」：选择即落盘、侧栏按归属分组。
+func TestProjectOwnerPick(t *testing.T) {
+	app, s := testApp(t, config{})
+	if !s.AddOwner("万利财务") {
+		t.Fatal("预置清单失败")
+	}
+	app.AddProject(mkProject(t, "crm"))
+	tt := ui.NewTester(app.View, 1100, 720)
+
+	if err := tt.Click("项目所属"); err != nil {
+		t.Fatalf("展开所属：%v", err)
+	}
+	tt.Key(0, ui.KeyDown)
+	if err := tt.Click("万利财务"); err != nil {
+		t.Fatalf("选择归属：%v", err)
+	}
+	if got, _ := s.ByID(s.Projects()[0].ID); got.Owner != "万利财务" {
+		t.Fatalf("归属应落盘：%q", got.Owner)
+	}
+	if !tt.HasText("万利财务") {
+		t.Errorf("侧栏应出现归属分组：%q", tt.Texts())
+	}
+}
+
+// TestProjectSearchMatchesOwnerAndTags 验证项目搜索命中归属与标签。
+func TestProjectSearchMatchesOwnerAndTags(t *testing.T) {
+	app, s := testApp(t, config{})
+	app.AddProject(mkProject(t, "alpha"))
+	app.AddProject(mkProject(t, "beta"))
+	ps := s.Projects()
+	s.Update(ps[0].ID, func(p *store.Project) { p.Owner = "万利财务" })
+	s.Update(ps[1].ID, func(p *store.Project) { p.Tags = []string{"外包"} })
+
+	app.query = "万利"
+	if _, groups := app.projectDisplay(); len(groups) != 1 ||
+		len(groups[0].projects) != 1 || groups[0].projects[0].Name != "alpha" {
+		t.Errorf("按归属搜索应命中 alpha：%+v", groups)
+	}
+	app.query = "外包"
+	if _, groups := app.projectDisplay(); len(groups) != 1 ||
+		len(groups[0].projects) != 1 || groups[0].projects[0].Name != "beta" {
+		t.Errorf("按标签搜索应命中 beta：%+v", groups)
+	}
+}
+
+// TestSettingsOwnerAddRemove 验证设置页归属清单的添加、去重与移除（未被引用时直接移除）。
+func TestSettingsOwnerAddRemove(t *testing.T) {
+	app, tt := settingsApp(t)
+
+	if err := tt.Click("添加归属"); err != nil {
+		t.Fatalf("聚焦归属输入框：%v", err)
+	}
+	tt.Type("万利财务")
+	tt.Key(0, ui.KeyEnter)
+	if got := app.store.Owners(); !slices.Equal(got, []string{"万利财务"}) {
+		t.Fatalf("归属应加入清单：%v", got)
+	}
+	if !tt.HasText("万利财务") {
+		t.Errorf("清单应显示新条目：%q", tt.Texts())
+	}
+
+	// 重名：提示且不重复加入
+	if err := tt.Click("添加归属"); err != nil {
+		t.Fatalf("聚焦归属输入框：%v", err)
+	}
+	tt.Type("万利财务")
+	tt.Key(0, ui.KeyEnter)
+	if got := app.store.Owners(); len(got) != 1 {
+		t.Errorf("重名不应重复加入：%v", got)
+	}
+	if !tt.HasText("归属名不能为空或在清单中已存在：万利财务") {
+		t.Errorf("应有重名提示：%q", tt.Texts())
+	}
+
+	// 未被引用的条目：点击 × 直接移除
+	if err := tt.Click("×"); err != nil {
+		t.Fatalf("点击移除：%v", err)
+	}
+	if got := app.store.Owners(); len(got) != 0 {
+		t.Errorf("应已移除：%v", got)
+	}
+	if !tt.HasText("清单为空，先在下方添加") {
+		t.Errorf("空清单应有提示：%q", tt.Texts())
+	}
+}
+
+// TestSettingsOwnerRemoveUsedConfirm 验证移除仍被使用的归属：先二次确认；
+// 确认后从清单移除，但已有数据保留原值。
+func TestSettingsOwnerRemoveUsedConfirm(t *testing.T) {
+	app, s := testApp(t, config{})
+	if !s.AddOwner("万利财务") {
+		t.Fatal("预置清单失败")
+	}
+	app.AddProject(mkProject(t, "crm"))
+	s.Update(s.Projects()[0].ID, func(p *store.Project) { p.Owner = "万利财务" })
+	var message string
+	confirmed := false
+	app.confirm = func(_, msg string) bool { message = msg; return confirmed }
+	app.router.Push(pathSettings)
+	tt := ui.NewTester(app.View, 1100, 720)
+
+	if err := tt.Click("×"); err != nil {
+		t.Fatalf("点击移除：%v", err)
+	}
+	if !strings.Contains(message, "1 个项目") {
+		t.Errorf("确认文案应含引用数：%q", message)
+	}
+	if got := s.Owners(); len(got) != 1 {
+		t.Errorf("取消确认不应移除：%v", got)
+	}
+
+	confirmed = true
+	if err := tt.Click("×"); err != nil {
+		t.Fatalf("再次点击移除：%v", err)
+	}
+	if got := s.Owners(); len(got) != 0 {
+		t.Errorf("确认后应移除：%v", got)
+	}
+	if got, _ := s.ByID(s.Projects()[0].ID); got.Owner != "万利财务" {
+		t.Errorf("已有数据不应被清洗：%q", got.Owner)
 	}
 }
 
@@ -710,7 +852,7 @@ func TestSidebarSearchFilters(t *testing.T) {
 	app.AddProject(mkProject(t, "beta"))
 
 	app.query = "alph"
-	groups := app.projectGroups()
+	_, groups := app.projectDisplay()
 	if len(groups) != 1 || groups[0].title != "搜索结果" || len(groups[0].projects) != 1 {
 		t.Fatalf("搜索结果异常：%+v", groups)
 	}
@@ -719,8 +861,270 @@ func TestSidebarSearchFilters(t *testing.T) {
 	}
 
 	app.query = "不存在的关键字"
-	if groups := app.projectGroups(); groups != nil {
-		t.Errorf("无命中时应返回空，得到 %+v", groups)
+	if pinned, groups := app.projectDisplay(); groups != nil || pinned != nil {
+		t.Errorf("无命中时应返回空，得到 %+v / %+v", pinned, groups)
+	}
+}
+
+// TestProjectMenu 验证项目项的右键菜单：条目与快捷键一一对应，选择即执行。
+func TestProjectMenu(t *testing.T) {
+	opener := &fakeOpener{}
+	app, s := testApp(t, config{opener: opener, confirm: func(string, string) bool { return true }})
+	app.AddProject(mkProject(t, "demo"))
+	soloDir := mkProject(t, "solo")
+	app.AddProject(soloDir)
+	first, second := s.Projects()[0], s.Projects()[1]
+	tt := ui.NewTester(app.View, 1100, 720)
+
+	// 右键「solo」：菜单条目固定（分隔线为 "-"）
+	if err := tt.RightClick("solo"); err != nil {
+		t.Fatalf("右键项目项：%v", err)
+	}
+	want := []string{"在访达中显示", "在终端中打开", "用编辑器打开", "复制路径", "-", "置顶", "-", "从清单中移除"}
+	if got := tt.Menu(); !slices.Equal(got, want) {
+		t.Fatalf("菜单条目为 %q，期望 %q", got, want)
+	}
+
+	// 打开三件套：分别调 opener
+	for _, step := range []struct{ item, want string }{
+		{"在访达中显示", "finder:" + soloDir},
+		{"在终端中打开", "terminal:" + soloDir},
+		{"用编辑器打开", "editor:" + soloDir},
+	} {
+		if err := tt.RightClick("solo"); err != nil {
+			t.Fatalf("右键项目项：%v", err)
+		}
+		if err := tt.ChooseMenuItem(step.item); err != nil {
+			t.Fatalf("选择 %s：%v", step.item, err)
+		}
+		if !slices.Contains(opener.calls, step.want) {
+			t.Errorf("%s 调用为 %q，期望含 %q", step.item, opener.calls, step.want)
+		}
+	}
+
+	// 复制路径：写入剪贴板
+	if err := tt.RightClick("solo"); err != nil {
+		t.Fatalf("右键项目项：%v", err)
+	}
+	if err := tt.ChooseMenuItem("复制路径"); err != nil {
+		t.Fatalf("选择复制路径：%v", err)
+	}
+	if got := tt.Clipboard(); got != soloDir {
+		t.Errorf("剪贴板应为项目路径，得到 %q", got)
+	}
+
+	// 置顶：落盘、移到库首并提示；菜单变「取消置顶」，再选取消
+	if err := tt.RightClick("solo"); err != nil {
+		t.Fatalf("右键项目项：%v", err)
+	}
+	if err := tt.ChooseMenuItem("置顶"); err != nil {
+		t.Fatalf("选择置顶：%v", err)
+	}
+	if got, _ := s.ByID(second.ID); got.PinnedAt.IsZero() {
+		t.Error("置顶应落盘")
+	}
+	if got := projectIDs(s.Projects()); got[0] != second.ID {
+		t.Errorf("置顶的项目应排到库首：%v", got)
+	}
+	if !tt.HasText("已置顶：solo") {
+		t.Errorf("应提示已置顶：%q", tt.Texts())
+	}
+	if err := tt.RightClick("solo"); err != nil {
+		t.Fatalf("右键项目项：%v", err)
+	}
+	if got := tt.Menu(); !slices.Contains(got, "取消置顶") {
+		t.Fatalf("已置顶的项目应显示取消置顶：%q", got)
+	}
+	if err := tt.ChooseMenuItem("取消置顶"); err != nil {
+		t.Fatalf("选择取消置顶：%v", err)
+	}
+	if got, _ := s.ByID(second.ID); !got.PinnedAt.IsZero() {
+		t.Error("取消置顶应清掉置顶时间")
+	}
+
+	// 从清单中移除：确认后删除（确认已注入为同意）
+	if err := tt.RightClick("solo"); err != nil {
+		t.Fatalf("右键项目项：%v", err)
+	}
+	if err := tt.ChooseMenuItem("从清单中移除"); err != nil {
+		t.Fatalf("选择从清单中移除：%v", err)
+	}
+	if len(s.Projects()) != 1 || s.Projects()[0].ID != first.ID {
+		t.Errorf("项目应被移除：%+v", s.Projects())
+	}
+}
+
+// TestProjectListShortcuts 验证项目模块的列表快捷键：
+// ⌘P 置顶 / 取消置顶、⌘⇧C 复制路径、⌘⇧F / ⌘⇧T / ⌘⇧E 打开、⌘⌫ 移除。
+func TestProjectListShortcuts(t *testing.T) {
+	opener := &fakeOpener{}
+	app, s := testApp(t, config{opener: opener, confirm: func(string, string) bool { return true }})
+	dir := mkProject(t, "demo")
+	app.AddProject(dir)
+	pid := s.Projects()[0].ID
+	tt := ui.NewTester(app.View, 1100, 720)
+
+	tt.Key(ui.Cmd, ui.KeyP)
+	if got, _ := s.ByID(pid); got.PinnedAt.IsZero() {
+		t.Error("⌘P 应置顶当前项目")
+	}
+	if !tt.HasText("已置顶：demo") {
+		t.Errorf("应有置顶提示：%q", tt.Texts())
+	}
+	tt.Key(ui.Cmd, ui.KeyP)
+	if got, _ := s.ByID(pid); !got.PinnedAt.IsZero() {
+		t.Error("再按 ⌘P 应取消置顶")
+	}
+
+	tt.Key(ui.Cmd|ui.Shift, ui.KeyC)
+	if got := tt.Clipboard(); got != dir {
+		t.Errorf("⌘⇧C 应复制路径，剪贴板为 %q", got)
+	}
+	for _, step := range []struct {
+		key  ui.Key
+		want string
+	}{
+		{ui.KeyF, "finder:" + dir},
+		{ui.KeyT, "terminal:" + dir},
+		{ui.KeyE, "editor:" + dir},
+	} {
+		tt.Key(ui.Cmd|ui.Shift, step.key)
+		if !slices.Contains(opener.calls, step.want) {
+			t.Errorf("调用为 %q，期望含 %q", opener.calls, step.want)
+		}
+	}
+
+	tt.Key(ui.Cmd, ui.KeyBackspace)
+	if len(s.Projects()) != 0 {
+		t.Errorf("⌘⌫ 应移除当前项目：%+v", s.Projects())
+	}
+}
+
+// TestProjectDragReorder 验证项目拖拽排序：组内换位并落盘；
+// 跨组与跨置顶段无效；搜索过滤时禁用。
+func TestProjectDragReorder(t *testing.T) {
+	dir := t.TempDir()
+	app, s := testAppDir(t, dir, config{})
+	for _, name := range []string{"alpha", "beta", "gamma", "solo"} {
+		app.AddProject(mkProject(t, name))
+	}
+	ps := s.Projects()
+	work := []string{ps[0].ID, ps[1].ID, ps[2].ID}
+	for _, id := range work {
+		s.Update(id, func(p *store.Project) { p.Owner = "工作" })
+	}
+	s.Update(ps[3].ID, func(p *store.Project) { p.Owner = "个人" })
+	app.openProject(work[0])
+	tt := ui.NewTester(app.View, 1100, 720)
+
+	// 组内换位：alpha 拖到 gamma → 工作组内变 beta, gamma, alpha
+	// 显示与库内顺序：个人组 solo（标签字母序在前、单项目仍成组）→ 工作组
+	x, y := centerOf(t, tt, "gamma")
+	dragCard(t, tt, "alpha", x, y)
+	want := []string{ps[3].ID, work[1], work[2], work[0]}
+	if got := projectIDs(s.Projects()); !slices.Equal(got, want) {
+		t.Errorf("组内换位后顺序应为 %v，得到 %v", want, got)
+	}
+	again, err := store.Load(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := projectIDs(again.Projects()); !slices.Equal(got, want) {
+		t.Errorf("顺序应已落盘：%v", got)
+	}
+
+	// 跨组无效：beta 拖到 solo（不同标签组）
+	x, y = centerOf(t, tt, "solo")
+	dragCard(t, tt, "beta", x, y)
+	if got := projectIDs(s.Projects()); !slices.Equal(got, want) {
+		t.Errorf("跨组拖拽不应改变顺序：%v", got)
+	}
+
+	// 跨段无效：alpha 置顶后（移到库首）拖到 gamma（置顶区 ↔ 普通组）
+	if !s.PinProject(work[0]) {
+		t.Fatal("置顶失败")
+	}
+	tt.Frame()
+	x, y = centerOf(t, tt, "gamma")
+	dragCard(t, tt, "alpha", x, y)
+	pinnedOrder := []string{work[0], ps[3].ID, work[1], work[2]}
+	if got := projectIDs(s.Projects()); !slices.Equal(got, pinnedOrder) {
+		t.Errorf("置顶项不应被拖进普通组：%v", got)
+	}
+
+	// 搜索过滤时禁用拖拽
+	if err := tt.Click("搜索项目"); err != nil {
+		t.Fatalf("聚焦搜索框：%v", err)
+	}
+	tt.Type("a") // 命中 alpha / beta / gamma
+	x, y = centerOf(t, tt, "gamma")
+	dragCard(t, tt, "beta", x, y)
+	if got := projectIDs(s.Projects()); !slices.Equal(got, pinnedOrder) {
+		t.Errorf("搜索态拖拽应被禁用：%v", got)
+	}
+}
+
+// TestProjectPinnedZoneFirst 验证置顶项目排在整个列表最前（先于标签组的项目项）。
+func TestProjectPinnedZoneFirst(t *testing.T) {
+	app, s := testApp(t, config{})
+	for _, name := range []string{"alpha", "beta", "solo"} {
+		app.AddProject(mkProject(t, name))
+	}
+	ps := s.Projects()
+	s.Update(ps[0].ID, func(p *store.Project) { p.Owner = "工作" })
+	s.Update(ps[1].ID, func(p *store.Project) { p.Owner = "工作" })
+	if !s.PinProject(ps[2].ID) {
+		t.Fatal("置顶失败")
+	}
+	app.openProject(ps[0].ID)
+	tt := ui.NewTester(app.View, 1100, 720)
+
+	soloRect, ok := tt.Find("solo")
+	if !ok {
+		t.Fatalf("置顶项目应显示：%q", tt.Texts())
+	}
+	betaRect, ok := tt.Find("beta")
+	if !ok {
+		t.Fatalf("分组内项目应显示：%q", tt.Texts())
+	}
+	if soloRect.Y > betaRect.Y {
+		t.Errorf("置顶项目应排在标签组项目之上：solo=%v beta=%v", soloRect.Y, betaRect.Y)
+	}
+}
+
+// TestProjectMoveOrder 验证项目拖拽落点的顺序计算：同段换位、跨组 / 跨段无效。
+func TestProjectMoveOrder(t *testing.T) {
+	now := time.Now()
+	projects := []store.Project{
+		{ID: "p1", Name: "P1", PinnedAt: now},
+		{ID: "w1", Name: "W1", Owner: "工作"},
+		{ID: "w2", Name: "W2", Owner: "工作"},
+		{ID: "x1", Name: "X1", Owner: "个人"},
+		{ID: "n1", Name: "N1"},
+	}
+	// 显示顺序：置顶 p1 → 各组按标签字母序（个人 x1 虽是单项目仍成组、工作 w1,w2）
+	// → 「未分组」的孤项 n1 平铺在最后
+	if got := projectIDs(projectDisplayOrder(projects)); !slices.Equal(got, []string{"p1", "x1", "w1", "w2", "n1"}) {
+		t.Fatalf("显示顺序不符：%v", got)
+	}
+	if got := projectMoveOrder(projects, "w1", "w2"); !slices.Equal(got, []string{"p1", "x1", "w2", "w1", "n1"}) {
+		t.Errorf("组内换位：%v", got)
+	}
+	if got := projectMoveOrder(projects, "p1", "w1"); got != nil {
+		t.Errorf("置顶项与普通项互拖应无效：%v", got)
+	}
+	if got := projectMoveOrder(projects, "w1", "x1"); got != nil {
+		t.Errorf("跨组拖拽应无效：%v", got)
+	}
+	if got := projectMoveOrder(projects, "x1", "n1"); got != nil {
+		t.Errorf("不同单项目分组之间应无效：%v", got)
+	}
+	if got := projectMoveOrder(projects, "w1", "w1"); got != nil {
+		t.Errorf("落到自己身上应无效：%v", got)
+	}
+	twoPinned := []store.Project{{ID: "p1", PinnedAt: now}, {ID: "p2", PinnedAt: now}}
+	if got := projectMoveOrder(twoPinned, "p1", "p2"); !slices.Equal(got, []string{"p2", "p1"}) {
+		t.Errorf("置顶段内换位：%v", got)
 	}
 }
 

@@ -96,6 +96,7 @@ type App struct {
 	pendingRun      func()                   // 按钮动作（主线程执行）
 	windowTitle     string                   // 最近一次设置到窗口标题栏的文案（相同值不重复设置）
 	tagDraft        string                   // 标签输入框草稿
+	ownerDraft      string                   // 归属清单输入框草稿（设置页）
 	notes           notesDraft               // 备注编辑状态
 	serverDraft     *serverDraft             // 全局服务器页的表单草稿；nil 表示按已存数据装载
 	confirm         confirmFunc              // 二次确认（测试注入以避免弹出真实对话框）
