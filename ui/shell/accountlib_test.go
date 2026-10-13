@@ -23,7 +23,7 @@ func TestAccountLibEntry(t *testing.T) {
 		t.Errorf("应进入第一个账号 %q，得到 %q", want, got)
 	}
 	// 侧栏：搜索框、两行列表与新建入口；内容区是账号详情
-	for _, want := range []string{"搜索账号", "前台", "未填域名", "＋ 新建账号 ⌘N", "未被任何项目引用", "删除账号…"} {
+	for _, want := range []string{"搜索账号", "前台", "未填域名", "＋ 新建账号 ⌘N", "未被任何项目引用", "删除账号"} {
 		if !tt.HasText(want) {
 			t.Errorf("账号管理页应显示 %q：%q", want, tt.Texts())
 		}
@@ -177,7 +177,7 @@ func TestAccountLibDelete(t *testing.T) {
 	tt := ui.NewTester(app.View, 1100, 720)
 
 	// 取消确认：账号、引用与钥匙串都不动
-	if err := tt.Click("删除账号…"); err != nil {
+	if err := tt.Click("删除账号"); err != nil {
 		t.Fatalf("点击删除账号：%v", err)
 	}
 	if len(s.Accounts()) != 1 {
@@ -189,7 +189,7 @@ func TestAccountLibDelete(t *testing.T) {
 
 	// 确认删除
 	confirmed = true
-	if err := tt.Click("删除账号…"); err != nil {
+	if err := tt.Click("删除账号"); err != nil {
 		t.Fatalf("再次点击删除账号：%v", err)
 	}
 	if len(s.Accounts()) != 0 {
@@ -280,7 +280,7 @@ func TestAccountLibRefs(t *testing.T) {
 	}
 
 	// 移除一号的关联（带子目录：文案带省略号并先确认）；账号本身保留
-	if !tt.HasText("移除引用…") {
+	if !tt.HasText("移除引用") {
 		t.Fatalf("带子目录的关联文案应带省略号：%q", tt.Texts())
 	}
 	if err := tt.Click("移除关联 一号"); err != nil {
@@ -309,7 +309,7 @@ func TestAccountLibMenu(t *testing.T) {
 	if err := tt.RightClick("前台"); err != nil {
 		t.Fatalf("右键账号项：%v", err)
 	}
-	want := []string{"打开域名", "复制域名", "编辑", "-", "置顶", "-", "删除账号…"}
+	want := []string{"打开域名", "复制域名", "编辑", "-", "置顶", "-", "删除账号"}
 	if got := tt.Menu(); !slices.Equal(got, want) {
 		t.Fatalf("菜单条目为 %q，期望 %q", got, want)
 	}
@@ -371,7 +371,7 @@ func TestAccountLibMenu(t *testing.T) {
 	if err := tt.RightClick("前台"); err != nil {
 		t.Fatalf("第三次右键：%v", err)
 	}
-	if err := tt.ChooseMenuItem("删除账号…"); err != nil {
+	if err := tt.ChooseMenuItem("删除账号"); err != nil {
 		t.Fatalf("选择删除账号：%v", err)
 	}
 	if len(s.Accounts()) != 1 {

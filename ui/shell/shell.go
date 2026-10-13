@@ -92,6 +92,8 @@ type App struct {
 	editorApps      []core.AppChoice         // 探测到的编辑器候选
 	remoteTests     map[string]*remoteTest   // 服务器 ID → 最近一次连接测试（只在内存里）
 	pending         string                   // 待显示的一次性提示，下一帧作为 toast 显示
+	pendingAction   string                   // 提示里的行动按钮文案；空为纯文本提示
+	pendingRun      func()                   // 按钮动作（主线程执行）
 	windowTitle     string                   // 最近一次设置到窗口标题栏的文案（相同值不重复设置）
 	tagDraft        string                   // 标签输入框草稿
 	notes           notesDraft               // 备注编辑状态
@@ -350,6 +352,13 @@ func (a *App) notify(msg string) {
 	a.invalidate()
 }
 
+// notifyAction 记录一条带行动按钮的提示（如「打开所在文件夹」）：
+// 按钮在主线程执行 run 后关闭提示；显示时间比普通 toast 更长。
+func (a *App) notifyAction(msg, label string, run func()) {
+	a.pending, a.pendingAction, a.pendingRun = msg, label, run
+	a.invalidate()
+}
+
 // invalidate 请求窗口重绘；窗口尚未创建时忽略。
 func (a *App) invalidate() {
 	if a.win != nil {
@@ -379,11 +388,16 @@ func (a *App) postMain(fn func()) {
 	a.win.Update(fn)
 }
 
-// flushPending 把待显示提示作为 toast 显示（每帧最多一条）。
+// flushPending 把待显示提示作为 toast 显示（每帧最多一条）；带按钮的走 ToastAction。
 func (a *App) flushPending(c *ui.Context) {
 	if a.pending == "" {
 		return
 	}
-	c.Toast(a.pending)
-	a.pending = ""
+	msg, label, run := a.pending, a.pendingAction, a.pendingRun
+	a.pending, a.pendingAction, a.pendingRun = "", "", nil
+	if label != "" && run != nil {
+		c.ToastAction(msg, label, run)
+		return
+	}
+	c.Toast(msg)
 }

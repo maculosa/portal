@@ -125,7 +125,7 @@ func (a *App) accountMenu(c *ui.Context, m *ui.Menu, acc store.Account) {
 		a.toggleAccountPin(acc.ID)
 	}
 	m.Separator()
-	if m.Item("删除账号…").Shortcut(ui.Cmd, ui.KeyBackspace).Chosen() {
+	if m.Item("删除账号").Shortcut(ui.Cmd, ui.KeyBackspace).Chosen() {
 		a.askDeleteLibAccount(acc.ID)
 	}
 }
@@ -194,7 +194,7 @@ func (a *App) accountLibDetail(c *ui.Context, acc store.Account) {
 			if ui.Button(c, "编辑 ⌘E").Label("编辑").Clicked() {
 				a.beginEditLibAccount(acc.ID)
 			}
-			if ui.Button(c, "删除账号…").TextColor(t.Danger).Clicked() {
+			if ui.Button(c, "删除账号").TextColor(t.Danger).Clicked() {
 				a.askDeleteLibAccount(acc.ID)
 			}
 		})
@@ -230,7 +230,7 @@ func (a *App) accountRefsBlock(c *ui.Context, acc store.Account) {
 				if input.Changed() {
 					a.persist()
 				}
-				if ui.Button(c, removeAccountRefLabel(v.ref)).Label("移除关联 " + v.project.Name).Clicked() {
+				if ui.Button(c, "移除引用").Label("移除关联 " + v.project.Name).Clicked() {
 					a.askRemoveAccountRef(v.project.ID, acc, v.ref)
 				}
 			})
@@ -315,7 +315,7 @@ func (a *App) accountLibForm(c *ui.Context, editing bool, id string) {
 			if ui.PrimaryButton(c, "保存 ⌘S").Label("保存").Key("lib-save").Clicked() {
 				a.saveLibAccount(id)
 			}
-			if editing && ui.Button(c, "删除账号…").Key("lib-delete").TextColor(t.Danger).Clicked() {
+			if editing && ui.Button(c, "删除账号").Key("lib-delete").TextColor(t.Danger).Clicked() {
 				a.askDeleteLibAccount(draft.ID)
 			}
 			if ui.Button(c, "取消 Esc").Label("取消").Key("lib-cancel").Clicked() {

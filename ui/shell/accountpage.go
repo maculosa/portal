@@ -312,7 +312,7 @@ func (a *App) projectAccountDetail(c *ui.Context, p *store.Project, acc store.Ac
 			if ui.Button(c, "编辑 ⌘E").Label("编辑").Clicked() {
 				a.beginEditAccount(p.ID, acc.ID)
 			}
-			if ui.Button(c, removeAccountRefLabel(ref)).Label("移除引用").Clicked() {
+			if ui.Button(c, "移除引用").Label("移除引用").Clicked() {
 				a.askRemoveAccountRef(p.ID, acc, ref)
 			}
 		})
@@ -336,15 +336,6 @@ func (a *App) accountRefDirRow(c *ui.Context, projectID, accountID string) {
 		}
 		fieldHint(c, "相对项目根，留空为项目根")
 	})
-}
-
-// removeAccountRefLabel 返回「移除引用」按钮的文案：引用上已有子目录时带省略号，
-// 表示点击会先弹确认（子目录配置会随引用一并丢弃）。
-func removeAccountRefLabel(ref store.ProjectAccount) string {
-	if strings.TrimSpace(ref.Dir) != "" {
-		return "移除引用…"
-	}
-	return "移除引用"
 }
 
 // askRemoveAccountRef 移除项目对账号的引用；引用上带子目录时先确认。

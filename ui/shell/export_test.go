@@ -5,6 +5,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -57,6 +58,10 @@ func TestSettingsExportSection(t *testing.T) {
 	if _, ok := tt.Find("导出账号"); !ok {
 		t.Errorf("导出账号按钮缺失：%q", tt.Texts())
 	}
+	// 按钮文案不带省略符（验收后去掉）。
+	if tt.HasText("导出…") {
+		t.Errorf("导出按钮不应带省略符：%q", tt.Texts())
+	}
 }
 
 // TestExportServersWithoutSecrets 验证默认（不含密码）导出服务器：
@@ -108,6 +113,17 @@ func TestExportServersWithoutSecrets(t *testing.T) {
 	}
 	if !tt.HasText("已导出 1 台服务器 → portal-servers.json") {
 		t.Errorf("应有成功提示：%q", tt.Texts())
+	}
+	// 提示里的「打开所在文件夹」：点击后经访达打开导出文件所在目录。
+	if !tt.HasText("打开所在文件夹") {
+		t.Fatalf("成功提示应带「打开所在文件夹」按钮：%q", tt.Texts())
+	}
+	opener := app.opener.(*fakeOpener)
+	if err := tt.Click("打开所在文件夹"); err != nil {
+		t.Fatalf("点击打开所在文件夹：%v", err)
+	}
+	if want := "finder:" + filepath.Dir(out); !slices.Contains(opener.calls, want) {
+		t.Errorf("应在访达中打开导出目录：期望 %q，得到 %q", want, opener.calls)
 	}
 }
 

@@ -200,7 +200,7 @@ func TestTaskPageCreateTaskForm(t *testing.T) {
 	if !tt.HasText("新建任务") || !tt.HasText("保存") {
 		t.Fatalf("应显示新建表单：%q", tt.Texts())
 	}
-	if _, ok := tt.Find("删除任务…"); ok {
+	if _, ok := tt.Find("删除任务"); ok {
 		t.Error("新建的草稿不应有删除按钮")
 	}
 
@@ -282,14 +282,14 @@ func TestTaskPageEditAndDeleteTask(t *testing.T) {
 		t.Fatalf("点击编辑：%v", err)
 	}
 	app.confirm = func(string, string) bool { return false }
-	if err := tt.Click("删除任务…"); err != nil {
+	if err := tt.Click("删除任务"); err != nil {
 		t.Fatalf("点击删除任务：%v", err)
 	}
 	if len(p.Tasks) != 1 {
 		t.Fatalf("取消确认后任务不应被删除：%+v", p.Tasks)
 	}
 	app.confirm = func(string, string) bool { return true }
-	if err := tt.Click("删除任务…"); err != nil {
+	if err := tt.Click("删除任务"); err != nil {
 		t.Fatalf("再次点击删除任务：%v", err)
 	}
 	if len(p.Tasks) != 0 || app.taskStateOf(pid).edit != nil {
@@ -419,7 +419,7 @@ func TestTasksSurviveRestart(t *testing.T) {
 		t.Fatalf("点击编辑：%v", err)
 	}
 	edited.confirm = func(string, string) bool { return true }
-	if err := tt3.Click("删除任务…"); err != nil {
+	if err := tt3.Click("删除任务"); err != nil {
 		t.Fatalf("点击删除任务：%v", err)
 	}
 	deleted := startApp(t, dataDir, &fakeRunner{})

@@ -202,7 +202,7 @@ func (a *App) taskEditForm(c *ui.Context, p *store.Project, s *tasksState) {
 			if ui.PrimaryButton(c, "保存").Clicked() {
 				a.saveTask(p.ID)
 			}
-			if editing && ui.Button(c, "删除任务…").TextColor(t.Danger).Clicked() {
+			if editing && ui.Button(c, "删除任务").TextColor(t.Danger).Clicked() {
 				a.askDeleteTask(p.ID, draft.ID)
 			}
 			if ui.Button(c, "取消 Esc").Label("取消").Clicked() {

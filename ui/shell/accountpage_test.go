@@ -124,7 +124,7 @@ func TestAccountCreateSave(t *testing.T) {
 	if !tt.HasText("新建账号") || !tt.HasText("保存") {
 		t.Fatalf("应显示新建表单：%q", tt.Texts())
 	}
-	if _, ok := tt.Find("删除账号…"); ok {
+	if _, ok := tt.Find("删除账号"); ok {
 		t.Error("新建的草稿不应有删除按钮")
 	}
 
@@ -275,7 +275,7 @@ func TestAccountRemoveRefConfirm(t *testing.T) {
 	app.confirm = func(string, string) bool { return confirmed }
 	tt := accountView(t, app)
 
-	if !tt.HasText("移除引用…") {
+	if !tt.HasText("移除引用") {
 		t.Fatalf("带子目录时文案应带省略号：%q", tt.Texts())
 	}
 	// 取消确认：引用保留

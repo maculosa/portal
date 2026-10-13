@@ -43,7 +43,7 @@ func (a *App) exportSettingRow(c *ui.Context, kind exportKind, secrets *bool) {
 	ui.Row(c).Gap(10).AlignItems(ui.Center).Children(func() {
 		ui.Text(c, kind.rowLabel).Width(64).Shrink(0)
 		ui.Checkbox(c, secrets, "包含密码").Label(kind.title + "包含密码")
-		if ui.Button(c, "导出…").Label(kind.title).Disabled(kind.total == 0).Clicked() {
+		if ui.Button(c, "导出").Label(kind.title).Disabled(kind.total == 0).Clicked() {
 			a.exportLibrary(kind, *secrets)
 		}
 		if kind.total == 0 {

@@ -405,7 +405,7 @@ func (a *App) passwordRow(c *ui.Context, draft *string, ref, what string) {
 		if ui.Button(c, "复制密码").Label("复制 " + what).Disabled(!ready).Clicked() {
 			a.copySecret(c, ref, what)
 		}
-		if ui.Button(c, "清除密码…").Label("清除 " + what).Disabled(!ready).Clicked() {
+		if ui.Button(c, "清除密码").Label("清除 " + what).Disabled(!ready).Clicked() {
 			a.askConfirm("清除密码", "确定清除"+secretQuoted(what)+"吗？清除后需重新保存才能恢复。", "清除", func() {
 				a.clearSecret(ref, what)
 			})
@@ -719,7 +719,7 @@ func samePanelDrafts(drafts []panelDraft, saved []store.Panel) bool {
 func (a *App) serverDanger(c *ui.Context, d *serverDraft) {
 	t := c.Theme()
 	ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
-		if ui.Button(c, "删除服务器…").TextColor(t.Danger).Clicked() {
+		if ui.Button(c, "删除服务器").TextColor(t.Danger).Clicked() {
 			a.askRemoveServer(d.forID)
 		}
 		ui.Spacer(c)

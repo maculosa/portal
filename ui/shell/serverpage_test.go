@@ -53,7 +53,7 @@ func TestServerPageCreate(t *testing.T) {
 	if !tt.HasText("新建服务器") || !tt.HasText("保存") {
 		t.Fatalf("新建页应有表单：%q", tt.Texts())
 	}
-	if _, ok := tt.Find("删除服务器…"); ok {
+	if _, ok := tt.Find("删除服务器"); ok {
 		t.Error("新建时不显示删除按钮")
 	}
 
@@ -120,7 +120,7 @@ func TestServerPageSectionsAndHints(t *testing.T) {
 		"归属", "所属公司、云厂商与地区", "状态", "服务器状态", "所属公司", "云厂商", "地区", "服务器标签",
 		"配置", "规格与到期时间", "CPU", "内存", "磁盘", "带宽", "操作系统", "到期时间",
 		"管理面板", "＋ 添加面板", "备注",
-		"删除服务器…", "会清理钥匙串里的密码",
+		"删除服务器", "会清理钥匙串里的密码",
 	} {
 		if !tt.HasText(want) {
 			t.Errorf("应显示 %q：%q", want, tt.Texts())
@@ -500,7 +500,7 @@ func TestServerPageEditCancelAndDelete(t *testing.T) {
 	}
 
 	// 删除：确认框提示引用数，删除后引用被清理并回到欢迎页
-	if err := tt.Click("删除服务器…"); err != nil {
+	if err := tt.Click("删除服务器"); err != nil {
 		t.Fatalf("点击删除：%v", err)
 	}
 	if len(messages) != 1 || !strings.Contains(messages[0], "1 个项目正在引用") {
@@ -524,7 +524,7 @@ func TestServerPageDeleteCancel(t *testing.T) {
 	srv := s.AddServer(store.Server{Name: "保留", Host: "dev-box"})
 	tt := serverView(t, app, srv.ID)
 
-	if err := tt.Click("删除服务器…"); err != nil {
+	if err := tt.Click("删除服务器"); err != nil {
 		t.Fatalf("点击删除：%v", err)
 	}
 	if len(s.Servers()) != 1 {

@@ -6,6 +6,7 @@ import (
 	"path/filepath"
 	"time"
 
+	"portal/core"
 	"portal/store"
 )
 
@@ -59,7 +60,7 @@ func (a *App) exportLibrary(kind exportKind, includeSecrets bool) {
 		return
 	}
 	run := func() {
-		var saved string // 成功写入的文件名（完整路径太长，提示里只回显文件名）
+		var saved string // 成功写入的完整路径（提示里只回显文件名，按钮用它定位目录）
 		var missing, count int
 		a.asyncRun(func() error {
 			path, err := a.fileSaver.SaveFile(kind.title, exportDefaultName(kind.filePrefix))
@@ -74,7 +75,7 @@ func (a *App) exportLibrary(kind exportKind, includeSecrets bool) {
 			if err := os.WriteFile(path, res.Data, 0o600); err != nil {
 				return err
 			}
-			saved, missing, count = filepath.Base(path), res.MissingSecrets, res.Count
+			saved, missing, count = path, res.MissingSecrets, res.Count
 			return nil
 		}, func(err error) {
 			switch {
@@ -83,11 +84,13 @@ func (a *App) exportLibrary(kind exportKind, includeSecrets bool) {
 			case saved == "":
 				// 用户取消保存：静默
 			default:
-				msg := fmt.Sprintf("已导出 %d %s → %s", count, kind.unit, saved)
+				msg := fmt.Sprintf("已导出 %d %s → %s", count, kind.unit, filepath.Base(saved))
 				if missing > 0 {
 					msg += fmt.Sprintf("（%d 项密码未读到，已留空）", missing)
 				}
-				a.notify(msg)
+				// 捕获当次导出的目录，避免下次导出改写这条提示的落点。
+				dir := filepath.Dir(saved)
+				a.notifyAction(msg, "打开所在文件夹", func() { a.openIn(core.KindFinder, dir) })
 			}
 		})
 	}
