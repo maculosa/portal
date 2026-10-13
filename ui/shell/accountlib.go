@@ -15,6 +15,10 @@ import (
 type accountLibState struct {
 	draft     *accountDraft // 编辑草稿；nil 表示按已存数据展示详情
 	refAdding bool          // 「＋ 关联项目」候选面板是否展开
+	// duplicateFrom 是「复制为新账号」待接管的来源账号 ID：
+	// 快捷键在页面构建中途触发，直接落 draft 会被本帧的过期草稿清理误删，
+	// 因此先登记来源、跳新建页，由那里的分支接成预填草稿（见 takeDuplicateDraft）。
+	duplicateFrom string
 }
 
 // accountLibPage 构建「账号管理」模块的一页：新建表单、编辑表单或账号详情。
@@ -22,9 +26,10 @@ func (a *App) accountLibPage(c *ui.Context, r *ui.Route, id string) {
 	a.libShortcuts(c, id)
 	if id == "new" {
 		a.setPageTitle(r, "新建账号")
-		// 草稿为空（或残留着某个已存账号的草稿）时换一份新的，避免把旧内容当成新建。
+		// 草稿为空（或残留着某个已存账号的草稿）时换一份新的，避免把旧内容当成新建；
+		// 「复制为新账号」的来源在这里接管成预填草稿。
 		if d := a.accountLib.draft; d == nil || a.accountExists(d.ID) {
-			a.accountLib.draft = newAccountDraft()
+			a.accountLib.draft = a.takeDuplicateDraft()
 		}
 		ui.Scroll(c).Grow(1).Padding(20, 28, 24).Gap(16).Children(func() {
 			a.accountLibForm(c, false, id)
@@ -67,13 +72,15 @@ func (a *App) missingAccount(c *ui.Context, r *ui.Route) {
 	})
 }
 
-// libShortcuts 处理「账号管理」页的键盘快捷键：⌘N 新建、⌘E 编辑、⌘S 保存、Esc 取消，
-// 以及列表操作 ⌘⇧O 打开域名、⌘⇧C 复制域名、⌘P 置顶 / 取消置顶、⌘⌫ 删除。
+// libShortcuts 处理「账号管理」页的键盘快捷键：⌘N 新建、⌘E 编辑、⌘D 复制为新账号、
+// ⌘S 保存、Esc 取消，以及列表操作 ⌘⇧O 打开域名、⌘⇧C 复制域名、⌘P 置顶 / 取消置顶、
+// ⌘⌫ 删除。
 // 与右键菜单一一对应（菜单项里显示同一组键）；编辑态优先，除取消与保存外都忽略。
 // 所有键每帧都注册、只对动作设条件（既有教训）。
 func (a *App) libShortcuts(c *ui.Context, id string) {
 	newAcc := c.Shortcut(ui.Cmd, ui.KeyN)
 	editAcc := c.Shortcut(ui.Cmd, ui.KeyE)
+	dupAcc := c.Shortcut(ui.Cmd, ui.KeyD)
 	save := c.Shortcut(ui.Cmd, ui.KeyS)
 	cancel := c.Shortcut(0, ui.KeyEscape)
 	pin := c.Shortcut(ui.Cmd, ui.KeyP)
@@ -88,6 +95,8 @@ func (a *App) libShortcuts(c *ui.Context, id string) {
 		a.router.Push(accountNewRoute)
 	case d == nil && editAcc && selected:
 		a.beginEditLibAccount(id)
+	case d == nil && dupAcc && selected:
+		a.duplicateAccount(id)
 	case d == nil && pin && selected:
 		a.toggleAccountPin(id)
 	case d == nil && del && selected:
@@ -104,7 +113,7 @@ func (a *App) libShortcuts(c *ui.Context, id string) {
 }
 
 // accountMenu 构建账号列表项的右键菜单：菜单项与页面快捷键一一对应
-// （⌘⇧O 打开域名、⌘⇧C 复制域名、⌘E 编辑、⌘P 置顶 / 取消置顶、⌘⌫ 删除）。
+// （⌘⇧O 打开域名、⌘⇧C 复制域名、⌘E 编辑、⌘D 复制为新账号、⌘P 置顶 / 取消置顶、⌘⌫ 删除）。
 func (a *App) accountMenu(c *ui.Context, m *ui.Menu, acc store.Account) {
 	empty := strings.TrimSpace(acc.URL) == ""
 	if m.Item("打开域名").Shortcut(ui.Cmd|ui.Shift, ui.KeyO).Disabled(empty).Chosen() {
@@ -115,6 +124,9 @@ func (a *App) accountMenu(c *ui.Context, m *ui.Menu, acc store.Account) {
 	}
 	if m.Item("编辑").Shortcut(ui.Cmd, ui.KeyE).Chosen() {
 		a.editAccount(acc.ID)
+	}
+	if m.Item("复制为新账号").Shortcut(ui.Cmd, ui.KeyD).Chosen() {
+		a.duplicateAccount(acc.ID)
 	}
 	m.Separator()
 	pinLabel := "置顶"
@@ -155,6 +167,47 @@ func (a *App) editAccount(id string) {
 		a.router.Push(accountRoute(id))
 	}
 	a.beginEditLibAccount(id)
+}
+
+// duplicateAccount 以某个账号为模板复制为新账号：登记来源并跳到「新建账号」页，
+// 由该页接成预填草稿（见 takeDuplicateDraft）；⌘S 保存才落库，Esc 取消等于放弃复制。
+//
+// 不在这里直接把草稿落进 accountLib.draft：快捷键是在页面构建中途触发的，
+// 本帧随后的「切到别的账号丢弃过期草稿」会把这份新 ID 的草稿一起清掉。
+func (a *App) duplicateAccount(id string) {
+	if _, ok := a.store.AccountByID(id); !ok {
+		return
+	}
+	a.accountLib.duplicateFrom = id
+	a.accountLib.draft = nil
+	a.accountLib.refAdding = false
+	a.router.Push(accountNewRoute)
+}
+
+// takeDuplicateDraft 返回新建分支要用的草稿：有「复制为新账号」的待办来源时按它
+// 预填（并消费来源），来源已不存在或本来就没有时返回一份空白草稿。
+func (a *App) takeDuplicateDraft() *accountDraft {
+	from := a.accountLib.duplicateFrom
+	a.accountLib.duplicateFrom = ""
+	acc, ok := a.store.AccountByID(from)
+	if from == "" || !ok {
+		return newAccountDraft()
+	}
+	return a.duplicateDraft(*acc)
+}
+
+// duplicateDraft 把账号投影成「复制为新账号」的草稿：服务名（保持原名）、域名、
+// 关联服务器、凭据的登录账号与备注；账号 ID 与凭据 ID 全部换新、密码留空、
+// SecretRef 清空——钥匙串引用按凭据 ID 推导，沿用旧值会让两个账号共用同一条钥匙串条目。
+func (a *App) duplicateDraft(acc store.Account) *accountDraft {
+	d := &accountDraft{ID: store.NewID(), Name: acc.Name, URL: acc.URL}
+	d.ServerID, d.ServerLabel, d.serverMissing = a.resolveAccountServer(acc.ServerID)
+	for _, cred := range acc.Credentials {
+		d.Credentials = append(d.Credentials, credentialDraft{
+			ID: store.NewID(), Account: cred.Account, Notes: cred.Notes,
+		})
+	}
+	return d
 }
 
 // toggleAccountPin 切换账号的置顶状态并提示；列表按置顶时间把最近置顶的排在前面。

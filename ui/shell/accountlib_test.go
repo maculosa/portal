@@ -309,7 +309,7 @@ func TestAccountLibMenu(t *testing.T) {
 	if err := tt.RightClick("前台"); err != nil {
 		t.Fatalf("右键账号项：%v", err)
 	}
-	want := []string{"打开域名", "复制域名", "编辑", "-", "置顶", "-", "删除账号"}
+	want := []string{"打开域名", "复制域名", "编辑", "复制为新账号", "-", "置顶", "-", "删除账号"}
 	if got := tt.Menu(); !slices.Equal(got, want) {
 		t.Fatalf("菜单条目为 %q，期望 %q", got, want)
 	}
@@ -409,6 +409,129 @@ func TestAccountLibMenuEdit(t *testing.T) {
 	}
 	if !tt.HasText("编辑账号") {
 		t.Errorf("应显示编辑表单：%q", tt.Texts())
+	}
+}
+
+// TestAccountLibDuplicate 验证「复制为新账号」：右键复制预填新建表单、保存前不落库；
+// 保存后成为新账号（账号与凭据都是新 ID、密码与旧引用名不带、置顶不复制）。
+func TestAccountLibDuplicate(t *testing.T) {
+	secrets := &fakeSecrets{}
+	app, s := testApp(t, config{secrets: secrets})
+	srv := s.AddServer(store.Server{ID: store.NewID(), Name: "生产 web", Host: "prod"})
+	cred := store.Credential{ID: store.NewID(), Account: "admin", Notes: "仅后台使用"}
+	src := s.AddAccount(store.Account{
+		ID: store.NewID(), Name: "前台", URL: "admin.example.com",
+		Credentials: []store.Credential{cred}, ServerID: srv.ID,
+	})
+	s.PinAccount(src.ID)
+	secrets.seed(cred.SecretRefName(), "pwd-1")
+	app.router.Push(accountRoute(src.ID))
+	tt := ui.NewTester(app.View, 1100, 720)
+
+	// 右键「复制为新账号」：进入新建表单并预填，库里仍是 1 个账号
+	if err := tt.RightClick("前台"); err != nil {
+		t.Fatalf("右键账号项：%v", err)
+	}
+	if err := tt.ChooseMenuItem("复制为新账号"); err != nil {
+		t.Fatalf("选择复制为新账号：%v", err)
+	}
+	if got, want := app.router.Path(), accountNewRoute; got != want {
+		t.Fatalf("复制应进入新建页 %q，得到 %q", want, got)
+	}
+	d := app.accountLib.draft
+	if d == nil || d.ID == src.ID {
+		t.Fatalf("复制草稿应是新的账号 ID：%+v", d)
+	}
+	if d.Name != "前台" || d.URL != "admin.example.com" || d.ServerID != srv.ID {
+		t.Errorf("草稿应预填服务名 / 域名 / 服务器：%+v", d)
+	}
+	if len(d.Credentials) != 1 {
+		t.Fatalf("草稿应复制凭据行：%+v", d.Credentials)
+	}
+	if c := d.Credentials[0]; c.Account != "admin" || c.Notes != "仅后台使用" ||
+		c.ID == cred.ID || c.Password != "" || c.SecretRef != "" {
+		t.Errorf("凭据应复制账号与备注、换新 ID、不带密码与旧引用名：%+v", c)
+	}
+	if len(s.Accounts()) != 1 {
+		t.Fatalf("保存前不应落库：%+v", s.Accounts())
+	}
+	if !tt.HasText("新建账号") {
+		t.Errorf("应显示新建表单：%q", tt.Texts())
+	}
+
+	// 保存：成为库里第 2 个账号；密码不写钥匙串、置顶不复制
+	if err := tt.Click("保存"); err != nil {
+		t.Fatalf("点击保存：%v", err)
+	}
+	accs := s.Accounts()
+	if len(accs) != 2 {
+		t.Fatalf("保存后应有两个账号：%+v", accs)
+	}
+	got := accs[1]
+	if got.ID == src.ID {
+		t.Errorf("新账号应是新 ID：%+v", got)
+	}
+	if len(got.Credentials) != 1 || got.Credentials[0].ID == cred.ID {
+		t.Errorf("新凭据应是新 ID：%+v", got.Credentials)
+	}
+	if got.Name != "前台" || got.URL != "admin.example.com" || got.ServerID != srv.ID {
+		t.Errorf("新账号字段应与源一致：%+v", got)
+	}
+	if !got.PinnedAt.IsZero() {
+		t.Error("置顶状态不应复制")
+	}
+	if len(secrets.sets) != 0 {
+		t.Errorf("复制不应写入钥匙串：%q", secrets.sets)
+	}
+	if want := accountRoute(got.ID); app.router.Path() != want {
+		t.Errorf("保存后应停在 %q，得到 %q", want, app.router.Path())
+	}
+}
+
+// TestAccountLibDuplicateShortcut 验证 ⌘D 复制为新账号：选中账号时等效于菜单；
+// 草稿已在（编辑态 / 新建态）时忽略，不替换草稿。
+func TestAccountLibDuplicateShortcut(t *testing.T) {
+	app, s := testApp(t, config{})
+	acc := s.AddAccount(store.Account{ID: store.NewID(), Name: "前台", URL: "admin.example.com"})
+	app.router.Push(accountRoute(acc.ID))
+	tt := ui.NewTester(app.View, 1100, 720)
+
+	tt.Key(ui.Cmd, ui.KeyD)
+	if got, want := app.router.Path(), accountNewRoute; got != want {
+		t.Fatalf("⌘D 应进入新建页 %q，得到 %q", want, got)
+	}
+	d := app.accountLib.draft
+	if d == nil || d.Name != "前台" || d.ID == acc.ID {
+		t.Fatalf("⌘D 应预填一份新草稿：%+v", d)
+	}
+
+	// 草稿已在时再按 ⌘D：忽略，草稿与路由都不变
+	tt.Key(ui.Cmd, ui.KeyD)
+	if app.accountLib.draft != d {
+		t.Error("草稿已在时 ⌘D 应被忽略，草稿不应被替换")
+	}
+	if got := app.router.Path(); got != accountNewRoute {
+		t.Errorf("应停留在新建页，得到 %q", got)
+	}
+}
+
+// TestAccountLibDuplicateCancel 验证复制后 Esc 取消：草稿丢弃、库里不新增账号。
+func TestAccountLibDuplicateCancel(t *testing.T) {
+	app, s := testApp(t, config{})
+	acc := s.AddAccount(store.Account{ID: store.NewID(), Name: "前台"})
+	app.router.Push(accountRoute(acc.ID))
+	tt := ui.NewTester(app.View, 1100, 720)
+
+	tt.Key(ui.Cmd, ui.KeyD)
+	if app.accountLib.draft == nil {
+		t.Fatal("⌘D 应进入预填的复制草稿")
+	}
+	tt.Key(0, ui.KeyEscape)
+	if app.accountLib.draft != nil {
+		t.Errorf("取消后应丢弃草稿：%+v", app.accountLib.draft)
+	}
+	if len(s.Accounts()) != 1 {
+		t.Errorf("取消后不应新增账号：%+v", s.Accounts())
 	}
 }
 
