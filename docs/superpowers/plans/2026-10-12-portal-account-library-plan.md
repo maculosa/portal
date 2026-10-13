@@ -55,3 +55,21 @@
 - **命名**：rail 标签「账号」（与其他两字标签一致），页面标题「账号管理」。
 - **不做**：账号新字段（标签/公司/备注）、导入导出、密码生成、跨页跳转按钮；
   全局页复用模块侧栏，不引入新的 Split 与设置项。
+
+## 修订 2（2026-10-13）：复制为新账号
+
+设计见设计文档 §13（已确认：预填新建表单 / 不带密码 / 保持原名 / 菜单 + ⌘D）。
+
+1. **ui/shell/accountlib.go**：`duplicateAccount(id)`——登记来源
+   （`accountLib.duplicateFrom`）并 `Push(accountNewRoute)`；新建分支经
+   `takeDuplicateDraft` / `duplicateDraft` 接成预填草稿（ID 与凭据 ID 全部换新、
+   `Password` 留空、`SecretRef` 清空、服务器经 `resolveAccountServer` 解析）。
+   不在快捷键处理里直接落草稿：快捷键在页面构建中途触发，本帧随后的
+   「切到别的账号丢弃过期草稿」会把新 ID 的草稿误删。
+   `libShortcuts` 加 ⌘D（`d == nil && selected` 条件）；`accountMenu` 在「编辑」后
+   插入「复制为新账号 ⌘D」。
+2. **ui/shell/accountlib_test.go**：菜单条目与顺序（既有用例适配 + 新增）；
+   右键复制（预填 / 不入库）；保存落库（新 ID、新凭据 ID、置顶不复制、
+   密码不写钥匙串）；⌘D；编辑态忽略。
+3. **全量验证**：gofmt → vet → 测试 → race → 交叉编译 → headless 导图抽查
+   （复制后表单预填、菜单项）。
