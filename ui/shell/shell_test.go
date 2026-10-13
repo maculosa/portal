@@ -219,7 +219,14 @@ func (f *fakeSync) finish(code int, stopped bool) {
 // testApp 构造使用临时数据目录与假依赖的应用。
 func testApp(t *testing.T, cfg config) (*App, *store.Store) {
 	t.Helper()
-	s, err := store.Load(t.TempDir())
+	return testAppDir(t, t.TempDir(), cfg)
+}
+
+// testAppDir 与 testApp 相同，但数据目录由调用方提供
+// （落盘类用例用它重新 Load 同一目录，验证改动真的写进了 portal.json）。
+func testAppDir(t *testing.T, dir string, cfg config) (*App, *store.Store) {
+	t.Helper()
+	s, err := store.Load(dir)
 	if err != nil {
 		t.Fatalf("Load: %v", err)
 	}

@@ -5,6 +5,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -892,6 +893,78 @@ func TestAccountPinRoundTrip(t *testing.T) {
 	}
 	if strings.Contains(string(data), "pinnedAt") {
 		t.Errorf("未置顶时不应写出 pinnedAt 键：%s", data)
+	}
+}
+
+// accountOrder 取出账号库的 ID 顺序（顺序类用例共用）。
+func accountOrder(s *Store) []string {
+	ids := make([]string, 0, len(s.Accounts()))
+	for _, acc := range s.Accounts() {
+		ids = append(ids, acc.ID)
+	}
+	return ids
+}
+
+// TestPinAccountMovesToFront 验证置顶把账号移到库首：其余账号保持相对顺序，
+// 且新置顶的仍在最前（最近置顶优先）；顺序随文件保存与恢复。
+func TestPinAccountMovesToFront(t *testing.T) {
+	dir := t.TempDir()
+	s, _ := Load(dir)
+	s.AddAccount(Account{ID: "a", Name: "A"})
+	s.AddAccount(Account{ID: "b", Name: "B"})
+	s.AddAccount(Account{ID: "c", Name: "C"})
+
+	if !s.PinAccount("c") {
+		t.Fatal("置顶应成功")
+	}
+	if got := accountOrder(s); !slices.Equal(got, []string{"c", "a", "b"}) {
+		t.Errorf("置顶后顺序应为 c,a,b：%v", got)
+	}
+	if !s.PinAccount("b") {
+		t.Fatal("再次置顶应成功")
+	}
+	if got := accountOrder(s); !slices.Equal(got, []string{"b", "c", "a"}) {
+		t.Errorf("最近置顶的应排在最前：%v", got)
+	}
+	if err := s.Save(); err != nil {
+		t.Fatal(err)
+	}
+	again, _ := Load(dir)
+	if got := accountOrder(again); !slices.Equal(got, []string{"b", "c", "a"}) {
+		t.Errorf("顺序应随文件恢复：%v", got)
+	}
+}
+
+// TestSetAccountOrder 验证按 ID 序列重排账号库：合法序列落盘，非法序列拒绝且不改动。
+func TestSetAccountOrder(t *testing.T) {
+	dir := t.TempDir()
+	s, _ := Load(dir)
+	s.AddAccount(Account{ID: "a", Name: "A"})
+	s.AddAccount(Account{ID: "b", Name: "B"})
+	s.AddAccount(Account{ID: "c", Name: "C"})
+
+	if s.SetAccountOrder([]string{"a", "b"}) {
+		t.Error("数量不一致应拒绝")
+	}
+	if s.SetAccountOrder([]string{"a", "b", "x"}) {
+		t.Error("未知 ID 应拒绝")
+	}
+	if s.SetAccountOrder([]string{"a", "a", "c"}) {
+		t.Error("重复 ID 应拒绝")
+	}
+	if got := accountOrder(s); !slices.Equal(got, []string{"a", "b", "c"}) {
+		t.Errorf("拒绝时不应改动顺序：%v", got)
+	}
+
+	if !s.SetAccountOrder([]string{"c", "a", "b"}) {
+		t.Fatal("合法序列应重排成功")
+	}
+	if err := s.Save(); err != nil {
+		t.Fatal(err)
+	}
+	again, _ := Load(dir)
+	if got := accountOrder(again); !slices.Equal(got, []string{"c", "a", "b"}) {
+		t.Errorf("顺序应随文件恢复：%v", got)
 	}
 }
 

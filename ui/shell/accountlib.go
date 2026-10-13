@@ -210,22 +210,25 @@ func (a *App) duplicateDraft(acc store.Account) *accountDraft {
 	return d
 }
 
-// toggleAccountPin 切换账号的置顶状态并提示；列表按置顶时间把最近置顶的排在前面。
+// toggleAccountPin 切换账号的置顶状态并提示；置顶会把它排到列表最前（置顶区首位）。
+//
+// 名字先取好：PinAccount 会把账号移到库首，切片一变 AccountByID 拿到的指针就失效了。
 func (a *App) toggleAccountPin(id string) {
 	acc, ok := a.store.AccountByID(id)
 	if !ok {
 		return
 	}
-	if acc.PinnedAt.IsZero() {
+	name, pinned := acc.Name, !acc.PinnedAt.IsZero()
+	if !pinned {
 		if a.store.PinAccount(id) {
 			a.persist()
-			a.notify("已置顶：" + acc.Name)
+			a.notify("已置顶：" + name)
 		}
 		return
 	}
 	if a.store.UnpinAccount(id) {
 		a.persist()
-		a.notify("已取消置顶：" + acc.Name)
+		a.notify("已取消置顶：" + name)
 	}
 }
 

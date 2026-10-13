@@ -259,7 +259,8 @@ func (s *Store) RemoveServer(id string) bool {
 func (s *Store) Accounts() []Account { return s.doc.Accounts }
 
 // AccountByID 返回 ID 对应的账号，便于在原地读取字段。
-// 指针指向内部切片，在下一次 AddAccount/RemoveAccount 之后可能失效，不要跨帧保存。
+// 指针指向内部切片，在 AddAccount / RemoveAccount / PinAccount / SetAccountOrder
+// 之后可能失效，不要跨帧保存。
 func (s *Store) AccountByID(id string) (*Account, bool) {
 	for i := range s.doc.Accounts {
 		if s.doc.Accounts[i].ID == id {
@@ -288,19 +289,52 @@ func (s *Store) UpdateAccount(id string, fn func(*Account)) bool {
 	return true
 }
 
-// PinAccount 把账号置顶（记下置顶时间，列表按它把最近置顶的排在前面）；
-// 未找到返回 false。
+// PinAccount 把账号置顶：记下置顶时间，并把账号移到库首
+// （列表据此把它排在置顶区最前、体现「最近置顶的在前」）；未找到返回 false。
 func (s *Store) PinAccount(id string) bool {
-	return s.UpdateAccount(id, func(acc *Account) {
-		acc.PinnedAt = time.Now()
-	})
+	idx := slices.IndexFunc(s.doc.Accounts, func(a Account) bool { return a.ID == id })
+	if idx < 0 {
+		return false
+	}
+	s.doc.Accounts[idx].PinnedAt = time.Now()
+	if idx > 0 {
+		acc := s.doc.Accounts[idx]
+		s.doc.Accounts = slices.Delete(s.doc.Accounts, idx, idx+1)
+		s.doc.Accounts = slices.Insert(s.doc.Accounts, 0, acc)
+	}
+	return true
 }
 
 // UnpinAccount 取消账号的置顶；未找到返回 false。
+// 位置不动：显示上它落在普通区最前（库内顺序不变）。
 func (s *Store) UnpinAccount(id string) bool {
 	return s.UpdateAccount(id, func(acc *Account) {
 		acc.PinnedAt = time.Time{}
 	})
+}
+
+// SetAccountOrder 按给定 ID 序列重排账号库（界面拖拽排序后回写）。
+// 序列必须与库内账号一一对应（数量一致、无未知或重复 ID），否则拒绝并返回 false、
+// 不改动任何数据。
+func (s *Store) SetAccountOrder(ids []string) bool {
+	if len(ids) != len(s.doc.Accounts) {
+		return false
+	}
+	byID := make(map[string]Account, len(s.doc.Accounts))
+	for _, acc := range s.doc.Accounts {
+		byID[acc.ID] = acc
+	}
+	ordered := make([]Account, 0, len(ids))
+	for _, id := range ids {
+		acc, ok := byID[id]
+		if !ok {
+			return false // 未知或重复的 ID
+		}
+		delete(byID, id)
+		ordered = append(ordered, acc)
+	}
+	s.doc.Accounts = ordered
+	return true
 }
 
 // RemoveAccount 删除 ID 对应的账号，并同步清理所有项目里对它的引用，

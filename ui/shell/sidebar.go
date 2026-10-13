@@ -274,7 +274,7 @@ func (a *App) accountSidebar(c *ui.Context) {
 		ui.TextInput(c, &a.accountQuery).Placeholder("搜索账号").Label("搜索账号")
 
 		selected := a.sidebarSelection()
-		if ui.Sidebar(c, &selected, func() {
+		list := ui.Sidebar(c, &selected, func() {
 			if len(a.store.Accounts()) == 0 {
 				ui.Text(c, "还没有账号，点下方新建").FontSize(12).TextColor(t.TextMuted).Padding(4, 8)
 				return
@@ -287,7 +287,14 @@ func (a *App) accountSidebar(c *ui.Context) {
 			for _, acc := range accounts {
 				a.accountSidebarCard(c, acc)
 			}
-		}).Grow(1).Label("导航").Changed() {
+		}).Grow(1).Label("导航")
+		// 拖到列表空白（卡片之外）：把账号移到所在段末尾；搜索态不挂（与卡片一致）。
+		if strings.TrimSpace(a.accountQuery) == "" {
+			if dragged, ok := ui.Drop[string](list); ok {
+				a.moveAccountToSectionEnd(dragged)
+			}
+		}
+		if list.Changed() {
 			a.openSidebarPath(selected)
 		}
 
@@ -300,12 +307,16 @@ func (a *App) accountSidebar(c *ui.Context) {
 
 // accountSidebarCard 构建账号列表卡片：第一行服务名（超长省略号），
 // 第二行域名（灰，空显示「未填域名」占位）；做法与服务器卡片一致。
-// 卡片带右键菜单：打开域名 / 复制域名 / 编辑 / 置顶 / 删除，菜单项显示对应快捷键。
+// 卡片带右键菜单：打开域名 / 复制域名 / 编辑 / 置顶 / 删除，菜单项显示对应快捷键；
+// 置顶且未选中的卡片铺强调色淡底做区隔。
 func (a *App) accountSidebarCard(c *ui.Context, acc store.Account) {
 	t := c.Theme()
 	item := ui.SidebarItem(c, accountRoute(acc.ID), nil, acc.Name)
 	item.Wrap().GapY(4)
 	chosen := a.sidebarSelection() == accountRoute(acc.ID)
+	if bg := accountCardBackground(t, !acc.PinnedAt.IsZero(), chosen); bg != ui.Transparent {
+		item.Background(bg)
+	}
 	item.Children(func() {
 		value, _ := accountValue(acc.URL, "未填域名")
 		ui.Row(c).WidthPercent(100).Children(func() {
@@ -313,6 +324,106 @@ func (a *App) accountSidebarCard(c *ui.Context, acc store.Account) {
 		})
 	})
 	item.ContextMenu(func(m *ui.Menu) { a.accountMenu(c, m, acc) })
+	a.accountCardDrag(item, acc)
+}
+
+// accountCardBackground 返回账号卡片的区隔底色：置顶且未选中时铺强调色淡底，
+// 其余情况透明（选中态用框架的实色高亮，两种底色不叠加）。
+func accountCardBackground(t *ui.Theme, pinned, chosen bool) ui.Color {
+	if !pinned || chosen {
+		return ui.Transparent
+	}
+	return t.Accent.Alpha(0.08)
+}
+
+// accountCardDrag 给账号卡片挂拖拽排序：按住拖动、落到别的卡片上换位置。
+// 不额外画落点指示：框架的拖拽副本（半透明、跟随指针）本身画在最上层，
+// 目标卡片会被它盖住，描边或指示条都看不到；副本停在哪就落在哪。
+// 搜索过滤时完全不挂（过滤视图里的顺序没有明确语义）。
+func (a *App) accountCardDrag(item *ui.Element, acc store.Account) {
+	if strings.TrimSpace(a.accountQuery) != "" {
+		return
+	}
+	item.Drag(acc.ID)
+	if dragged, ok := ui.Drop[string](item); ok {
+		a.moveAccountTo(dragged, acc.ID)
+	}
+}
+
+// moveAccountTo 处理拖拽落到某张卡片上：把拖拽的账号移到目标账号的位置（同段才生效）。
+func (a *App) moveAccountTo(draggedID, targetID string) {
+	a.applyAccountOrder(accountMoveOrder(a.store.Accounts(), draggedID, targetID))
+}
+
+// moveAccountToSectionEnd 处理拖拽落到列表空白：把账号移到所在段的末尾。
+func (a *App) moveAccountToSectionEnd(draggedID string) {
+	a.applyAccountOrder(accountMoveToSectionEnd(a.store.Accounts(), draggedID))
+}
+
+// applyAccountOrder 把新的显示顺序写回账号库并落盘；nil（无效拖拽）时什么都不做。
+func (a *App) applyAccountOrder(ids []string) {
+	if ids == nil || !a.store.SetAccountOrder(ids) {
+		return
+	}
+	a.persist()
+}
+
+// accountMoveOrder 计算把 draggedID 移到 targetID 位置后的显示顺序。
+// 两个账号必须同段（都置顶或都未置顶），跨段、找不到或落到自己身上返回 nil；
+// 返回完整的显示顺序，可直接交给 Store.SetAccountOrder 回写。
+func accountMoveOrder(accounts []store.Account, draggedID, targetID string) []string {
+	display := accountsInListOrder(accounts)
+	from, to := accountIndex(display, draggedID), accountIndex(display, targetID)
+	if from < 0 || to < 0 || from == to {
+		return nil
+	}
+	if display[from].PinnedAt.IsZero() != display[to].PinnedAt.IsZero() {
+		return nil // 跨段拖拽无效：置顶与否仍由菜单 / ⌘P 决定
+	}
+	return accountIDs(moveAccountInDisplay(display, from, to))
+}
+
+// accountMoveToSectionEnd 计算把 draggedID 移到所在段末尾后的显示顺序；
+// 找不到账号或已在段末时返回 nil。
+func accountMoveToSectionEnd(accounts []store.Account, draggedID string) []string {
+	display := accountsInListOrder(accounts)
+	from := accountIndex(display, draggedID)
+	if from < 0 {
+		return nil
+	}
+	end := len(display) - 1
+	if !display[from].PinnedAt.IsZero() {
+		// 置顶段的末尾 = 最后一个置顶项（普通段开始前的那一个）。
+		for end > 0 && display[end].PinnedAt.IsZero() {
+			end--
+		}
+	}
+	if from == end {
+		return nil
+	}
+	return accountIDs(moveAccountInDisplay(display, from, end))
+}
+
+// moveAccountInDisplay 返回把下标 from 的元素移动到下标 to 后的新顺序
+// （拖拽项占据 to 处元素的位置，其余顺移）。
+func moveAccountInDisplay(display []store.Account, from, to int) []store.Account {
+	moved := display[from]
+	display = slices.Delete(display, from, from+1)
+	return slices.Insert(display, to, moved)
+}
+
+// accountIndex 返回账号在清单里的下标；找不到返回 -1。
+func accountIndex(accounts []store.Account, id string) int {
+	return slices.IndexFunc(accounts, func(a store.Account) bool { return a.ID == id })
+}
+
+// accountIDs 取出账号清单的 ID 序列。
+func accountIDs(accounts []store.Account) []string {
+	ids := make([]string, 0, len(accounts))
+	for _, acc := range accounts {
+		ids = append(ids, acc.ID)
+	}
+	return ids
 }
 
 // matchedAccounts 返回命中搜索词的账号（置顶的在前）；匹配 服务名 / 域名 / 凭据账号 /
@@ -332,25 +443,20 @@ func (a *App) matchedAccounts() []store.Account {
 	return accountsInListOrder(out)
 }
 
-// accountsInListOrder 返回账号管理列表的顺序：置顶的在前（最近置顶的在前），
-// 其余保持库内顺序；用稳定排序，未置顶的账号相对次序不变。
+// accountsInListOrder 返回账号管理列表的顺序：置顶的在前、普通在后；
+// 两段内部都保持库内顺序（即用户拖拽维护的手工顺序，最近置顶靠「置顶时移到库首」体现）。
 func accountsInListOrder(accounts []store.Account) []store.Account {
-	out := slices.Clone(accounts)
-	slices.SortStableFunc(out, func(a, b store.Account) int {
-		switch {
-		case a.PinnedAt.IsZero() && b.PinnedAt.IsZero():
-			return 0
-		case a.PinnedAt.IsZero():
-			return 1
-		case b.PinnedAt.IsZero():
-			return -1
-		case a.PinnedAt.After(b.PinnedAt):
-			return -1
-		case b.PinnedAt.After(a.PinnedAt):
-			return 1
+	out := make([]store.Account, 0, len(accounts))
+	for _, acc := range accounts {
+		if !acc.PinnedAt.IsZero() {
+			out = append(out, acc)
 		}
-		return 0
-	})
+	}
+	for _, acc := range accounts {
+		if acc.PinnedAt.IsZero() {
+			out = append(out, acc)
+		}
+	}
 	return out
 }
 
