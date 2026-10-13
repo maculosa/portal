@@ -1128,6 +1128,50 @@ func TestProjectMoveOrder(t *testing.T) {
 	}
 }
 
+// TestHiddenTitleBarStrip 验证隐藏标题栏后的顶部窗口条：
+// 系统上报标题栏高度时内容整体下移、让出窗口条，图标栏加宽到能容纳窗口控件（红绿灯）；
+// 全屏（上报为零）时不占位、图标栏回到基准宽度。
+func TestHiddenTitleBarStrip(t *testing.T) {
+	app, _ := testApp(t, config{})
+	tt := ui.NewTester(app.View, 1100, 720)
+
+	before, ok := tt.Find("搜索项目")
+	if !ok {
+		t.Fatalf("找不到搜索框：%q", tt.Texts())
+	}
+	railBefore, ok := tt.Find("切换到项目")
+	if !ok {
+		t.Fatalf("找不到图标栏入口：%q", tt.Texts())
+	}
+	tt.SetTitleBar(ui.TitleBar{Height: 28, Left: 72})
+	tt.Frame()
+	after, ok := tt.Find("搜索项目")
+	if !ok {
+		t.Fatalf("找不到搜索框：%q", tt.Texts())
+	}
+	if got := after.Y - before.Y; got < 27.5 || got > 28.5 {
+		t.Errorf("内容应整体下移 28（让出窗口条），实际 %v", got)
+	}
+	railAfter, ok := tt.Find("切换到项目")
+	if !ok {
+		t.Fatalf("找不到图标栏入口：%q", tt.Texts())
+	}
+	if got := railAfter.X - railBefore.X; got < 13.5 || got > 14.5 {
+		t.Errorf("图标栏应加宽到容纳红绿灯（条目中心右移 14），实际 %v", got)
+	}
+
+	tt.SetTitleBar(ui.TitleBar{}) // 全屏：上报为零
+	tt.Frame()
+	flat, _ := tt.Find("搜索项目")
+	if flat.Y != before.Y {
+		t.Errorf("全屏时窗口条不应占位：%v vs %v", flat.Y, before.Y)
+	}
+	railFlat, _ := tt.Find("切换到项目")
+	if railFlat.X != railBefore.X {
+		t.Errorf("全屏时图标栏应回到基准宽度：%v vs %v", railFlat.X, railBefore.X)
+	}
+}
+
 // TestWindowTitleFollowsPage 验证窗口标题缓存跟随当前页面（测试无窗口时只更新缓存）。
 func TestWindowTitleFollowsPage(t *testing.T) {
 	app, s := testApp(t, config{})

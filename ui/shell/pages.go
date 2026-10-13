@@ -4,35 +4,57 @@ import (
 	"github.com/egoist/mygo/ui"
 )
 
-// View 构建窗口界面：模块图标栏 + 模块侧栏 + 当前页面。
+// View 构建窗口界面：可拖拽的顶部窗口条（隐藏标题栏时） + 模块图标栏 + 模块侧栏 + 当前页面。
 func (a *App) View(c *ui.Context) {
 	a.flushPending(c)
 	a.rememberModulePath()
 	a.appShortcuts(c)
-	ui.Row(c).Fill().AlignItems(ui.Stretch).Children(func() {
-		a.moduleRail(c)
-		a.sidebar(c)
-		ui.Column(c).Grow(1).MinWidth(0).Children(func() {
-			a.router.View(c, func(r *ui.Route) {
-				switch {
-				case r.Match("/p/{id}/{tab}"):
-					a.projectPage(c, r, r.Param("id"), r.Param("tab"))
-				case r.Match("/p/{id}"):
-					a.projectPage(c, r, r.Param("id"), tabNames[0])
-				case r.Match("/s/{id}"):
-					a.serverPage(c, r, r.Param("id")) // 含 /s/new：id 为 "new" 时是新建
-				case r.Match("/accounts/{id}"):
-					a.accountLibPage(c, r, r.Param("id")) // 含 /accounts/new：id 为 "new" 时是新建
-				case r.Match(pathSettings):
-					a.settingsPage(c, r)
-				default:
-					a.welcome(c, r)
-				}
+	ui.Column(c).Fill().Children(func() {
+		a.titleBarStrip(c)
+		ui.Row(c).Grow(1).MinHeight(0).AlignItems(ui.Stretch).Children(func() {
+			a.moduleRail(c)
+			a.sidebar(c)
+			ui.Column(c).Grow(1).MinWidth(0).Children(func() {
+				a.router.View(c, func(r *ui.Route) {
+					switch {
+					case r.Match("/p/{id}/{tab}"):
+						a.projectPage(c, r, r.Param("id"), r.Param("tab"))
+					case r.Match("/p/{id}"):
+						a.projectPage(c, r, r.Param("id"), tabNames[0])
+					case r.Match("/s/{id}"):
+						a.serverPage(c, r, r.Param("id")) // 含 /s/new：id 为 "new" 时是新建
+					case r.Match("/accounts/{id}"):
+						a.accountLibPage(c, r, r.Param("id")) // 含 /accounts/new：id 为 "new" 时是新建
+					case r.Match(pathSettings):
+						a.settingsPage(c, r)
+					default:
+						a.welcome(c, r)
+					}
+				})
 			})
 		})
 	})
 	// 概览页已不在前台时，立刻把备注草稿落盘。
 	a.flushNotesIfHidden()
+}
+
+// titleBarStrip 在隐藏标题栏的窗口（TitleBarStyle: TitleBarHidden）顶部铺一条与窗口控件
+// 同高的窗口条：按三栏配色续接（与下面的图标栏 / 侧栏连成一片），红绿灯落在图标栏那一段内。
+// 只有图标栏这一段（以及图标栏本身）能拖动窗口，其余部分不响应拖拽。
+// 全屏或平台不上报标题栏高度（c.TitleBar() 为零）时不占位。
+func (a *App) titleBarStrip(c *ui.Context) {
+	bar := c.TitleBar()
+	if bar.Height <= 0 {
+		return
+	}
+	t := c.Theme()
+	ui.Row(c).FillWidth().Height(bar.Height).Shrink(0).AlignItems(ui.Stretch).Children(func() {
+		ui.Row(c).Width(railWidthFor(c)).Shrink(0).DragWindow().
+			Background(t.SurfaceHover).BorderWidth(0, 1, 0, 0).BorderColor(t.Border)
+		ui.Row(c).Width(sidebarWidth).Shrink(0).
+			Background(t.Surface).BorderWidth(0, 1, 0, 0).BorderColor(t.Border)
+		ui.Spacer(c) // 内容段随根背景
+	})
 }
 
 // projectPage 构建项目内的一页：页签栏 + 页面内容。

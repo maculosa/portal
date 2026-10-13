@@ -134,32 +134,55 @@ func (a *App) defaultModulePath(id string) string {
 func (a *App) moduleRail(c *ui.Context) {
 	t := c.Theme()
 	cur := a.currentModule()
-	ui.Column(c).Width(railWidth).Padding(12, 8).Gap(6).
+	// 这条栏同时是窗口的拖拽区：隐藏标题栏后只有拖它才能移动窗口（点按仍是切换模块）。
+	ui.Column(c).Width(railWidthFor(c)).Padding(12, 8).Gap(6).AlignItems(ui.Center).
 		Background(t.SurfaceHover).BorderWidth(0, 1, 0, 0).BorderColor(t.Border).Shrink(0).
-		Children(func() {
-			for _, m := range navModules {
-				a.moduleRailItem(c, m, m.id == cur)
-			}
-		})
+		DragWindow().Children(func() {
+		for _, m := range navModules {
+			a.moduleRailItem(c, m, m.id == cur)
+		}
+	})
 }
 
-// moduleRailItem 构建一个模块项：图标 + 10px 小字上下居中，三态显式着色——
-// 选中是强调色实心块（图标与文字反白），悬停一档加深，默认只用灰色文字。
+// railWidthFor 返回模块图标栏的宽度：至少 railWidth；隐藏标题栏的窗口里还要放得下
+// 窗口控件（红绿灯）——红绿灯固定在窗口左上角，只有加宽这条栏才能把它们包在栏内。
+func railWidthFor(c *ui.Context) float32 {
+	w := float32(railWidth)
+	if left := c.TitleBar().Left; left+12 > w {
+		w = left + 12
+	}
+	return w
+}
+
+// railIconTile 是模块项里图标方块（选中高亮块）的边长（DIP）。
+const railIconTile = 38
+
+// moduleRailItem 构建一个模块项：方形图标块 + 10px 小字上下居中，三态显式着色——
+// 选中是强调色实心方块（图标反白、文字强调色），悬停一档加深，默认只用灰色。
+// 高亮只铺在图标块上（保持正方形），文字不参与高亮。
 func (a *App) moduleRailItem(c *ui.Context, m navModule, selected bool) {
 	t := c.Theme()
 	iconColor, textColor := t.TextMuted, t.TextMuted
-	item := ui.ButtonBase(c).Column().Center().Padding(6, 4).Gap(4).Radius(10).
+	item := ui.ButtonBase(c).Column().Center().Padding(4).Gap(4).Radius(10).
 		Label("切换到" + m.label)
+	hovered := item.Hovered()
 	switch {
 	case selected:
-		iconColor, textColor = t.AccentText, t.AccentText
-		item.Background(t.Accent)
-	case item.Hovered():
+		iconColor, textColor = t.AccentText, t.Accent
+	case hovered:
 		iconColor, textColor = t.Text, t.Text
-		item.Background(t.SurfacePressed)
 	}
 	item.Children(func() {
-		ui.Icon(c, m.icon).FontSize(18).TextColor(iconColor)
+		tile := ui.Row(c).Size(railIconTile, railIconTile).Center().Radius(10)
+		switch {
+		case selected:
+			tile.Background(t.Accent)
+		case hovered:
+			tile.Background(t.SurfacePressed)
+		}
+		tile.Children(func() {
+			ui.Icon(c, m.icon).FontSize(24).TextColor(iconColor)
+		})
 		ui.Text(c, m.label).FontSize(10).TextColor(textColor).SingleLine()
 	})
 	if item.Clicked() {

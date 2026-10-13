@@ -19,7 +19,8 @@ import (
 // sidebarWidth 是左侧栏宽度（DIP）。
 const sidebarWidth = 240
 
-// railWidth 是模块图标栏宽度（DIP）。
+// railWidth 是模块图标栏的基准宽度（DIP）；隐藏标题栏的窗口里会按窗口控件的宽度加宽
+// （见 railWidthFor），把红绿灯包在栏内。
 const railWidth = 56
 
 // pathWelcome 是欢迎页的路由路径：没有选中项目时显示。
