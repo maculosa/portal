@@ -72,9 +72,12 @@
 
 ### 3.4 新增模块的扩展方式（本期只留结构，不加模块）
 
-- 图标栏由 `navModules` 表驱动：每项含 `id`、`label`、图标（内联 SVG 常量）
+- 图标栏由 `navModules` 表驱动：每项含 `id`、`label`、图标（静态 SVG 资源）
 - 侧栏内容按模块 `id` 分派到 `projectSidebar` / `serverSidebar` 两个构建函数；新模块 = 表中加一项 + 一个侧栏函数 + 路由分支
-- 图标为 `ui.MustParseSVG` 解析的内联常量（不引入图标文件与依赖）；图标是装饰，名称由文字标签与 `Label` 承担
+- 图标是随二进制发布的静态资源：`ui/shell/icons/*.svg` 由 `ui/shell/icons.go` 的
+  `//go:embed` 在编译期嵌入（`mustIcon` 读取并 `ui.ParseSVG` 解析成一具名变量，
+  缺失或解析失败直接 panic）；新增图标 = 放一个 `<名>.svg` + 加一行具名变量。
+  图标是装饰，名称由文字标签与 `Label` 承担
 
 ## 4. 视觉与交互规则
 

@@ -131,15 +131,26 @@ shell 启动时 `core.DetectApps()` 探测一次并缓存；`appChooser` 读
 > 隐藏标题栏的顶部窗口条仍按三栏配色画出「侧栏段」色块（截图反馈的多余色块）。
 >
 > 第二步（独立窗口，按反馈再改）：
-> - `settingsView` 是**窗口内容视图**（不再是叠在主窗口上的模态）：默认窗口 760×620、
->   最小 620×420，`StateKey: "settings"` 记住位置与大小。
-> - 窗口内是**左右两列**（按反馈再改）：左侧 `ui.Sidebar` 列分类
->   （`settingsSection` 表驱动：外部应用 / 归属 / 导出 / 坚果云备份，宽 190、右侧 1px 分隔线），
->   右侧是该分类的标题 + 说明 + 控件，随窗口高度滚动；选中项记在会话态
->   `App.settingsSection`（空表示默认第一项），分类项的无障碍名是「设置分类：<名>」。
->   新增设置项 = 分类表加一项 + 一个内容构建函数（`appSettingBody` 等）。
-> - 设置窗口用**系统标题栏**（主窗口是无标题栏 + 自绘窗口条；设置是被动查看的次要窗口，
->   标准形态足够），因此内容里不再自绘标题行；**Esc 仍关窗**。
+> - `settingsView` 是**窗口内容视图**（不再是叠在主窗口上的模态）：默认窗口 900×600
+>   （与主窗口 1200×800 同比例 3:2，看起来是一套窗口）、最小 620×420，
+>   `StateKey: "settings"` 记住位置与大小。
+> - 窗口内是**左右两列**（按反馈再改）：左侧 `ui.Sidebar` 列分类，右侧是该分类的
+>   标题 + 说明 + 若干小节（`settingsSection{subs}` 表驱动），随窗口高度滚动；
+>   选中项记在会话态 `App.settingsSection`（空表示默认第一项），分类项的无障碍名是
+>   「设置分类：<名>」。新增设置项 = 分类表加一项（或加一个小节）+ 内容构建函数。
+> - 分类与命名（按反馈再改）：**个人偏好**（小节「默认应用」：终端 / 编辑器）、
+>   **资产归属**（原「归属」）、**备份与导出**（小节「导出到本地文件」+
+>   「坚果云备份（WebDAV）」，两者归为一类）、**关于 Portal**
+>   （名称与版本「v<版本>」、一句话说明、本机统计、数据文件位置 +
+>   「在访达中显示」，版本取 `runtime/debug.ReadBuildInfo`，本地构建回落 dev；
+>   数据路径由新增的 `store.Path()` 提供）。每个分类各有一个静态图标资源
+>   （`icons/prefs.svg` 滑杆 / `icons/owners.svg` 楼宇 / `icons/backup.svg` 归档箱 /
+>   `icons/about.svg` 信息圈；见 `ui/shell/icons.go` 的 `//go:embed` 载入方式）。
+> - 设置窗口**与主窗口一样隐藏标题栏**（`TitleBarStyle: TitleBarHidden`），
+>   顶部由 `settingsTitleBarStrip` 自绘：左段与分类列表同色（`Surface`）并把红绿灯
+>   包在栏内（`settingsNavWidthFor` 保证栏宽 ≥ 控件右缘 + 12），右侧内容段随窗口背景；
+>   只有左段能拖动窗口（点按仍是选择分类）。平台不上报标题栏高度时不占位。
+>   **Esc 仍关窗**。
 > - 窗口是**单例**：`openSettingsWindow` 在已打开时只 `Show`+`Focus`，不重复创建；
 >   关闭由 `Window.OnClosed` 收尾（清 `settingsWin`、`settingsOpen=false`，主窗口重绘
 >   熄灭图标栏高亮）。`Parent: 主窗口`，避免设置窗口被主窗口盖住后找不到。
@@ -170,8 +181,10 @@ shell 启动时 `core.DetectApps()` 探测一次并缓存；`appChooser` 读
   设置内容由 `ui.NewTester(app.settingsView, …)` 单独驱动（终端 / 编辑器切换、归属、
   导出等既有用例都改为这一构造）；Esc 关窗且弹层优先。
 - ui/shell（左右两列后）：用例先经 `openSettingsSection(t, tt, "<分类名>")`
-  点左侧分类项切到目标分类再操作其中的控件；分类切换本身由
-  `TestSettingsSectionSwitch` 覆盖（默认第一个分类、切换后右侧换内容、切回恢复）。
+  点左侧分类项切到目标分类再操作其中的控件（导出与坚果云同在「备份与导出」分类，
+  归属在「资产归属」）；分类切换由 `TestSettingsSectionSwitch` 覆盖（默认「个人偏好」、
+  切换后右侧换内容、切回恢复），窗口条由 `TestSettingsTitleBarStrip` 覆盖
+  （占位下移、控件很宽时左栏加宽、高度清零回退）。
 
 ## 8. 不做
 
