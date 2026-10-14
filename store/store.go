@@ -174,6 +174,24 @@ func (s *Store) SetEditorApp(id string) {
 	s.doc.Settings.Editor = id
 }
 
+// SetNutstoreAccount 记录坚果云备份的账号（注册邮箱）；空串表示未配置。
+// 应用密码不进数据文件，存在钥匙串（引用名见 NutstoreSecretRef）。
+func (s *Store) SetNutstoreAccount(account string) {
+	s.doc.Settings.NutstoreAccount = account
+}
+
+// SetNutstoreAutoBackup 开关「每天自动备份到坚果云」。
+func (s *Store) SetNutstoreAutoBackup(on bool) {
+	s.doc.Settings.NutstoreAutoBackup = on
+}
+
+// MarkBackupAttempt 记录一次备份尝试的结果：时间无论成败都写，
+// 供「每天一次」的判断（见 ui/shell 的 needAutoBackup）与界面展示。
+func (s *Store) MarkBackupAttempt(at time.Time, ok bool) {
+	s.doc.Settings.LastBackupAt = at
+	s.doc.Settings.LastBackupOK = ok
+}
+
 // Owners 返回归属清单（项目「所属」与服务器「所属公司」共用）。
 // 切片为内部数据，调用方只读、不得修改。
 func (s *Store) Owners() []string { return s.doc.Settings.Owners }

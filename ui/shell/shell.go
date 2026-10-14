@@ -26,9 +26,6 @@ const railWidth = 56
 // pathWelcome 是欢迎页的路由路径：没有选中项目时显示。
 const pathWelcome = "/"
 
-// pathSettings 是设置页的路由。
-const pathSettings = "/settings"
-
 // pathAccounts 是「账号管理」模块的路由前缀。
 const pathAccounts = "/accounts"
 
@@ -55,20 +52,25 @@ type App struct {
 	store  *store.Store // 数据与持久化
 	router *ui.Router   // 导航：路由路径即状态
 
-	picker      core.Picker       // 选择本地文件夹
-	opener      core.Opener       // 在外部程序中打开
-	prober      core.Prober       // 项目探测
-	git         core.GitReader    // 只读 git 查询
-	runner      core.Runner       // 任务进程启停
-	docs        core.DocReader    // 项目文档扫描与读写
-	remote      core.RemoteRunner // 远端命令执行（经系统 ssh）
-	sshTerminal core.SSHTerminal  // 在终端中打开 ssh 会话
-	secrets     core.SecretStore  // 系统钥匙串：存服务器与面板的密码
-	sync        core.SyncEngine   // 部署上传（rsync）
+	picker      core.Picker          // 选择本地文件夹
+	opener      core.Opener          // 在外部程序中打开
+	prober      core.Prober          // 项目探测
+	git         core.GitReader       // 只读 git 查询
+	runner      core.Runner          // 任务进程启停
+	docs        core.DocReader       // 项目文档扫描与读写
+	remote      core.RemoteRunner    // 远端命令执行（经系统 ssh）
+	sshTerminal core.SSHTerminal     // 在终端中打开 ssh 会话
+	secrets     core.SecretStore     // 系统钥匙串：存服务器与面板的密码
+	sync        core.SyncEngine      // 部署上传（rsync）
+	nutstore    core.NutstoreBackend // 坚果云备份（WebDAV）
 
-	win *mygo.Window // 窗口引用，创建后由 SetWindow 回填
+	win         *mygo.Window // 主窗口引用，创建后由 SetWindow 回填
+	settingsWin *mygo.Window // 设置窗口引用；nil 表示未打开（关闭后清空）
+
+	openSettings windowOpener // 打开设置窗口：生产创建真实窗口，测试注入替换
 
 	query           string                   // 项目侧栏搜索词
+	settingsOpen    bool                     // 设置窗口是否打开（图标栏「设置」点亮、⌘, 打开）
 	serverQuery     string                   // 服务器侧栏搜索词
 	accountQuery    string                   // 账号模块侧栏搜索词
 	accountLib      accountLibState          // 「账号管理」模块的会话状态
@@ -95,13 +97,20 @@ type App struct {
 	pending         string                   // 待显示的一次性提示，下一帧作为 toast 显示
 	pendingAction   string                   // 提示里的行动按钮文案；空为纯文本提示
 	pendingRun      func()                   // 按钮动作（主线程执行）
-	windowTitle     string                   // 最近一次设置到窗口标题栏的文案（相同值不重复设置）
-	tagDraft        string                   // 标签输入框草稿
-	ownerDraft      string                   // 归属清单输入框草稿（设置页）
-	notes           notesDraft               // 备注编辑状态
-	serverDraft     *serverDraft             // 全局服务器页的表单草稿；nil 表示按已存数据装载
-	confirm         confirmFunc              // 二次确认（测试注入以避免弹出真实对话框）
-	fileSaver       fileSaver                // 导出文件的保存位置选择（测试注入以避免弹出真实对话框）
+	// 设置窗口里的提示单独一套：两个窗口同时渲染，共用一条会被先渲染的那个抢走，
+	// 导致另一个窗口看不到自己操作的反馈。
+	settingsPending       string
+	settingsPendingAction string
+	settingsPendingRun    func()
+	windowTitle           string       // 最近一次设置到窗口标题栏的文案（相同值不重复设置）
+	tagDraft              string       // 标签输入框草稿
+	ownerDraft            string       // 归属清单输入框草稿（设置页）
+	nutstoreAccount       string       // 坚果云账号输入框的会话镜像（改动即落盘）
+	backup                backupState  // 坚果云备份 / 恢复的会话状态
+	notes                 notesDraft   // 备注编辑状态
+	serverDraft           *serverDraft // 全局服务器页的表单草稿；nil 表示按已存数据装载
+	confirm               confirmFunc  // 二次确认（测试注入以避免弹出真实对话框）
+	fileSaver             fileSaver    // 导出文件的保存位置选择（测试注入以避免弹出真实对话框）
 
 	// 设置页「导出」分区里两个「包含密码」开关：会话级、默认关、不持久化。
 	exportServersSecrets  bool
@@ -117,6 +126,10 @@ type notesDraft struct {
 	at     time.Time // 草稿最近一次变化的时间（防抖基准）
 }
 
+// windowOpener 打开设置窗口；生产实现创建真实窗口（创建窗口要求应用已就绪），
+// 测试注入替换，以便在没有原生窗口的环境里断言入口并单独驱动设置视图。
+type windowOpener func()
+
 // config 组装 App 时可替换的依赖；零值表示使用系统实现。
 type config struct {
 	picker      core.Picker
@@ -131,8 +144,10 @@ type config struct {
 	sync        core.SyncEngine
 	confirm     confirmFunc
 	fileSaver   fileSaver
-	terms       []core.AppChoice // 终端候选；测试注入固定列表，缺省时真实探测
-	editors     []core.AppChoice // 编辑器候选；同上
+	nutstore    core.NutstoreBackend // 坚果云备份（WebDAV）；缺省用真实实现
+	settingsWin windowOpener         // 打开设置窗口；缺省用真实实现
+	terms       []core.AppChoice     // 终端候选；测试注入固定列表，缺省时真实探测
+	editors     []core.AppChoice     // 编辑器候选；同上
 }
 
 // New 加载 dir 下的数据并组装应用（生产入口）。
@@ -192,7 +207,10 @@ func newApp(s *store.Store, cfg config) *App {
 	if cfg.sync == nil {
 		cfg.sync = core.NewSync()
 	}
-	return &App{
+	if cfg.nutstore == nil {
+		cfg.nutstore = core.NewNutstore()
+	}
+	a := &App{
 		store:           s,
 		router:          ui.NewRouter(startPath(s)),
 		picker:          cfg.picker,
@@ -205,8 +223,11 @@ func newApp(s *store.Store, cfg config) *App {
 		sshTerminal:     cfg.sshTerminal,
 		secrets:         cfg.secrets,
 		sync:            cfg.sync,
+		nutstore:        cfg.nutstore,
 		confirm:         cfg.confirm,
 		fileSaver:       cfg.fileSaver,
+		openSettings:    cfg.settingsWin,
+		nutstoreAccount: s.Settings().NutstoreAccount,
 		gitPaneW:        gitPaneWidth(s),
 		taskPaneW:       taskPaneWidth(s),
 		docPaneW:        docPaneWidth(s),
@@ -228,32 +249,75 @@ func newApp(s *store.Store, cfg config) *App {
 		remoteTests:     map[string]*remoteTest{},
 		pending:         s.Warning(), // 启动期的非致命问题（如文件损坏已备份），首帧提示
 	}
+	if a.openSettings == nil {
+		a.openSettings = a.showSettingsWindow // 生产：创建真实的设置窗口
+	}
+	return a
 }
 
 // SetWindow 回填窗口引用：目录对话框需要父窗口，后台探测需要窗口回写。
 func (a *App) SetWindow(w *mygo.Window) {
 	a.win = w
+	a.rebindDialogWindows(w)
+}
+
+// rebindDialogWindows 把系统对话框的父窗口指向 win：设置窗口打开时指向它
+// （用户正在其中操作，对话框应挂在那里），关闭时指回主窗口。
+// 注入的测试替身不是 *dialogPicker / *dialogSaver，因此不受影响。
+func (a *App) rebindDialogWindows(win *mygo.Window) {
 	if p, ok := a.picker.(*dialogPicker); ok {
-		p.win = w
+		p.win = win
 	}
 	if s, ok := a.fileSaver.(*dialogSaver); ok {
-		s.win = w
+		s.win = win
 	}
 }
 
 // Flush 把内存中的变更落盘（退出前调用）；失败静默，避免阻断退出流程。
 func (a *App) Flush() {
 	a.flushNotes()
-	a.stopAllTasks()   // 不留残留的 dev server
-	a.stopAllRemotes() // 不留残留的 ssh 连接
-	a.stopAllDeploys() // 中断进行中的部署
-	a.flushDocsNow()   // 未保存的文档草稿在退出前落盘
+	a.stopAllTasks()       // 不留残留的 dev server
+	a.stopAllRemotes()     // 不留残留的 ssh 连接
+	a.stopAllDeploys()     // 中断进行中的部署
+	a.stopAutoBackupLoop() // 停掉自动备份的检查循环
+	a.flushDocsNow()       // 未保存的文档草稿在退出前落盘
 	a.store.SetGitBranchWidth(a.gitPaneW)
 	a.store.SetTaskPaneWidth(a.taskPaneW)
 	a.store.SetDocPaneWidth(a.docPaneW)
 	a.store.SetRemotePaneWidth(a.remotePaneW)
 	a.store.SetAccountPaneWidth(a.accountPaneW)
 	_ = a.store.Save()
+}
+
+// resetSession 清空会话状态：从云端恢复后，内存里的草稿与缓存可能指向已不存在的数据。
+// 正在运行的任务 / 远端命令 / 部署一并停掉——它们绑定的项目可能已经不在了。
+func (a *App) resetSession() {
+	a.stopAllTasks()
+	a.stopAllRemotes()
+	a.stopAllDeploys()
+
+	a.serverDraft = nil
+	a.accountLib = accountLibState{}
+	a.notes = notesDraft{}
+	a.backup.list = nil
+	a.backup.listLoaded = false
+	a.backup.listLoading = false
+
+	a.tagDraft, a.ownerDraft = "", ""
+	a.query, a.serverQuery, a.accountQuery = "", "", ""
+	a.windowTitle = "" // 让 setPageTitle 重新写一次窗口标题
+	a.modulePaths = map[string]string{}
+	a.collapsedGroups = map[string]bool{}
+	a.gitStates = map[string]*gitState{}
+	a.gitSeq = map[string]int{}
+	a.taskStates = map[string]*tasksState{}
+	a.docStates = map[string]*docsState{}
+	a.remoteStates = map[string]*remoteState{}
+	a.accountStates = map[string]*accountState{}
+	a.probes = map[string]core.Info{}
+	a.probing = map[string]bool{}
+	a.probeSeq = map[string]int{}
+	a.remoteTests = map[string]*remoteTest{}
 }
 
 // startPath 返回启动时的路由：有项目时进入最近打开的一个，否则显示欢迎页。
@@ -361,11 +425,36 @@ func (a *App) notifyAction(msg, label string, run func()) {
 	a.invalidate()
 }
 
-// invalidate 请求窗口重绘；窗口尚未创建时忽略。
+// notifyInSettings 记录一条在设置窗口里显示的提示：设置窗口与主窗口各自渲染，
+// 共用一条提示会被先渲染的那个窗口抢走，所以设置里的动作走这条通道。
+func (a *App) notifyInSettings(msg string) {
+	a.settingsPending, a.settingsPendingAction, a.settingsPendingRun = msg, "", nil
+	a.invalidate()
+}
+
+// notifySettingsAction 记录设置窗口里带行动按钮的提示（如导出后的「打开所在文件夹」）。
+func (a *App) notifySettingsAction(msg, label string, run func()) {
+	a.settingsPending, a.settingsPendingAction, a.settingsPendingRun = msg, label, run
+	a.invalidate()
+}
+
+// invalidate 请求窗口重绘；窗口尚未创建时忽略。主窗口与设置窗口一起重绘，
+// 因为应用状态（设置、归属、导出开关）被两者共用。
 func (a *App) invalidate() {
 	if a.win != nil {
 		a.win.Invalidate()
 	}
+	if a.settingsWin != nil {
+		a.settingsWin.Invalidate()
+	}
+}
+
+// dialogParent 返回系统对话框应挂的窗口：设置窗口打开时挂它，否则挂主窗口。
+func (a *App) dialogParent() *mygo.Window {
+	if a.settingsWin != nil {
+		return a.settingsWin
+	}
+	return a.win
 }
 
 // asyncRun 在后台执行 work，并用 apply 在主线程处理结果（随后自动重绘）。
@@ -397,6 +486,21 @@ func (a *App) flushPending(c *ui.Context) {
 	}
 	msg, label, run := a.pending, a.pendingAction, a.pendingRun
 	a.pending, a.pendingAction, a.pendingRun = "", "", nil
+	if label != "" && run != nil {
+		c.ToastAction(msg, label, run)
+		return
+	}
+	c.Toast(msg)
+}
+
+// flushSettingsPending 在设置窗口里显示待显示提示（每帧最多一条）；
+// 与主窗口的提示各走一条通道，互不抢用。
+func (a *App) flushSettingsPending(c *ui.Context) {
+	if a.settingsPending == "" {
+		return
+	}
+	msg, label, run := a.settingsPending, a.settingsPendingAction, a.settingsPendingRun
+	a.settingsPending, a.settingsPendingAction, a.settingsPendingRun = "", "", nil
 	if label != "" && run != nil {
 		c.ToastAction(msg, label, run)
 		return

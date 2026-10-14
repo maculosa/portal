@@ -21,55 +21,110 @@ func appCandidates() (terms, editors []core.AppChoice) {
 	return terms, editors
 }
 
-// settingsApp 构造带固定候选的应用与测试器（进入设置页）。
+// settingsApp 构造带固定候选的应用与驱动「设置窗口内容」的测试器。
+// 设置是独立窗口，测试直接驱动它的视图（app.settingsView）。
 func settingsApp(t *testing.T) (*App, *ui.Tester) {
 	t.Helper()
 	app, _ := testApp(t, config{})
 	app.termApps, app.editorApps = appCandidates()
-	app.router.Push(pathSettings)
-	return app, ui.NewTester(app.View, 1100, 720)
+	return app, ui.NewTester(app.settingsView, 620, 700)
 }
 
-// TestSettingsPageEntry 验证图标栏入口与页面内容：点击「切换到设置」进入设置页。
-func TestSettingsPageEntry(t *testing.T) {
+// TestSettingsWindowEntry 验证图标栏入口：点击「切换到设置」打开设置窗口（不切页面），
+// 设置内容在独立窗口的视图里渲染。
+func TestSettingsWindowEntry(t *testing.T) {
 	app, s := testApp(t, config{})
 	app.termApps, app.editorApps = appCandidates()
+	opened := 0
+	app.openSettings = func() { // 测试里替换真实窗口创建
+		opened++
+		app.settingsOpen = true
+	}
 	if _, err := s.Add(mkProject(t, "demo"), "demo"); err != nil {
 		t.Fatal(err)
 	}
+	before := app.router.Path()
 	tt := ui.NewTester(app.View, 1100, 720)
 
 	if err := tt.Click("切换到设置"); err != nil {
 		t.Fatalf("点击设置入口：%v", err)
 	}
-	if got := app.router.Path(); got != pathSettings {
-		t.Errorf("路由应为 %q，得到 %q", pathSettings, got)
+	if opened != 1 {
+		t.Fatalf("点击图标栏「设置」应打开设置窗口：调用 %d 次", opened)
 	}
-	// 设置页通栏：不渲染侧栏（无项目搜索框等元素）
-	if tt.HasText("搜索项目") || tt.HasText("添加项目") {
-		t.Errorf("设置页不应有侧栏：%q", tt.Texts())
+	if !app.settingsOpen {
+		t.Fatal("打开后状态应置位（图标栏「设置」点亮）")
 	}
-	for _, want := range []string{"设置", "外部应用", "终端", "编辑器", "自动（WezTerm）", "自动（VS Code）"} {
-		if !tt.HasText(want) {
-			t.Errorf("设置页应显示 %q：%q", want, tt.Texts())
+	if got := app.router.Path(); got != before {
+		t.Errorf("设置是独立窗口、不应切换页面：%q → %q", before, got)
+	}
+
+	// 设置内容在独立窗口里：单独驱动设置视图断言。
+	st := ui.NewTester(app.settingsView, 620, 700)
+	for _, want := range []string{"外部应用", "终端", "编辑器", "自动（WezTerm）", "自动（VS Code）", "归属", "导出"} {
+		if !st.HasText(want) {
+			t.Errorf("设置窗口应显示 %q：%q", want, st.Texts())
 		}
 	}
 }
 
-// TestSettingsShortcut 验证 ⌘, 打开设置页。
+// TestSettingsShortcut 验证 ⌘, 打开设置窗口。
 func TestSettingsShortcut(t *testing.T) {
 	app, _ := testApp(t, config{})
 	app.termApps, app.editorApps = appCandidates()
+	opened := 0
+	app.openSettings = func() { opened++; app.settingsOpen = true }
 	tt := ui.NewTester(app.View, 1100, 720)
 
 	tt.Key(ui.Cmd, ui.KeyComma)
-	if got := app.router.Path(); got != pathSettings {
-		t.Errorf("⌘, 应进入设置页，得到 %q", got)
+	if opened != 1 {
+		t.Fatalf("⌘, 应打开设置窗口：调用 %d 次", opened)
 	}
-	// 已在设置页时再按不应重复入栈（前进后退历史不变）
+	if !app.settingsOpen {
+		t.Fatalf("⌘, 后状态应置位：%q", tt.Texts())
+	}
+	// 已打开时再按：仍走入口（真实实现只会把窗口带到前台，不重复创建）
 	tt.Key(ui.Cmd, ui.KeyComma)
-	if got := app.router.Path(); got != pathSettings {
-		t.Errorf("再按 ⌘, 应停留在设置页，得到 %q", got)
+	if opened != 2 {
+		t.Errorf("再按 ⌘, 应再次走到入口：调用 %d 次", opened)
+	}
+}
+
+// TestSettingsEscCloses 验证设置窗口里 Esc 关闭（走 closeSettingsWindow，清状态）。
+func TestSettingsEscCloses(t *testing.T) {
+	app, tt := settingsApp(t)
+	app.settingsOpen = true
+	tt.Frame() // 让设置视图的快捷键注册进入上一帧
+
+	tt.Key(0, ui.KeyEscape)
+	if app.settingsOpen {
+		t.Errorf("Esc 应关闭设置窗口：%q", tt.Texts())
+	}
+}
+
+// TestSettingsEscClosesSelectFirst 验证设置在独立窗口里后，Esc 的优先级不变：
+// 先关打开的下拉弹层，再关窗口（弹层作为 overlay 先拿到按键）。
+func TestSettingsEscClosesSelectFirst(t *testing.T) {
+	app, tt := settingsApp(t)
+	app.settingsOpen = true
+	tt.Frame()
+
+	if err := tt.Click("终端应用"); err != nil {
+		t.Fatalf("展开下拉：%v", err)
+	}
+	if !tt.HasText("iTerm2") {
+		t.Fatal("下拉应已打开")
+	}
+	tt.Key(0, ui.KeyEscape)
+	if tt.HasText("iTerm2") {
+		t.Errorf("第一次 Esc 应关下拉：%q", tt.Texts())
+	}
+	if !app.settingsOpen {
+		t.Fatal("第一次 Esc 不应关窗口")
+	}
+	tt.Key(0, ui.KeyEscape)
+	if app.settingsOpen {
+		t.Errorf("第二次 Esc 应关窗口：%q", tt.Texts())
 	}
 }
 

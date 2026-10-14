@@ -25,8 +25,6 @@ func (a *App) View(c *ui.Context) {
 						a.serverPage(c, r, r.Param("id")) // 含 /s/new：id 为 "new" 时是新建
 					case r.Match("/accounts/{id}"):
 						a.accountLibPage(c, r, r.Param("id")) // 含 /accounts/new：id 为 "new" 时是新建
-					case r.Match(pathSettings):
-						a.settingsPage(c, r)
 					default:
 						a.welcome(c, r)
 					}
@@ -34,6 +32,7 @@ func (a *App) View(c *ui.Context) {
 			})
 		})
 	})
+	// 设置是独立窗口（图标栏「设置」与 ⌘, 打开），主窗口只显示入口高亮。
 	// 概览页已不在前台时，立刻把备注草稿落盘。
 	a.flushNotesIfHidden()
 }

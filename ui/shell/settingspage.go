@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"strings"
 
+	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/ui"
 
 	"portal/core"
@@ -12,35 +13,214 @@ import (
 // appAutoLabel 是设置页里「自动」选项的显示文本：按识别顺序取第一项。
 const appAutoLabel = "自动"
 
-// settingsPage 构建设置页：外部应用（终端与编辑器）、归属清单与导出。
-func (a *App) settingsPage(c *ui.Context, r *ui.Route) {
+// settingsWinTitle 是设置窗口的标题（显示在系统标题栏）。
+const settingsWinTitle = "设置"
+
+// settingsView 构建设置窗口的内容：外部应用 / 归属 / 导出三张卡片。
+// 窗口用系统标题栏（设置是被动查看的次要窗口，标准形态就够），Esc 关闭窗口；
+// 内容区随窗口高度滚动。
+func (a *App) settingsView(c *ui.Context) {
 	t := c.Theme()
-	a.setPageTitle(r, "设置")
-	ui.Scroll(c).Grow(1).Padding(20, 28, 24).Gap(16).Children(func() {
-		ui.Text(c, "设置").FontSize(22).Bold()
-		ui.Column(c).Gap(12).Padding(16).Radius(8).Border(1, t.Border).Children(func() {
-			ui.Text(c, "外部应用").Bold()
-			ui.Text(c, "「在终端中打开」与「在编辑器中打开」使用的应用；候选来自本机自动识别，默认按优先级自动选择。").
-				FontSize(12).TextColor(t.TextMuted)
-			a.appSettingRow(c, core.AppTerminal)
-			a.appSettingRow(c, core.AppEditor)
-		})
-		ui.Column(c).Gap(12).Padding(16).Radius(8).Border(1, t.Border).Children(func() {
-			ui.Text(c, "归属").Bold()
-			ui.Text(c, "项目「所属」与服务器「所属公司」共用的清单；只在这里维护，两处只能从中选择。").
-				FontSize(12).TextColor(t.TextMuted)
-			a.ownerSettingRows(c)
-		})
-		ui.Column(c).Gap(12).Padding(16).Radius(8).Border(1, t.Border).Children(func() {
-			ui.Text(c, "导出").Bold()
-			ui.Text(c, "把服务器与账号数据导出为 JSON 文件，保存位置在系统「另存为」对话框中选。"+
-				"密码只在系统钥匙串里，默认不导出；勾选「包含密码」会以明文写入文件，导出前会再确认。").
-				FontSize(12).TextColor(t.TextMuted)
-			kinds := a.exportKinds()
-			a.exportSettingRow(c, kinds[0], &a.exportServersSecrets)
-			a.exportSettingRow(c, kinds[1], &a.exportAccountsSecrets)
+	if c.Shortcut(0, ui.KeyEscape) {
+		a.closeSettingsWindow()
+	}
+	ui.Column(c).Fill().Padding(20, 24).Gap(16).Children(func() {
+		ui.Scroll(c).Grow(1).Gap(16).Children(func() {
+			ui.Column(c).Gap(12).Padding(16).Radius(8).Border(1, t.Border).Children(func() {
+				ui.Text(c, "外部应用").Bold()
+				ui.Text(c, "「在终端中打开」与「在编辑器中打开」使用的应用；候选来自本机自动识别，默认按优先级自动选择。").
+					FontSize(12).TextColor(t.TextMuted)
+				a.appSettingRow(c, core.AppTerminal)
+				a.appSettingRow(c, core.AppEditor)
+			})
+			ui.Column(c).Gap(12).Padding(16).Radius(8).Border(1, t.Border).Children(func() {
+				ui.Text(c, "归属").Bold()
+				ui.Text(c, "项目「所属」与服务器「所属公司」共用的清单；只在这里维护，两处只能从中选择。").
+					FontSize(12).TextColor(t.TextMuted)
+				a.ownerSettingRows(c)
+			})
+			ui.Column(c).Gap(12).Padding(16).Radius(8).Border(1, t.Border).Children(func() {
+				ui.Text(c, "导出").Bold()
+				ui.Text(c, "把服务器与账号数据导出为 JSON 文件，保存位置在系统「另存为」对话框中选。"+
+					"密码只在系统钥匙串里，默认不导出；勾选「包含密码」会以明文写入文件，导出前会再确认。").
+					FontSize(12).TextColor(t.TextMuted)
+				kinds := a.exportKinds()
+				a.exportSettingRow(c, kinds[0], &a.exportServersSecrets)
+				a.exportSettingRow(c, kinds[1], &a.exportAccountsSecrets)
+			})
+			ui.Column(c).Gap(12).Padding(16).Radius(8).Border(1, t.Border).Children(func() {
+				ui.Text(c, "坚果云备份").Bold()
+				ui.Text(c, "把整库数据备份到坚果云（WebDAV）。账号填坚果云注册邮箱；密码填在坚果云"+
+					"「账户信息 → 安全选项 → 第三方应用管理」里生成的应用密码（不是登录密码）。").
+					FontSize(12).TextColor(t.TextMuted)
+				a.nutstoreSettingRows(c)
+			})
 		})
 	})
+	// 设置里的动作（切换应用、增删归属、导出、备份）产生的提示显示在本窗口。
+	a.flushSettingsPending(c)
+}
+
+// nutstoreLabelWidth 是坚果云卡片里行首标签的固定宽度，让各行的控件纵向对齐。
+const nutstoreLabelWidth = 64
+
+// nutstoreSettingRows 构建「坚果云备份」分区的控件：账号、应用密码、立即备份、
+// 每天自动备份与云端备份列表。行内布局（标签 + 控件同行）比 Form/Field 省一行高度，
+// 让四张卡片在默认窗口高度里一屏放得下。
+func (a *App) nutstoreSettingRows(c *ui.Context) {
+	ui.Row(c).Gap(10).AlignItems(ui.Center).Children(func() {
+		ui.Text(c, "账号").Width(nutstoreLabelWidth).Shrink(0)
+		if ui.TextInput(c, &a.nutstoreAccount).Placeholder("坚果云注册邮箱").
+			Label("坚果云账号").Width(220).Changed() {
+			a.saveNutstoreAccount() // 改动即落盘（与项目名称等输入同一约定）
+		}
+	})
+	a.nutstorePasswordRow(c)
+
+	ui.Row(c).Gap(10).AlignItems(ui.Center).Children(func() {
+		ui.Checkbox(c, &a.backup.includeSecrets, "包含密码").Label("备份包含密码").Shrink(0)
+		if ui.Button(c, "立即备份").Label("立即备份到坚果云").
+			Disabled(!a.nutstoreReady() || a.backup.running).Clicked() {
+			a.backupNow()
+		}
+		fieldHint(c, a.backupStatusText())
+	})
+
+	autoBackup := a.store.Settings().NutstoreAutoBackup
+	if ui.Checkbox(c, &autoBackup, "每天自动备份").Label("每天自动备份到坚果云").Changed() {
+		a.setNutstoreAutoBackup(autoBackup)
+	}
+
+	if ui.Button(c, "查看云端备份").Label("查看坚果云上的备份").
+		Disabled(!a.nutstoreReady() || a.backup.listLoading).Clicked() {
+		a.loadBackupList()
+	}
+	a.backupListRows(c)
+}
+
+// nutstorePasswordRow 构建应用密码一行：标签 + 输入框 + 保存 / 复制 / 清除。
+// 与服务器密码同一套语义（草稿只在内存，点「保存密码」才进钥匙串），
+// 但提示留在设置窗口里。
+func (a *App) nutstorePasswordRow(c *ui.Context) {
+	available := a.secrets.Available()
+	has := a.hasNutstorePassword()
+	ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
+		ui.Text(c, "应用密码").Width(nutstoreLabelWidth).Shrink(0)
+		ui.TextInput(c, &a.backup.passwordDraft).Password().
+			Placeholder("输入后点「保存密码」").Label("输入坚果云应用密码").
+			Font("monospace").Width(150).Disabled(!available)
+		if ui.Button(c, "保存密码").Label("保存坚果云应用密码").
+			Disabled(!available || a.backup.passwordDraft == "").Clicked() {
+			a.saveNutstorePassword()
+		}
+		if ui.Button(c, "复制密码").Label("复制坚果云应用密码").
+			Disabled(!available || !has).Clicked() {
+			a.copyNutstorePassword(c)
+		}
+		if ui.Button(c, "清除密码").Label("清除坚果云应用密码").
+			Disabled(!available || !has).Clicked() {
+			a.askConfirm("清除密码", "确定清除坚果云应用密码吗？清除后需重新保存才能恢复。", "清除", func() {
+				a.clearNutstorePassword()
+			})
+		}
+	})
+	if !available {
+		fieldHint(c, "当前平台不支持系统钥匙串，密码请用系统工具管理")
+	}
+}
+
+// backupListRows 构建云端备份列表：加载中、空列表与每一行（文件名 + 大小时间 + 恢复）。
+func (a *App) backupListRows(c *ui.Context) {
+	t := c.Theme()
+	switch {
+	case a.backup.listLoading:
+		ui.Text(c, "正在读取云端备份…").FontSize(12).TextColor(t.TextMuted)
+		return
+	case !a.backup.listLoaded:
+		return // 还没点「查看云端备份」
+	case len(a.backup.list) == 0:
+		ui.Text(c, "云端还没有备份").FontSize(12).TextColor(t.TextMuted)
+		return
+	}
+	for _, f := range a.backup.list {
+		ui.Row(c).Key(f.Name).Gap(10).AlignItems(ui.Center).Children(func() {
+			ui.Text(c, f.Name).FontSize(12)
+			fieldHint(c, backupFileMeta(f))
+			ui.Spacer(c)
+			if ui.Button(c, "恢复").Label("从 " + f.Name + " 恢复").
+				Disabled(a.backup.restoring).Clicked() {
+				a.restoreBackup(f.Name)
+			}
+		})
+	}
+}
+
+// backupFileMeta 返回列表行里的小字：文件大小与云端修改时间。
+func backupFileMeta(f core.RemoteFile) string {
+	var parts []string
+	if f.Size > 0 {
+		parts = append(parts, fmt.Sprintf("%.1f KB", float32(f.Size)/1024))
+	}
+	if !f.Modified.IsZero() {
+		parts = append(parts, f.Modified.Local().Format("2006-01-02 15:04"))
+	}
+	return strings.Join(parts, " · ")
+}
+
+// settingsWindowHeight 是设置窗口的默认高度（DIP）：对常见屏幕都放得下，
+// 且四张卡片的主要内容（含「立即备份」这一行动）都在首屏内。
+// 内容总高约 930，因此「查看云端备份」展开后的列表需要在内容区里滚动一点查看。
+const settingsWindowHeight = 820
+
+// showSettingsWindow 创建并显示设置窗口（生产实现）。窗口是单例：打开期间再点入口
+// 只把它带到前台（见 openSettingsWindow）；关闭后引用由 OnClosed 清空。
+// 挂在主窗口之上（Parent），主窗口关闭时一并关闭。
+func (a *App) showSettingsWindow() {
+	w := mygo.NewWindow(mygo.WindowOptions{
+		Title:     settingsWinTitle,
+		Width:     620,
+		Height:    settingsWindowHeight,
+		MinWidth:  520,
+		MinHeight: 420,
+		// 记住窗口上次的位置与大小（与主窗口一样按 StateKey 恢复）。
+		StateKey: "settings",
+		// 挂在主窗口之上，避免被主窗口盖住后找不到。
+		Parent:  a.win,
+		Content: ui.View(a.settingsView),
+	})
+	a.settingsWin = w
+	a.settingsOpen = true
+	// 设置窗口里的确认与「另存为」对话框应挂在这个窗口上。
+	a.rebindDialogWindows(w)
+	w.OnClosed(func() {
+		a.settingsWin = nil
+		a.settingsOpen = false
+		a.rebindDialogWindows(a.win)
+		a.invalidate() // 熄灭图标栏「设置」的高亮
+	})
+	a.invalidate()
+}
+
+// openSettingsWindow 打开设置窗口：已打开时把它带到前台，不重复创建。
+// 入口在界面构建（点按）里触发，因此把窗口创建推迟到本帧之后的主线程轮次，
+// 不在渲染回调里创建原生窗口（测试里 postMain 同步执行，入口断言不受影响）。
+func (a *App) openSettingsWindow() {
+	if a.settingsWin != nil && !a.settingsWin.IsDestroyed() {
+		a.settingsWin.Show()
+		a.settingsWin.Focus()
+		return
+	}
+	a.postMain(a.openSettings)
+}
+
+// closeSettingsWindow 关闭设置窗口；没有原生窗口（测试注入打开）时只清状态。
+func (a *App) closeSettingsWindow() {
+	a.settingsOpen = false
+	if a.settingsWin != nil {
+		a.settingsWin.Close() // OnClosed 里清引用并重绘主窗口
+		return
+	}
+	a.invalidate()
 }
 
 // ownerSettingRows 构建归属清单：条目 chip（× 移除）、输入框回车添加。
@@ -77,15 +257,15 @@ func (a *App) addOwner(name string) {
 	a.ownerDraft = ""
 	name = strings.TrimSpace(name)
 	if name == ownerUnsetLabel {
-		a.notify("「" + ownerUnsetLabel + "」是下拉里的空值占位，不能作为归属名")
+		a.notifyInSettings("「" + ownerUnsetLabel + "」是下拉里的空值占位，不能作为归属名")
 		return
 	}
 	if !a.store.AddOwner(name) {
-		a.notify("归属名不能为空或在清单中已存在：" + name)
+		a.notifyInSettings("归属名不能为空或在清单中已存在：" + name)
 		return
 	}
 	a.persist()
-	a.notify("已添加归属：" + name)
+	a.notifyInSettings("已添加归属：" + name)
 }
 
 // askRemoveOwner 从清单移除归属：仍被项目 / 服务器使用时先二次确认
@@ -122,7 +302,7 @@ func (a *App) removeOwner(name string) {
 		return
 	}
 	a.persist()
-	a.notify("已移除归属：" + name)
+	a.notifyInSettings("已移除归属：" + name)
 }
 
 // exportSettingRow 构建一项导出设置：标签、包含密码开关、导出按钮与条目数小字；
@@ -191,7 +371,7 @@ func (a *App) applyAppSetting(kind core.AppKind, value string) {
 	if value == appAutoLabel {
 		if a.appSettingID(kind) != "" {
 			a.saveAppSetting(kind, "")
-			a.notify(kindAppLabel(kind) + "已切换为自动选择")
+			a.notifyInSettings(kindAppLabel(kind) + "已切换为自动选择")
 		}
 		return
 	}
@@ -204,7 +384,7 @@ func (a *App) applyAppSetting(kind core.AppKind, value string) {
 			return
 		}
 		a.saveAppSetting(kind, choice.ID)
-		a.notify(kindAppLabel(kind) + "已切换：" + choice.Name)
+		a.notifyInSettings(kindAppLabel(kind) + "已切换：" + choice.Name)
 		return
 	}
 }

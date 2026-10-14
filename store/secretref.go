@@ -22,3 +22,7 @@ func (c Credential) SecretRefName() string {
 	}
 	return "account:" + c.ID
 }
+
+// NutstoreSecretRef 是坚果云备份应用密码的钥匙串引用名。
+// 它是全局唯一的一条（不像服务器 / 账号那样按 ID 分条），因此用固定名。
+const NutstoreSecretRef = "nutstore:password"

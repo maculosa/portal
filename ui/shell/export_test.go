@@ -29,13 +29,12 @@ func (f *fakeFileSaver) SaveFile(title, defaultName string) (string, error) {
 	return f.path, f.err
 }
 
-// exportSettingsApp 构造带导出依赖注入的应用与测试器，并进入设置页。
+// exportSettingsApp 构造带导出依赖注入的应用与驱动「设置窗口内容」的测试器。
 func exportSettingsApp(t *testing.T, saver fileSaver, secrets *fakeSecrets) (*App, *store.Store, *ui.Tester) {
 	t.Helper()
 	app, s := testApp(t, config{fileSaver: saver, secrets: secrets})
 	app.termApps, app.editorApps = appCandidates()
-	app.router.Push(pathSettings)
-	return app, s, ui.NewTester(app.View, 1100, 720)
+	return app, s, ui.NewTester(app.settingsView, 620, 700)
 }
 
 // TestSettingsExportSection 验证设置页「导出」分区的渲染：

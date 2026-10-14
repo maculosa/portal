@@ -22,11 +22,9 @@ type group struct {
 }
 
 // sidebar 构建模块侧栏：按当前模块分派到项目列表、服务器列表或账号列表；
-// 设置页通栏显示，不渲染侧栏。
+// 设置是窗内模态（不属于任何模块），打开时背后仍是当前模块的侧栏。
 func (a *App) sidebar(c *ui.Context) {
 	switch a.currentModule() {
-	case moduleSettings:
-		return
 	case moduleServers:
 		a.serverSidebar(c)
 		return

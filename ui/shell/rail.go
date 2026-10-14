@@ -57,7 +57,7 @@ var navModules = []navModule{
 	{id: moduleSettings, label: "设置", icon: gearIcon},
 }
 
-// moduleOf 返回路由所属的模块；不属于任何模块（欢迎页、未知路径）时返回空串。
+// moduleOf 返回路由所属的模块；不属于任何模块（欢迎页、设置弹窗背后、未知路径）时返回空串。
 func moduleOf(path string) string {
 	switch {
 	case strings.HasPrefix(path, "/p/"):
@@ -66,8 +66,6 @@ func moduleOf(path string) string {
 		return moduleServers
 	case strings.HasPrefix(path, pathAccounts):
 		return moduleAccounts
-	case strings.HasPrefix(path, pathSettings):
-		return moduleSettings
 	}
 	return ""
 }
@@ -108,11 +106,8 @@ func (a *App) switchModule(id string) {
 
 // defaultModulePath 返回模块没有记忆时的落地页：
 // 项目去最近打开的项目（没有项目回欢迎页），服务器去第一台服务器（没有服务器去新建页），
-// 账号去第一个账号（没有账号去新建页），设置去设置页。
+// 账号去第一个账号（没有账号去新建页）。设置是弹窗、不是路由模块，不在此列。
 func (a *App) defaultModulePath(id string) string {
-	if id == moduleSettings {
-		return pathSettings
-	}
 	if id == moduleServers {
 		if servers := a.store.Servers(); len(servers) > 0 {
 			return serverRoute(servers[0].ID)
@@ -139,7 +134,11 @@ func (a *App) moduleRail(c *ui.Context) {
 		Background(t.SurfaceHover).BorderWidth(0, 1, 0, 0).BorderColor(t.Border).Shrink(0).
 		DragWindow().Children(func() {
 		for _, m := range navModules {
-			a.moduleRailItem(c, m, m.id == cur)
+			selected := m.id == cur
+			if m.id == moduleSettings {
+				selected = a.settingsOpen // 设置是独立窗口：开着时点亮这一项
+			}
+			a.moduleRailItem(c, m, selected)
 		}
 	})
 }
@@ -186,6 +185,10 @@ func (a *App) moduleRailItem(c *ui.Context, m navModule, selected bool) {
 		ui.Text(c, m.label).FontSize(10).TextColor(textColor).SingleLine()
 	})
 	if item.Clicked() {
+		if m.id == moduleSettings {
+			a.openSettingsWindow() // 设置以独立窗口打开，不切模块
+			return
+		}
 		a.switchModule(m.id)
 	}
 }

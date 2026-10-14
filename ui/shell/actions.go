@@ -120,7 +120,7 @@ func (a *App) askConfirm(title, message, okLabel string, onOK func()) {
 	var confirmed bool
 	a.asyncRun(func() error {
 		result, err := mygo.Dialog.Message(mygo.MessageOptions{
-			Parent:        a.win,
+			Parent:        a.dialogParent(), // 设置窗口开着时挂它，用户正在其中操作
 			Type:          mygo.MessageWarning,
 			Title:         title,
 			Message:       message,

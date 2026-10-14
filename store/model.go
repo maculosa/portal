@@ -221,6 +221,16 @@ type Settings struct {
 	RemotePaneWidth float32 `json:"remotePaneWidth,omitzero"`
 	// AccountPaneWidth 是账号页列表的宽度（DIP）；0 表示用默认值。
 	AccountPaneWidth float32 `json:"accountPaneWidth,omitzero"`
+	// NutstoreAccount 是坚果云备份的账号（注册邮箱）；空表示未配置。
+	// 应用密码不在这里，存在 macOS 钥匙串（引用名见 NutstoreSecretRef）。
+	NutstoreAccount string `json:"nutstoreAccount,omitempty"`
+	// NutstoreAutoBackup 为真时每天自动备份一次到坚果云。
+	NutstoreAutoBackup bool `json:"nutstoreAutoBackup,omitempty"`
+	// LastBackupAt 是最近一次备份尝试的时间（成功与失败都记）。
+	// 供「每天一次」的判断与界面展示，不参与备份文件的内容（见 store/backup.go）。
+	LastBackupAt time.Time `json:"lastBackupAt,omitzero"`
+	// LastBackupOK 表明最近一次坚果云备份是否成功。
+	LastBackupOK bool `json:"lastBackupOK,omitempty"`
 }
 
 // Document 是 portal.json 的根结构。

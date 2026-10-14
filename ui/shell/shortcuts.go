@@ -12,11 +12,11 @@ import (
 // tabShortcutKeys 是页签切换的 ⌘1–⌘6；显式列出，不依赖枚举算术。
 var tabShortcutKeys = []ui.Key{ui.Key1, ui.Key2, ui.Key3, ui.Key4, ui.Key5, ui.Key6}
 
-// appShortcuts 注册全局快捷键：⌘, 打开设置页、⌘⇧A 打开账号管理。
+// appShortcuts 注册全局快捷键：⌘, 打开设置窗口、⌘⇧A 打开账号管理。
 // 每帧无条件注册（既有教训）；已在对应模块时不重复入栈。
 func (a *App) appShortcuts(c *ui.Context) {
-	if c.Shortcut(ui.Cmd, ui.KeyComma) && moduleOf(a.router.Path()) != moduleSettings {
-		a.router.Push(pathSettings)
+	if c.Shortcut(ui.Cmd, ui.KeyComma) {
+		a.openSettingsWindow() // 已在打开时只把它带到前台，无副作用
 	}
 	if c.Shortcut(ui.Cmd|ui.Shift, ui.KeyA) && moduleOf(a.router.Path()) != moduleAccounts {
 		path := a.modulePaths[moduleAccounts] // 回到上次停留的账号页，没有记忆时用落地页

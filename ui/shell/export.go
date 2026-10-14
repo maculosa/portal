@@ -56,7 +56,7 @@ func (a *App) secretLookup() store.SecretLookup { return a.secrets.Get }
 // 回主线程提示结果；用户取消保存则静默。含密码时先经二次确认。
 func (a *App) exportLibrary(kind exportKind, includeSecrets bool) {
 	if kind.total == 0 {
-		a.notify(kind.emptyMsg)
+		a.notifyInSettings(kind.emptyMsg)
 		return
 	}
 	run := func() {
@@ -80,7 +80,7 @@ func (a *App) exportLibrary(kind exportKind, includeSecrets bool) {
 		}, func(err error) {
 			switch {
 			case err != nil:
-				a.notify("导出失败：" + err.Error())
+				a.notifyInSettings("导出失败：" + err.Error())
 			case saved == "":
 				// 用户取消保存：静默
 			default:
@@ -90,7 +90,7 @@ func (a *App) exportLibrary(kind exportKind, includeSecrets bool) {
 				}
 				// 捕获当次导出的目录，避免下次导出改写这条提示的落点。
 				dir := filepath.Dir(saved)
-				a.notifyAction(msg, "打开所在文件夹", func() { a.openIn(core.KindFinder, dir) })
+				a.notifySettingsAction(msg, "打开所在文件夹", func() { a.openIn(core.KindFinder, dir) })
 			}
 		})
 	}

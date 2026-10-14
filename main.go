@@ -35,6 +35,8 @@ func main() {
 		})
 		// 目录对话框需要父窗口，后台探测需要窗口回写。
 		app.SetWindow(win)
+		// 坚果云「每天自动备份」的检查循环（未开启时每次检查都会跳过）。
+		app.StartAutoBackup()
 		// 把 Finder 里的文件夹拖进窗口即添加为项目。
 		win.OnFileDrop(app.OnFileDrop)
 		mygo.App.SetMenu(app.Menu())

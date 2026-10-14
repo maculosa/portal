@@ -254,6 +254,9 @@ func testAppDir(t *testing.T, dir string, cfg config) (*App, *store.Store) {
 	if cfg.sync == nil {
 		cfg.sync = &fakeSync{}
 	}
+	if cfg.nutstore == nil {
+		cfg.nutstore = &fakeNutstore{} // 单元测试里不发真实网络请求
+	}
 	return newApp(s, cfg), s
 }
 
@@ -793,8 +796,7 @@ func TestSettingsOwnerRemoveUsedConfirm(t *testing.T) {
 	var message string
 	confirmed := false
 	app.confirm = func(_, msg string) bool { message = msg; return confirmed }
-	app.router.Push(pathSettings)
-	tt := ui.NewTester(app.View, 1100, 720)
+	tt := ui.NewTester(app.settingsView, 620, 700)
 
 	if err := tt.Click("×"); err != nil {
 		t.Fatalf("点击移除：%v", err)
