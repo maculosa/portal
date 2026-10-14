@@ -93,13 +93,13 @@ func (f *fakeNutstore) uploads() []string {
 	return out
 }
 
-// backupApp 构造带注入的坚果云实现与钥匙串、并驱动「设置窗口 · 坚果云备份分类」的应用。
+// backupApp 构造带注入的坚果云实现与钥匙串、并驱动「设置窗口 · 备份与导出分类」的应用。
 func backupApp(t *testing.T, nut *fakeNutstore, sec *fakeSecrets) (*App, *store.Store, *ui.Tester) {
 	t.Helper()
 	app, s := testApp(t, config{nutstore: nut, secrets: sec})
 	app.termApps, app.editorApps = appCandidates()
 	tt := ui.NewTester(app.settingsView, settingsWindowWidth, settingsWindowHeight)
-	openSettingsSection(t, tt, "坚果云备份")
+	openSettingsSection(t, tt, "备份与导出")
 	return app, s, tt
 }
 
@@ -345,7 +345,7 @@ func TestBackupListAndRestore(t *testing.T) {
 		t.Fatal(err)
 	}
 	tt := ui.NewTester(app.settingsView, settingsWindowWidth, settingsWindowHeight)
-	openSettingsSection(t, tt, "坚果云备份")
+	openSettingsSection(t, tt, "备份与导出")
 
 	if err := tt.Click("查看坚果云上的备份"); err != nil {
 		t.Fatalf("点击查看云端备份：%v", err)

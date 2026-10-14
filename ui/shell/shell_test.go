@@ -755,7 +755,7 @@ func TestProjectSearchMatchesOwnerAndTags(t *testing.T) {
 // TestSettingsOwnerAddRemove 验证设置页归属清单的添加、去重与移除（未被引用时直接移除）。
 func TestSettingsOwnerAddRemove(t *testing.T) {
 	app, tt := settingsApp(t)
-	openSettingsSection(t, tt, "归属")
+	openSettingsSection(t, tt, "资产归属")
 
 	if err := tt.Click("添加归属"); err != nil {
 		t.Fatalf("聚焦归属输入框：%v", err)
@@ -807,7 +807,7 @@ func TestSettingsOwnerRemoveUsedConfirm(t *testing.T) {
 	confirmed := false
 	app.confirm = func(_, msg string) bool { message = msg; return confirmed }
 	tt := ui.NewTester(app.settingsView, settingsWindowWidth, settingsWindowHeight)
-	openSettingsSection(t, tt, "归属")
+	openSettingsSection(t, tt, "资产归属")
 
 	if err := tt.Click("×"); err != nil {
 		t.Fatalf("点击移除：%v", err)

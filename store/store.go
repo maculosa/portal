@@ -158,6 +158,9 @@ func (s *Store) Save() error {
 // Warning 返回 Load 期间的非致命问题描述（如损坏文件已备份），空串表示一切正常。
 func (s *Store) Warning() string { return s.warning }
 
+// Path 返回数据文件 portal.json 的绝对路径（「关于 Portal」展示与在访达中定位用）。
+func (s *Store) Path() string { return filepath.Join(s.dir, fileName) }
+
 // Projects 返回项目清单。切片为内部数据，调用方只读、不得修改。
 func (s *Store) Projects() []Project { return s.doc.Projects }
 

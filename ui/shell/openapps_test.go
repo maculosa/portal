@@ -35,35 +35,85 @@ func TestSettingsSectionSwitch(t *testing.T) {
 	app, tt := settingsApp(t)
 
 	// 左侧列全部四个分类。
-	for _, label := range []string{"外部应用", "归属", "导出", "坚果云备份"} {
+	for _, label := range []string{"个人偏好", "资产归属", "备份与导出", "关于 Portal"} {
 		if _, ok := tt.Find("设置分类：" + label); !ok {
 			t.Errorf("左侧应有分类 %q：%q", label, tt.Texts())
 		}
 	}
-	// 默认落在第一个分类，右侧只有它的内容。
-	if app.settingsSection != "apps" {
-		t.Errorf("默认分类应为 apps，得到 %q", app.settingsSection)
+	// 默认落在第一个分类（个人偏好 · 默认应用），右侧只有它的内容。
+	if app.settingsSection != "prefs" {
+		t.Errorf("默认分类应为 prefs，得到 %q", app.settingsSection)
 	}
-	if !tt.HasText("自动（WezTerm）") || tt.HasText("立即备份") {
-		t.Errorf("默认应只显示外部应用的内容：%q", tt.Texts())
-	}
-
-	// 切到坚果云备份：右侧换内容，原内容消失。
-	openSettingsSection(t, tt, "坚果云备份")
-	if app.settingsSection != "nutstore" {
-		t.Fatalf("点击后应切到 nutstore，得到 %q", app.settingsSection)
-	}
-	if !tt.HasText("立即备份") || tt.HasText("自动（WezTerm）") {
-		t.Errorf("切换后右侧应换成坚果云的内容：%q", tt.Texts())
+	if !tt.HasText("默认应用") || tt.HasText("立即备份") {
+		t.Errorf("默认应只显示个人偏好的内容：%q", tt.Texts())
 	}
 
-	// 切回外部应用：内容恢复。
-	openSettingsSection(t, tt, "外部应用")
-	if app.settingsSection != "apps" {
-		t.Errorf("切回后应为 apps，得到 %q", app.settingsSection)
+	// 切到备份与导出：右侧同时含导出与坚果云两个小节，默认应用的内容消失。
+	openSettingsSection(t, tt, "备份与导出")
+	if app.settingsSection != "backup" {
+		t.Fatalf("点击后应切到 backup，得到 %q", app.settingsSection)
 	}
-	if !tt.HasText("自动（WezTerm）") || tt.HasText("立即备份") {
-		t.Errorf("切回应恢复外部应用的内容：%q", tt.Texts())
+	if !tt.HasText("导出到本地文件") || !tt.HasText("坚果云备份（WebDAV）") || !tt.HasText("立即备份") {
+		t.Errorf("右侧应含导出与坚果云两个小节：%q", tt.Texts())
+	}
+	if tt.HasText("默认应用") {
+		t.Errorf("切换后不应再显示个人偏好的内容：%q", tt.Texts())
+	}
+
+	// 切到关于 Portal：显示版本、统计与数据位置。
+	openSettingsSection(t, tt, "关于 Portal")
+	if !tt.HasText("数据位置") || !tt.HasText("当前管理") {
+		t.Errorf("关于页应显示数据位置与统计：%q", tt.Texts())
+	}
+	if tt.HasText("立即备份") {
+		t.Errorf("关于页不应显示备份控件：%q", tt.Texts())
+	}
+
+	// 切回个人偏好：内容恢复。
+	openSettingsSection(t, tt, "个人偏好")
+	if app.settingsSection != "prefs" {
+		t.Errorf("切回后应为 prefs，得到 %q", app.settingsSection)
+	}
+	if !tt.HasText("默认应用") || tt.HasText("立即备份") {
+		t.Errorf("切回应恢复个人偏好的内容：%q", tt.Texts())
+	}
+}
+
+// TestSettingsTitleBarStrip 验证隐藏标题栏的设置窗口：顶部窗口条占位把内容下移；
+// 窗口控件很宽时左栏加宽到能包住红绿灯；平台不上报高度时不占位。
+func TestSettingsTitleBarStrip(t *testing.T) {
+	_, tt := settingsApp(t)
+
+	item, ok := tt.Find("设置分类：个人偏好")
+	if !ok {
+		t.Fatal("设置窗口应有分类列表")
+	}
+	baseY, baseCenter := item.Y, item.X+item.W/2
+
+	// 上报标题栏高度：内容整体下移一个标题栏高度；控件较窄时不动栏宽。
+	tt.SetTitleBar(ui.TitleBar{Height: 28, Left: 72})
+	item, _ = tt.Find("设置分类：个人偏好")
+	if got := item.Y - baseY; got != 28 {
+		t.Errorf("窗口条应把内容下移 28，实际 %v", got)
+	}
+	if got := item.X + item.W/2; got != baseCenter {
+		t.Errorf("窗口控件较窄时不应加宽左栏：中心 %v，期望 %v", got, baseCenter)
+	}
+
+	// 控件很宽时：左栏加宽到 Left+12，条目中心随之右移一半的加宽量。
+	const wideLeft = 200
+	tt.SetTitleBar(ui.TitleBar{Height: 28, Left: wideLeft})
+	item, _ = tt.Find("设置分类：个人偏好")
+	wantCenter := baseCenter + (wideLeft+12-settingsNavWidth)/2
+	if got := item.X + item.W/2; got != wantCenter {
+		t.Errorf("左栏应加宽到 %v：条目中心 %v，期望 %v", wideLeft+12, got, wantCenter)
+	}
+
+	// 高度清零：回到原位。
+	tt.SetTitleBar(ui.TitleBar{})
+	item, _ = tt.Find("设置分类：个人偏好")
+	if item.Y != baseY || item.X+item.W/2 != baseCenter {
+		t.Errorf("标题栏清零后内容应回到原位：%+v", item)
 	}
 }
 
@@ -96,9 +146,9 @@ func TestSettingsWindowEntry(t *testing.T) {
 		t.Errorf("设置是独立窗口、不应切换页面：%q → %q", before, got)
 	}
 
-	// 设置内容在独立窗口里：单独驱动设置视图断言。
+	// 设置内容在独立窗口里：单独驱动设置视图断言（默认分类是个人偏好 · 默认应用）。
 	st := ui.NewTester(app.settingsView, settingsWindowWidth, settingsWindowHeight)
-	for _, want := range []string{"外部应用", "终端", "编辑器", "自动（WezTerm）", "自动（VS Code）", "归属", "导出"} {
+	for _, want := range []string{"个人偏好", "资产归属", "备份与导出", "关于 Portal", "默认应用", "终端", "编辑器", "自动（WezTerm）", "自动（VS Code）"} {
 		if !st.HasText(want) {
 			t.Errorf("设置窗口应显示 %q：%q", want, st.Texts())
 		}
