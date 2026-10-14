@@ -63,6 +63,7 @@ type App struct {
 	secrets     core.SecretStore     // 系统钥匙串：存服务器与面板的密码
 	sync        core.SyncEngine      // 部署上传（rsync）
 	nutstore    core.NutstoreBackend // 坚果云备份（WebDAV）
+	updater     core.UpdateChecker   // 检查更新（只读发布接口）
 
 	win         *mygo.Window // 主窗口引用，创建后由 SetWindow 回填
 	settingsWin *mygo.Window // 设置窗口引用；nil 表示未打开（关闭后清空）
@@ -107,6 +108,7 @@ type App struct {
 	ownerDraft            string                // 归属清单输入框草稿（设置页）
 	nutstoreAccount       string                // 坚果云账号输入框的会话镜像（改动即落盘）
 	backup                backupState           // 坚果云备份 / 恢复的会话状态
+	update                updateState           // 「检查更新」的会话状态
 	settingsSection       string                // 设置窗口左侧选中的分类；空表示默认第一项
 	shortcutRecord        string                // 正在录制快捷键的动作 ID；空表示没有在录制
 	keymapCache           map[string]keyBinding // 生效键位缓存；自定义改动后置 nil 重算
@@ -148,6 +150,7 @@ type config struct {
 	confirm     confirmFunc
 	fileSaver   fileSaver
 	nutstore    core.NutstoreBackend // 坚果云备份（WebDAV）；缺省用真实实现
+	updater     core.UpdateChecker   // 检查更新；缺省按设置里的令牌构造真实实现
 	settingsWin windowOpener         // 打开设置窗口；缺省用真实实现
 	terms       []core.AppChoice     // 终端候选；测试注入固定列表，缺省时真实探测
 	editors     []core.AppChoice     // 编辑器候选；同上
@@ -227,6 +230,7 @@ func newApp(s *store.Store, cfg config) *App {
 		secrets:         cfg.secrets,
 		sync:            cfg.sync,
 		nutstore:        cfg.nutstore,
+		updater:         cfg.updater,
 		confirm:         cfg.confirm,
 		fileSaver:       cfg.fileSaver,
 		openSettings:    cfg.settingsWin,
