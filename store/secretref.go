@@ -26,7 +26,3 @@ func (c Credential) SecretRefName() string {
 // NutstoreSecretRef 是坚果云备份应用密码的钥匙串引用名。
 // 它是全局唯一的一条（不像服务器 / 账号那样按 ID 分条），因此用固定名。
 const NutstoreSecretRef = "nutstore:password"
-
-// UpdateSecretRef 是「检查更新」访问令牌的钥匙串引用名（同样全局唯一一条）。
-// 只有更新源需要鉴权（如私有仓库）时才需要填。
-const UpdateSecretRef = "update:token"

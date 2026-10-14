@@ -228,7 +228,7 @@ func (a *App) aboutSettingBody(c *ui.Context) {
 	t := c.Theme()
 	path := a.store.Path()
 	ui.Column(c).Gap(12).Children(func() {
-		a.updateRows(c)
+		a.aboutUpdateRows(c)
 		ui.Text(c, "本机的项目、服务器与账号资产管理工具；数据只存在本机，"+
 			"需要时可用「备份与导出」带出去。").
 			FontSize(12).TextColor(t.TextMuted)

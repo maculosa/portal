@@ -4,12 +4,19 @@ import (
 	"log"
 
 	"github.com/egoist/mygo"
+	"github.com/egoist/mygo/plugins/updater"
+	"github.com/egoist/mygo/plugins/updater/native"
 	"github.com/egoist/mygo/ui"
 
 	"portal/ui/shell"
 )
 
 func main() {
+	// mygo 内置更新：更新窗口用原生 UI（本项目不显示网页，用 native 版而非网页版）。
+	// 它负责后台自动检查、发布说明、下载进度、安装与重启；构建须按 mygo「自动更新」
+	// 配置（mygo keygen 生成密钥、mygo.json 配 updates、CHANGELOG.md 提供发布说明、
+	// 用私钥构建），未配置的构建会提示无法自更新。
+	mygo.Use(native.Plugin)
 	mygo.App.WhenReady(func() {
 		dir, err := mygo.App.Path(mygo.PathUserData)
 		if err != nil {
@@ -19,6 +26,8 @@ func main() {
 		if err != nil {
 			log.Fatal(err)
 		}
+		// 设置页「关于 Portal」的「检查更新」按钮走内置更新的入口。
+		app.SetUpdateCheck(updater.CheckForUpdates)
 		win := mygo.NewWindow(mygo.WindowOptions{
 			Title:     "Portal",
 			Width:     1200,
