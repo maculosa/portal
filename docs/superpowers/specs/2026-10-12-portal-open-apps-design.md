@@ -121,6 +121,36 @@ shell 启动时 `core.DetectApps()` 探测一次并缓存；`appChooser` 读
 > （各页工具行宽度受限，实测会挤压「移除引用…」、文件名与保存状态）→ 最终按反馈
 > 采用 macOS 惯例的**独立设置页**（rail 入口 + ⌘,），各页工具行恢复原布局。
 
+> 修订（2026-10-13）：独立设置页 / 窗内模态弹窗 → 最终形态为**独立窗口**
+> （`mygo.NewWindow` + `ui.View(a.settingsView)`）。这段记录两步演变，最终以末段为准。
+>
+> 第一步（窗内模态，`ui.Modal`）：入口不变、都不再切路由，`/settings` 路由与
+> `moduleOf`/`defaultModulePath` 的 settings 分支一并删除，`App.settingsOpen`
+> 是会话级开关（不落盘）；rail「设置」项不再参与模块派生，点击只打开设置、不切模块；
+> 关闭方式为 Esc / 点击遮罩 /「关闭 Esc」按钮；顺带修掉设置原为通栏路由页时，
+> 隐藏标题栏的顶部窗口条仍按三栏配色画出「侧栏段」色块（截图反馈的多余色块）。
+>
+> 第二步（独立窗口，按反馈再改）：
+> - `settingsView` 是**窗口内容视图**（不再是叠在主窗口上的模态）：`ui.Column` 三张卡片
+>   （外部应用 / 归属 / 导出）在 `ui.Scroll` 里随窗口高度滚动，默认窗口 620×700、
+>   最小 520×420，`StateKey: "settings"` 记住位置与大小。
+> - 设置窗口用**系统标题栏**（主窗口是无标题栏 + 自绘窗口条；设置是被动查看的次要窗口，
+>   标准形态足够），因此内容里不再自绘标题行；**Esc 仍关窗**。
+> - 窗口是**单例**：`openSettingsWindow` 在已打开时只 `Show`+`Focus`，不重复创建；
+>   关闭由 `Window.OnClosed` 收尾（清 `settingsWin`、`settingsOpen=false`，主窗口重绘
+>   熄灭图标栏高亮）。`Parent: 主窗口`，避免设置窗口被主窗口盖住后找不到。
+> - **窗口创建是注入依赖**（`App.openSettings` / `config.settingsWin`）：单元测试里
+>   替换为非窗口实现，设置内容由 `ui.NewTester(app.settingsView, …)` 单独驱动，
+>   入口测试只断言「走到了打开入口」。
+> - **提示分两条通道**：设置窗口与主窗口各自渲染，共用一条提示会被先渲染的那个抢走，
+>   因此设置里的动作（切换应用、增删归属、导出）走 `notifyInSettings` /
+>   `notifySettingsAction`，在 `settingsView` 里由 `flushSettingsPending` 显示；
+>   主窗口的提示不变。
+> - **系统对话框跟随当前窗口**：设置窗口打开时，`askConfirm` 与「另存为」/目录对话框
+>   的父窗口指向设置窗口（`dialogParent` / `rebindDialogWindows`），否则指向主窗口。
+> - Esc 优先级不变：下拉弹层作为 overlay 先拿到按键，第一次 Esc 关弹层、第二次关窗口
+>   （`TestSettingsEscClosesSelectFirst` 固定这一契约）。
+
 ## 6. 兼容与回退
 
 - `Opener` / `SSHTerminal` 接口不变 → UI 层 fake 与既有测试不受影响。
@@ -132,6 +162,9 @@ shell 启动时 `core.DetectApps()` 探测一次并缓存；`appChooser` 读
 - core：探测表（注入 fake look / stat）、ResolveApp（命中 / 未命中 / 空）、
   各终端与编辑器的 argv 表驱动断言、opener 与 sshTerminal 新签名的既有测试更新。
 - ui/shell：服务器页与文档页选择器渲染、切换后设置落盘与 toast、既有 fake 不受影响。
+- ui/shell（设置独立窗口后）：入口（rail 点击 / ⌘,）只走到打开入口、不改路由；
+  设置内容由 `ui.NewTester(app.settingsView, …)` 单独驱动（终端 / 编辑器切换、归属、
+  导出等既有用例都改为这一构造）；Esc 关窗且弹层优先；窗口尺寸 620×700 下三张卡片一屏可见。
 
 ## 8. 不做
 
