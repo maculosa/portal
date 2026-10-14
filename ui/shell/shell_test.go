@@ -260,6 +260,15 @@ func testAppDir(t *testing.T, dir string, cfg config) (*App, *store.Store) {
 	return newApp(s, cfg), s
 }
 
+// openSettingsSection 切到设置窗口左侧的某个分类（点击该分类项）。
+// 设置窗口是左分类 + 右内容的布局，用例要先切到目标分类才能操作其中的控件。
+func openSettingsSection(t *testing.T, tt *ui.Tester, label string) {
+	t.Helper()
+	if err := tt.Click("设置分类：" + label); err != nil {
+		t.Fatalf("切换到设置分类 %q：%v", label, err)
+	}
+}
+
 // mkProject 在临时目录下建一个名为 name 的项目目录并返回路径。
 func mkProject(t *testing.T, name string) string {
 	t.Helper()
@@ -746,6 +755,7 @@ func TestProjectSearchMatchesOwnerAndTags(t *testing.T) {
 // TestSettingsOwnerAddRemove 验证设置页归属清单的添加、去重与移除（未被引用时直接移除）。
 func TestSettingsOwnerAddRemove(t *testing.T) {
 	app, tt := settingsApp(t)
+	openSettingsSection(t, tt, "归属")
 
 	if err := tt.Click("添加归属"); err != nil {
 		t.Fatalf("聚焦归属输入框：%v", err)
@@ -796,7 +806,8 @@ func TestSettingsOwnerRemoveUsedConfirm(t *testing.T) {
 	var message string
 	confirmed := false
 	app.confirm = func(_, msg string) bool { message = msg; return confirmed }
-	tt := ui.NewTester(app.settingsView, 620, 700)
+	tt := ui.NewTester(app.settingsView, settingsWindowWidth, settingsWindowHeight)
+	openSettingsSection(t, tt, "归属")
 
 	if err := tt.Click("×"); err != nil {
 		t.Fatalf("点击移除：%v", err)

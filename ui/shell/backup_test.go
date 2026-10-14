@@ -93,16 +93,14 @@ func (f *fakeNutstore) uploads() []string {
 	return out
 }
 
-// settingsViewport 是测试里驱动设置窗口用的视口高度：比默认窗口高度（780）大，
-// 让四张卡片的内容都不被滚动区裁掉——被裁掉的元素点不到（测试里也不便滚动）。
-const settingsViewport = 920
-
-// backupApp 构造带注入的坚果云实现与钥匙串、并驱动设置窗口的应用。
+// backupApp 构造带注入的坚果云实现与钥匙串、并驱动「设置窗口 · 坚果云备份分类」的应用。
 func backupApp(t *testing.T, nut *fakeNutstore, sec *fakeSecrets) (*App, *store.Store, *ui.Tester) {
 	t.Helper()
 	app, s := testApp(t, config{nutstore: nut, secrets: sec})
 	app.termApps, app.editorApps = appCandidates()
-	return app, s, ui.NewTester(app.settingsView, 620, settingsViewport)
+	tt := ui.NewTester(app.settingsView, settingsWindowWidth, settingsWindowHeight)
+	openSettingsSection(t, tt, "坚果云备份")
+	return app, s, tt
 }
 
 // configuredBackupApp 在上面的基础上预置好账号与应用密码（备份按钮转为可用）。
@@ -346,7 +344,8 @@ func TestBackupListAndRestore(t *testing.T) {
 	if err := s.Save(); err != nil {
 		t.Fatal(err)
 	}
-	tt := ui.NewTester(app.settingsView, 620, settingsViewport)
+	tt := ui.NewTester(app.settingsView, settingsWindowWidth, settingsWindowHeight)
+	openSettingsSection(t, tt, "坚果云备份")
 
 	if err := tt.Click("查看坚果云上的备份"); err != nil {
 		t.Fatalf("点击查看云端备份：%v", err)

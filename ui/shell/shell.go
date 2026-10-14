@@ -107,6 +107,7 @@ type App struct {
 	ownerDraft            string       // 归属清单输入框草稿（设置页）
 	nutstoreAccount       string       // 坚果云账号输入框的会话镜像（改动即落盘）
 	backup                backupState  // 坚果云备份 / 恢复的会话状态
+	settingsSection       string       // 设置窗口左侧选中的分类；空表示默认第一项
 	notes                 notesDraft   // 备注编辑状态
 	serverDraft           *serverDraft // 全局服务器页的表单草稿；nil 表示按已存数据装载
 	confirm               confirmFunc  // 二次确认（测试注入以避免弹出真实对话框）

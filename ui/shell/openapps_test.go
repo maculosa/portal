@@ -27,7 +27,44 @@ func settingsApp(t *testing.T) (*App, *ui.Tester) {
 	t.Helper()
 	app, _ := testApp(t, config{})
 	app.termApps, app.editorApps = appCandidates()
-	return app, ui.NewTester(app.settingsView, 620, 700)
+	return app, ui.NewTester(app.settingsView, settingsWindowWidth, settingsWindowHeight)
+}
+
+// TestSettingsSectionSwitch 验证设置窗口的左右两列：左侧分类列表切换右侧内容。
+func TestSettingsSectionSwitch(t *testing.T) {
+	app, tt := settingsApp(t)
+
+	// 左侧列全部四个分类。
+	for _, label := range []string{"外部应用", "归属", "导出", "坚果云备份"} {
+		if _, ok := tt.Find("设置分类：" + label); !ok {
+			t.Errorf("左侧应有分类 %q：%q", label, tt.Texts())
+		}
+	}
+	// 默认落在第一个分类，右侧只有它的内容。
+	if app.settingsSection != "apps" {
+		t.Errorf("默认分类应为 apps，得到 %q", app.settingsSection)
+	}
+	if !tt.HasText("自动（WezTerm）") || tt.HasText("立即备份") {
+		t.Errorf("默认应只显示外部应用的内容：%q", tt.Texts())
+	}
+
+	// 切到坚果云备份：右侧换内容，原内容消失。
+	openSettingsSection(t, tt, "坚果云备份")
+	if app.settingsSection != "nutstore" {
+		t.Fatalf("点击后应切到 nutstore，得到 %q", app.settingsSection)
+	}
+	if !tt.HasText("立即备份") || tt.HasText("自动（WezTerm）") {
+		t.Errorf("切换后右侧应换成坚果云的内容：%q", tt.Texts())
+	}
+
+	// 切回外部应用：内容恢复。
+	openSettingsSection(t, tt, "外部应用")
+	if app.settingsSection != "apps" {
+		t.Errorf("切回后应为 apps，得到 %q", app.settingsSection)
+	}
+	if !tt.HasText("自动（WezTerm）") || tt.HasText("立即备份") {
+		t.Errorf("切回应恢复外部应用的内容：%q", tt.Texts())
+	}
 }
 
 // TestSettingsWindowEntry 验证图标栏入口：点击「切换到设置」打开设置窗口（不切页面），
@@ -60,7 +97,7 @@ func TestSettingsWindowEntry(t *testing.T) {
 	}
 
 	// 设置内容在独立窗口里：单独驱动设置视图断言。
-	st := ui.NewTester(app.settingsView, 620, 700)
+	st := ui.NewTester(app.settingsView, settingsWindowWidth, settingsWindowHeight)
 	for _, want := range []string{"外部应用", "终端", "编辑器", "自动（WezTerm）", "自动（VS Code）", "归属", "导出"} {
 		if !st.HasText(want) {
 			t.Errorf("设置窗口应显示 %q：%q", want, st.Texts())
