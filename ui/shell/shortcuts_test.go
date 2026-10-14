@@ -35,18 +35,19 @@ func TestTabShortcuts(t *testing.T) {
 
 // TestShortcutHints 验证页签行提示只显示没有按钮可挂的键。
 func TestShortcutHints(t *testing.T) {
+	app, _ := testApp(t, config{})
 	cases := []struct{ tab, want string }{
 		{tabNames[2], "⌘F 搜索"},
 		{tabNames[docTabIndex], "⌘E 编辑 / 预览"},
 	}
 	for _, c := range cases {
-		if got := shortcutHint(c.tab); !strings.Contains(got, c.want) {
+		if got := app.hint(c.tab); !strings.Contains(got, c.want) {
 			t.Errorf("%s 的提示应含 %q，得到 %q", c.tab, c.want, got)
 		}
 	}
 	// 有按钮承载的键（⌘N/⌘E/⌘R/⌘K/⌘D/⌘S/Esc）不再占页签行
 	for _, tab := range []string{tabNames[0], tabNames[1], tabNames[4], tabNames[accountTabIndex]} {
-		if got := shortcutHint(tab); got != "" {
+		if got := app.hint(tab); got != "" {
 			t.Errorf("%s 不应有页签行提示（键已标在按钮上），得到 %q", tab, got)
 		}
 	}

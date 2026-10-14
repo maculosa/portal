@@ -1,0 +1,124 @@
+package shell
+
+import (
+	"github.com/egoist/mygo/ui"
+)
+
+// shortcutLabelWidth 是快捷键行里动作名的固定宽度（DIP），让键位按钮纵向对齐。
+const shortcutLabelWidth = 200
+
+// shortcutGroupOrder 返回设置页里分组的展示顺序。
+func shortcutGroupOrder() []string {
+	return []string{
+		groupGlobal, groupNav, groupProject, groupTask, groupGit, groupDoc, groupServer, groupAccount,
+	}
+}
+
+// shortcutSubs 把各分组做成小节：小节名即分组名，内容是该组的动作行。
+func (a *App) shortcutSubs() []settingsSub {
+	var subs []settingsSub
+	for _, group := range shortcutGroupOrder() {
+		subs = append(subs, settingsSub{
+			title: group,
+			body:  func(c *ui.Context) { a.shortcutGroupRows(c, group) },
+		})
+	}
+	return subs
+}
+
+// shortcutGroupRows 构建一个分组里的全部动作行（顺序同注册表）。
+func (a *App) shortcutGroupRows(c *ui.Context, group string) {
+	ui.Column(c).Gap(6).Children(func() {
+		for _, act := range shortcutActions() {
+			if act.group == group {
+				a.shortcutRow(c, act)
+			}
+		}
+	})
+}
+
+// shortcutRow 构建一行：动作名 + 键位按钮（点击进入录制）+ 重置（有自定义时才显示）。
+func (a *App) shortcutRow(c *ui.Context, act shortcutAction) {
+	t := c.Theme()
+	recording := a.shortcutRecord == act.id
+	mods, key, _ := a.binding(act.id)
+
+	ui.Row(c).Gap(10).AlignItems(ui.Center).Children(func() {
+		ui.Text(c, act.label).Width(shortcutLabelWidth).Shrink(0)
+
+		// 键位按钮：固定 Key，避免邻帧布局变化让点击身份漂移（既有教训）。
+		label := bindingLabel(mods, key)
+		hint := "快捷键：" + act.label
+		if recording {
+			label, hint = "按下组合键…", "正在录制"+act.label+"的快捷键，Esc 取消"
+		}
+		btn := ui.Button(c, label).Key("shortcut-" + act.id).Label(hint)
+		if recording {
+			// 录制中：聚焦并接管按键（应用快捷键此时都被抑制，见 App.shortcut）。
+			btn.Focusable().Focus()
+			btn.HandleInput(a.captureShortcut)
+		}
+		if btn.Clicked() && !recording {
+			a.shortcutRecord = act.id
+		}
+
+		if a.customShortcut(act.id) {
+			if ui.Button(c, "重置").Label("重置" + act.label + "的快捷键").Clicked() {
+				a.resetShortcut(act.id)
+			}
+		}
+		if recording {
+			ui.Text(c, "按 Esc 取消").FontSize(11).TextColor(t.TextMuted)
+		}
+	})
+}
+
+// shortcutHead 构建「快捷键」分类标题右侧的动作行：
+// 有自定义时给「全部恢复默认」，录制中给出提示。
+func (a *App) shortcutHead(c *ui.Context) {
+	t := c.Theme()
+	if a.shortcutRecord != "" {
+		ui.Text(c, "录制中：按下新组合键，Esc 取消").FontSize(11).TextColor(t.Accent).SingleLine()
+	}
+	if !a.hasCustomShortcuts() {
+		return
+	}
+	if ui.Button(c, "全部恢复默认").Label("全部恢复默认的快捷键").Clicked() {
+		a.resetAllShortcuts()
+		a.notifyInSettings("已恢复默认快捷键")
+	}
+}
+
+// captureShortcut 处理录制中的一次输入：Esc 取消，其余按键尝试落成新键位。
+// 返回是否吃掉了事件（吃掉后不会再传给快捷键与其它处理）。
+func (a *App) captureShortcut(ev ui.InputEvent) bool {
+	if a.shortcutRecord == "" || ev.Kind != ui.InputKeyDown {
+		return false
+	}
+	id := a.shortcutRecord
+	if ev.Key == ui.KeyEscape && ev.Mods&acceptableMods == 0 {
+		a.shortcutRecord = ""
+		a.notifyInSettings("已取消录制")
+		return true
+	}
+	if why := a.recordShortcut(id, ev.Mods, ev.Key); why != "" {
+		a.notifyInSettings(why) // 不合法：保持录制，等下一个键
+		return true
+	}
+	act, _ := shortcutActionOf(id)
+	mods, key, _ := a.binding(id)
+	a.shortcutRecord = ""
+	a.notifyInSettings("「" + act.label + "」已改为 " + bindingLabel(mods, key))
+	return true
+}
+
+// resetShortcut 把单个动作恢复默认键位并提示。
+func (a *App) resetShortcut(id string) {
+	act, ok := shortcutActionOf(id)
+	if !ok {
+		return
+	}
+	a.store.SetShortcut(id, "")
+	a.invalidateKeymap()
+	a.notifyInSettings("「" + act.label + "」已恢复默认：" + bindingLabel(act.mods, act.key))
+}

@@ -72,21 +72,21 @@ func (a *App) missingAccount(c *ui.Context, r *ui.Route) {
 	})
 }
 
-// libShortcuts 处理「账号管理」页的键盘快捷键：⌘N 新建、⌘E 编辑、⌘D 复制为新账号、
-// ⌘S 保存、Esc 取消，以及列表操作 ⌘⇧O 打开域名、⌘⇧C 复制域名、⌘P 置顶 / 取消置顶、
-// ⌘⌫ 删除。
+// libShortcuts 处理「账号管理」页的键盘快捷键：新建、编辑、复制为新账号、
+// 保存、Esc 取消，以及列表操作打开域名、复制域名、置顶 / 取消置顶、删除
+// （键位见 keymap.go，可在设置里自定义）。
 // 与右键菜单一一对应（菜单项里显示同一组键）；编辑态优先，除取消与保存外都忽略。
 // 所有键每帧都注册、只对动作设条件（既有教训）。
 func (a *App) libShortcuts(c *ui.Context, id string) {
-	newAcc := c.Shortcut(ui.Cmd, ui.KeyN)
-	editAcc := c.Shortcut(ui.Cmd, ui.KeyE)
-	dupAcc := c.Shortcut(ui.Cmd, ui.KeyD)
-	save := c.Shortcut(ui.Cmd, ui.KeyS)
+	newAcc := a.shortcut(c, actAccountNew)
+	editAcc := a.shortcut(c, actAccountEdit)
+	dupAcc := a.shortcut(c, actAccountDuplicate)
+	save := a.shortcut(c, actAccountSave)
 	cancel := c.Shortcut(0, ui.KeyEscape)
-	pin := c.Shortcut(ui.Cmd, ui.KeyP)
-	del := c.Shortcut(ui.Cmd, ui.KeyBackspace)
-	openURL := c.Shortcut(ui.Cmd|ui.Shift, ui.KeyO)
-	copyURL := c.Shortcut(ui.Cmd|ui.Shift, ui.KeyC)
+	pin := a.shortcut(c, actAccountPin)
+	del := a.shortcut(c, actAccountRemove)
+	openURL := a.shortcut(c, actAccountOpenURL)
+	copyURL := a.shortcut(c, actAccountCopyURL)
 
 	d := a.accountLib.draft
 	selected := a.currentAccountID() != ""
@@ -113,19 +113,19 @@ func (a *App) libShortcuts(c *ui.Context, id string) {
 }
 
 // accountMenu 构建账号列表项的右键菜单：菜单项与页面快捷键一一对应
-// （⌘⇧O 打开域名、⌘⇧C 复制域名、⌘E 编辑、⌘D 复制为新账号、⌘P 置顶 / 取消置顶、⌘⌫ 删除）。
+// （打开域名、复制域名、编辑、复制为新账号、置顶 / 取消置顶、删除账号）。
 func (a *App) accountMenu(c *ui.Context, m *ui.Menu, acc store.Account) {
 	empty := strings.TrimSpace(acc.URL) == ""
-	if m.Item("打开域名").Shortcut(ui.Cmd|ui.Shift, ui.KeyO).Disabled(empty).Chosen() {
+	if m.Item("打开域名").Shortcut(a.menuShortcut(actAccountOpenURL)).Disabled(empty).Chosen() {
 		a.openAccountURL(acc.ID)
 	}
-	if m.Item("复制域名").Shortcut(ui.Cmd|ui.Shift, ui.KeyC).Disabled(empty).Chosen() {
+	if m.Item("复制域名").Shortcut(a.menuShortcut(actAccountCopyURL)).Disabled(empty).Chosen() {
 		a.copyAccountURL(c, acc.ID)
 	}
-	if m.Item("编辑").Shortcut(ui.Cmd, ui.KeyE).Chosen() {
+	if m.Item("编辑").Shortcut(a.menuShortcut(actAccountEdit)).Chosen() {
 		a.editAccount(acc.ID)
 	}
-	if m.Item("复制为新账号").Shortcut(ui.Cmd, ui.KeyD).Chosen() {
+	if m.Item("复制为新账号").Shortcut(a.menuShortcut(actAccountDuplicate)).Chosen() {
 		a.duplicateAccount(acc.ID)
 	}
 	m.Separator()
@@ -133,11 +133,11 @@ func (a *App) accountMenu(c *ui.Context, m *ui.Menu, acc store.Account) {
 	if !acc.PinnedAt.IsZero() {
 		pinLabel = "取消置顶"
 	}
-	if m.Item(pinLabel).Shortcut(ui.Cmd, ui.KeyP).Chosen() {
+	if m.Item(pinLabel).Shortcut(a.menuShortcut(actAccountPin)).Chosen() {
 		a.toggleAccountPin(acc.ID)
 	}
 	m.Separator()
-	if m.Item("删除账号").Shortcut(ui.Cmd, ui.KeyBackspace).Chosen() {
+	if m.Item("删除账号").Shortcut(a.menuShortcut(actAccountRemove)).Chosen() {
 		a.askDeleteLibAccount(acc.ID)
 	}
 }
@@ -170,7 +170,7 @@ func (a *App) editAccount(id string) {
 }
 
 // duplicateAccount 以某个账号为模板复制为新账号：登记来源并跳到「新建账号」页，
-// 由该页接成预填草稿（见 takeDuplicateDraft）；⌘S 保存才落库，Esc 取消等于放弃复制。
+// 由该页接成预填草稿（见 takeDuplicateDraft）；按保存才落库，Esc 取消等于放弃复制。
 //
 // 不在这里直接把草稿落进 accountLib.draft：快捷键是在页面构建中途触发的，
 // 本帧随后的「切到别的账号丢弃过期草稿」会把这份新 ID 的草稿一起清掉。
@@ -247,7 +247,7 @@ func (a *App) accountLibDetail(c *ui.Context, acc store.Account) {
 			if ui.Button(c, "打开域名").Disabled(strings.TrimSpace(acc.URL) == "").Clicked() {
 				a.openIn(core.KindURL, normalizeAddr(acc.URL))
 			}
-			if ui.Button(c, "编辑 ⌘E").Label("编辑").Clicked() {
+			if ui.Button(c, a.withKey(actAccountEdit, "编辑")).Label("编辑").Clicked() {
 				a.beginEditLibAccount(acc.ID)
 			}
 			if ui.Button(c, "删除账号").TextColor(t.Danger).Clicked() {
@@ -368,7 +368,7 @@ func (a *App) accountLibForm(c *ui.Context, editing bool, id string) {
 		a.accountFormFields(c, draft, editing)
 		ui.Row(c).Gap(8).Children(func() {
 			// 动作行加固定 Key：条件按钮（删除）与邻帧布局变化不应让点击身份漂移。
-			if ui.PrimaryButton(c, "保存 ⌘S").Label("保存").Key("lib-save").Clicked() {
+			if ui.PrimaryButton(c, a.withKey(actAccountSave, "保存")).Label("保存").Key("lib-save").Clicked() {
 				a.saveLibAccount(id)
 			}
 			if editing && ui.Button(c, "删除账号").Key("lib-delete").TextColor(t.Danger).Clicked() {

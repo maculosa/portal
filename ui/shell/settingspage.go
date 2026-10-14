@@ -31,11 +31,12 @@ type settingsSub struct {
 
 // settingsSection 是设置窗口里的一个分类：左侧列表项 + 右侧内容（若干小节）。
 type settingsSection struct {
-	id    string        // 分类标识（会话态记住选中项）
-	label string        // 分类名（左侧列表与右侧标题共用）
-	icon  *ui.SVG       // 左侧列表项前的图标（装饰）
-	hint  string        // 右侧标题下的一句说明
-	subs  []settingsSub // 右侧的小节，按顺序排列
+	id     string            // 分类标识（会话态记住选中项）
+	label  string            // 分类名（左侧列表与右侧标题共用）
+	icon   *ui.SVG           // 左侧列表项前的图标（装饰）
+	hint   string            // 右侧标题下的一句说明
+	action func(*ui.Context) // 标题右侧的动作（可选，如「全部恢复默认」）
+	subs   []settingsSub     // 右侧的小节，按顺序排列
 }
 
 // settingsSections 返回设置分类表：新增设置项 = 这里加一项（或加一个小节）+ 内容构建函数。
@@ -74,6 +75,12 @@ func (a *App) settingsSections() []settingsSection {
 			},
 		},
 		{
+			id: "keys", label: "快捷键", icon: keyboardIcon,
+			hint:   "改动即时生效，各处的键位提示会自动跟随；Esc 是「取消」语义，不参与自定义。",
+			action: a.shortcutHead,
+			subs:   a.shortcutSubs(),
+		},
+		{
 			id: "about", label: "关于 Portal", icon: aboutIcon,
 			hint: "版本、数据位置与本机统计。",
 			subs: []settingsSub{{body: a.aboutSettingBody}},
@@ -95,7 +102,8 @@ func (a *App) settingsSectionOf(id string) *settingsSection {
 // settingsView 构建设置窗口：顶部窗口条（隐藏标题栏时）+ 左侧分类列表 + 右侧该分类的内容。
 // 窗口与主窗口一样隐藏标题栏、由界面自绘窗口条；Esc 关闭窗口；右侧内容区随窗口高度滚动。
 func (a *App) settingsView(c *ui.Context) {
-	if c.Shortcut(0, ui.KeyEscape) {
+	// 录制快捷键时 Esc 归录制用（取消录制），不关窗口。
+	if a.shortcutRecord == "" && c.Shortcut(0, ui.KeyEscape) {
 		a.closeSettingsWindow()
 	}
 	ui.Column(c).Fill().Children(func() {
@@ -150,6 +158,10 @@ func (a *App) settingsNav(c *ui.Context) {
 			ui.SidebarItem(c, sec.id, sec.icon, sec.label).Label("设置分类：" + sec.label)
 		}
 	}).Width(settingsNavWidthFor(c)).BorderWidth(0, 1, 0, 0).BorderColor(c.Theme().Border).Label("设置分类")
+	// 离开「快捷键」分类时结束录制：录制态会抑制全部快捷键，留着会让人莫名其妙。
+	if a.settingsSection != "keys" {
+		a.shortcutRecord = ""
+	}
 }
 
 // settingsSectionBody 构建右侧内容：分类名 + 说明 + 该分类的各小节。
@@ -160,9 +172,14 @@ func (a *App) settingsSectionBody(c *ui.Context) {
 		return
 	}
 	ui.Column(c).Gap(20).Children(func() {
-		ui.Column(c).Gap(6).Children(func() {
-			ui.Text(c, sec.label).FontSize(18).Bold()
-			ui.Text(c, sec.hint).FontSize(12).TextColor(t.TextMuted)
+		ui.Row(c).Gap(12).AlignItems(ui.Center).Children(func() {
+			ui.Column(c).Gap(6).Grow(1).Children(func() {
+				ui.Text(c, sec.label).FontSize(18).Bold()
+				ui.Text(c, sec.hint).FontSize(12).TextColor(t.TextMuted)
+			})
+			if sec.action != nil {
+				sec.action(c)
+			}
 		})
 		for _, sub := range sec.subs {
 			ui.Column(c).Gap(12).Children(func() {
@@ -411,6 +428,7 @@ func (a *App) openSettingsWindow() {
 // closeSettingsWindow 关闭设置窗口；没有原生窗口（测试注入打开）时只清状态。
 func (a *App) closeSettingsWindow() {
 	a.settingsOpen = false
+	a.shortcutRecord = "" // 关窗即结束录制（录制态会抑制全部快捷键）
 	if a.settingsWin != nil {
 		a.settingsWin.Close() // OnClosed 里清引用并重绘主窗口
 		return

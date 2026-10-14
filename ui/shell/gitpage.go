@@ -157,7 +157,7 @@ func branchMeta(b core.Branch) string {
 }
 
 // gitToolbar 构建工具行：搜索框、当前查看的分支、加载指示与刷新。
-// 返回搜索输入框元素，供 ⌘F 聚焦。
+// 返回搜索输入框元素，供搜索快捷键聚焦。
 func (a *App) gitToolbar(c *ui.Context, id string, s *gitState) *ui.Element {
 	t := c.Theme()
 	var input *ui.Element
@@ -172,7 +172,7 @@ func (a *App) gitToolbar(c *ui.Context, id string, s *gitState) *ui.Element {
 		if len(s.commits) >= gitMaxCommits {
 			ui.Text(c, fmt.Sprintf("已加载 %d 条，达到上限", gitMaxCommits)).FontSize(12).TextColor(t.TextMuted)
 		}
-		if ui.Button(c, "刷新 ⌘R").Label("刷新").Clicked() {
+		if ui.Button(c, a.withKey(actGitRefresh, "刷新")).Label("刷新").Clicked() {
 			a.refreshGit(id)
 		}
 	})

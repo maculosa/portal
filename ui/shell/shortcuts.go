@@ -9,16 +9,13 @@ import (
 	"portal/store"
 )
 
-// tabShortcutKeys 是页签切换的 ⌘1–⌘6；显式列出，不依赖枚举算术。
-var tabShortcutKeys = []ui.Key{ui.Key1, ui.Key2, ui.Key3, ui.Key4, ui.Key5, ui.Key6}
-
-// appShortcuts 注册全局快捷键：⌘, 打开设置窗口、⌘⇧A 打开账号管理。
+// appShortcuts 注册全局快捷键：打开设置窗口、打开账号管理（键位见 keymap.go，可自定义）。
 // 每帧无条件注册（既有教训）；已在对应模块时不重复入栈。
 func (a *App) appShortcuts(c *ui.Context) {
-	if c.Shortcut(ui.Cmd, ui.KeyComma) {
+	if a.shortcut(c, actAppSettings) {
 		a.openSettingsWindow() // 已在打开时只把它带到前台，无副作用
 	}
-	if c.Shortcut(ui.Cmd|ui.Shift, ui.KeyA) && moduleOf(a.router.Path()) != moduleAccounts {
+	if a.shortcut(c, actAppAccounts) && moduleOf(a.router.Path()) != moduleAccounts {
 		path := a.modulePaths[moduleAccounts] // 回到上次停留的账号页，没有记忆时用落地页
 		if path == "" {
 			path = a.defaultModulePath(moduleAccounts)
@@ -27,27 +24,27 @@ func (a *App) appShortcuts(c *ui.Context) {
 	}
 }
 
-// pageShortcuts 注册项目页共有的快捷键：⌘1–⌘6 切换页签。
+// pageShortcuts 注册项目页共有的快捷键：切换页签（默认 ⌘1–⌘6，可自定义）。
 // 每帧无条件注册、只对动作设条件：注册发生在上一次构建、按键在下一次投递，
 // 把注册放进条件会吞掉状态刚变化后的第一次按键（既有教训）。
 func (a *App) pageShortcuts(c *ui.Context, p *store.Project, tab string) {
-	for i, key := range tabShortcutKeys {
-		if c.Shortcut(ui.Cmd, key) && tabNames[i] != tab {
-			a.router.Push(projectRoute(p.ID, tabNames[i]))
+	for i, name := range tabNames {
+		if a.shortcut(c, navActionIDs[i]) && name != tab {
+			a.router.Push(projectRoute(p.ID, name))
 		}
 	}
 }
 
-// projectShortcuts 注册项目模块（任一页签）的列表快捷键，作用于当前项目：
-// ⌘P 置顶 / 取消置顶、⌘⇧C 复制路径、⌘⇧F / ⌘⇧T / ⌘⇧E 在访达 / 终端 / 编辑器中打开、
-// ⌘⌫ 从清单中移除。与项目项的右键菜单一一对应；每帧无条件注册（既有教训）。
+// projectShortcuts 注册项目模块（任一页签）的列表快捷键，作用于当前项目
+// （置顶 / 复制路径 / 在访达 / 终端 / 编辑器中打开 / 从清单中移除，键位见 keymap.go）。
+// 与项目项的右键菜单一一对应；每帧无条件注册（既有教训）。
 func (a *App) projectShortcuts(c *ui.Context, p *store.Project) {
-	pin := c.Shortcut(ui.Cmd, ui.KeyP)
-	copyPath := c.Shortcut(ui.Cmd|ui.Shift, ui.KeyC)
-	finder := c.Shortcut(ui.Cmd|ui.Shift, ui.KeyF)
-	terminal := c.Shortcut(ui.Cmd|ui.Shift, ui.KeyT)
-	editor := c.Shortcut(ui.Cmd|ui.Shift, ui.KeyE)
-	remove := c.Shortcut(ui.Cmd, ui.KeyBackspace)
+	pin := a.shortcut(c, actProjectPin)
+	copyPath := a.shortcut(c, actProjectCopyPath)
+	finder := a.shortcut(c, actProjectFinder)
+	terminal := a.shortcut(c, actProjectTerminal)
+	editor := a.shortcut(c, actProjectEditor)
+	remove := a.shortcut(c, actProjectRemove)
 	switch {
 	case pin:
 		a.toggleProjectPin(p.ID)
@@ -64,26 +61,13 @@ func (a *App) projectShortcuts(c *ui.Context, p *store.Project) {
 	}
 }
 
-// shortcutHint 返回页签行右侧的快捷键提示；没有快捷键的页返回空串。
-// 有按钮承载的键（⌘N/⌘E/⌘R/⌘K/⌘D/⌘S/Esc）已直接标在按钮文案里，
-// 这里只显示没有按钮可挂的键；提示文案与各页注册的键位保持一致。
-func shortcutHint(tab string) string {
-	switch tab {
-	case tabNames[2]:
-		return "⌘F 搜索"
-	case tabNames[docTabIndex]:
-		return "⌘E 编辑 / 预览"
-	}
-	return ""
-}
-
-// taskShortcuts 注册任务页快捷键：⌘N 新建、⌘E 编辑、⌘R 运行 / 停止、
-// ⌘K 清空输出、Esc 取消编辑。编辑态忽略除取消外的动作。
+// taskShortcuts 注册任务页快捷键（新建 / 编辑 / 运行 / 停止 / 清空，键位见 keymap.go）；
+// Esc 取消编辑。编辑态忽略除取消外的动作。
 func (a *App) taskShortcuts(c *ui.Context, p *store.Project, s *tasksState) {
-	newTask := c.Shortcut(ui.Cmd, ui.KeyN)
-	editTask := c.Shortcut(ui.Cmd, ui.KeyE)
-	runKey := c.Shortcut(ui.Cmd, ui.KeyR)
-	clearKey := c.Shortcut(ui.Cmd, ui.KeyK)
+	newTask := a.shortcut(c, actTaskNew)
+	editTask := a.shortcut(c, actTaskEdit)
+	runKey := a.shortcut(c, actTaskRun)
+	clearKey := a.shortcut(c, actTaskClear)
 	cancel := c.Shortcut(0, ui.KeyEscape)
 	if !newTask && !editTask && !runKey && !clearKey && !cancel {
 		return
@@ -109,11 +93,11 @@ func (a *App) taskShortcuts(c *ui.Context, p *store.Project, s *tasksState) {
 	}
 }
 
-// gitShortcuts 注册 Git 页快捷键：⌘R 刷新、⌘F 聚焦提交搜索框。
+// gitShortcuts 注册 Git 页快捷键：刷新、聚焦提交搜索框（键位见 keymap.go）。
 // 搜索框元素由 gitToolbar 传入；为空（尚未构建）时忽略聚焦。
 func (a *App) gitShortcuts(c *ui.Context, id string, s *gitState, search *ui.Element) {
-	refresh := c.Shortcut(ui.Cmd, ui.KeyR)
-	searchKey := c.Shortcut(ui.Cmd, ui.KeyF)
+	refresh := a.shortcut(c, actGitRefresh)
+	searchKey := a.shortcut(c, actGitSearch)
 	switch {
 	case refresh:
 		a.refreshGit(id)
@@ -122,10 +106,10 @@ func (a *App) gitShortcuts(c *ui.Context, id string, s *gitState, search *ui.Ele
 	}
 }
 
-// docShortcuts 注册文档页快捷键：⌘E 切换编辑 / 预览、⌘R 重新加载（脏时仍先确认）。
+// docShortcuts 注册文档页快捷键：编辑 / 预览切换、重新加载（脏时仍先确认）。
 func (a *App) docShortcuts(c *ui.Context, id string, s *docsState) {
-	edit := c.Shortcut(ui.Cmd, ui.KeyE)
-	reload := c.Shortcut(ui.Cmd, ui.KeyR)
+	edit := a.shortcut(c, actDocToggle)
+	reload := a.shortcut(c, actDocReload)
 	switch {
 	case edit:
 		if s.mode == docModeEdit {
@@ -138,11 +122,11 @@ func (a *App) docShortcuts(c *ui.Context, id string, s *docsState) {
 	}
 }
 
-// serverTabShortcuts 注册服务器页快捷键：⌘R 运行 / 停止远端命令、
-// ⌘D 一键部署 / 停止部署。没有选中引用或命令为空时忽略（与按钮禁用一致）。
+// serverTabShortcuts 注册服务器页快捷键：运行 / 停止远端命令、一键部署 / 停止部署。
+// 没有选中引用或命令为空时忽略（与按钮禁用一致）。
 func (a *App) serverTabShortcuts(c *ui.Context, p *store.Project, s *remoteState) {
-	runKey := c.Shortcut(ui.Cmd, ui.KeyR)
-	deployKey := c.Shortcut(ui.Cmd, ui.KeyD)
+	runKey := a.shortcut(c, actServerRun)
+	deployKey := a.shortcut(c, actServerDeploy)
 	if !runKey && !deployKey {
 		return
 	}

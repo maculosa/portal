@@ -136,7 +136,7 @@ func (a *App) docToolbar(c *ui.Context, p *store.Project, s *docsState) {
 		ui.Text(c, s.selected).Font("monospace").SingleLine().Grow(1)
 		ui.Text(c, docStatusText(s)).FontSize(12).TextColor(docStatusColor(t, s)).SingleLine().Shrink(0)
 		ui.Segmented(c, &s.mode, "编辑", "预览")
-		if ui.Button(c, "重新加载 ⌘R").Label("重新加载").Clicked() {
+		if ui.Button(c, a.withKey(actDocReload, "重新加载")).Label("重新加载").Clicked() {
 			a.askReloadDocs(p.ID)
 		}
 		if ui.Button(c, "在编辑器中打开").Clicked() {

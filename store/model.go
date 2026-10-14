@@ -231,6 +231,11 @@ type Settings struct {
 	LastBackupAt time.Time `json:"lastBackupAt,omitzero"`
 	// LastBackupOK 表明最近一次坚果云备份是否成功。
 	LastBackupOK bool `json:"lastBackupOK,omitempty"`
+	// Shortcuts 是用户自定义的快捷键绑定：动作 ID → 绑定文本
+	// （修饰键按 cmd、alt、ctrl、shift 顺序以 "+" 连接，再接主键名，
+	// 如 "cmd+shift+c"；见 ui/shell/keymap.go）。只存与默认不同的项，
+	// 空表示全部使用默认键位。
+	Shortcuts map[string]string `json:"shortcuts,omitempty"`
 }
 
 // Document 是 portal.json 的根结构。

@@ -42,7 +42,7 @@ func (a *App) taskListPane(c *ui.Context, p *store.Project, s *tasksState) {
 		ui.Text(c, "任务").FontSize(12).TextColor(t.TextMuted)
 		a.taskList(c, p, s)
 		ui.Row(c).Children(func() {
-			if ui.Button(c, "＋ 新建任务 ⌘N").Label("＋ 新建任务").Clicked() {
+			if ui.Button(c, a.withKey(actTaskNew, "＋ 新建任务")).Label("＋ 新建任务").Clicked() {
 				a.beginCreateTask(p.ID)
 			}
 		})
@@ -154,19 +154,19 @@ func (a *App) taskToolbar(c *ui.Context, p *store.Project, task store.Task, run 
 		ui.Text(c, task.Name).FontSize(15).Bold().SingleLine()
 		ui.Text(c, statusText(run)).FontSize(12).TextColor(statusColor(t, run)).Grow(1)
 		if running {
-			if ui.Button(c, "停止 ⌘R").Label("停止").Clicked() {
+			if ui.Button(c, a.withKey(actTaskRun, "停止")).Label("停止").Clicked() {
 				a.stopTask(p.ID, task.ID)
 			}
-		} else if ui.PrimaryButton(c, "运行 ⌘R").Label("运行").Disabled(strings.TrimSpace(task.Command) == "").Clicked() {
+		} else if ui.PrimaryButton(c, a.withKey(actTaskRun, "运行")).Label("运行").Disabled(strings.TrimSpace(task.Command) == "").Clicked() {
 			a.startTask(p.ID, task.ID)
 		}
-		if ui.Button(c, "清空 ⌘K").Label("清空").Clicked() {
+		if ui.Button(c, a.withKey(actTaskClear, "清空")).Label("清空").Clicked() {
 			a.clearTaskOutput(p.ID, task.ID)
 		}
 		if ui.Button(c, "复制").Clicked() {
 			a.copyTaskOutput(c, run)
 		}
-		if ui.Button(c, "编辑 ⌘E").Label("编辑").Clicked() {
+		if ui.Button(c, a.withKey(actTaskEdit, "编辑")).Label("编辑").Clicked() {
 			a.beginEditTask(p.ID, task.ID)
 		}
 	})

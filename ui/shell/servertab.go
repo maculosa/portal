@@ -191,10 +191,10 @@ func (a *App) deployBlock(c *ui.Context, p *store.Project, s *remoteState, srv *
 	sectionHead(c, "部署", deployStatusText(run), deployStatusColor(c.Theme(), run))
 	ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
 		if running {
-			if ui.Button(c, "停止 ⌘D").Label("停止部署").Clicked() {
+			if ui.Button(c, a.withKey(actServerDeploy, "停止")).Label("停止部署").Clicked() {
 				a.stopDeploy(p.ID, srv.ID)
 			}
-		} else if ui.PrimaryButton(c, "一键部署 ⌘D").Label("一键部署").Clicked() {
+		} else if ui.PrimaryButton(c, a.withKey(actServerDeploy, "一键部署")).Label("一键部署").Clicked() {
 			a.startDeploy(p.ID, srv.ID)
 		}
 		toggle := "参数 ▾"
@@ -344,10 +344,10 @@ func (a *App) remoteCommandRow(c *ui.Context, p *store.Project, s *remoteState, 
 				a.runRemote(p.ID, srv.ID)
 			}
 			if running {
-				if ui.Button(c, "停止 ⌘R").Label("停止").Clicked() {
+				if ui.Button(c, a.withKey(actServerRun, "停止")).Label("停止").Clicked() {
 					a.stopRemote(p.ID, srv.ID)
 				}
-			} else if ui.Button(c, "运行 ⌘R").Label("运行").Disabled(!ready).Clicked() {
+			} else if ui.Button(c, a.withKey(actServerRun, "运行")).Label("运行").Disabled(!ready).Clicked() {
 				// 次要样式：页面的唯一主色按钮留给「一键部署」。
 				a.runRemote(p.ID, srv.ID)
 			}

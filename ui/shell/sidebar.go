@@ -305,7 +305,7 @@ func (a *App) accountSidebar(c *ui.Context) {
 			a.openSidebarPath(selected)
 		}
 
-		if ui.PrimaryButton(c, "＋ 新建账号 ⌘N").Label("新建账号").Clicked() {
+		if ui.PrimaryButton(c, a.withKey(actAccountNew, "＋ 新建账号")).Label("新建账号").Clicked() {
 			a.router.Push(accountNewRoute)
 			a.invalidate()
 		}
@@ -385,7 +385,7 @@ func accountMoveOrder(accounts []store.Account, draggedID, targetID string) []st
 		return nil
 	}
 	if display[from].PinnedAt.IsZero() != display[to].PinnedAt.IsZero() {
-		return nil // 跨段拖拽无效：置顶与否仍由菜单 / ⌘P 决定
+		return nil // 跨段拖拽无效：置顶与否仍由菜单 / 快捷键决定
 	}
 	return accountIDs(moveInDisplay(display, from, to))
 }
@@ -511,19 +511,19 @@ func (a *App) sidebarItem(c *ui.Context, p store.Project, duplicate bool) {
 }
 
 // projectMenu 构建项目项的右键菜单：菜单项与项目模块快捷键一一对应
-// （⌘⇧F 在访达中显示、⌘⇧T 在终端中打开、⌘⇧E 用编辑器打开、⌘⇧C 复制路径、
-// ⌘P 置顶 / 取消置顶、⌘⌫ 从清单中移除）。
+// （在访达中显示、在终端中打开、用编辑器打开、复制路径、置顶 / 取消置顶、从清单中移除；
+// 键位见 keymap.go，可在设置里自定义）。
 func (a *App) projectMenu(c *ui.Context, m *ui.Menu, p store.Project) {
-	if m.Item("在访达中显示").Shortcut(ui.Cmd|ui.Shift, ui.KeyF).Chosen() {
+	if m.Item("在访达中显示").Shortcut(a.menuShortcut(actProjectFinder)).Chosen() {
 		a.openIn(core.KindFinder, p.Path)
 	}
-	if m.Item("在终端中打开").Shortcut(ui.Cmd|ui.Shift, ui.KeyT).Chosen() {
+	if m.Item("在终端中打开").Shortcut(a.menuShortcut(actProjectTerminal)).Chosen() {
 		a.openIn(core.KindTerminal, p.Path)
 	}
-	if m.Item("用编辑器打开").Shortcut(ui.Cmd|ui.Shift, ui.KeyE).Chosen() {
+	if m.Item("用编辑器打开").Shortcut(a.menuShortcut(actProjectEditor)).Chosen() {
 		a.openIn(core.KindEditor, p.Path)
 	}
-	if m.Item("复制路径").Shortcut(ui.Cmd|ui.Shift, ui.KeyC).Chosen() {
+	if m.Item("复制路径").Shortcut(a.menuShortcut(actProjectCopyPath)).Chosen() {
 		a.copyProjectPath(c, p)
 	}
 	m.Separator()
@@ -531,11 +531,11 @@ func (a *App) projectMenu(c *ui.Context, m *ui.Menu, p store.Project) {
 	if !p.PinnedAt.IsZero() {
 		pinLabel = "取消置顶"
 	}
-	if m.Item(pinLabel).Shortcut(ui.Cmd, ui.KeyP).Chosen() {
+	if m.Item(pinLabel).Shortcut(a.menuShortcut(actProjectPin)).Chosen() {
 		a.toggleProjectPin(p.ID)
 	}
 	m.Separator()
-	if m.Item("从清单中移除").Shortcut(ui.Cmd, ui.KeyBackspace).Chosen() {
+	if m.Item("从清单中移除").Shortcut(a.menuShortcut(actProjectRemove)).Chosen() {
 		a.askRemove(&p)
 	}
 }

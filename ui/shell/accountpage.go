@@ -92,15 +92,16 @@ func (a *App) accountPage(c *ui.Context, p *store.Project) {
 	).Fill()
 }
 
-// accountShortcuts 处理账号页的键盘快捷键：⌘N 新建、⌘E 编辑选中、⌘S 保存、Esc 取消编辑。
+// accountShortcuts 处理账号页的键盘快捷键：新建、编辑选中、保存、Esc 取消编辑
+// （键位见 keymap.go，可在设置里自定义）。
 // 只在账号页签构建时注册，离开页签自然失效。
 //
 // 四个快捷键每帧都注册、只对动作设条件：注册发生在上一次构建里、按键在下一次构建时投递，
 // 若把注册也放进条件里，状态刚变化后的第一次按键会被吞掉。
 func (a *App) accountShortcuts(c *ui.Context, p *store.Project, s *accountState) {
-	newAccount := c.Shortcut(ui.Cmd, ui.KeyN)
-	editAccount := c.Shortcut(ui.Cmd, ui.KeyE)
-	save := c.Shortcut(ui.Cmd, ui.KeyS)
+	newAccount := a.shortcut(c, actAccountNew)
+	editAccount := a.shortcut(c, actAccountEdit)
+	save := a.shortcut(c, actAccountSave)
 	cancel := c.Shortcut(0, ui.KeyEscape)
 
 	switch {
@@ -123,7 +124,7 @@ func (a *App) accountListPane(c *ui.Context, p *store.Project, s *accountState) 
 		ui.Text(c, "本项目引用的账号").FontSize(12).TextColor(t.TextMuted)
 		a.accountList(c, p, s)
 		ui.Row(c).Gap(8).Children(func() {
-			if ui.Button(c, "＋ 新建账号 ⌘N").Label("＋ 新建账号").Clicked() {
+			if ui.Button(c, a.withKey(actAccountNew, "＋ 新建账号")).Label("＋ 新建账号").Clicked() {
 				a.beginCreateAccount(p.ID)
 			}
 			if ui.Button(c, "引用已有账号").Clicked() {
@@ -309,7 +310,7 @@ func (a *App) projectAccountDetail(c *ui.Context, p *store.Project, acc store.Ac
 			if ui.Button(c, "打开域名").Disabled(strings.TrimSpace(acc.URL) == "").Clicked() {
 				a.openIn(core.KindURL, normalizeAddr(acc.URL))
 			}
-			if ui.Button(c, "编辑 ⌘E").Label("编辑").Clicked() {
+			if ui.Button(c, a.withKey(actAccountEdit, "编辑")).Label("编辑").Clicked() {
 				a.beginEditAccount(p.ID, acc.ID)
 			}
 			if ui.Button(c, "移除引用").Label("移除引用").Clicked() {
@@ -461,7 +462,7 @@ func (a *App) accountEditForm(c *ui.Context, p *store.Project, s *accountState) 
 		a.accountFormFields(c, draft, editing)
 		ui.Row(c).Gap(8).Children(func() {
 			// 动作行加固定 Key：邻帧布局/字号测量的微小变化不应让点击身份漂移。
-			if ui.PrimaryButton(c, "保存 ⌘S").Label("保存").Key("account-save").Clicked() {
+			if ui.PrimaryButton(c, a.withKey(actAccountSave, "保存")).Label("保存").Key("account-save").Clicked() {
 				a.saveAccount(p.ID)
 			}
 			if ui.Button(c, "取消 Esc").Label("取消").Key("account-cancel").Clicked() {

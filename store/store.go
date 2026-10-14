@@ -195,6 +195,26 @@ func (s *Store) MarkBackupAttempt(at time.Time, ok bool) {
 	s.doc.Settings.LastBackupOK = ok
 }
 
+// ShortcutOf 返回某动作的自定义快捷键绑定文本（见 Settings.Shortcuts）；
+// 没有自定义时返回空串（用默认键位）。
+func (s *Store) ShortcutOf(id string) string { return s.doc.Settings.Shortcuts[id] }
+
+// SetShortcut 写入某动作的自定义快捷键绑定；binding 为空串表示恢复默认（删除该覆盖项）。
+// 覆盖项清空后把 map 置 nil，避免在 portal.json 里留下空对象。
+func (s *Store) SetShortcut(id, binding string) {
+	if binding == "" {
+		delete(s.doc.Settings.Shortcuts, id)
+		if len(s.doc.Settings.Shortcuts) == 0 {
+			s.doc.Settings.Shortcuts = nil
+		}
+		return
+	}
+	if s.doc.Settings.Shortcuts == nil {
+		s.doc.Settings.Shortcuts = map[string]string{}
+	}
+	s.doc.Settings.Shortcuts[id] = binding
+}
+
 // Owners 返回归属清单（项目「所属」与服务器「所属公司」共用）。
 // 切片为内部数据，调用方只读、不得修改。
 func (s *Store) Owners() []string { return s.doc.Settings.Owners }

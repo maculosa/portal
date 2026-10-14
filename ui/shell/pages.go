@@ -32,7 +32,7 @@ func (a *App) View(c *ui.Context) {
 			})
 		})
 	})
-	// 设置是独立窗口（图标栏「设置」与 ⌘, 打开），主窗口只显示入口高亮。
+	// 设置是独立窗口（图标栏「设置」与快捷键打开），主窗口只显示入口高亮。
 	// 概览页已不在前台时，立刻把备注草稿落盘。
 	a.flushNotesIfHidden()
 }
@@ -102,7 +102,7 @@ func (a *App) tabBar(c *ui.Context, id, current string) {
 		if ui.Tabs(c, &index, tabLabels...).Label("页面").Changed() {
 			a.router.Push(projectRoute(id, tabName(index)))
 		}
-		if hint := shortcutHint(current); hint != "" {
+		if hint := a.hint(current); hint != "" {
 			ui.Spacer(c)
 			ui.Text(c, hint).FontSize(11).TextColor(t.TextMuted).SingleLine()
 		}

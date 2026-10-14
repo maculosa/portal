@@ -70,7 +70,7 @@ type App struct {
 	openSettings windowOpener // 打开设置窗口：生产创建真实窗口，测试注入替换
 
 	query           string                   // 项目侧栏搜索词
-	settingsOpen    bool                     // 设置窗口是否打开（图标栏「设置」点亮、⌘, 打开）
+	settingsOpen    bool                     // 设置窗口是否打开（图标栏「设置」点亮、快捷键打开）
 	serverQuery     string                   // 服务器侧栏搜索词
 	accountQuery    string                   // 账号模块侧栏搜索词
 	accountLib      accountLibState          // 「账号管理」模块的会话状态
@@ -102,16 +102,18 @@ type App struct {
 	settingsPending       string
 	settingsPendingAction string
 	settingsPendingRun    func()
-	windowTitle           string       // 最近一次设置到窗口标题栏的文案（相同值不重复设置）
-	tagDraft              string       // 标签输入框草稿
-	ownerDraft            string       // 归属清单输入框草稿（设置页）
-	nutstoreAccount       string       // 坚果云账号输入框的会话镜像（改动即落盘）
-	backup                backupState  // 坚果云备份 / 恢复的会话状态
-	settingsSection       string       // 设置窗口左侧选中的分类；空表示默认第一项
-	notes                 notesDraft   // 备注编辑状态
-	serverDraft           *serverDraft // 全局服务器页的表单草稿；nil 表示按已存数据装载
-	confirm               confirmFunc  // 二次确认（测试注入以避免弹出真实对话框）
-	fileSaver             fileSaver    // 导出文件的保存位置选择（测试注入以避免弹出真实对话框）
+	windowTitle           string                // 最近一次设置到窗口标题栏的文案（相同值不重复设置）
+	tagDraft              string                // 标签输入框草稿
+	ownerDraft            string                // 归属清单输入框草稿（设置页）
+	nutstoreAccount       string                // 坚果云账号输入框的会话镜像（改动即落盘）
+	backup                backupState           // 坚果云备份 / 恢复的会话状态
+	settingsSection       string                // 设置窗口左侧选中的分类；空表示默认第一项
+	shortcutRecord        string                // 正在录制快捷键的动作 ID；空表示没有在录制
+	keymapCache           map[string]keyBinding // 生效键位缓存；自定义改动后置 nil 重算
+	notes                 notesDraft            // 备注编辑状态
+	serverDraft           *serverDraft          // 全局服务器页的表单草稿；nil 表示按已存数据装载
+	confirm               confirmFunc           // 二次确认（测试注入以避免弹出真实对话框）
+	fileSaver             fileSaver             // 导出文件的保存位置选择（测试注入以避免弹出真实对话框）
 
 	// 设置页「导出」分区里两个「包含密码」开关：会话级、默认关、不持久化。
 	exportServersSecrets  bool

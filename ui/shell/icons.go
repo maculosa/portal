@@ -16,14 +16,15 @@ var iconFS embed.FS
 // 描边宽度按渲染尺寸取值（图标栏 24px 用 1.7，设置分类列表 16px 用 2），
 // 颜色由 ui.Icon 按文字色渲染；图标是装饰，名称由相邻文字与 Label 承担。
 var (
-	folderIcon = mustIcon("folder") // 图标栏：项目
-	serverIcon = mustIcon("server") // 图标栏：服务器
-	personIcon = mustIcon("person") // 图标栏：账号
-	gearIcon   = mustIcon("gear")   // 图标栏：设置
-	prefsIcon  = mustIcon("prefs")  // 设置分类：个人偏好（带旋钮的滑杆）
-	ownersIcon = mustIcon("owners") // 设置分类：资产归属（楼宇）
-	backupIcon = mustIcon("backup") // 设置分类：备份与导出（归档箱）
-	aboutIcon  = mustIcon("about")  // 设置分类：关于 Portal（信息圈）
+	folderIcon   = mustIcon("folder")   // 图标栏：项目
+	serverIcon   = mustIcon("server")   // 图标栏：服务器
+	personIcon   = mustIcon("person")   // 图标栏：账号
+	gearIcon     = mustIcon("gear")     // 图标栏：设置
+	prefsIcon    = mustIcon("prefs")    // 设置分类：个人偏好（带旋钮的滑杆）
+	ownersIcon   = mustIcon("owners")   // 设置分类：资产归属（楼宇）
+	backupIcon   = mustIcon("backup")   // 设置分类：备份与导出（归档箱）
+	keyboardIcon = mustIcon("keyboard") // 设置分类：快捷键（键盘）
+	aboutIcon    = mustIcon("about")    // 设置分类：关于 Portal（信息圈）
 )
 
 // mustIcon 读取并解析嵌入的图标资源。
