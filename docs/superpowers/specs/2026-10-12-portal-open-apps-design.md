@@ -168,25 +168,31 @@ shell 启动时 `core.DetectApps()` 探测一次并缓存；`appChooser` 读
 > - Esc 优先级不变：下拉弹层作为 overlay 先拿到按键，第一次 Esc 关弹层、第二次关窗口
 >   （`TestSettingsEscClosesSelectFirst` 固定这一契约）。
 
-> 修订（2026-10-14，检查更新）：**关于 Portal** 的版本行加「检查更新」按钮。
+> 修订（2026-10-14，检查更新）：**关于 Portal** 的版本行加「检查更新」按钮，
+> 复用 mygo 内置更新（`mygo.Updater` + `plugins/updater`），不自己实现下载与安装。
 >
-> - **core/update.go** 新增只读的 `UpdateChecker` 接口与 `gitcodeUpdater` 实现：
->   `NewGitcodeUpdater(url, token)`，url 为空用 `DefaultUpdateURL`
->   （本项目 GitCode 发布接口 `https://gitcode.com/api/v5/repos/maculosa/portal-mygo/releases`，
->   GitLab 风格 v5 API）。带令牌时同时设 `PRIVATE-TOKEN` 与 `Authorization: Bearer`；
->   状态映射 401/403 → `ErrUpdateAuth`、404 → `ErrUpdateNoRelease`；
->   响应容错解析（数组 / `{"releases":[…]}` / `{"data":[…]}`），版本取 `tag_name` 否则
->   `name`、地址取 `html_url` 否则 `web_url`、说明截断 400 字节。请求超时 15s、响应上限 1MiB。
-> - 令牌存在系统钥匙串（`store.UpdateSecretRef = "update:token"`，全局唯一一条）：
->   「访问令牌」一行与坚果云应用密码同一套草稿语义（草稿只在内存，点「保存令牌」才写入，
->   「清除令牌」为危险动作、先二次确认）。只有更新源需要鉴权（如私有仓库）时才需填写。
-> - **ui/shell/update.go**：`updateState` 会话状态（草稿 / 检查中 / 结果 / 错误 / 是否有更新）；
->   `aboutSettingBody` 里的版本行由 `updateRows` 渲染——名称 + 版本 + 按钮，下面是结果文案
->   （未查为空、失败红色、有更新强调色、否则「已是最新版本」）与「打开发布页」（`KindURL`）。
->   检查走 `asyncRun`（测试 win==nil 时同步执行），`a.updater` 为 nil 时按当前令牌构造真实实现。
-> - 版本比较是纯函数 `compareVersions` / `versionNewer` / `isDevVersion`：按数字段从左到右、
->   段数不同按 0、段内非数字后缀忽略；开发构建（dev）不参与比较，只报更新源最新版本。
->   展示用 `versionLabel` 统一补前导 v，避免源已带 v 时出现 vv。
+> - 起初在 `core/update.go` 写过一个只读的 GitCode 发布接口客户端（手写 REST + 钥匙串
+>   令牌 + 自绘结果文案与「打开发布页」）。它只能查到「有新版本」与发布页地址，
+>   无法签名校验与原地安装，与内置更新重复；按「复用现有基础设施、避免额外复杂度」
+>   改为内置更新后**删除**（连同 `store.UpdateSecretRef` 与自绘的更新界面）。
+> - `main.go`：`mygo.Use(native.Plugin)`——更新窗口用原生 UI（本项目不显示网页，
+>   用 `native` 版而非网页版 `updater.Plugin`）；`mygo.Use` 须在 `App.Run` 前调用。
+>   该窗口负责：后台按间隔自动检查（默认一天、首次约 10 秒，休眠唤醒后补查）、
+>   有新版时展示发布说明（Markdown）、**下载并安装**（签名校验 + 原地替换 App，
+>   可用增量 delta，失败自动回落整包）、随后重启（`mygo.App.Relaunch`）、
+>   「稍后提醒 / 跳过此版本」，以及「今后自动下载并安装」偏好；
+>   偏好与上次检查时间存在 `updater.json`（`AutomaticChecks` / `LastCheck` 可读可写）。
+> - 「检查更新」入口是**注入的窄依赖**：`App.SetUpdateCheck(func())`（`main.go` 传
+>   `updater.CheckForUpdates`）。未注入（单元测试或未启用插件的构建）时按钮禁用——
+>   插件包在未 `mygo.Use` 时调用会 panic，不能直接引用。设置页只放版本行与按钮
+>   （`ui/shell/update.go` 的 `aboutUpdateRows`），发布说明 / 进度 / 安装都交给插件窗口。
+> - **前提是构建按 mygo「自动更新」配置**：`mygo keygen` 生成签名密钥对、
+>   `mygo.json`（或 `mygo.config.ts`）配 `updates`（`publicKey` + `github` 或 `url`）、
+>   `CHANGELOG.md` 提供本版本的发布说明、用 `MYGO_UPDATER_PRIVATE_KEY` 私钥 `mygo build`
+>   产出各平台的 archive / delta / manifest。未配置的构建 `Enabled()` 为 false，
+>   检查时窗口会说明「本构建无法自更新」（开发构建亦然）。
+>   发布源选 **GitHub Releases**：`mygo build -upload` 发布到该版本的草稿 Release，
+>   apps 读 `releases/latest/download/`。
 
 ## 6. 兼容与回退
 
@@ -207,11 +213,8 @@ shell 启动时 `core.DetectApps()` 探测一次并缓存；`appChooser` 读
   归属在「资产归属」）；分类切换由 `TestSettingsSectionSwitch` 覆盖（默认「个人偏好」、
   切换后右侧换内容、切回恢复），窗口条由 `TestSettingsTitleBarStrip` 覆盖
   （占位下移、控件很宽时左栏加宽、高度清零回退）。
-- core（检查更新）：`core/update_test.go` 用 `httptest` 假更新源覆盖数组 / 包一层 /
-  字段回落 / 鉴权头 / 401·403 / 404·空列表 / 其它状态 / 坏格式 / 缺版本号 / 截断。
-- ui/shell（检查更新）：`update_test.go` 覆盖版本比较与文案（纯函数）、「关于 Portal」
-  渲染、「检查更新」触发 `fakeUpdater` 并显示结果与「打开发布页」、鉴权与无版本提示、
-  令牌保存 / 清除（危险动作需确认）与钥匙串联动。
+- ui/shell（检查更新）：`update_test.go` 覆盖关于页的版本行与「检查更新」按钮渲染，
+  以及注入 `App.SetUpdateCheck` 后点按钮会调用入口（未注入时按钮禁用、不会调用插件）。
 
 ## 8. 不做
 
