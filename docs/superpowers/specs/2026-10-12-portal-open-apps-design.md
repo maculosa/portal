@@ -140,11 +140,13 @@ shell 启动时 `core.DetectApps()` 探测一次并缓存；`appChooser` 读
 >   「设置分类：<名>」。新增设置项 = 分类表加一项（或加一个小节）+ 内容构建函数。
 > - 分类与命名（按反馈再改）：**个人偏好**（小节「默认应用」：终端 / 编辑器）、
 >   **资产归属**（原「归属」）、**备份与导出**（小节「导出到本地文件」+
->   「坚果云备份（WebDAV）」，两者归为一类）、**关于 Portal**
+>   「坚果云备份（WebDAV）」，两者归为一类）、**快捷键**（各动作可在设置里录制新键位，
+>   见 [快捷键自定义设计](2026-10-14-portal-shortcuts-custom-design.md)）、**关于 Portal**
 >   （名称与版本「v<版本>」、一句话说明、本机统计、数据文件位置 +
 >   「在访达中显示」，版本取 `runtime/debug.ReadBuildInfo`，本地构建回落 dev；
 >   数据路径由新增的 `store.Path()` 提供）。每个分类各有一个静态图标资源
 >   （`icons/prefs.svg` 滑杆 / `icons/owners.svg` 楼宇 / `icons/backup.svg` 归档箱 /
+>   `icons/keyboard.svg` 键盘 /
 >   `icons/about.svg` 信息圈；见 `ui/shell/icons.go` 的 `//go:embed` 载入方式）。
 > - 设置窗口**与主窗口一样隐藏标题栏**（`TitleBarStyle: TitleBarHidden`），
 >   顶部由 `settingsTitleBarStrip` 自绘：左段与分类列表同色（`Surface`）并把红绿灯
