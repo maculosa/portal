@@ -268,13 +268,34 @@ func (a *App) serverSidebarCard(c *ui.Context, srv store.Server, chosen bool) {
 }
 
 // serverMenu 构建服务器列表项的右键菜单：菜单项与全局服务器模块快捷键一一对应
-// （测试连接、在终端中打开、置顶 / 取消置顶、删除服务器；键位见 keymap.go）。
+// （测试连接、在终端中打开、打开面板 — 多面板时展开子菜单、置顶 / 取消置顶、删除服务器）。
 func (a *App) serverMenu(c *ui.Context, m *ui.Menu, srv store.Server) {
 	if m.Item("测试连接").Shortcut(a.menuShortcut(actServerTest)).Chosen() {
 		a.testConnection(srv.ID)
 	}
 	if m.Item("在终端中打开").Shortcut(a.menuShortcut(actServerTerminal)).Chosen() {
 		a.openServerTerminal(srv.ID)
+	}
+	// 打开面板：多面板走子菜单（每个面板一项、URL 为空的 Disabled），
+	// 单面板直接点就打开；完全没有面板时菜单项 Disabled。
+	if len(srv.Panels) == 0 {
+		m.Item("打开面板").Disabled(true)
+	} else if len(srv.Panels) == 1 {
+		p := srv.Panels[0]
+		url := strings.TrimSpace(p.URL)
+		if m.Item("打开面板").Disabled(url == "").Chosen() {
+			a.openIn(core.KindURL, normalizeAddr(url))
+		}
+	} else {
+		m.Submenu("打开面板", func(m *ui.Menu) {
+			for _, p := range srv.Panels {
+				url := strings.TrimSpace(p.URL)
+				name := panelDisplayName(p)
+				if m.Item(name).Disabled(url == "").Chosen() {
+					a.openIn(core.KindURL, normalizeAddr(url))
+				}
+			}
+		})
 	}
 	m.Separator()
 	pinLabel := "置顶"
@@ -287,6 +308,24 @@ func (a *App) serverMenu(c *ui.Context, m *ui.Menu, srv store.Server) {
 	m.Separator()
 	if m.Item("删除服务器").Shortcut(a.menuShortcut(actServerRemove)).Chosen() {
 		a.askRemoveServer(srv.ID)
+	}
+}
+
+// panelDisplayName 返回一个 store.Panel 在菜单里的显示名：
+// 优先 Label，空时回落为 Kind（如 PanelKindBT → 「宝塔面板」，未知则用「其他面板」）。
+func panelDisplayName(p store.Panel) string {
+	if label := strings.TrimSpace(p.Label); label != "" {
+		return label
+	}
+	switch p.Kind {
+	case store.PanelKindBT:
+		return "宝塔面板"
+	case store.PanelKind1Panel:
+		return "1Panel"
+	case store.PanelKindOther:
+		return "其他面板"
+	default:
+		return "面板"
 	}
 }
 
