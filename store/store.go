@@ -337,6 +337,67 @@ func (s *Store) RemoveServer(id string) bool {
 	return true
 }
 
+// ServerRefCount 返回服务器被多少个项目引用（删除确认文案用）。
+func (s *Store) ServerRefCount(id string) int {
+	n := 0
+	for i := range s.doc.Projects {
+		if slices.ContainsFunc(s.doc.Projects[i].Servers, func(r ProjectServer) bool {
+			return r.ServerID == id
+		}) {
+			n++
+		}
+	}
+	return n
+}
+
+// PinServer 把服务器置顶：记下置顶时间，并把服务器移到库首
+// （列表据此把它排在置顶区最前、体现「最近置顶的在前」）；未找到返回 false。
+func (s *Store) PinServer(id string) bool {
+	idx := slices.IndexFunc(s.doc.Servers, func(srv Server) bool { return srv.ID == id })
+	if idx < 0 {
+		return false
+	}
+	s.doc.Servers[idx].PinnedAt = time.Now()
+	if idx > 0 {
+		srv := s.doc.Servers[idx]
+		s.doc.Servers = slices.Delete(s.doc.Servers, idx, idx+1)
+		s.doc.Servers = slices.Insert(s.doc.Servers, 0, srv)
+	}
+	return true
+}
+
+// UnpinServer 取消服务器的置顶；未找到返回 false。
+// 位置不动：显示上它落在普通区最前（库内顺序不变）。
+func (s *Store) UnpinServer(id string) bool {
+	return s.UpdateServer(id, func(srv *Server) {
+		srv.PinnedAt = time.Time{}
+	})
+}
+
+// SetServerOrder 按给定 ID 序列重排服务器库（界面拖拽排序后回写）。
+// 序列必须与库内服务器一一对应（数量一致、无未知或重复 ID），否则拒绝并返回 false、
+// 不改动任何数据。
+func (s *Store) SetServerOrder(ids []string) bool {
+	if len(ids) != len(s.doc.Servers) {
+		return false
+	}
+	byID := make(map[string]Server, len(s.doc.Servers))
+	for _, srv := range s.doc.Servers {
+		byID[srv.ID] = srv
+	}
+	ordered := make([]Server, 0, len(ids))
+	for _, id := range ids {
+		srv, ok := byID[id]
+		if !ok {
+			return false // 未知或重复的 ID
+		}
+		delete(byID, id)
+		ordered = append(ordered, srv)
+	}
+	s.doc.Servers = ordered
+	return true
+}
+
 // Accounts 返回全局账号库清单。切片为内部数据，调用方只读、不得修改。
 func (s *Store) Accounts() []Account { return s.doc.Accounts }
 

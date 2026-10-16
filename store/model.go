@@ -79,6 +79,8 @@ type Server struct {
 	// Status 是人工维护的运行状态，存稳定代码（见 ServerStatus* 常量）；
 	// 空（含旧数据与未知代码）一律按 ServerStatusRunning 处理。
 	Status string `json:"status,omitempty"`
+	// PinnedAt 是最近一次置顶的时间，零值表示未置顶；服务器侧栏把置顶的排在最前。
+	PinnedAt time.Time `json:"pinnedAt,omitzero"`
 }
 
 // 服务器状态：存进 JSON 的稳定值，界面负责中文显示与颜色。

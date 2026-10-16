@@ -140,6 +140,7 @@ func (a *App) projectGroupSection(c *ui.Context, g group, duplicated map[string]
 }
 
 // serverSidebar 构建服务器模块侧栏：搜索框、服务器列表与底部「＋ 新建服务器」。
+// 置顶的服务器排在整个列表最前（置顶区，平铺），其余按所属公司分组。
 func (a *App) serverSidebar(c *ui.Context) {
 	t := c.Theme()
 	sidebarShell(c).Children(func() {
@@ -151,15 +152,18 @@ func (a *App) serverSidebar(c *ui.Context) {
 				ui.Text(c, "还没有服务器，点下方新建").FontSize(12).TextColor(t.TextMuted).Padding(4, 8)
 				return
 			}
-			groups := a.serverGroups()
-			if len(groups) == 0 {
+			pinned, groups := a.serverDisplay()
+			if len(pinned) == 0 && len(groups) == 0 {
 				ui.Text(c, "没有匹配的服务器").FontSize(12).TextColor(t.TextMuted).Padding(4, 8)
 				return
+			}
+			for _, srv := range pinned {
+				a.serverSidebarCard(c, srv, selected == serverRoute(srv.ID))
 			}
 			for _, g := range groups {
 				ui.SidebarSection(c, g.title, nil, func() {
 					for _, srv := range g.servers {
-						serverSidebarCard(c, srv, selected == serverRoute(srv.ID))
+						a.serverSidebarCard(c, srv, selected == serverRoute(srv.ID))
 					}
 				})
 			}
@@ -167,64 +171,45 @@ func (a *App) serverSidebar(c *ui.Context) {
 			a.openSidebarPath(selected)
 		}
 
-		if ui.PrimaryButton(c, "＋ 新建服务器").Label("新建服务器").Clicked() {
+		if ui.PrimaryButton(c, a.withKey(actServerNew, "＋ 新建服务器")).Label("新建服务器").Clicked() {
 			a.router.Push(serverNewRoute)
 			a.invalidate()
 		}
 	})
 }
 
-// sidebarSubtext 给侧栏卡片的次要行上色：未选中时用给定的次要色（如灰色、语义色），
-// 选中时不上色、继承框架给选中项设的前景色——选中项是强调色底 + AccentText 前景，
-// 灰字在蓝底上看不清；侧栏失焦时选中项是灰底，继承的深色前景同样可读。
-func sidebarSubtext(chosen bool, text *ui.Element, secondary ui.Color) {
-	if !chosen {
-		text.TextColor(secondary)
-	}
-}
-
-// serverSidebarCard 构建服务器列表卡片：第一行名称（超长省略号），
-// 第二行是 IP（灰，为空则跳过）与状态（小圆点 + 文字，语义色）；
-// 选中时两行都随选中项前景色，次要色只在未选中时使用。
-func serverSidebarCard(c *ui.Context, srv store.Server, chosen bool) {
-	t := c.Theme()
-	item := ui.SidebarItem(c, serverRoute(srv.ID), nil, srv.Name)
-	// 名称占满第一行（框架给它的 Grow），第二行整宽内容换行到下一行：
-	// 名称为行内第一个元素，整宽的第二行放不下，自然换行。
-	item.Wrap().GapY(4)
-	item.Children(func() {
-		ui.Row(c).WidthPercent(100).Gap(6).AlignItems(ui.Center).Children(func() {
-			if host := strings.TrimSpace(srv.Host); host != "" {
-				sidebarSubtext(chosen, ui.Text(c, host).FontSize(11).SingleLine().Shrink(0), t.TextMuted)
-			}
-			status := serverStatusName(srv.Status)
-			sidebarSubtext(chosen, ui.Text(c, "●").FontSize(8).Shrink(0), serverStatusColor(t, status))
-			sidebarSubtext(chosen, ui.Text(c, status).FontSize(11).SingleLine().Shrink(0), serverStatusColor(t, status))
-		})
-	})
-}
-
-// serverGroup 是服务器侧栏里的一个公司分组。
-type serverGroup struct {
-	title   string         // 分组标题（公司名、「未填公司」或「搜索结果」）
-	servers []store.Server // 组内服务器，保持清单顺序
-}
-
-// noCompany 是所属公司为空时的分组标题。
-const noCompany = "未填公司"
-
-// serverGroups 返回按公司分组的服务器：有搜索词时平铺为「搜索结果」一组；
-// 否则按所属公司分组（公司名排序，「未填公司」固定最后）——与项目按标签分组同一做法。
-func (a *App) serverGroups() []serverGroup {
+// serverDisplay 返回服务器侧栏的显示内容：置顶区（平铺在最前）与公司分组。
+// 搜索时置顶的并入搜索结果一组并排在最前。
+func (a *App) serverDisplay() (pinned []store.Server, groups []serverGroup) {
 	matched := a.matchedServers()
 	if len(matched) == 0 {
-		return nil
+		return nil, nil
 	}
 	if strings.TrimSpace(a.serverQuery) != "" {
-		return []serverGroup{{title: "搜索结果", servers: matched}}
+		// 搜索态平铺为一组：置顶的仍在最前。
+		pinned, rest := splitPinned(matched)
+		return pinned, []serverGroup{{title: "搜索结果", servers: append(slices.Clone(pinned), rest...)}}
 	}
+	pinned, rest := splitPinned(matched)
+	return pinned, serverGroupsOf(rest)
+}
+
+// splitPinned 把服务器清单拆成置顶区和普通区（保持库内顺序）。
+func splitPinned(servers []store.Server) (pinned, rest []store.Server) {
+	for _, srv := range servers {
+		if !srv.PinnedAt.IsZero() {
+			pinned = append(pinned, srv)
+		} else {
+			rest = append(rest, srv)
+		}
+	}
+	return pinned, rest
+}
+
+// serverGroupsOf 把非置顶服务器按公司分组（公司名排序，「未填公司」固定最后）。
+func serverGroupsOf(servers []store.Server) []serverGroup {
 	byCompany := map[string][]store.Server{}
-	for _, srv := range matched {
+	for _, srv := range servers {
 		company := strings.TrimSpace(srv.Company)
 		if company == "" {
 			company = noCompany
@@ -239,12 +224,80 @@ func (a *App) serverGroups() []serverGroup {
 	if i := slices.Index(titles, noCompany); i >= 0 {
 		titles = append(slices.Delete(titles, i, i+1), noCompany)
 	}
-	groups := make([]serverGroup, 0, len(titles))
+	out := make([]serverGroup, 0, len(titles))
 	for _, title := range titles {
-		groups = append(groups, serverGroup{title: title, servers: byCompany[title]})
+		out = append(out, serverGroup{title: title, servers: byCompany[title]})
 	}
-	return groups
+	return out
 }
+
+// sidebarSubtext 给侧栏卡片的次要行上色：未选中时用给定的次要色（如灰色、语义色），
+// 选中时不上色、继承框架给选中项设的前景色——选中项是强调色底 + AccentText 前景，
+// 灰字在蓝底上看不清；侧栏失焦时选中项是灰底，继承的深色前景同样可读。
+func sidebarSubtext(chosen bool, text *ui.Element, secondary ui.Color) {
+	if !chosen {
+		text.TextColor(secondary)
+	}
+}
+
+// serverSidebarCard 构建服务器列表卡片：第一行名称（超长省略号），
+// 第二行是 IP（灰，为空则跳过）与状态（小圆点 + 文字，语义色）；
+// 选中时两行都随选中项前景色，次要色只在未选中时使用。
+// 卡片带右键菜单：测试连接 / 在终端中打开 / 置顶 / 删除，菜单项显示对应快捷键；
+// 置顶且未选中的卡片铺强调色淡底做区隔。
+func (a *App) serverSidebarCard(c *ui.Context, srv store.Server, chosen bool) {
+	t := c.Theme()
+	item := ui.SidebarItem(c, serverRoute(srv.ID), nil, srv.Name)
+	if bg := pinnedCardBackground(t, !srv.PinnedAt.IsZero(), chosen); bg != ui.Transparent {
+		item.Background(bg)
+	}
+	// 名称占满第一行（框架给它的 Grow），第二行整宽内容换行到下一行：
+	// 名称为行内第一个元素，整宽的第二行放不下，自然换行。
+	item.Wrap().GapY(4)
+	item.Children(func() {
+		ui.Row(c).WidthPercent(100).Gap(6).AlignItems(ui.Center).Children(func() {
+			if host := strings.TrimSpace(srv.Host); host != "" {
+				sidebarSubtext(chosen, ui.Text(c, host).FontSize(11).SingleLine().Shrink(0), t.TextMuted)
+			}
+			status := serverStatusName(srv.Status)
+			sidebarSubtext(chosen, ui.Text(c, "●").FontSize(8).Shrink(0), serverStatusColor(t, status))
+			sidebarSubtext(chosen, ui.Text(c, status).FontSize(11).SingleLine().Shrink(0), serverStatusColor(t, status))
+		})
+	})
+	item.ContextMenu(func(m *ui.Menu) { a.serverMenu(c, m, srv) })
+}
+
+// serverMenu 构建服务器列表项的右键菜单：菜单项与全局服务器模块快捷键一一对应
+// （测试连接、在终端中打开、置顶 / 取消置顶、删除服务器；键位见 keymap.go）。
+func (a *App) serverMenu(c *ui.Context, m *ui.Menu, srv store.Server) {
+	if m.Item("测试连接").Shortcut(a.menuShortcut(actServerTest)).Chosen() {
+		a.testConnection(srv.ID)
+	}
+	if m.Item("在终端中打开").Shortcut(a.menuShortcut(actServerTerminal)).Chosen() {
+		a.openServerTerminal(srv.ID)
+	}
+	m.Separator()
+	pinLabel := "置顶"
+	if !srv.PinnedAt.IsZero() {
+		pinLabel = "取消置顶"
+	}
+	if m.Item(pinLabel).Shortcut(a.menuShortcut(actServerPin)).Chosen() {
+		a.toggleServerPin(srv.ID)
+	}
+	m.Separator()
+	if m.Item("删除服务器").Shortcut(a.menuShortcut(actServerRemove)).Chosen() {
+		a.askRemoveServer(srv.ID)
+	}
+}
+
+// serverGroup 是服务器侧栏里的一个公司分组。
+type serverGroup struct {
+	title   string         // 分组标题（公司名、「未填公司」或「搜索结果」）
+	servers []store.Server // 组内服务器，保持清单顺序
+}
+
+// noCompany 是所属公司为空时的分组标题。
+const noCompany = "未填公司"
 
 // matchedServers 返回命中搜索词的服务器；匹配 名称 / IP / 公司 / 厂商 / 地区 / 标签
 // （大小写不敏感），搜索词为空时返回全部。

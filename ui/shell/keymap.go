@@ -41,6 +41,13 @@ const (
 	actServerRun    = "server.run"    // 运行 / 停止远端命令
 	actServerDeploy = "server.deploy" // 一键部署 / 停止部署
 
+	actServerNew      = "server.new"      // 新建服务器（全局服务器模块）
+	actServerSave     = "server.save"     // 保存服务器
+	actServerTerminal = "server.terminal" // 在终端中打开（全局服务器模块）
+	actServerTest     = "server.test"     // 测试连接
+	actServerPin      = "server.pin"      // 置顶 / 取消置顶
+	actServerRemove   = "server.remove"   // 删除服务器
+
 	actAccountNew       = "account.new"       // 新建账号
 	actAccountEdit      = "account.edit"      // 编辑账号
 	actAccountDuplicate = "account.duplicate" // 复制为新账号
@@ -111,6 +118,12 @@ func shortcutActions() []shortcutAction {
 
 		shortcutAction{actServerRun, groupServer, "运行 / 停止远端命令", ui.Cmd, ui.KeyR},
 		shortcutAction{actServerDeploy, groupServer, "一键部署 / 停止部署", ui.Cmd, ui.KeyD},
+		shortcutAction{actServerNew, groupServer, "新建服务器", ui.Cmd, ui.KeyN},
+		shortcutAction{actServerSave, groupServer, "保存服务器", ui.Cmd, ui.KeyS},
+		shortcutAction{actServerTerminal, groupServer, "在终端中打开", ui.Cmd | ui.Shift, ui.KeyT},
+		shortcutAction{actServerTest, groupServer, "测试连接", ui.Cmd | ui.Shift, ui.KeyR},
+		shortcutAction{actServerPin, groupServer, "置顶 / 取消置顶", ui.Cmd, ui.KeyP},
+		shortcutAction{actServerRemove, groupServer, "删除服务器", ui.Cmd, ui.KeyBackspace},
 
 		shortcutAction{actAccountNew, groupAccount, "新建账号", ui.Cmd, ui.KeyN},
 		shortcutAction{actAccountEdit, groupAccount, "编辑账号", ui.Cmd, ui.KeyE},

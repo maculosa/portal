@@ -157,6 +157,7 @@ func (a *App) serverPage(c *ui.Context, r *ui.Route, id string) {
 		return
 	}
 	creating := id == "new"
+	a.serverShortcuts(c, id, creating)
 	if creating {
 		a.setPageTitle(r, "新建服务器")
 	} else if srv, ok := a.store.ServerByID(id); ok {
@@ -188,6 +189,39 @@ func (a *App) serverPage(c *ui.Context, r *ui.Route, id string) {
 	})
 }
 
+// serverShortcuts 处理全局服务器模块的键盘快捷键：
+// 新建、保存、Esc 取消（三种场景都可用），以及仅在已有服务器详情页生效的
+// 在终端中打开、测试连接、置顶 / 取消置顶、删除。
+// 与右键菜单一一对应；每帧无条件注册、只对动作设条件（既有教训）。
+func (a *App) serverShortcuts(c *ui.Context, id string, creating bool) {
+	newSrv := a.shortcut(c, actServerNew)
+	save := a.shortcut(c, actServerSave)
+	cancel := c.Shortcut(0, ui.KeyEscape)
+	terminal := a.shortcut(c, actServerTerminal)
+	testConn := a.shortcut(c, actServerTest)
+	pin := a.shortcut(c, actServerPin)
+	del := a.shortcut(c, actServerRemove)
+
+	switch {
+	case newSrv && id != "new":
+		a.router.Push(serverNewRoute)
+	case save:
+		if d := a.serverDraftFor(id); d != nil {
+			a.saveServer(d)
+		}
+	case cancel:
+		a.cancelServerEdit(creating)
+	case !creating && terminal:
+		a.openServerTerminal(id)
+	case !creating && testConn:
+		a.testConnection(id)
+	case !creating && pin:
+		a.toggleServerPin(id)
+	case !creating && del:
+		a.askRemoveServer(id)
+	}
+}
+
 // missingServer 构建「服务器不存在」页，用于路由指向已删除的服务器。
 func (a *App) missingServer(c *ui.Context, r *ui.Route) {
 	a.setPageTitle(r, "服务器不存在")
@@ -215,10 +249,10 @@ func (a *App) serverHeader(c *ui.Context, d *serverDraft, creating bool) {
 		if creating {
 			return
 		}
-		if ui.Button(c, "测试连接").Clicked() {
+		if ui.Button(c, a.withKey(actServerTest, "测试连接")).Label("测试连接").Clicked() {
 			a.testConnection(d.forID)
 		}
-		if ui.Button(c, "在终端中打开").Clicked() {
+		if ui.Button(c, a.withKey(actServerTerminal, "在终端中打开")).Label("在终端中打开").Clicked() {
 			a.openServerTerminal(d.forID)
 		}
 	})
@@ -649,7 +683,7 @@ func (a *App) serverActions(c *ui.Context, d *serverDraft, creating bool) {
 			ui.Text(c, "● 有未保存的更改").FontSize(12).TextColor(t.Danger)
 		}
 		ui.Spacer(c)
-		if ui.PrimaryButton(c, "保存").Key("server-save").Clicked() {
+		if ui.PrimaryButton(c, a.withKey(actServerSave, "保存")).Label("保存").Key("server-save").Clicked() {
 			a.saveServer(d)
 		}
 		if ui.Button(c, "取消").Key("server-cancel").Clicked() {
@@ -937,4 +971,24 @@ func (a *App) removeServer(id string) {
 	a.deleteSecrets(refs)
 	a.router.Replace(pathWelcome)
 	a.notify("已删除服务器")
+}
+
+// toggleServerPin 切换服务器的置顶状态并提示；置顶会把它排到列表最前（置顶区首位）。
+func (a *App) toggleServerPin(id string) {
+	srv, ok := a.store.ServerByID(id)
+	if !ok {
+		return
+	}
+	name := srv.Name
+	if !srv.PinnedAt.IsZero() {
+		if a.store.UnpinServer(id) {
+			a.persist()
+			a.notify("已取消置顶：" + name)
+		}
+		return
+	}
+	if a.store.PinServer(id) {
+		a.persist()
+		a.notify("已置顶：" + name)
+	}
 }

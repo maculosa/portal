@@ -1218,3 +1218,142 @@ func TestForwardCompatibleRead(t *testing.T) {
 		t.Errorf("缺失的编辑器设置应补默认值，得到 %q", s.Settings().Editor)
 	}
 }
+
+// TestPinServer 验证置顶 / 取消服务器：写入 / 读回、空文件不落 pinnedAt 键。
+func TestPinServer(t *testing.T) {
+	dir := t.TempDir()
+	s, _ := Load(dir)
+	srv := s.AddServer(Server{Name: "web1"})
+	if s.PinServer("missing") {
+		t.Error("置顶不存在的服务器应返回 false")
+	}
+	if !s.PinServer(srv.ID) {
+		t.Fatal("置顶应成功")
+	}
+	if got, _ := s.ServerByID(srv.ID); got.PinnedAt.IsZero() {
+		t.Error("置顶应记下时间")
+	}
+	if err := s.Save(); err != nil {
+		t.Fatal(err)
+	}
+
+	again, _ := Load(dir)
+	got, ok := again.ServerByID(srv.ID)
+	if !ok || got.PinnedAt.IsZero() {
+		t.Fatalf("置顶状态应随文件恢复：%+v", got)
+	}
+	if !again.UnpinServer(srv.ID) {
+		t.Fatal("取消置顶应成功")
+	}
+	if got, _ := again.ServerByID(srv.ID); !got.PinnedAt.IsZero() {
+		t.Errorf("取消置顶应清掉时间：%+v", got.PinnedAt)
+	}
+	if err := again.Save(); err != nil {
+		t.Fatal(err)
+	}
+	data, err := os.ReadFile(filepath.Join(dir, fileName))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(string(data), "pinnedAt") {
+		t.Errorf("未置顶时不应写出 pinnedAt 键：%s", data)
+	}
+}
+
+// serverOrder 取出服务器库的 ID 顺序（顺序类用例共用）。
+func serverOrder(s *Store) []string {
+	ids := make([]string, 0, len(s.Servers()))
+	for _, srv := range s.Servers() {
+		ids = append(ids, srv.ID)
+	}
+	return ids
+}
+
+// TestPinServerMovesToFront 验证置顶把服务器移到库首：其余服务器保持相对顺序，
+// 且新置顶的仍在最前（最近置顶优先）；顺序随文件保存与恢复。
+func TestPinServerMovesToFront(t *testing.T) {
+	dir := t.TempDir()
+	s, _ := Load(dir)
+	s.AddServer(Server{ID: "a", Name: "A"})
+	s.AddServer(Server{ID: "b", Name: "B"})
+	s.AddServer(Server{ID: "c", Name: "C"})
+
+	if !s.PinServer("c") {
+		t.Fatal("置顶应成功")
+	}
+	if got := serverOrder(s); !slices.Equal(got, []string{"c", "a", "b"}) {
+		t.Errorf("置顶后顺序应为 c,a,b：%v", got)
+	}
+	if !s.PinServer("b") {
+		t.Fatal("再次置顶应成功")
+	}
+	if got := serverOrder(s); !slices.Equal(got, []string{"b", "c", "a"}) {
+		t.Errorf("最近置顶的应排在最前：%v", got)
+	}
+	if err := s.Save(); err != nil {
+		t.Fatal(err)
+	}
+
+	again, _ := Load(dir)
+	if got := serverOrder(again); !slices.Equal(got, []string{"b", "c", "a"}) {
+		t.Errorf("顺序应随文件恢复：%v", got)
+	}
+}
+
+// TestSetServerOrder 验证按 ID 序列重排服务器；非法序列被拒绝且不改动。
+func TestSetServerOrder(t *testing.T) {
+	s, _ := Load(t.TempDir())
+	s.AddServer(Server{ID: "a", Name: "A"})
+	s.AddServer(Server{ID: "b", Name: "B"})
+	s.AddServer(Server{ID: "c", Name: "C"})
+
+	if !s.SetServerOrder([]string{"c", "b", "a"}) {
+		t.Fatal("合法重排应成功")
+	}
+	if got := serverOrder(s); !slices.Equal(got, []string{"c", "b", "a"}) {
+		t.Errorf("重排后顺序应为 c,b,a：%v", got)
+	}
+	if s.SetServerOrder([]string{"a", "b"}) {
+		t.Error("数量不匹配应拒绝")
+	}
+	if s.SetServerOrder([]string{"a", "b", "x"}) {
+		t.Error("未知 ID 应拒绝")
+	}
+	if got := serverOrder(s); !slices.Equal(got, []string{"c", "b", "a"}) {
+		t.Errorf("失败的重排不应改变现有顺序：%v", got)
+	}
+}
+
+// TestServerRefCount 验证服务器引用计数：跨多个项目引用正确、删除服务器时清理干净。
+func TestServerRefCount(t *testing.T) {
+	s, _ := Load(t.TempDir())
+	srv := s.AddServer(Server{ID: "srv1", Name: "web"})
+
+	// 直接往文档里加两个项目（测试辅助，不走 UI Add）。
+	p1 := Project{ID: "p1", Name: "P1", Path: "/tmp/p1"}
+	p2 := Project{ID: "p2", Name: "P2", Path: "/tmp/p2"}
+	s.doc.Projects = append(s.doc.Projects, p1, p2)
+
+	// 空库不应有人引用。
+	if n := s.ServerRefCount(srv.ID); n != 0 {
+		t.Errorf("无引用时应为 0，得到 %d", n)
+	}
+	// p1 引用一次。
+	s.doc.Projects[0].Servers = []ProjectServer{{ServerID: srv.ID}}
+	if n := s.ServerRefCount(srv.ID); n != 1 {
+		t.Errorf("应被 1 个项目引用，得到 %d", n)
+	}
+	// p2 也引用一次，总数为 2。
+	s.doc.Projects[1].Servers = []ProjectServer{{ServerID: srv.ID}}
+	if n := s.ServerRefCount(srv.ID); n != 2 {
+		t.Errorf("应被 2 个项目引用，得到 %d", n)
+	}
+	// 删除服务器后引用一并清理。
+	s.RemoveServer(srv.ID)
+	if slices.ContainsFunc(s.doc.Projects[0].Servers, func(r ProjectServer) bool { return r.ServerID == srv.ID }) {
+		t.Error("删除服务器应清理 p1 的引用")
+	}
+	if slices.ContainsFunc(s.doc.Projects[1].Servers, func(r ProjectServer) bool { return r.ServerID == srv.ID }) {
+		t.Error("删除服务器应清理 p2 的引用")
+	}
+}
