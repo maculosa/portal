@@ -3,7 +3,6 @@ package shell
 import (
 	"fmt"
 	"path/filepath"
-	"runtime/debug"
 	"strings"
 
 	"github.com/egoist/mygo"
@@ -251,13 +250,14 @@ func (a *App) aboutSettingBody(c *ui.Context) {
 	})
 }
 
-// appVersion 返回构建版本：go install 的模块版本；本地开发构建回落为 dev。
+// appVersion 返回 mygo 打包注入的应用版本（与 Info.plist、mygo.json 的 version 一致）；
+// 本地开发未注入时回落为 "dev"。
 func appVersion() string {
-	info, ok := debug.ReadBuildInfo()
-	if !ok || info.Main.Version == "" || info.Main.Version == "(devel)" {
+	v := mygo.App.Version()
+	if v == "" {
 		return "dev"
 	}
-	return strings.TrimPrefix(info.Main.Version, "v")
+	return v
 }
 
 // nutstoreLabelWidth 是设置窗口右侧各行的行首标签宽度（坚果云那几行、关于页的「数据位置」），
