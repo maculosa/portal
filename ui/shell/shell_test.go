@@ -285,8 +285,8 @@ func TestWelcomeAddAndSelect(t *testing.T) {
 	app, s := testApp(t, config{picker: fakePicker{dir: projectDir}})
 	tt := ui.NewTester(app.View, 900, 640)
 
-	if !tt.HasText("还没有项目，添加一个本地项目开始吧") {
-		t.Fatalf("空库应显示欢迎页，当前文本：%q", tt.Texts())
+	if !tt.HasText("项目 · 服务器 · 账号资产管理工具") {
+		t.Fatalf("空库应显示引导页，当前文本：%q", tt.Texts())
 	}
 
 	if err := tt.Click("添加项目"); err != nil {

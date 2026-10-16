@@ -109,21 +109,61 @@ func (a *App) tabBar(c *ui.Context, id, current string) {
 	})
 }
 
-// welcome 构建欢迎页：空库时引导添加项目，已有项目时提示从左侧选择。
+// welcome 构建欢迎页：空库时展示引导介绍与功能卡片，已有项目时提示从左侧选择。
 func (a *App) welcome(c *ui.Context, r *ui.Route) {
 	t := c.Theme()
 	a.setPageTitle(r, "Portal")
-	ui.Column(c).Grow(1).Center().Gap(12).Children(func() {
-		ui.Text(c, "Portal").FontSize(28).Bold()
-		n := len(a.store.Projects())
-		if n == 0 {
-			ui.Text(c, "还没有项目，添加一个本地项目开始吧").TextColor(t.TextMuted)
+	n := len(a.store.Projects())
+	if n == 0 {
+		a.welcomeEmpty(c, t)
+		return
+	}
+	a.welcomeWithProjects(c, t, n)
+}
+
+// welcomeEmpty 构建空库引导页：Logo / 一句话定位 / 四张功能卡片 / CTA 行。
+func (a *App) welcomeEmpty(c *ui.Context, t *ui.Theme) {
+	ui.Column(c).Grow(1).Center().Padding(24).Gap(24).Children(func() {
+		// 顶部：应用名 + 一句话定位。
+		ui.Column(c).Gap(6).Center().Children(func() {
+			ui.Text(c, "Portal").FontSize(32).Bold()
+			ui.Text(c, "项目 · 服务器 · 账号资产管理工具").FontSize(13).TextColor(t.TextMuted)
+		})
+		// 中间：四张功能卡片，两行两列。
+		ui.Column(c).Gap(12).Children(func() {
+			ui.Row(c).Gap(12).Children(func() {
+				welcomeCard(c, t, folderIcon, "本地项目", "管理代码库、运行任务、查看 Git 历史")
+				welcomeCard(c, t, serverIcon, "远端服务器", "SSH 执行命令、一键部署到线上")
+			})
+			ui.Row(c).Gap(12).Children(func() {
+				welcomeCard(c, t, personIcon, "账号凭据", "集中管理域名与登录凭据，安全存钥匙串")
+				welcomeCard(c, t, backupIcon, "云端备份", "一键备份数据到坚果云，自动定时同步")
+			})
+		})
+		// 底部：主 CTA + 次要提示。
+		ui.Column(c).Gap(8).Center().Children(func() {
 			if ui.PrimaryButton(c, "添加项目").Clicked() {
 				a.AddProjectByPicker()
 			}
 			ui.Text(c, "也可以把 Finder 里的文件夹直接拖进窗口").FontSize(12).TextColor(t.TextMuted)
-			return
-		}
+		})
+	})
+}
+
+// welcomeCard 构建欢迎页里的一张功能卡片：图标 + 标题 + 描述。
+func welcomeCard(c *ui.Context, t *ui.Theme, icon *ui.SVG, title, desc string) {
+	ui.Column(c).Width(200).Gap(8).Padding(16).
+		Background(t.Surface).BorderWidth(1).BorderColor(t.Border).Children(func() {
+		ui.Icon(c, icon).FontSize(20).TextColor(t.Accent)
+		ui.Text(c, title).FontSize(14).Bold()
+		ui.Text(c, desc).FontSize(12).TextColor(t.TextMuted).Wrap()
+	})
+}
+
+// welcomeWithProjects 构建已有项目时的欢迎页提示。
+func (a *App) welcomeWithProjects(c *ui.Context, t *ui.Theme, n int) {
+	ui.Column(c).Grow(1).Center().Gap(12).Children(func() {
+		ui.Text(c, "Portal").FontSize(28).Bold()
 		ui.Textf(c, "共 %d 个项目，从左侧选择一个查看", n).TextColor(t.TextMuted)
 	})
 }
