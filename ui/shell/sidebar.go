@@ -51,6 +51,10 @@ func (a *App) projectSidebar(c *ui.Context) {
 
 		selected := a.sidebarSelection()
 		if ui.Sidebar(c, &selected, func() {
+			if len(a.store.Projects()) == 0 {
+				ui.Text(c, "还没有项目，点下方添加").FontSize(12).TextColor(t.TextMuted).Padding(4, 8)
+				return
+			}
 			pinned, groups := a.projectDisplay()
 			if len(pinned) == 0 && len(groups) == 0 {
 				ui.Text(c, "没有匹配的项目").FontSize(12).TextColor(t.TextMuted).Padding(4, 8)
