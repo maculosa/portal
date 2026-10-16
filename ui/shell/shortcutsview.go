@@ -37,7 +37,8 @@ func (a *App) shortcutGroupRows(c *ui.Context, group string) {
 	})
 }
 
-// shortcutRow 构建一行：动作名 + 键位按钮（点击进入录制）+ 重置（有自定义时才显示）。
+// shortcutRow 构建一行：动作名（左）+ 键位胶囊按钮（中，点击进入录制）
+// + 圆形重置图标（右，有自定义时才显示）。
 func (a *App) shortcutRow(c *ui.Context, act shortcutAction) {
 	t := c.Theme()
 	recording := a.shortcutRecord == act.id
@@ -46,13 +47,15 @@ func (a *App) shortcutRow(c *ui.Context, act shortcutAction) {
 	ui.Row(c).Gap(10).AlignItems(ui.Center).Children(func() {
 		ui.Text(c, act.label).Width(shortcutLabelWidth).Shrink(0)
 
-		// 键位按钮：固定 Key，避免邻帧布局变化让点击身份漂移（既有教训）。
+		// 键位按钮：胶囊样式（背景 + 圆角），录制中显示「按下组合键…」。
+		// 固定 Key，避免邻帧布局变化让点击身份漂移（既有教训）。
 		label := bindingLabel(mods, key)
 		hint := "快捷键：" + act.label
 		if recording {
 			label, hint = "按下组合键…", "正在录制"+act.label+"的快捷键，Esc 取消"
 		}
-		btn := ui.Button(c, label).Key("shortcut-" + act.id).Label(hint)
+		btn := ui.Button(c, label).Key("shortcut-" + act.id).Label(hint).
+			Padding(4, 14).Radius(6).Background(t.Surface)
 		if recording {
 			// 录制中：聚焦并接管按键（应用快捷键此时都被抑制，见 App.shortcut）。
 			btn.Focusable().Focus()
@@ -62,8 +65,12 @@ func (a *App) shortcutRow(c *ui.Context, act shortcutAction) {
 			a.shortcutRecord = act.id
 		}
 
+		// 重置：有自定义时才显示，用圆形图标按钮替代文字「重置」。
 		if a.customShortcut(act.id) {
-			if ui.Button(c, "重置").Label("重置" + act.label + "的快捷键").Clicked() {
+			if ui.ButtonBase(c).Key("reset-" + act.id).Label("重置" + act.label + "的快捷键").
+				Padding(6).Radius(999).Children(func() {
+				ui.Icon(c, resetIcon).FontSize(14).TextColor(t.TextMuted)
+			}).Clicked() {
 				a.resetShortcut(act.id)
 			}
 		}
@@ -73,8 +80,8 @@ func (a *App) shortcutRow(c *ui.Context, act shortcutAction) {
 	})
 }
 
-// shortcutHead 构建「快捷键」分类标题右侧的动作行：
-// 有自定义时给「全部恢复默认」，录制中给出提示。
+// shortcutHead 构建「快捷键」分类底部的动作区：
+// 有自定义时给「全部恢复默认」，录制中给出提示（行内也会显示「按 Esc 取消」）。
 func (a *App) shortcutHead(c *ui.Context) {
 	t := c.Theme()
 	if a.shortcutRecord != "" {

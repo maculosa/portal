@@ -163,7 +163,8 @@ func (a *App) settingsNav(c *ui.Context) {
 	}
 }
 
-// settingsSectionBody 构建右侧内容：分类名 + 说明 + 该分类的各小节。
+// settingsSectionBody 构建右侧内容：分类名 + 说明 + 该分类的各小节，
+// 底部是该分类的动作（如「全部恢复默认」），与微信设置的底部按钮位置一致。
 func (a *App) settingsSectionBody(c *ui.Context) {
 	t := c.Theme()
 	sec := a.settingsSectionOf(a.settingsSection)
@@ -171,14 +172,9 @@ func (a *App) settingsSectionBody(c *ui.Context) {
 		return
 	}
 	ui.Column(c).Gap(20).Children(func() {
-		ui.Row(c).Gap(12).AlignItems(ui.Center).Children(func() {
-			ui.Column(c).Gap(6).Grow(1).Children(func() {
-				ui.Text(c, sec.label).FontSize(18).Bold()
-				ui.Text(c, sec.hint).FontSize(12).TextColor(t.TextMuted)
-			})
-			if sec.action != nil {
-				sec.action(c)
-			}
+		ui.Column(c).Gap(6).Children(func() {
+			ui.Text(c, sec.label).FontSize(18).Bold()
+			ui.Text(c, sec.hint).FontSize(12).TextColor(t.TextMuted)
 		})
 		for _, sub := range sec.subs {
 			ui.Column(c).Gap(12).Children(func() {
@@ -190,6 +186,10 @@ func (a *App) settingsSectionBody(c *ui.Context) {
 				}
 				sub.body(c)
 			})
+		}
+		// 分类动作放在底部（如快捷键页的「全部恢复默认」）。
+		if sec.action != nil {
+			sec.action(c)
 		}
 	})
 }
@@ -265,7 +265,7 @@ func appVersion() string {
 const nutstoreLabelWidth = 64
 
 // nutstoreSettingRows 构建「坚果云备份」小节的控件：账号、应用密码、立即备份、
-// 每天自动备份与云端备份列表。行内布局（标签 + 控件同行）更紧凑。
+// 每天自动备份与云端备份列表。行内布局（标签 + 控件同行）。
 func (a *App) nutstoreSettingRows(c *ui.Context) {
 	ui.Row(c).Gap(10).AlignItems(ui.Center).Children(func() {
 		ui.Text(c, "账号").Width(nutstoreLabelWidth).Shrink(0)
@@ -515,7 +515,7 @@ func (a *App) removeOwner(name string) {
 	a.notifyInSettings("已移除归属：" + name)
 }
 
-// exportSettingRow 构建一项导出设置：标签、包含密码开关、导出按钮与条目数小字；
+// exportSettingRow 构建一项导出设置：标签（左）、包含密码开关与导出按钮（右）与条目数小字。
 // 条目数为 0 时按钮禁用并改显示空库提示。secrets 是这一行的会话级开关。
 func (a *App) exportSettingRow(c *ui.Context, kind exportKind, secrets *bool) {
 	t := c.Theme()
@@ -533,7 +533,7 @@ func (a *App) exportSettingRow(c *ui.Context, kind exportKind, secrets *bool) {
 	})
 }
 
-// appSettingRow 构建一项应用设置：标签、下拉（含「自动」）与当前生效说明。
+// appSettingRow 构建一项应用设置：标签（左）、下拉（右）与下方说明。
 // 下拉的显示值每帧由设置推导（设置是唯一来源），选择后立即落盘。
 func (a *App) appSettingRow(c *ui.Context, kind core.AppKind) {
 	label := kindAppLabel(kind)

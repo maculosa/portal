@@ -149,8 +149,9 @@ func TestCustomShortcutApplies(t *testing.T) {
 }
 
 // shortcutTestViewport 是驱动「快捷键」分类用的视口高度：这一分类有 8 个分组、
-// 26 行动作，默认窗口（600）下大部分行被滚动区裁掉，而裁掉的元素点不到（既有教训）。
-const shortcutTestViewport = 1500
+// 38 行动作，且「全部恢复默认」按钮在内容底部，默认窗口（600）下大部分行被滚动区裁掉，
+// 而裁掉的元素点不到（既有教训）。
+const shortcutTestViewport = 1700
 
 // TestShortcutSectionUI 验证设置页「快捷键」分类：列出全部动作与当前键位，
 // 录制 / 取消 / 冲突提示 / 重置 / 全部恢复默认。

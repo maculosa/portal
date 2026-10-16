@@ -25,6 +25,7 @@ var (
 	backupIcon   = mustIcon("backup")   // 设置分类：备份与导出（归档箱）
 	keyboardIcon = mustIcon("keyboard") // 设置分类：快捷键（键盘）
 	aboutIcon    = mustIcon("about")    // 设置分类：关于 Portal（信息圈）
+	resetIcon    = mustIcon("reset")    // 快捷键行：恢复该项默认键位
 )
 
 // mustIcon 读取并解析嵌入的图标资源。

@@ -14,7 +14,7 @@ func TestIconAssets(t *testing.T) {
 	referenced := map[string]*ui.SVG{
 		"folder": folderIcon, "server": serverIcon, "person": personIcon, "gear": gearIcon,
 		"prefs": prefsIcon, "owners": ownersIcon, "backup": backupIcon, "about": aboutIcon,
-		"keyboard": keyboardIcon,
+		"keyboard": keyboardIcon, "reset": resetIcon,
 	}
 	for name, ic := range referenced {
 		if ic == nil {
