@@ -26,7 +26,7 @@ var navModules = []navModule{
 	{id: moduleProjects, label: "项目", icon: folderIcon},
 	{id: moduleServers, label: "服务器", icon: serverIcon},
 	{id: moduleAccounts, label: "账号", icon: personIcon},
-	{id: moduleSettings, label: "设置", icon: gearIcon},
+	// {id: moduleSettings, label: "设置", icon: gearIcon},
 }
 
 // moduleOf 返回路由所属的模块；不属于任何模块（欢迎页、设置弹窗背后、未知路径）时返回空串。

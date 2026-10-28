@@ -234,7 +234,7 @@ func outputPanel(c *ui.Context, run *execRun, label string) {
 // outputHintPanel 渲染输出面板的空态提示。
 func outputHintPanel(c *ui.Context, hint string) {
 	t := c.Theme()
-	ui.Column(c).Grow(1).Padding(8).Radius(8).Border(1, t.Border).Children(func() {
+	ui.Column(c).Grow(1).Padding(8).Radius(t.Radius).Border(1, t.Border).Children(func() {
 		ui.Text(c, hint).FontSize(12).TextColor(t.TextMuted)
 	})
 }
@@ -242,7 +242,7 @@ func outputHintPanel(c *ui.Context, hint string) {
 // outputTextPanel 渲染输出面板的正文：等宽、逐行、跟随末尾。
 func outputTextPanel(c *ui.Context, list *ui.ListState, lines []string, label string) {
 	t := c.Theme()
-	ui.Column(c).Grow(1).Padding(8).Radius(8).Border(1, t.Border).Children(func() {
+	ui.Column(c).Grow(1).Padding(8).Radius(t.Radius).Border(1, t.Border).Children(func() {
 		ui.List(c, list, len(lines), func(i int) {
 			ui.Text(c, lines[i]).Font("monospace").FontSize(12).SingleLine().Padding(1, 6)
 		}).Grow(1).Label(label)

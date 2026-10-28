@@ -150,6 +150,15 @@ func (f *fakeSecrets) Get(ref string) (string, error) {
 	return password, nil
 }
 
+// Has 报告 ref 对应的密码是否存在（不读取值）。
+func (f *fakeSecrets) Has(ref string) bool {
+	if f.unsupported {
+		return false
+	}
+	_, ok := f.items[ref]
+	return ok
+}
+
 // Delete 记录一次删除；不存在的项是空操作（幂等）。
 func (f *fakeSecrets) Delete(ref string) error {
 	if f.unsupported {
@@ -257,7 +266,11 @@ func testAppDir(t *testing.T, dir string, cfg config) (*App, *store.Store) {
 	if cfg.nutstore == nil {
 		cfg.nutstore = &fakeNutstore{} // 单元测试里不发真实网络请求
 	}
-	return newApp(s, cfg), s
+	app := newApp(s, cfg)
+	// 无头环境出帧不按真实时钟推进，路由过场动画会一直「进行中」并吞掉紧随的点击；
+	// 测试里关掉过场（生产窗口保留滑入 / 淡入）。
+	app.router.Transition = ui.TransitionNone
+	return app, s
 }
 
 // openSettingsSection 切到设置窗口左侧的某个分类（点击该分类项）。

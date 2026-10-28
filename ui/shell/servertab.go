@@ -131,7 +131,7 @@ func remoteRowIndex(refs []store.ProjectServer, serverID string) int {
 func (a *App) remoteCandidates(c *ui.Context, p *store.Project, s *remoteState) {
 	t := c.Theme()
 	cands := a.unreferencedServers(p)
-	ui.Column(c).Gap(4).Padding(8).Radius(8).Border(1, t.Border).Children(func() {
+	ui.Column(c).Gap(4).Padding(8).Radius(t.Radius).Border(1, t.Border).Children(func() {
 		if len(cands) == 0 {
 			ui.Text(c, "全局库里没有更多可引用的服务器").FontSize(12).TextColor(t.TextMuted)
 			if ui.Button(c, "去新建服务器").Clicked() {
@@ -197,9 +197,9 @@ func (a *App) deployBlock(c *ui.Context, p *store.Project, s *remoteState, srv *
 		} else if ui.PrimaryButton(c, a.withKey(actServerDeploy, "一键部署")).Label("一键部署").Clicked() {
 			a.startDeploy(p.ID, srv.ID)
 		}
-		toggle := "参数 ▾"
+		toggle := "参数 ▼"
 		if s.showDeploy {
-			toggle = "参数 ▴"
+			toggle = "参数 ▲"
 		}
 		// 前一个按钮在运行 / 空闲之间切换，用 Key 固定参数按钮的身份，避免丢点击。
 		if ui.Button(c, toggle).Label("部署参数").Key("deploy-toggle").Clicked() {
@@ -235,7 +235,7 @@ func (a *App) deployParams(c *ui.Context, p *store.Project, s *remoteState, srv 
 	}
 	ref := &p.Servers[i]
 	s.syncExcludesDraft(srv.ID, ref)
-	ui.Column(c).Padding(10).Radius(8).Border(1, c.Theme().Border).Children(func() {
+	ui.Column(c).Padding(10).Radius(c.Theme().Radius).Border(1, c.Theme().Border).Children(func() {
 		ui.Form(c, func() {
 			// 注意：Field 的内容列是垂直布局，TextInput 必须用 FillWidth 撑宽；
 			// 用 Grow(1) 会在垂直方向生效，输入框宽度塌陷为 0 而不可见。

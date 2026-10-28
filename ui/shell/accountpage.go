@@ -205,7 +205,7 @@ func refRowIndex(refs []store.ProjectAccount, accountID string) int {
 func (a *App) accountCandidates(c *ui.Context, p *store.Project, s *accountState) {
 	t := c.Theme()
 	cands := a.unreferencedAccounts(p)
-	ui.Column(c).Gap(4).Padding(8).Radius(8).Border(1, t.Border).Children(func() {
+	ui.Column(c).Gap(4).Padding(8).Radius(t.Radius).Border(1, t.Border).Children(func() {
 		if len(cands) == 0 {
 			ui.Text(c, "全局账号库里没有更多可引用的账号").FontSize(12).TextColor(t.TextMuted)
 			return
@@ -397,9 +397,11 @@ func (a *App) accountCredentialsBlock(c *ui.Context, acc store.Account) {
 					c.WriteClipboard(cred.Account)
 					a.notify("「" + acc.Name + "」" + name + "的账号已复制到剪贴板")
 				}
+				// 复制密码：钥匙串可用、引用非空且密码已存在时启用。
+				ref := cred.SecretRefName()
 				if ui.Button(c, "复制密码").Label("复制密码 " + name).
-					Disabled(!a.secrets.Available()).Clicked() {
-					a.copySecret(c, cred.SecretRefName(), accountCredentialWhat(acc.Name, cred.Account, i))
+					Disabled(!a.secrets.Available() || ref == "" || !a.secrets.Has(ref)).Clicked() {
+					a.copySecret(c, ref, accountCredentialWhat(acc.Name, cred.Account, i))
 				}
 			})
 		}

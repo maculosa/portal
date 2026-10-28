@@ -162,12 +162,12 @@ func (a *App) serverSidebar(c *ui.Context) {
 				return
 			}
 			for _, srv := range pinned {
-				a.serverSidebarCard(c, srv, selected == serverRoute(srv.ID))
+				a.serverSidebarCard(c, srv, serverPageSelected(selected, srv.ID))
 			}
 			for _, g := range groups {
 				ui.SidebarSection(c, g.title, nil, func() {
 					for _, srv := range g.servers {
-						a.serverSidebarCard(c, srv, selected == serverRoute(srv.ID))
+						a.serverSidebarCard(c, srv, serverPageSelected(selected, srv.ID))
 					}
 				})
 			}
@@ -260,7 +260,8 @@ func (a *App) serverSidebarCard(c *ui.Context, srv store.Server, chosen bool) {
 	item.Wrap().GapY(4)
 	item.Children(func() {
 		ui.Row(c).WidthPercent(100).Gap(6).AlignItems(ui.Center).Children(func() {
-			if host := strings.TrimSpace(srv.Host); host != "" {
+			// 名称与 IP 相同时第二行不再重复主机名，只留状态，省出一行信息位。
+			if host := strings.TrimSpace(srv.Host); host != "" && host != strings.TrimSpace(srv.Name) {
 				sidebarSubtext(chosen, ui.Text(c, host).FontSize(11).SingleLine().Shrink(0), t.TextMuted)
 			}
 			status := serverStatusName(srv.Status)

@@ -16,8 +16,36 @@ import (
 // serverNewRoute 是「新建服务器」的路由路径（与 /s/{id} 共用处理分支）。
 const serverNewRoute = "/s/new"
 
-// serverRoute 返回全局服务器页的路由路径。
+// 服务器页页签：状态驱动（页签状态存在 App 内存里、按服务器 ID 记），
+// 点击页签原地换内容、不走路由过场；切换服务器再回来仍落在原页签。
+const (
+	serverTabDetail = "detail" // 详情：连接 / 凭据 / 归属 / 配置 / 备注
+	serverTabPanels = "panels" // 管理面板：面板卡片单独成页，明细页不再被卡片撑长
+)
+
+// serverRoute 返回全局服务器页的路由路径（两个页签共用同一路由）。
 func serverRoute(id string) string { return "/s/" + id }
+
+// serverPageSelected 报告 path 是否落在某台服务器页，供侧栏高亮。
+func serverPageSelected(path, id string) bool {
+	return path == serverRoute(id)
+}
+
+// serverTabFor 返回指定服务器页当前停留的页签（默认「详情」）。
+func (a *App) serverTabFor(id string) string {
+	if tab, ok := a.serverTab[id]; ok {
+		return tab
+	}
+	return serverTabDetail
+}
+
+// setServerTab 记录指定服务器页停留的页签：页签切换只改这份状态，不推路由。
+func (a *App) setServerTab(id, tab string) {
+	if a.serverTab == nil {
+		a.serverTab = map[string]string{}
+	}
+	a.serverTab[id] = tab
+}
 
 // serverDraft 是全局服务器页的表单草稿。
 // 端口与密码保持字符串便于输入：端口保存时解析，密码只在内存里、随「保存」写入钥匙串。
@@ -147,46 +175,76 @@ func normalizeAddr(url string) string {
 	return "http://" + url
 }
 
-// serverPage 构建全局服务器页（/s/{id} 与 /s/new）：
-// 页头（名称、整机动作与状态徽章）、连接 / 凭据 / 管理面板 / 备注四个分区、
-// 底部动作区与危险区。
+// serverPage 构建全局服务器页（/s/{id} 与 /s/new，详情 / 管理面板两个页签）：
+// 常驻顶区（页头、状态徽章、页签栏）+ 当前页签的滚动内容 + 常驻底部动作条；
+// 删除服务器放在动作条最左，与右侧的保存 / 取消同条但分区。
 func (a *App) serverPage(c *ui.Context, r *ui.Route, id string) {
 	draft := a.serverDraftFor(id)
 	if draft == nil {
 		a.missingServer(c, r)
 		return
 	}
+	tab := a.serverTabFor(id) // 页签状态在 App 内存里，切换不推路由
 	creating := id == "new"
 	a.serverShortcuts(c, id, creating)
-	if creating {
-		a.setPageTitle(r, "新建服务器")
-	} else if srv, ok := a.store.ServerByID(id); ok {
-		a.setPageTitle(r, srv.Name)
+	title := "新建服务器"
+	if !creating {
+		if srv, ok := a.store.ServerByID(id); ok {
+			title = srv.Name
+		}
 	}
-	ui.Scroll(c).Grow(1).Padding(20, 28, 24).Gap(16).Children(func() {
-		a.serverHeader(c, draft, creating)
-		if !creating {
-			a.serverBadges(c, draft)
-		}
-		ui.Divider(c)
-		a.serverForm(c, draft)
-		ui.Divider(c)
-		a.serverCredential(c, draft)
-		ui.Divider(c)
-		a.serverAsset(c, draft)
-		ui.Divider(c)
-		a.serverSpec(c, draft)
-		ui.Divider(c)
-		a.serverPanels(c, draft)
-		ui.Divider(c)
-		a.serverNotes(c, draft)
-		ui.Divider(c)
+	if tab == serverTabPanels {
+		title += " · 管理面板"
+	}
+	a.setPageTitle(r, title)
+	// 页面分三部分：常驻顶区、当前页签的滚动内容、常驻底部动作条。
+	// 页签栏不随内容滚走，长表单滚到中部也能直接切页签；
+	// 「保存 / 取消」不随内容滚走：长表单改完顶部字段也能直接落盘。
+	// 顶区与滚动区各自限宽居中且同宽（FillWidth + 同一 MaxWidth），页头与表单左缘对齐；
+	// 滚动区铺满窗宽，滚动条贴窗口右缘，宽窗口下留白变成均匀的页边距。
+	ui.Column(c).Grow(1).MinHeight(0).Children(func() {
+		ui.Column(c).FillWidth().Shrink(0).AlignItems(ui.Center).Padding(20, 28, 0).Children(func() {
+			ui.Column(c).FillWidth().MaxWidth(pageWidth).Gap(12).Children(func() {
+				a.serverHeader(c, draft, creating)
+				if !creating {
+					a.serverBadges(c, draft)
+				}
+				a.serverTabBar(c, id, tab)
+			})
+		})
+		ui.Scroll(c).Grow(1).FillWidth().Padding(16, 28, 20).Children(func() {
+			ui.Column(c).FillWidth().AlignItems(ui.Center).Children(func() {
+				ui.Column(c).FillWidth().MaxWidth(pageWidth).Gap(20).Children(func() {
+					if tab == serverTabPanels {
+						a.serverPanels(c, draft)
+					} else {
+						a.serverForm(c, draft)
+						a.serverCredential(c, draft)
+						a.serverAsset(c, draft)
+						a.serverSpec(c, draft)
+						a.serverNotes(c, draft)
+					}
+				})
+			})
+		})
 		a.serverActions(c, draft, creating)
-		if !creating {
-			ui.Divider(c)
-			a.serverDanger(c, draft)
-		}
 	})
+}
+
+// serverTabBar 构建服务器页的页签栏：详情 / 管理面板。
+// 点击只改页签状态、原地换内容，不推路由——页签切换不该有整页过场动画。
+func (a *App) serverTabBar(c *ui.Context, id, tab string) {
+	index := 0
+	if tab == serverTabPanels {
+		index = 1
+	}
+	if ui.Tabs(c, &index, "详情", "管理面板").Label("服务器页签").Changed() {
+		if index == 1 {
+			a.setServerTab(id, serverTabPanels)
+		} else {
+			a.setServerTab(id, serverTabDetail)
+		}
+	}
 }
 
 // serverShortcuts 处理全局服务器模块的键盘快捷键：
@@ -258,7 +316,21 @@ func (a *App) serverHeader(c *ui.Context, d *serverDraft, creating bool) {
 	})
 }
 
-// serverForm 构建「连接」分区：名称、IP、端口与用户、远端目录；
+// 控件宽度梯度：全页输入框宽度只取这几档，档位统一后表单右轮廓不再参差，
+// 读者也不会把宽度差异误读成重要性差异。
+const (
+	widthXS  float32 = 80  // 配置数字
+	widthS   float32 = 120 // 端口
+	widthM   float32 = 160 // 到期时间、面板账号
+	widthL   float32 = 220 // 下拉、建议输入、用户、密码、操作系统、面板显示名
+	widthXL  float32 = 360 // 名称、IP、远端目录、面板地址，也是连接区控件槽宽
+	widthXXL float32 = 480 // 标签、备注
+)
+
+// pageWidth 是明细内容列的限宽（滚动区另有左右 28 内边距）：超过它的窗宽只增加页边距。
+const pageWidth float32 = 880
+
+// serverForm 构建「连接」分区：名称、IP、端口、用户与远端目录；
 // 每行一个字段，说明写进紧随控件的小字，不再塞进占位符。
 func (a *App) serverForm(c *ui.Context, d *serverDraft) {
 	t := c.Theme()
@@ -266,28 +338,35 @@ func (a *App) serverForm(c *ui.Context, d *serverDraft) {
 	ui.Form(c, func() {
 		ui.Field(c, "名称", func() {
 			ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
-				ui.TextInput(c, &d.Name).Placeholder("如「生产 web 1」").Label("服务器名称").Width(360)
+				ui.TextInput(c, &d.Name).Placeholder("如「生产 web 1」").Label("服务器名称").Width(widthXL)
 				fieldHint(c, "留空保存时以 IP 为名")
 			})
 		})
 		ui.Field(c, "IP", func() {
 			ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
-				ui.TextInput(c, &d.Host).Placeholder("~/.ssh/config 别名或 user@host").Label("服务器 IP").Width(300)
+				ui.TextInput(c, &d.Host).Placeholder("~/.ssh/config 别名或 user@host").Label("服务器 IP").Width(widthXL)
 				fieldHint(c, "支持 ~/.ssh/config 别名")
 			})
 		})
 		ui.Field(c, "端口", func() {
 			ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
-				ui.TextInput(c, &d.Port).Placeholder("22").Label("服务器端口").Width(90)
+				formSlot(c, func() {
+					ui.TextInput(c, &d.Port).Placeholder("22").Label("服务器端口").Width(widthS)
+				})
 				fieldHint(c, "留空用 ssh 默认")
-				ui.Text(c, "用户")
-				ui.TextInput(c, &d.User).Placeholder("deploy").Label("服务器用户").Width(170)
+			})
+		})
+		ui.Field(c, "用户", func() {
+			ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
+				formSlot(c, func() {
+					ui.TextInput(c, &d.User).Placeholder("deploy").Label("服务器用户").Width(widthM)
+				})
 				fieldHint(c, "留空用 IP 里的用户")
 			})
 		})
 		ui.Field(c, "远端目录", func() {
 			ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
-				ui.TextInput(c, &d.Dir).Placeholder("~/apps/portal").Label("远端目录").Font("monospace").Width(420)
+				ui.TextInput(c, &d.Dir).Placeholder("~/apps/portal").Label("远端目录").Font("monospace").Width(widthXL)
 				fieldHint(c, "留空用登录目录")
 			})
 		})
@@ -304,7 +383,8 @@ func (a *App) serverCredential(c *ui.Context, d *serverDraft) {
 	sectionHead(c, "凭据", hint, color)
 	ui.Form(c, func() {
 		ui.Field(c, "SSH 密码", func() {
-			ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
+			// 这一行带两个动作按钮，宽过控件槽，说明垫到行下而不是挤在右边。
+			ui.Column(c).Gap(4).AlignItems(ui.Start).Children(func() {
 				a.passwordRow(c, &d.SSHPassword, a.sshRefFor(d), sshSecretWhat)
 				fieldHint(c, "输入后随「保存」生效")
 			})
@@ -313,69 +393,82 @@ func (a *App) serverCredential(c *ui.Context, d *serverDraft) {
 }
 
 // serverAsset 构建「归属」分区：状态、所属公司、云厂商、地区与标签；
-// 状态与厂商从下拉里选，地区给输入建议但允许自由填写；改动都随「保存」生效。
+// 状态与公司从清单里选，厂商与地区给输入建议但允许自由填写；改动都随「保存」生效。
+// 四个短字段排成两行两列：省下的纵向高度让页面少滚一屏。
 func (a *App) serverAsset(c *ui.Context, d *serverDraft) {
 	t := c.Theme()
 	sectionHead(c, "归属", "所属公司、云厂商与地区，便于按来源区分", t.TextMuted)
 	ui.Form(c, func() {
-		ui.Field(c, "状态", func() {
-			ui.Select(c, &d.Status, serverStatusNames).Label("服务器状态").Width(160)
+		ui.Row(c).Gap(24).Children(func() {
+			ui.Field(c, "状态", func() {
+				ui.Select(c, &d.Status, serverStatusNames).Label("服务器状态").Width(widthL)
+			})
+			// 以下输入框不再单独命名：无障碍名由字段标签给出，
+			// 避免同名分组节点抢在输入框之前、点标签时落空。
+			ui.Field(c, "所属公司", func() {
+				// 取值来自设置页维护的归属清单；旧值不在清单时并入选项，不丢数据。
+				choice := ownerChoiceLabel(d.Company)
+				ui.Combobox(c, &choice, ownerOptions(a.store.Owners(), d.Company)).Width(widthL)
+				d.Company = ownerChoiceValue(choice) // 选中即同步进草稿；保存才生效
+			})
 		})
-		// 以下输入框不再单独命名：无障碍名由字段标签给出，
-		// 避免同名分组节点抢在输入框之前、点标签时落空。
-		ui.Field(c, "所属公司", func() {
-			// 取值来自设置页维护的归属清单；旧值不在清单时并入选项，不丢数据。
-			choice := ownerChoiceLabel(d.Company)
-			ui.Combobox(c, &choice, ownerOptions(a.store.Owners(), d.Company)).Width(240)
-			d.Company = ownerChoiceValue(choice) // 选中即同步进草稿；保存才生效
-		})
-		ui.Field(c, "云厂商", func() {
-			ui.Combobox(c, &d.Vendor, cloudVendors).Width(240)
-		})
-		ui.Field(c, "地区", func() {
-			ui.Autocomplete(c, &d.Region, commonRegions).
-				Placeholder("如「华东1（杭州）」").Width(240)
+		ui.Row(c).Gap(24).Children(func() {
+			// 厂商与地区同属「开放取值 + 建议」：都用建议输入框，空时显示灰色示例。
+			ui.Field(c, "云厂商", func() {
+				ui.Autocomplete(c, &d.Vendor, cloudVendors).
+					Placeholder("如「阿里云」").Width(widthL)
+			})
+			ui.Field(c, "地区", func() {
+				ui.Autocomplete(c, &d.Region, commonRegions).
+					Placeholder("如「华东1（杭州）」").Width(widthL)
+			})
 		})
 		ui.Field(c, "标签", func() {
-			ui.TokenField(c, &d.Tags, a.serverTagSuggestions()).Label("服务器标签").Width(480)
+			// TokenField 自身不支持占位文案与说明，用一列把提示垫在它下面。
+			ui.Column(c).Gap(2).AlignItems(ui.Start).Children(func() {
+				ui.TokenField(c, &d.Tags, a.serverTagSuggestions()).Label("服务器标签").Width(widthXXL)
+				fieldHint(c, "输入后回车添加，点标签上的 × 移除")
+			})
 		})
 	})
 }
 
 // serverSpec 构建「配置」分区：CPU / 内存 / 磁盘 / 带宽 / 操作系统 / 到期时间。
-// 每行一个字段（单位写在控件旁小字），都是宽松短文本（不校验数字），全部可空。
+// 四个数字字段两两成行、系统与到期时间共用一行（单位写在控件旁小字）；
+// 都是宽松短文本（不校验数字），全部可空。
 func (a *App) serverSpec(c *ui.Context, d *serverDraft) {
 	sectionHead(c, "配置", "规格与到期时间，留空即不记录", c.Theme().TextMuted)
+	// 第一列控件包进固定槽：数字框与操作系统宽度不同，
+	// 槽宽统一后第二列标签才能上下对齐成一条竖线。
+	const specSlotWidth = widthL + 30
+	specNumField := func(c *ui.Context, label string, value *string, example, unit string) {
+		ui.Field(c, label, func() {
+			ui.Column(c).Width(specSlotWidth).AlignItems(ui.Start).Children(func() {
+				ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
+					ui.TextInput(c, value).Placeholder(example).Width(widthXS)
+					fieldHint(c, unit)
+				})
+			})
+		})
+	}
 	ui.Form(c, func() {
-		ui.Field(c, "CPU", func() {
-			ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
-				ui.TextInput(c, &d.Spec.CPU).Placeholder("2").Width(70)
-				fieldHint(c, "核")
+		ui.Row(c).Gap(24).Children(func() {
+			specNumField(c, "CPU", &d.Spec.CPU, "2", "核")
+			specNumField(c, "内存", &d.Spec.Memory, "4", "GB")
+		})
+		ui.Row(c).Gap(24).Children(func() {
+			specNumField(c, "磁盘", &d.Spec.Disk, "80", "GB")
+			specNumField(c, "带宽", &d.Spec.Bandwidth, "5", "Mbps")
+		})
+		ui.Row(c).Gap(24).Children(func() {
+			ui.Field(c, "操作系统", func() {
+				ui.Column(c).Width(specSlotWidth).AlignItems(ui.Start).Children(func() {
+					ui.TextInput(c, &d.Spec.OS).Placeholder("CentOS 7.9").Width(widthL)
+				})
 			})
-		})
-		ui.Field(c, "内存", func() {
-			ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
-				ui.TextInput(c, &d.Spec.Memory).Placeholder("4").Width(70)
-				fieldHint(c, "GB")
+			ui.Field(c, "到期时间", func() {
+				ui.TextInput(c, &d.Spec.Expiry).Placeholder("2026-12-31").Width(widthM)
 			})
-		})
-		ui.Field(c, "磁盘", func() {
-			ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
-				ui.TextInput(c, &d.Spec.Disk).Placeholder("80").Width(70)
-				fieldHint(c, "GB")
-			})
-		})
-		ui.Field(c, "带宽", func() {
-			ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
-				ui.TextInput(c, &d.Spec.Bandwidth).Placeholder("5").Width(70)
-				fieldHint(c, "Mbps")
-			})
-		})
-		ui.Field(c, "操作系统", func() {
-			ui.TextInput(c, &d.Spec.OS).Placeholder("CentOS 7.9").Width(200)
-		})
-		ui.Field(c, "到期时间", func() {
-			ui.TextInput(c, &d.Spec.Expiry).Placeholder("2026-12-31").Width(140)
 		})
 	})
 }
@@ -395,25 +488,31 @@ func (a *App) serverPanels(c *ui.Context, d *serverDraft) {
 func (a *App) serverNotes(c *ui.Context, d *serverDraft) {
 	sectionHead(c, "备注", "", c.Theme().TextMuted)
 	ui.TextArea(c, &d.Notes).Placeholder("面板入口、到期时间、维护要点（支持 Markdown）").
-		Label("服务器备注").Font("monospace").Width(480).Height(140)
+		Label("服务器备注").Font("monospace").Width(widthXXL).Height(140)
 }
 
-// sectionHead 构建分区标题行：13px 半粗标题与紧随的灰色用途说明（hintColor 着色）；
+// sectionHead 构建分区标题行：14px 半粗标题与紧随的灰色用途说明（hintColor 着色）；
 // 说明为空时留出弹性空白，供右侧动作（如「＋ 添加面板」）靠右。
 func sectionHead(c *ui.Context, title, hint string, hintColor ui.Color) *ui.Element {
 	return ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
-		ui.Text(c, title).FontSize(13).FontWeight(600).Shrink(0)
+		ui.Text(c, title).FontSize(14).FontWeight(600).Shrink(0)
 		if hint == "" {
 			ui.Spacer(c)
 			return
 		}
-		ui.Text(c, hint).FontSize(11).TextColor(hintColor).SingleLine().Grow(1)
+		ui.Text(c, hint).FontSize(12).TextColor(hintColor).SingleLine().Grow(1)
 	})
 }
 
-// fieldHint 在控件旁追加一行 11px 灰色说明，紧随它描述的控件。
+// fieldHint 在控件旁追加一行 12px 灰色说明，紧随它描述的控件。
 func fieldHint(c *ui.Context, text string) {
-	ui.Text(c, text).FontSize(11).TextColor(c.Theme().TextMuted).SingleLine().Shrink(0)
+	ui.Text(c, text).FontSize(12).TextColor(c.Theme().TextMuted).SingleLine().Shrink(0)
+}
+
+// formSlot 把短控件包进 widthXL 的固定槽：提示列一律从槽后起算，
+// 宽控件行与窄控件行的提示因此对齐在同一条竖线上。
+func formSlot(c *ui.Context, control func()) {
+	ui.Column(c).Width(widthXL).AlignItems(ui.Start).Children(control)
 }
 
 // sshRefFor 返回草稿 SSH 密码的钥匙串引用名；新建服务器尚未落盘时返回空串。
@@ -433,16 +532,21 @@ func (a *App) panelRefFor(d *serverDraft, p panelDraft) string {
 }
 
 // passwordRow 构建一行密码编辑：输入框 + 复制密码 + 清除密码（清除前二次确认）。
-// ref 为空（新建尚未落盘）或钥匙串不可用时，复制与清除禁用。
+// ref 为空（新建尚未落盘）或钥匙串不可用或钥匙串里没有这一项时，复制与清除禁用。
 func (a *App) passwordRow(c *ui.Context, draft *string, ref, what string) {
-	ready := a.secrets.Available() && ref != ""
+	// 复制与清除只在钥匙串可用、引用非空且密码已存在时出现：
+	// 没有可复制的内容时不放失效按钮，行里只留输入框。
+	ready := a.secrets.Available() && ref != "" && a.secrets.Has(ref)
 	ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
 		ui.TextInput(c, draft).Password().Placeholder("输入新密码，留空不改").
-			Label("输入 " + what).Font("monospace").Width(240).Disabled(!a.secrets.Available())
-		if ui.Button(c, "复制密码").Label("复制 " + what).Disabled(!ready).Clicked() {
+			Label("输入 " + what).Font("monospace").Width(widthL).Disabled(!a.secrets.Available())
+		if !ready {
+			return
+		}
+		if ui.Button(c, "复制密码").Label("复制 " + what).Clicked() {
 			a.copySecret(c, ref, what)
 		}
-		if ui.Button(c, "清除密码").Label("清除 " + what).Disabled(!ready).Clicked() {
+		if ui.Button(c, "清除密码").Label("清除 " + what).Clicked() {
 			a.askConfirm("清除密码", "确定清除"+secretQuoted(what)+"吗？清除后需重新保存才能恢复。", "清除", func() {
 				a.clearSecret(ref, what)
 			})
@@ -465,7 +569,7 @@ func (a *App) panelCards(c *ui.Context, d *serverDraft) {
 	remove := -1
 	for i := range d.Panels {
 		p := &d.Panels[i]
-		ui.Column(c).Key(p.ID).Gap(8).Padding(10).Radius(8).Border(1, t.Border).Children(func() {
+		ui.Column(c).Key(p.ID).Gap(8).Padding(10).Radius(t.Radius).Border(1, t.Border).Children(func() {
 			a.panelSummary(c, d, p)
 			if !p.expanded {
 				return
@@ -489,14 +593,15 @@ func (a *App) panelCards(c *ui.Context, d *serverDraft) {
 func (a *App) panelSummary(c *ui.Context, d *serverDraft, p *panelDraft) {
 	t := c.Theme()
 	name := panelName(*p)
-	marker := "▸"
+	// ▶ / ▼ 在当前字体栈里能正常渲染成三角（▸ / ▾ 会退化成小点）。
+	marker := "▶"
 	toggle := "编辑"
 	if p.expanded {
-		marker, toggle = "▾", "收起"
+		marker, toggle = "▼", "收起"
 	}
 	ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
-		ui.Text(c, marker).FontSize(10).TextColor(t.TextMuted)
-		ui.Text(c, p.Kind).FontSize(12)
+		ui.Text(c, marker).FontSize(10).TextColor(t.TextMuted).Shrink(0)
+		ui.Text(c, p.Kind).FontSize(12).SingleLine().Shrink(0)
 		ui.Text(c, "·").FontSize(12).TextColor(t.TextMuted)
 		if url := strings.TrimSpace(p.URL); url == "" {
 			ui.Text(c, "未填地址").FontSize(12).TextColor(t.TextMuted).SingleLine()
@@ -510,19 +615,23 @@ func (a *App) panelSummary(c *ui.Context, d *serverDraft, p *panelDraft) {
 			ui.Text(c, "账号 "+account).FontSize(12).SingleLine()
 		}
 		ui.Spacer(c)
-		if ui.Button(c, "打开面板").Label("打开面板 " + name).
-			Disabled(strings.TrimSpace(p.URL) == "").Clicked() {
-			a.openIn(core.KindURL, normalizeAddr(p.URL))
+		// 动作按钮只在能用时出现：缺地址 / 缺账号 / 钥匙串没密码时不收进一排失效按钮。
+		if strings.TrimSpace(p.URL) != "" {
+			if ui.Button(c, "打开面板").Label("打开面板 " + name).Clicked() {
+				a.openIn(core.KindURL, normalizeAddr(p.URL))
+			}
 		}
-		if ui.Button(c, "复制账号").Label("复制账号 " + name).
-			Disabled(strings.TrimSpace(p.Account) == "").Clicked() {
-			c.WriteClipboard(p.Account)
-			a.notify(name + "的账号已复制到剪贴板")
+		if strings.TrimSpace(p.Account) != "" {
+			if ui.Button(c, "复制账号").Label("复制账号 " + name).Clicked() {
+				c.WriteClipboard(p.Account)
+				a.notify(name + "的账号已复制到剪贴板")
+			}
 		}
-		// 复制密码沿用密码行的可用性规则：钥匙串可用且服务器已落盘。
-		ready := a.secrets.Available() && a.panelRefFor(d, *p) != ""
-		if ui.Button(c, "复制密码").Label("复制密码 " + name).Disabled(!ready).Clicked() {
-			a.copySecret(c, a.panelRefFor(d, *p), panelSecretWhat(*p))
+		// 复制密码沿用密码行的可用性规则：钥匙串可用、服务器已落盘且密码已存在。
+		if ref := a.panelRefFor(d, *p); ref != "" && a.secrets.Available() && a.secrets.Has(ref) {
+			if ui.Button(c, "复制密码").Label("复制密码 " + name).Clicked() {
+				a.copySecret(c, ref, panelSecretWhat(*p))
+			}
 		}
 		if ui.Button(c, toggle).Label(toggle + " " + name).Clicked() {
 			p.expanded = !p.expanded
@@ -539,14 +648,14 @@ func (a *App) panelFields(c *ui.Context, d *serverDraft, p *panelDraft) {
 		})
 		ui.Field(c, "显示名", func() {
 			ui.TextInput(c, &p.Label).Placeholder("留空用类型默认名").
-				Label("面板显示名 " + name).Width(200)
+				Label("面板显示名 " + name).Width(widthL)
 		})
 		ui.Field(c, "地址", func() {
 			ui.TextInput(c, &p.URL).Placeholder("如 1.2.3.4:8888/abc").
-				Label("面板地址 " + name).Font("monospace").Width(360)
+				Label("面板地址 " + name).Font("monospace").Width(widthXL)
 		})
 		ui.Field(c, "账号", func() {
-			ui.TextInput(c, &p.Account).Placeholder("可空").Label("面板账号 " + name).Width(200)
+			ui.TextInput(c, &p.Account).Placeholder("可空").Label("面板账号 " + name).Width(widthM)
 		})
 		ui.Field(c, "密码", func() {
 			a.passwordRow(c, &p.Password, a.panelRefFor(d, *p), panelSecretWhat(*p))
@@ -576,6 +685,10 @@ func (a *App) serverBadges(c *ui.Context, d *serverDraft) {
 	ui.Row(c).Gap(10).AlignItems(ui.Center).Children(func() {
 		a.connectionBadge(c, d.forID)
 		a.refsBadge(c, d)
+		// 连接串摘要：明细里最常被找的事实，放在页头一眼可见，不必逐行读表单。
+		if conn := serverConnString(d); conn != "" {
+			ui.Text(c, conn).Font("monospace").FontSize(12).TextColor(t.Text).SingleLine()
+		}
 		// 资产摘要（公司 · 厂商 · 地区）：都为空时不占位
 		if summary := serverAssetSummary(d); summary != "" {
 			ui.Text(c, summary).FontSize(12).TextColor(t.TextMuted).SingleLine()
@@ -584,6 +697,23 @@ func (a *App) serverBadges(c *ui.Context, d *serverDraft) {
 	if d.showRefs {
 		a.refsList(c, d.forID)
 	}
+}
+
+// serverConnString 组合页头的连接串摘要：user@host:port，
+// 用户与端口留空时对应段落省略；host 为空返回空串。
+func serverConnString(d *serverDraft) string {
+	host := strings.TrimSpace(d.Host)
+	if host == "" {
+		return ""
+	}
+	conn := host
+	if user := strings.TrimSpace(d.User); user != "" {
+		conn = user + "@" + host
+	}
+	if port, err := parsePort(d.Port); err == nil && port > 0 {
+		conn = fmt.Sprintf("%s:%d", conn, port)
+	}
+	return conn
 }
 
 // connectionBadge 构建连接状态徽章：未测试 / 正在测试 / 正常（含耗时）/ 失败（含原因）。
@@ -613,9 +743,9 @@ func (a *App) refsBadge(c *ui.Context, d *serverDraft) {
 		return
 	}
 	text := fmt.Sprintf("被 %d 个项目引用", refs)
-	marker := "▸"
+	marker := "▶"
 	if d.showRefs {
-		marker = "▾"
+		marker = "▼"
 	}
 	b := badgeButton(c, text, func() {
 		ui.Text(c, marker).FontSize(10).TextColor(t.TextMuted)
@@ -674,15 +804,20 @@ func remoteElapsedText(d time.Duration) string {
 	return elapsedText(d)
 }
 
-// serverActions 构建底部动作区：左侧未保存指示（草稿与已存数据不一致时出现），右侧保存与取消。
+// serverActions 构建常驻底部的动作条：左侧删除服务器（破坏性动作与保存流拉开距离），
+// 右侧未保存指示与保存 / 取消；顶部细分线铺满窗宽，把它与限宽居中的滚动内容分隔开。
 // 未保存指示是条件渲染，前后的按钮用 Key 固定身份，指示出现 / 消失不会让按钮「换 ID」而丢点击。
 func (a *App) serverActions(c *ui.Context, d *serverDraft, creating bool) {
 	t := c.Theme()
-	ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
-		if !creating && a.serverDraftDirty(d) {
-			ui.Text(c, "● 有未保存的更改").FontSize(12).TextColor(t.Danger)
+	ui.Row(c).FillWidth().Padding(12, 28).Gap(8).AlignItems(ui.Center).Shrink(0).
+		BorderWidth(1, 0, 0, 0).BorderColor(t.Border).Background(t.Background).Children(func() {
+		if !creating {
+			a.serverDanger(c, d)
 		}
 		ui.Spacer(c)
+		if !creating && a.serverDraftDirty(d) {
+			ui.Text(c, "● 有未保存的更改").FontSize(12).TextColor(t.Danger).Shrink(0)
+		}
 		if ui.PrimaryButton(c, a.withKey(actServerSave, "保存")).Label("保存").Key("server-save").Clicked() {
 			a.saveServer(d)
 		}
@@ -751,17 +886,14 @@ func samePanelDrafts(drafts []panelDraft, saved []store.Panel) bool {
 	return true
 }
 
-// serverDanger 构建危险区：删除服务器单独成行、与保存流隔离，
-// 右侧小字写明后果（引用数与钥匙串里的密码）。
+// serverDanger 构建动作条左侧的删除簇：删除按钮加紧随的后果小字
+// （引用数与钥匙串里的密码）；小字单行可截断，窄窗口不挤掉右侧的保存 / 取消。
 func (a *App) serverDanger(c *ui.Context, d *serverDraft) {
 	t := c.Theme()
-	ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
-		if ui.Button(c, "删除服务器").TextColor(t.Danger).Clicked() {
-			a.askRemoveServer(d.forID)
-		}
-		ui.Spacer(c)
-		ui.Text(c, a.removeServerHint(d.forID)).FontSize(11).TextColor(t.TextMuted).SingleLine()
-	})
+	if ui.Button(c, "删除服务器").TextColor(t.Danger).Shrink(0).Clicked() {
+		a.askRemoveServer(d.forID)
+	}
+	ui.Text(c, a.removeServerHint(d.forID)).FontSize(11).TextColor(t.TextMuted).SingleLine()
 }
 
 // removeServerHint 返回危险区右侧的后果说明：没有引用时只说明钥匙串。

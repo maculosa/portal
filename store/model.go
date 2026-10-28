@@ -238,6 +238,9 @@ type Settings struct {
 	// 如 "cmd+shift+c"；见 ui/shell/keymap.go）。只存与默认不同的项，
 	// 空表示全部使用默认键位。
 	Shortcuts map[string]string `json:"shortcuts,omitempty"`
+	// Onboarded 标记用户是否已完成首次使用引导；首次启动时为 false，
+	// 引导结束（完成或跳过）后置为 true，后续启动不再显示引导窗口。
+	Onboarded bool `json:"onboarded,omitempty"`
 }
 
 // Document 是 portal.json 的根结构。

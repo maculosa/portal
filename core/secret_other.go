@@ -17,5 +17,8 @@ func (k *keychain) Set(string, string) error { return ErrUnsupported }
 // Get 在不支持的平台上返回 ErrUnsupported。
 func (k *keychain) Get(string) (string, error) { return "", ErrUnsupported }
 
+// Has 在不支持的平台上返回 false。
+func (k *keychain) Has(string) bool { return false }
+
 // Delete 在不支持的平台上返回 ErrUnsupported。
 func (k *keychain) Delete(string) error { return ErrUnsupported }

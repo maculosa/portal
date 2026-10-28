@@ -453,14 +453,10 @@ func TestAccountCopyPasswordMissing(t *testing.T) {
 	app.router.Push(projectRoute(p.ID, tabNames[accountTabIndex]))
 	tt := ui.NewTester(app.View, 1100, 720)
 
-	if err := tt.Click("复制密码 admin"); err != nil {
-		t.Fatalf("点击复制密码：%v", err)
-	}
+	// 钥匙串里没有密码时按钮应禁用，点击不应写入剪贴板。
+	_ = tt.Click("复制密码 admin")
 	if tt.Clipboard() != "" {
 		t.Errorf("未找到时不应写剪贴板：%q", tt.Clipboard())
-	}
-	if !tt.HasText("钥匙串里没有 「前台」admin的密码，先在表单里保存一次") {
-		t.Errorf("应给出可读提示：%q", tt.Texts())
 	}
 }
 

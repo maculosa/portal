@@ -28,8 +28,10 @@ func main() {
 		}
 		// 设置页「关于 Portal」的「检查更新」按钮走内置更新的入口。
 		app.SetUpdateCheck(updater.CheckForUpdates)
+		// 首次启动时先弹引导窗口，主窗口暂不显示；引导结束后 OnClosed 回调负责显示主窗口。
+		needOnboard := app.NeedsOnboarding()
 		win := mygo.NewWindow(mygo.WindowOptions{
-			Title:     "Portal",
+			Title:     "",
 			Width:     1200,
 			Height:    800,
 			MinWidth:  960,
@@ -41,9 +43,13 @@ func main() {
 			TitleBarStyle: mygo.TitleBarHidden,
 			// 窗口展示 MyGo 自绘的原生界面，不加载网页。
 			Content: ui.View(app.View),
+			// 首次启动时主窗口先隐藏，等引导窗口关闭后再显示。
+			Hidden: needOnboard,
 		})
 		// 目录对话框需要父窗口，后台探测需要窗口回写。
 		app.SetWindow(win)
+		// 设置窗口是独立窗口：主窗口关闭时手动把关窗联动补上。
+		win.OnClosed(app.MainWindowClosed)
 		// 坚果云「每天自动备份」的检查循环（未开启时每次检查都会跳过）。
 		app.StartAutoBackup()
 		// 把 Finder 里的文件夹拖进窗口即添加为项目。
@@ -51,6 +57,11 @@ func main() {
 		mygo.App.SetMenu(app.Menu())
 		// 退出前把内存中的变更落盘。
 		mygo.App.OnQuit(app.Flush)
+		if needOnboard {
+			app.ShowOnboardWindow()
+		} else {
+			win.OnReadyToShow(func() { win.Show() })
+		}
 	})
 	if err := mygo.App.Run(); err != nil {
 		log.Fatal(err)

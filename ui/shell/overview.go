@@ -72,7 +72,7 @@ func (a *App) projectHeader(c *ui.Context, p *store.Project) {
 // missingBanner 构建路径失效的警示条，并提供从清单中移除的入口。
 func (a *App) missingBanner(c *ui.Context, p *store.Project) {
 	t := c.Theme()
-	ui.Row(c).Gap(12).AlignItems(ui.Center).Padding(10).Radius(8).Border(1, t.Danger).Children(func() {
+	ui.Row(c).Gap(12).AlignItems(ui.Center).Padding(10).Radius(t.Radius).Border(1, t.Danger).Children(func() {
 		ui.Text(c, "目录不存在，可能已被移动或删除").TextColor(t.Danger).Grow(1)
 		if ui.Button(c, "从清单中移除").TextColor(t.Danger).Clicked() {
 			a.askRemove(p)
@@ -83,7 +83,7 @@ func (a *App) missingBanner(c *ui.Context, p *store.Project) {
 // probeCard 构建探测卡片：路径有效性、git 状态、技术栈与刷新按钮。
 func (a *App) probeCard(c *ui.Context, id string, info core.Info, found, probing bool) {
 	t := c.Theme()
-	ui.Column(c).Gap(6).Padding(12).Radius(8).Border(1, t.Border).Children(func() {
+	ui.Column(c).Gap(6).Padding(12).Radius(t.Radius).Border(1, t.Border).Children(func() {
 		ui.Row(c).Gap(12).AlignItems(ui.Center).Children(func() {
 			ui.Text(c, "项目状态").Bold()
 			if probing {

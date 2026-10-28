@@ -108,7 +108,7 @@ func (a *App) docDetailPane(c *ui.Context, p *store.Project, s *docsState) {
 		}
 		a.docToolbar(c, p, s)
 		if s.conflict {
-			ui.Row(c).Gap(10).AlignItems(ui.Center).Padding(8).Radius(8).Border(1, t.Warning).Children(func() {
+			ui.Row(c).Gap(10).AlignItems(ui.Center).Padding(8).Radius(t.Radius).Border(1, t.Warning).Children(func() {
 				ui.Text(c, "磁盘上的文件已被外部修改，暂未保存").
 					FontSize(12).TextColor(t.Warning).Grow(1)
 				if ui.Button(c, "覆盖").Clicked() {

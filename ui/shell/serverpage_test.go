@@ -11,11 +11,22 @@ import (
 	"portal/store"
 )
 
-// serverView 打开全局服务器页并返回无窗口测试器。
-// 视口高度放大到一屏容纳整页（含展开的面板字段），使底部动作区与危险区可直接点击；
+// serverView 打开全局服务器页「详情」页签并返回无窗口测试器。
+// 页签状态按服务器记在 App 内存里：这里显式置回详情，避免上一个用例停在管理面板。
+// 视口高度放大到一屏容纳整页，使底部动作条可直接点击；
 // 生产里长页是滚动可达的，视觉验收另按设计文档执行。
 func serverView(t *testing.T, app *App, id string) *ui.Tester {
 	t.Helper()
+	app.setServerTab(id, serverTabDetail)
+	app.router.Push(serverRoute(id))
+	return ui.NewTester(app.View, 1100, 1600)
+}
+
+// serverPanelsView 打开全局服务器页的「管理面板」页签并返回无窗口测试器。
+// 页签不走路由：先把页签状态置到管理面板，再按服务器页路由开页。
+func serverPanelsView(t *testing.T, app *App, id string) *ui.Tester {
+	t.Helper()
+	app.setServerTab(id, serverTabPanels)
 	app.router.Push(serverRoute(id))
 	return ui.NewTester(app.View, 1100, 1600)
 }
@@ -119,16 +130,56 @@ func TestServerPageSectionsAndHints(t *testing.T) {
 		"凭据", "密码保存在 macOS 钥匙串", "输入后随「保存」生效",
 		"归属", "所属公司、云厂商与地区", "状态", "服务器状态", "所属公司", "云厂商", "地区", "服务器标签",
 		"配置", "规格与到期时间", "CPU", "内存", "磁盘", "带宽", "操作系统", "到期时间",
-		"管理面板", "＋ 添加面板", "备注",
+		"备注",
 		"删除服务器", "会清理钥匙串里的密码",
 	} {
 		if !tt.HasText(want) {
 			t.Errorf("应显示 %q：%q", want, tt.Texts())
 		}
 	}
+	// 管理面板已独立成页签：详情页只剩页签入口，卡片与添加按钮在面板页签里
+	if tt.HasText("＋ 添加面板") {
+		t.Errorf("详情页签不应显示添加面板按钮：%q", tt.Texts())
+	}
+	tp := serverPanelsView(t, app, srv.ID)
+	for _, want := range []string{"管理面板", "＋ 添加面板"} {
+		if !tp.HasText(want) {
+			t.Errorf("管理面板页签应显示 %q：%q", want, tp.Texts())
+		}
+	}
 	// 原「目标」不再出现
 	if tt.HasText("目标") {
 		t.Errorf("不应再有「目标」文案：%q", tt.Texts())
+	}
+}
+
+// TestServerPageTabSwitch 验证页签栏切换路由：详情 ↔ 管理面板，状态落在 URL 里。
+func TestServerPageTabSwitch(t *testing.T) {
+	app, s := testApp(t, config{})
+	srv := s.AddServer(store.Server{Name: "生产", Host: "dev-box"})
+	tt := serverView(t, app, srv.ID)
+	if err := tt.Click("管理面板"); err != nil {
+		t.Fatalf("切到管理面板页签：%v", err)
+	}
+	// 页签原地切换、不推路由：路由保持服务器页不变，只有页签状态与内容变。
+	if got := app.router.Path(); got != serverRoute(srv.ID) {
+		t.Errorf("切页签后路由应保持 %q，得到 %q", serverRoute(srv.ID), got)
+	}
+	if got := app.serverTabFor(srv.ID); got != serverTabPanels {
+		t.Errorf("页签状态应为管理面板，得到 %q", got)
+	}
+	if !tt.HasText("＋ 添加面板") {
+		t.Fatalf("管理面板页签应显示添加面板按钮：%q", tt.Texts())
+	}
+	// 同一测试器里直接切回（不走路由过场，紧随的点击不会被吞）
+	if err := tt.Click("详情"); err != nil {
+		t.Fatalf("切回详情页签：%v", err)
+	}
+	if got := app.serverTabFor(srv.ID); got != serverTabDetail {
+		t.Errorf("页签状态应落回详情，得到 %q", got)
+	}
+	if tt.HasText("＋ 添加面板") {
+		t.Errorf("详情页签不应显示添加面板按钮：%q", tt.Texts())
 	}
 }
 
@@ -229,14 +280,11 @@ func TestServerPageAssetEditing(t *testing.T) {
 		t.Fatalf("所属公司草稿不符：%q", got)
 	}
 
-	// 云厂商与状态：从下拉里选（点开列表后点选）
+	// 云厂商与状态：厂商是建议输入框直接键入，状态从下拉里选
 	if err := tt.Click("云厂商"); err != nil {
 		t.Fatalf("聚焦云厂商：%v", err)
 	}
-	tt.Key(0, ui.KeyDown)
-	if err := tt.Click("腾讯云"); err != nil {
-		t.Fatalf("选择云厂商：%v", err)
-	}
+	tt.Type("腾讯云")
 	if err := tt.Click("服务器状态"); err != nil {
 		t.Fatalf("打开状态下拉：%v", err)
 	}
@@ -440,22 +488,25 @@ func TestServerPageDirtyIndicator(t *testing.T) {
 		t.Errorf("取消后草稿应恢复已存值 %q，得到 %q", saved.Name, got)
 	}
 
-	// 改面板触发
-	if err := tt.Click("编辑 宝塔面板"); err != nil {
+	// 改面板触发（管理面板是独立页签；无头环境里切路由后的过场动画会吞掉紧随的点击，
+	// 所以每个页签阶段用独立测试器——草稿是应用级状态，跨测试器共享）
+	tp := serverPanelsView(t, app, sid)
+	if err := tp.Click("编辑 宝塔面板"); err != nil {
 		t.Fatalf("展开面板：%v", err)
 	}
-	if err := tt.Click("面板账号 宝塔面板"); err != nil {
+	if err := tp.Click("面板账号 宝塔面板"); err != nil {
 		t.Fatalf("聚焦账号：%v", err)
 	}
-	tt.Type("x")
-	if !tt.HasText("有未保存的更改") {
-		t.Fatalf("改面板后应显示未保存指示：%q", tt.Texts())
+	tp.Type("x")
+	if !tp.HasText("有未保存的更改") {
+		t.Fatalf("改面板后应显示未保存指示：%q", tp.Texts())
 	}
-	if err := tt.Click("取消"); err != nil {
+	if err := tp.Click("取消"); err != nil {
 		t.Fatalf("点击取消：%v", err)
 	}
 
-	// 填密码触发，保存后随密码草稿清空而消失
+	// 填密码触发（详情页签），保存后随密码草稿清空而消失
+	tt = serverView(t, app, sid)
 	if err := tt.Click("输入 SSH 密码"); err != nil {
 		t.Fatalf("聚焦密码：%v", err)
 	}
@@ -673,17 +724,18 @@ func TestServerPageSecretRow(t *testing.T) {
 	}
 }
 
-// TestServerPageCopyMissingSecret 验证钥匙串里没有密码时复制给出可读提示。
+// TestServerPageCopyMissingSecret 验证钥匙串里没有密码时「复制密码」按钮禁用。
 func TestServerPageCopyMissingSecret(t *testing.T) {
 	app, s := testApp(t, config{secrets: &fakeSecrets{}})
 	srv := s.AddServer(store.Server{Name: "生产", Host: "dev-box"})
 	tt := serverView(t, app, srv.ID)
 
-	if err := tt.Click("复制 SSH 密码"); err != nil {
-		t.Fatalf("点击复制：%v", err)
+	// 钥匙串里没有密码时复制 / 清除收起：按钮不出现，剪贴板也不变。
+	if _, ok := tt.Find("复制 SSH 密码"); ok {
+		t.Errorf("钥匙串没有密码时不应显示「复制密码」：%q", tt.Texts())
 	}
-	if !tt.HasText("钥匙串里没有 SSH 密码，先在表单里保存一次") {
-		t.Errorf("应给出未保存提示：%q", tt.Texts())
+	if _, ok := tt.Find("清除 SSH 密码"); ok {
+		t.Errorf("钥匙串没有密码时不应显示「清除密码」：%q", tt.Texts())
 	}
 	if tt.Clipboard() != "" {
 		t.Errorf("未找到时不应写入剪贴板：%q", tt.Clipboard())
@@ -692,8 +744,11 @@ func TestServerPageCopyMissingSecret(t *testing.T) {
 
 // TestServerPageCopySecretError 验证读取钥匙串失败（如授权被拒）时提示原因。
 func TestServerPageCopySecretError(t *testing.T) {
-	app, s := testApp(t, config{secrets: &fakeSecrets{err: errors.New("用户拒绝了钥匙串访问")}})
+	secrets := &fakeSecrets{err: errors.New("用户拒绝了钥匙串访问")}
+	app, s := testApp(t, config{secrets: secrets})
 	srv := s.AddServer(store.Server{Name: "生产", Host: "dev-box"})
+	// 预置密码到钥匙串，让 Has 返回 true，按钮可点击。
+	secrets.seed(store.SSHSecretRef(srv.ID), "ssh-pwd")
 	tt := serverView(t, app, srv.ID)
 
 	if err := tt.Click("复制 SSH 密码"); err != nil {
@@ -711,7 +766,7 @@ func TestServerPagePanelCard(t *testing.T) {
 	app, s := testApp(t, config{secrets: secrets, opener: opener})
 	srv := s.AddServer(store.Server{Name: "生产", Host: "dev-box"})
 	sid := srv.ID
-	tt := serverView(t, app, sid)
+	tt := serverPanelsView(t, app, sid)
 
 	if err := tt.Click("＋ 添加面板"); err != nil {
 		t.Fatalf("添加面板：%v", err)
@@ -720,9 +775,9 @@ func TestServerPagePanelCard(t *testing.T) {
 	if len(d.Panels) != 1 {
 		t.Fatalf("应有 1 张面板卡片：%+v", d.Panels)
 	}
-	// 地址为空时「打开面板」不可用：点击不产生打开调用
-	if err := tt.Click("打开面板 宝塔面板"); err != nil {
-		t.Fatalf("打开面板：%v", err)
+	// 地址为空时「打开面板」收起：按钮不出现，也不产生打开调用
+	if _, ok := tt.Find("打开面板 宝塔面板"); ok {
+		t.Fatalf("地址为空时不应显示「打开面板」：%q", tt.Texts())
 	}
 	if len(opener.calls) != 0 {
 		t.Fatalf("地址为空时不应打开，得到 %q", opener.calls)
@@ -781,7 +836,7 @@ func TestServerPagePanelSummary(t *testing.T) {
 		{ID: "p1", Kind: store.PanelKindBT, URL: "https://1.2.3.4:8888/abc", Account: "admin"},
 		{ID: "p2", Kind: store.PanelKind1Panel},
 	}})
-	tt := serverView(t, app, srv.ID)
+	tt := serverPanelsView(t, app, srv.ID)
 
 	for _, want := range []string{"宝塔", "https://1.2.3.4:8888/abc", "账号 admin", "1Panel", "未填地址", "未填账号"} {
 		if !tt.HasText(want) {
@@ -799,7 +854,7 @@ func TestServerPagePanelExpandCollapse(t *testing.T) {
 	srv := s.AddServer(store.Server{Name: "生产", Host: "dev-box", Panels: []store.Panel{
 		{ID: "p1", Kind: store.PanelKindBT, URL: "http://a", Account: "admin"},
 	}})
-	tt := serverView(t, app, srv.ID)
+	tt := serverPanelsView(t, app, srv.ID)
 
 	if err := tt.Click("编辑 宝塔面板"); err != nil {
 		t.Fatalf("展开面板：%v", err)
@@ -828,7 +883,7 @@ func TestServerPagePanelEditPersists(t *testing.T) {
 	srv := s.AddServer(store.Server{Name: "生产", Host: "dev-box", Panels: []store.Panel{
 		{ID: "p1", Kind: store.PanelKindBT, URL: "http://a", Account: "admin"},
 	}})
-	tt := serverView(t, app, srv.ID)
+	tt := serverPanelsView(t, app, srv.ID)
 
 	if err := tt.Click("编辑 宝塔面板"); err != nil {
 		t.Fatalf("展开面板：%v", err)
@@ -854,7 +909,7 @@ func TestServerPagePanelCopyPassword(t *testing.T) {
 		{ID: "p1", Kind: store.PanelKindBT, URL: "http://a", Account: "admin"},
 	}})
 	secrets.seed(store.PanelSecretRef(srv.ID, "p1"), "panel-pwd")
-	tt := serverView(t, app, srv.ID)
+	tt := serverPanelsView(t, app, srv.ID)
 
 	if err := tt.Click("复制密码 宝塔面板"); err != nil {
 		t.Fatalf("复制密码：%v", err)
@@ -866,34 +921,33 @@ func TestServerPagePanelCopyPassword(t *testing.T) {
 		t.Errorf("应提示复制成功：%q", tt.Texts())
 	}
 
-	// 钥匙串里没有：可读提示，不写剪贴板
+	// 钥匙串里没有：按钮禁用，点击不应写入剪贴板
 	app2, s2 := testApp(t, config{secrets: &fakeSecrets{}})
 	srv2 := s2.AddServer(store.Server{Name: "生产", Host: "dev-box", Panels: []store.Panel{
 		{ID: "p1", Kind: store.PanelKindBT},
 	}})
-	tt2 := serverView(t, app2, srv2.ID)
-	if err := tt2.Click("复制密码 宝塔面板"); err != nil {
-		t.Fatalf("复制密码：%v", err)
-	}
-	if !tt2.HasText("钥匙串里没有 宝塔面板的密码，先在表单里保存一次") {
-		t.Errorf("应提示未保存过：%q", tt2.Texts())
+	tt2 := serverPanelsView(t, app2, srv2.ID)
+	// 钥匙串里没有：按钮收起，剪贴板不变
+	if _, ok := tt2.Find("复制密码 宝塔面板"); ok {
+		t.Errorf("钥匙串没有密码时不应显示「复制密码」：%q", tt2.Texts())
 	}
 	if tt2.Clipboard() != "" {
 		t.Errorf("未找到时不应写剪贴板：%q", tt2.Clipboard())
 	}
 }
 
-// TestServerPagePanelCopyPasswordDisabledOnCreate 验证新建服务器尚未落盘时，摘要行的复制密码不可用。
+// TestServerPagePanelCopyPasswordDisabledOnCreate 验证新建服务器尚未落盘时，摘要行不出现复制密码。
 func TestServerPagePanelCopyPasswordDisabledOnCreate(t *testing.T) {
 	secrets := &fakeSecrets{}
 	app, _ := testApp(t, config{secrets: secrets})
-	tt := serverView(t, app, "new")
+	tt := serverPanelsView(t, app, "new")
 
 	if err := tt.Click("＋ 添加面板"); err != nil {
 		t.Fatalf("添加面板：%v", err)
 	}
-	if err := tt.Click("复制密码 宝塔面板"); err != nil {
-		t.Fatalf("点击复制密码：%v", err)
+	// 尚未落盘没有钥匙串引用：复制密码收起，也不读写钥匙串
+	if _, ok := tt.Find("复制密码 宝塔面板"); ok {
+		t.Fatalf("新建未落盘时不应显示「复制密码」：%q", tt.Texts())
 	}
 	if len(secrets.sets)+len(secrets.deletes) != 0 {
 		t.Errorf("新建时不应读写钥匙串：%q %q", secrets.sets, secrets.deletes)
@@ -906,7 +960,7 @@ func TestServerPageCopyPanelAccount(t *testing.T) {
 	srv := s.AddServer(store.Server{Name: "生产", Host: "dev-box", Panels: []store.Panel{
 		{ID: "p1", Kind: store.PanelKindBT, Label: "宝塔", URL: "http://a", Account: "admin"},
 	}})
-	tt := serverView(t, app, srv.ID)
+	tt := serverPanelsView(t, app, srv.ID)
 
 	if err := tt.Click("复制账号 宝塔"); err != nil {
 		t.Fatalf("点击复制账号：%v", err)
@@ -948,12 +1002,12 @@ func TestServerPageSecretsUnsupported(t *testing.T) {
 	if !tt.HasText("当前平台不支持系统钥匙串，密码请用系统工具管理") {
 		t.Fatalf("应说明平台限制：%q", tt.Texts())
 	}
-	// 复制 / 清除禁用：点击不产生调用
-	if err := tt.Click("复制 SSH 密码"); err != nil {
-		t.Fatalf("点击复制：%v", err)
+	// 复制 / 清除收起：不支持钥匙串时不放失效按钮
+	if _, ok := tt.Find("复制 SSH 密码"); ok {
+		t.Fatalf("不支持钥匙串时不应显示「复制密码」：%q", tt.Texts())
 	}
-	if err := tt.Click("清除 SSH 密码"); err != nil {
-		t.Fatalf("点击清除：%v", err)
+	if _, ok := tt.Find("清除 SSH 密码"); ok {
+		t.Fatalf("不支持钥匙串时不应显示「清除密码」：%q", tt.Texts())
 	}
 	if len(secrets.sets)+len(secrets.deletes) != 0 {
 		t.Errorf("不支持时不应调用钥匙串：%q %q", secrets.sets, secrets.deletes)

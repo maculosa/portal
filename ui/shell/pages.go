@@ -1,7 +1,11 @@
 package shell
 
 import (
+	"sort"
+
 	"github.com/egoist/mygo/ui"
+
+	"portal/store"
 )
 
 // View 构建窗口界面：可拖拽的顶部窗口条（隐藏标题栏时） + 模块图标栏 + 模块侧栏 + 当前页面。
@@ -22,7 +26,7 @@ func (a *App) View(c *ui.Context) {
 					case r.Match("/p/{id}"):
 						a.projectPage(c, r, r.Param("id"), tabNames[0])
 					case r.Match("/s/{id}"):
-						a.serverPage(c, r, r.Param("id")) // 含 /s/new：id 为 "new" 时是新建
+						a.serverPage(c, r, r.Param("id")) // 含 /s/new：id 为 "new" 时是新建；页签状态在 App 内存里
 					case r.Match("/accounts/{id}"):
 						a.accountLibPage(c, r, r.Param("id")) // 含 /accounts/new：id 为 "new" 时是新建
 					default:
@@ -126,8 +130,8 @@ func (a *App) welcomeEmpty(c *ui.Context, t *ui.Theme) {
 	ui.Column(c).Grow(1).Center().Padding(24).Gap(24).Children(func() {
 		// 顶部：应用名 + 一句话定位。
 		ui.Column(c).Gap(6).Center().Children(func() {
-			ui.Text(c, "Portal").FontSize(32).Bold()
-			ui.Text(c, "项目 · 服务器 · 账号资产管理工具").FontSize(13).TextColor(t.TextMuted)
+			ui.Text(c, "Portal").FontSize(24).Bold()
+			ui.Text(c, "项目 · 服务器 · 账号资产管理工具").FontSize(14).TextColor(t.TextMuted)
 		})
 		// 中间：四张功能卡片，两行两列。
 		ui.Column(c).Gap(12).Children(func() {
@@ -152,7 +156,7 @@ func (a *App) welcomeEmpty(c *ui.Context, t *ui.Theme) {
 
 // welcomeCard 构建欢迎页里的一张功能卡片：图标 + 标题 + 描述。
 func welcomeCard(c *ui.Context, t *ui.Theme, icon *ui.SVG, title, desc string) {
-	ui.Column(c).Width(200).Gap(8).Padding(16).
+	ui.Column(c).Width(220).Gap(8).Padding(16).Radius(t.Radius).
 		Background(t.Surface).BorderWidth(1).BorderColor(t.Border).Children(func() {
 		ui.Icon(c, icon).FontSize(20).TextColor(t.Accent)
 		ui.Text(c, title).FontSize(14).Bold()
@@ -160,10 +164,50 @@ func welcomeCard(c *ui.Context, t *ui.Theme, icon *ui.SVG, title, desc string) {
 	})
 }
 
-// welcomeWithProjects 构建已有项目时的欢迎页提示。
+// welcomeWithProjects 构建已有项目时的欢迎页：标题 + 最近打开的项目快捷入口 + 提示。
 func (a *App) welcomeWithProjects(c *ui.Context, t *ui.Theme, n int) {
-	ui.Column(c).Grow(1).Center().Gap(12).Children(func() {
-		ui.Text(c, "Portal").FontSize(28).Bold()
-		ui.Textf(c, "共 %d 个项目，从左侧选择一个查看", n).TextColor(t.TextMuted)
+	ui.Column(c).Grow(1).Center().Gap(20).Padding(24).Children(func() {
+		ui.Column(c).Gap(6).Center().Children(func() {
+			ui.Text(c, "Portal").FontSize(24).Bold()
+			ui.Textf(c, "共 %d 个项目，从左侧选择一个查看", n).FontSize(13).TextColor(t.TextMuted)
+		})
+		a.recentProjects(c, t)
 	})
+}
+
+// recentProjects 构建最近打开的项目快捷入口（最多 5 个），点击直接跳转。
+func (a *App) recentProjects(c *ui.Context, t *ui.Theme) {
+	recent := a.recentProjectsList(5)
+	if len(recent) == 0 {
+		return
+	}
+	ui.Column(c).Gap(10).Center().Children(func() {
+		ui.Text(c, "最近打开").FontSize(12).TextColor(t.TextMuted)
+		ui.Column(c).Gap(6).Children(func() {
+			for _, p := range recent {
+				if ui.Button(c, p.Name).Label("打开项目 "+p.Name).
+					FillWidth().Padding(8, 12).Clicked() {
+					a.openProject(p.ID)
+				}
+			}
+		})
+	})
+}
+
+// recentProjectsList 返回最近打开的至多 max 个项目（按 LastOpenedAt 降序，跳过零值）。
+func (a *App) recentProjectsList(max int) []store.Project {
+	projects := a.store.Projects()
+	var opened []store.Project
+	for _, p := range projects {
+		if !p.LastOpenedAt.IsZero() {
+			opened = append(opened, p)
+		}
+	}
+	sort.Slice(opened, func(i, j int) bool {
+		return opened[i].LastOpenedAt.After(opened[j].LastOpenedAt)
+	})
+	if len(opened) > max {
+		opened = opened[:max]
+	}
+	return opened
 }

@@ -116,3 +116,28 @@ func TestKeychainErrorPropagates(t *testing.T) {
 		t.Error("退出码 51 不应映射为 ErrNoSecret")
 	}
 }
+
+// TestKeychainHasArgv 验证 Has 命令的参数（不带 -w，不读取密码值）。
+func TestKeychainHasArgv(t *testing.T) {
+	argsFile := filepath.Join(t.TempDir(), "args")
+	fake := writeFakeSecurity(t, fmt.Sprintf("printf '%%s\\n' \"$@\" > %q\n", argsFile))
+	k := &keychain{bin: fake}
+
+	if !k.Has("server:abc:ssh") {
+		t.Error("Has 应返回 true")
+	}
+	want := []string{"find-generic-password", "-s", "portal", "-a", "server:abc:ssh"}
+	if got := readLines(t, argsFile); !slices.Equal(got, want) {
+		t.Errorf("argv 为 %q，期望 %q", got, want)
+	}
+}
+
+// TestKeychainHasNotFound 验证项不存在时 Has 返回 false。
+func TestKeychainHasNotFound(t *testing.T) {
+	fake := writeFakeSecurity(t,
+		"echo 'security: SecKeychainSearchCopyNext: The specified item could not be found in the keychain.' 1>&2\nexit 44\n")
+	k := &keychain{bin: fake}
+	if k.Has("nope") {
+		t.Error("项不存在时 Has 应返回 false")
+	}
+}

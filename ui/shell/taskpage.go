@@ -96,7 +96,7 @@ func (a *App) taskRow(c *ui.Context, task store.Task, run *execRun) {
 // 探测失败（文件损坏等）时显示一行说明，不影响任务列表。
 func (a *App) suggestionCard(c *ui.Context, projectID string, s *tasksState) {
 	t := c.Theme()
-	ui.Column(c).Gap(4).Padding(10).Radius(8).Border(1, t.Border).Children(func() {
+	ui.Column(c).Gap(4).Padding(10).Radius(t.Radius).Border(1, t.Border).Children(func() {
 		ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
 			ui.Text(c, "建议（探测到）").FontSize(12).TextColor(t.TextMuted)
 			ui.Spacer(c)

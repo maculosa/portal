@@ -320,7 +320,7 @@ func (a *App) accountRefViews(accountID string) []accountRefView {
 func (a *App) accountRefCandidates(c *ui.Context, acc store.Account) {
 	t := c.Theme()
 	cands := a.projectsWithoutRef(acc.ID)
-	ui.Column(c).Gap(4).Padding(8).Radius(8).Border(1, t.Border).Children(func() {
+	ui.Column(c).Gap(4).Padding(8).Radius(t.Radius).Border(1, t.Border).Children(func() {
 		if len(a.store.Projects()) == 0 {
 			ui.Text(c, "还没有项目，先到「项目」模块添加").FontSize(12).TextColor(t.TextMuted)
 			return

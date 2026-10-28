@@ -14,9 +14,6 @@ import (
 // appAutoLabel 是设置页里「自动」选项的显示文本：按识别顺序取第一项。
 const appAutoLabel = "自动"
 
-// settingsWinTitle 是设置窗口的标题（显示在系统标题栏）。
-const settingsWinTitle = "设置"
-
 // settingsNavWidth 是设置窗口左侧分类列表的宽度（DIP）。
 const settingsNavWidth = 190
 
@@ -151,12 +148,22 @@ func (a *App) settingsNav(c *ui.Context) {
 	if a.settingsSectionOf(a.settingsSection) == nil {
 		a.settingsSection = sections[0].id // 首次打开落在第一个分类
 	}
-	ui.Sidebar(c, &a.settingsSection, func() {
+	sb := ui.Sidebar(c, &a.settingsSection, func() {
 		for _, sec := range sections {
 			// 文本是分类名；无障碍名加前缀，避免与右侧内容里的同名文字混淆。
 			ui.SidebarItem(c, sec.id, sec.icon, sec.label).Label("设置分类：" + sec.label)
 		}
+		// 首次引导：独立入口，点击直接打开引导窗口。
+		ui.SidebarItem(c, "onboard", aboutIcon, "首次引导").Label("设置分类：首次引导")
 	}).Width(settingsNavWidthFor(c)).BorderWidth(0, 1, 0, 0).BorderColor(c.Theme().Border).Label("设置分类")
+	// 点击「首次引导」时关闭设置窗口并打开引导窗口。
+	if sb.Changed() && a.settingsSection == "onboard" {
+		a.postMain(func() {
+			a.store.SetOnboarded()
+			_ = a.store.Save()
+			a.replayOnboard()
+		})
+	}
 	// 离开「快捷键」分类时结束录制：录制态会抑制全部快捷键，留着会让人莫名其妙。
 	if a.settingsSection != "keys" {
 		a.shortcutRecord = ""
@@ -380,10 +387,12 @@ const (
 
 // showSettingsWindow 创建并显示设置窗口（生产实现）。窗口是单例：打开期间再点入口
 // 只把它带到前台（见 openSettingsWindow）；关闭后引用由 OnClosed 清空。
-// 挂在主窗口之上（Parent），主窗口关闭时一并关闭。
+// 独立窗口、不挂 Parent：Cocoa 附着子窗口会随主窗口一起被拖动（用户直觉上设置窗
+// 不该跟着动）；被主窗口盖住时再点入口 / 快捷键会 Show+Focus 带回前台。
+// 主窗口关闭时的关窗联动见 MainWindowClosed。
 func (a *App) showSettingsWindow() {
 	w := mygo.NewWindow(mygo.WindowOptions{
-		Title:     settingsWinTitle,
+		Title:     "",
 		Width:     settingsWindowWidth,
 		Height:    settingsWindowHeight,
 		MinWidth:  620,
@@ -393,9 +402,7 @@ func (a *App) showSettingsWindow() {
 		TitleBarStyle: mygo.TitleBarHidden,
 		// 记住窗口上次的位置与大小（与主窗口一样按 StateKey 恢复）。
 		StateKey: "settings",
-		// 挂在主窗口之上，避免被主窗口盖住后找不到。
-		Parent:  a.win,
-		Content: ui.View(a.settingsView),
+		Content:  ui.View(a.settingsView),
 	})
 	a.settingsWin = w
 	a.settingsOpen = true
@@ -431,6 +438,13 @@ func (a *App) closeSettingsWindow() {
 		return
 	}
 	a.invalidate()
+}
+
+// MainWindowClosed 是主窗口的关闭回调（main 里 win.OnClosed 挂接）：设置窗口改成
+// 独立窗口后不再作为 Cocoa 子窗口随主窗口关闭，这里手动联动——否则关完主窗口
+// 应用只剩一个设置窗口悬着（macOS 关完全部窗口也不退出）。
+func (a *App) MainWindowClosed() {
+	a.closeSettingsWindow()
 }
 
 // ownerSettingRows 构建归属清单：条目 chip（× 移除）、输入框回车添加。

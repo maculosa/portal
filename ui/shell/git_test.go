@@ -419,7 +419,7 @@ func TestGitBranchFilterAndCollapse(t *testing.T) {
 	if _, ok := tt.Find("origin/feature-x"); ok {
 		t.Errorf("折叠后远程分支应隐藏：%q", tt.Texts())
 	}
-	if !tt.HasText("▸ 远程") {
+	if !tt.HasText("▶ 远程") {
 		t.Errorf("折叠后标题应带折叠指示：%q", tt.Texts())
 	}
 

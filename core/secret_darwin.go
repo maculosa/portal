@@ -46,6 +46,13 @@ func (k *keychain) Get(ref string) (string, error) {
 	return strings.TrimRight(string(out), "\r\n"), nil
 }
 
+// Has 见 SecretStore 接口说明：只用 find 查询元数据（不带 -w），不读取密码值，
+// 因此不会触发系统授权弹窗；项不存在时返回 false。
+func (k *keychain) Has(ref string) bool {
+	_, err := k.run("find-generic-password", "-s", keychainService, "-a", ref)
+	return err == nil
+}
+
 // Delete 见 SecretStore 接口说明。
 func (k *keychain) Delete(ref string) error {
 	if _, err := k.run("delete-generic-password", "-s", keychainService, "-a", ref); err != nil && !isNotFound(err) {

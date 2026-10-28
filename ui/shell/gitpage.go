@@ -114,9 +114,9 @@ func (a *App) gitBranches(c *ui.Context, id string, s *gitState) {
 // 行底色与列表背景一致，作为吸顶标题遮住滚动上来的分支行。
 func gitSectionHeader(c *ui.Context, s *gitState, title string) {
 	t := c.Theme()
-	arrow := "▾"
+	arrow := "▼"
 	if s.collapsedSections[title] {
-		arrow = "▸"
+		arrow = "▶"
 	}
 	// ButtonBase 默认内容居中，这里显式左对齐（标题靠左，纵向保持居中）。
 	item := ui.ButtonBase(c).FillWidth().Justify(ui.Start).AlignItems(ui.Center).
@@ -228,7 +228,7 @@ func (a *App) gitLogTable(c *ui.Context, id string, s *gitState) {
 // gitDetail 构建提交详情面板。
 func (a *App) gitDetail(c *ui.Context, s *gitState) {
 	t := c.Theme()
-	ui.Column(c).Height(detailHeight).Padding(12).Radius(8).Border(1, t.Border).Children(func() {
+	ui.Column(c).Height(detailHeight).Padding(12).Radius(t.Radius).Border(1, t.Border).Children(func() {
 		switch {
 		case s.selected == "":
 			ui.Text(c, "选择一条提交查看详情").TextColor(t.TextMuted)

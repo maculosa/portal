@@ -280,6 +280,16 @@ func (s *Store) SetAccountPaneWidth(width float32) {
 	s.doc.Settings.AccountPaneWidth = width
 }
 
+// SetOnboarded 标记用户已完成首次使用引导；引导窗口关闭时调用。
+func (s *Store) SetOnboarded() {
+	s.doc.Settings.Onboarded = true
+}
+
+// NeedsOnboarding 返回用户是否尚未完成首次使用引导。
+func (s *Store) NeedsOnboarding() bool {
+	return !s.doc.Settings.Onboarded
+}
+
 // Servers 返回全局服务器清单。切片为内部数据，调用方只读、不得修改。
 func (s *Store) Servers() []Server { return s.doc.Servers }
 

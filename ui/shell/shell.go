@@ -66,12 +66,14 @@ type App struct {
 
 	win         *mygo.Window // 主窗口引用，创建后由 SetWindow 回填
 	settingsWin *mygo.Window // 设置窗口引用；nil 表示未打开（关闭后清空）
+	onboardWin  *mygo.Window // 首次使用引导窗口引用；nil 表示未打开或已完成
 
 	openSettings windowOpener // 打开设置窗口：生产创建真实窗口，测试注入替换
 	updateCheck  func()       // 「检查更新」入口：main 传入 mygo 内置更新；nil 表示未接入
 
 	query           string                   // 项目侧栏搜索词
 	settingsOpen    bool                     // 设置窗口是否打开（图标栏「设置」点亮、快捷键打开）
+	onboardStep     int                      // 首次引导窗口当前步骤（0 起始）
 	serverQuery     string                   // 服务器侧栏搜索词
 	accountQuery    string                   // 账号模块侧栏搜索词
 	accountLib      accountLibState          // 「账号管理」模块的会话状态
@@ -113,6 +115,7 @@ type App struct {
 	keymapCache           map[string]keyBinding // 生效键位缓存；自定义改动后置 nil 重算
 	notes                 notesDraft            // 备注编辑状态
 	serverDraft           *serverDraft          // 全局服务器页的表单草稿；nil 表示按已存数据装载
+	serverTab             map[string]string     // 全局服务器页按服务器记的停留页签（详情 / 管理面板）；切页签不推路由
 	confirm               confirmFunc           // 二次确认（测试注入以避免弹出真实对话框）
 	fileSaver             fileSaver             // 导出文件的保存位置选择（测试注入以避免弹出真实对话框）
 
@@ -265,6 +268,12 @@ func (a *App) SetWindow(w *mygo.Window) {
 	a.rebindDialogWindows(w)
 }
 
+// NeedsOnboarding 返回用户是否尚未完成首次使用引导（main 据此决定是否弹出引导窗口）。
+func (a *App) NeedsOnboarding() bool { return a.store.NeedsOnboarding() }
+
+// ShowOnboardWindow 打开首次使用引导窗口（由 main 在启动期调用）。
+func (a *App) ShowOnboardWindow() { a.showOnboardWindow() }
+
 // SetUpdateCheck 注入「检查更新」入口（由 main 传入 mygo 内置更新的 CheckForUpdates）。
 // 未注入时（测试或未接入更新的构建）设置页的按钮禁用，避免调用未启用的插件。
 func (a *App) SetUpdateCheck(fn func()) { a.updateCheck = fn }
@@ -305,6 +314,7 @@ func (a *App) resetSession() {
 	a.stopAllDeploys()
 
 	a.serverDraft = nil
+	a.serverTab = nil
 	a.accountLib = accountLibState{}
 	a.notes = notesDraft{}
 	a.backup.list = nil
@@ -454,6 +464,9 @@ func (a *App) invalidate() {
 	}
 	if a.settingsWin != nil {
 		a.settingsWin.Invalidate()
+	}
+	if a.onboardWin != nil {
+		a.onboardWin.Invalidate()
 	}
 }
 

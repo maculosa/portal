@@ -13,6 +13,8 @@ type SecretStore interface {
 	Set(ref, password string) error
 	// Get 返回 ref 对应的密码；没有这一项时返回 ErrNoSecret。
 	Get(ref string) (string, error)
+	// Has 报告 ref 对应的密码是否存在（不读取密码值，避免触发系统授权）。
+	Has(ref string) bool
 	// Delete 删除 ref 对应的密码；项不存在时返回 nil（幂等）。
 	Delete(ref string) error
 }
