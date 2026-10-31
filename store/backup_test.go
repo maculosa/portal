@@ -29,7 +29,7 @@ func backupStore(t *testing.T) (*Store, string) {
 	return s, dir
 }
 
-// sampleSecrets 返回上面那批数据的钥匙串内容。
+// sampleSecrets 返回上面那批数据的钥匙串内容（v1 旧备份用）。
 func sampleSecrets() map[string]string {
 	return map[string]string{
 		SSHSecretRef("s1"):                   "ssh-pwd",
@@ -39,26 +39,43 @@ func sampleSecrets() map[string]string {
 	}
 }
 
-// TestBackupWithoutSecrets 验证不含密码的备份：信封字段与计数、
-// 完全不读钥匙串、document 里带数据、坚果云配置被置零。
-func TestBackupWithoutSecrets(t *testing.T) {
+// v1Backup 构造一份旧格式（version 1）备份：元数据 + 明文密码。
+// 备份 v2 不再写密码，这条路径只用于验证旧备份仍可恢复。
+func v1Backup(t *testing.T, src *Store, secrets map[string]string) []byte {
+	t.Helper()
+	doc := src.doc
+	doc.Settings = stripNutstoreSettings(doc.Settings)
+	raw, err := json.Marshal(doc)
+	if err != nil {
+		t.Fatalf("Marshal document: %v", err)
+	}
+	out := BackupDoc{
+		Format:         BackupFormat,
+		Version:        1,
+		CreatedAt:      time.Now(),
+		IncludeSecrets: len(secrets) > 0,
+		Document:       raw,
+		Secrets:        secrets,
+	}
+	data, err := json.MarshalIndent(out, "", "  ")
+	if err != nil {
+		t.Fatalf("Marshal backup: %v", err)
+	}
+	return append(data, '\n')
+}
+
+// TestBackupMetadataOnly 验证 v2 备份：只写元数据、不含明文密码、坚果云配置被置零。
+func TestBackupMetadataOnly(t *testing.T) {
 	s, _ := backupStore(t)
 	s.SetNutstoreAccount("me@example.com")
 	s.SetNutstoreAutoBackup(true)
 	s.MarkBackupAttempt(time.Now(), true)
 
-	read := false
-	res, err := s.Backup(false, func(string) (string, error) {
-		read = true
-		return "", nil
-	})
+	res, err := s.Backup()
 	if err != nil {
 		t.Fatalf("Backup: %v", err)
 	}
-	if read {
-		t.Error("不含密码时不应读取钥匙串")
-	}
-	if res.Projects != 0 || res.Servers != 1 || res.Accounts != 1 || res.MissingSecrets != 0 {
+	if res.Projects != 0 || res.Servers != 1 || res.Accounts != 1 {
 		t.Errorf("计数不符：%+v", res)
 	}
 	if !strings.HasSuffix(string(res.Data), "\n") {
@@ -69,14 +86,17 @@ func TestBackupWithoutSecrets(t *testing.T) {
 	if err := json.Unmarshal(res.Data, &doc); err != nil {
 		t.Fatalf("备份 JSON 解析失败：%v", err)
 	}
-	if doc.Format != BackupFormat || doc.Version != BackupVersion || doc.IncludeSecrets {
+	if doc.Format != BackupFormat || doc.Version != 2 || doc.IncludeSecrets {
 		t.Errorf("信封字段不符：%+v", doc)
+	}
+	if strings.Contains(string(res.Data), "ssh-pwd") || strings.Contains(string(res.Data), "cred-pwd") {
+		t.Error("备份文本里不应出现密码")
 	}
 	if doc.CreatedAt.IsZero() {
 		t.Error("备份应有生成时间")
 	}
 	if len(doc.Secrets) != 0 {
-		t.Errorf("不含密码时不应有 secrets：%v", doc.Secrets)
+		t.Errorf("备份不应有 secrets：%v", doc.Secrets)
 	}
 
 	var inner Document
@@ -93,46 +113,55 @@ func TestBackupWithoutSecrets(t *testing.T) {
 	}
 }
 
-// TestBackupWithSecrets 验证含密码的备份：secrets 表按引用名收录，缺失项计数。
-func TestBackupWithSecrets(t *testing.T) {
+// TestInspectBackup 验证恢复前预检：版本、时间、是否含旧明文密码与各类错误。
+func TestInspectBackup(t *testing.T) {
 	s, _ := backupStore(t)
-	secrets := sampleSecrets()
-	delete(secrets, PanelSecretRef("s1", "p2")) // 少一项，应计入 missing
-	delete(secrets, Credential{ID: "c1"}.SecretRefName())
-
-	res, err := s.Backup(true, mapLookup(secrets))
+	fresh, err := s.Backup()
 	if err != nil {
 		t.Fatalf("Backup: %v", err)
 	}
-	if res.MissingSecrets != 2 {
-		t.Errorf("应有 2 项未读到，得到 %d", res.MissingSecrets)
+	info, err := InspectBackup(fresh.Data)
+	if err != nil {
+		t.Fatalf("InspectBackup: %v", err)
 	}
-	var doc BackupDoc
-	if err := json.Unmarshal(res.Data, &doc); err != nil {
-		t.Fatalf("备份 JSON 解析失败：%v", err)
+	if info.Version != 2 || info.HasPlaintextSecrets {
+		t.Errorf("新备份预检不符：%+v", info)
 	}
-	if !doc.IncludeSecrets {
-		t.Error("含密码时 includeSecrets 应为真")
+	if info.CreatedAt.IsZero() || info.Servers != 1 || info.Accounts != 1 {
+		t.Errorf("预检应带时间与条目数：%+v", info)
 	}
-	want := map[string]string{
-		SSHSecretRef("s1"):         "ssh-pwd",
-		PanelSecretRef("s1", "p1"): "panel-pwd",
+
+	legacy := v1Backup(t, s, map[string]string{SSHSecretRef("s1"): "ssh-pwd"})
+	info, err = InspectBackup(legacy)
+	if err != nil {
+		t.Fatalf("InspectBackup v1: %v", err)
 	}
-	if len(doc.Secrets) != len(want) {
-		t.Fatalf("secrets 条数应为 %d，得到 %v", len(want), doc.Secrets)
+	if info.Version != 1 || !info.HasPlaintextSecrets {
+		t.Errorf("旧备份应标记含明文密码：%+v", info)
 	}
-	for ref, pwd := range want {
-		if doc.Secrets[ref] != pwd {
-			t.Errorf("%s 应为 %q，得到 %q", ref, pwd, doc.Secrets[ref])
-		}
+
+	if _, err := InspectBackup([]byte("not json")); !errors.Is(err, ErrNotBackupFile) {
+		t.Errorf("非法 JSON 应报 ErrNotBackupFile，得到 %v", err)
+	}
+	if _, err := InspectBackup([]byte(`{"format":"other","version":2}`)); !errors.Is(err, ErrNotBackupFile) {
+		t.Errorf("别的 format 应报 ErrNotBackupFile，得到 %v", err)
+	}
+	newer := BackupDoc{Format: BackupFormat, Version: BackupVersion + 1, Document: json.RawMessage(`{"version":1}`)}
+	data, _ := json.Marshal(newer)
+	if _, err := InspectBackup(data); !errors.Is(err, ErrBackupTooNew) {
+		t.Errorf("更高的备份格式版本应报 ErrBackupTooNew，得到 %v", err)
+	}
+	newerDoc := BackupDoc{Format: BackupFormat, Version: BackupVersion, Document: json.RawMessage(`{"version":99}`)}
+	data, _ = json.Marshal(newerDoc)
+	if _, err := InspectBackup(data); !errors.Is(err, ErrBackupTooNew) {
+		t.Errorf("更高的数据结构版本应报 ErrBackupTooNew，得到 %v", err)
 	}
 }
 
-// TestRestoreReplacesData 验证恢复：数据被替换并落盘、当前数据先另存为 .bak、
-// 密码按引用名写回钥匙串。
+// TestRestoreReplacesData 验证恢复：数据被替换并落盘、当前数据先另存为 .bak。
 func TestRestoreReplacesData(t *testing.T) {
 	src, _ := backupStore(t)
-	backup, err := src.Backup(true, mapLookup(sampleSecrets()))
+	backup, err := src.Backup()
 	if err != nil {
 		t.Fatalf("Backup: %v", err)
 	}
@@ -145,22 +174,15 @@ func TestRestoreReplacesData(t *testing.T) {
 		t.Fatalf("Save: %v", err)
 	}
 
-	var written []string
-	res, err := dst.Restore(backup.Data, func(ref, pwd string) error {
-		written = append(written, ref+"="+pwd)
-		return nil
-	})
+	res, err := dst.Restore(backup.Data, nil)
 	if err != nil {
 		t.Fatalf("Restore: %v", err)
 	}
-	if res.Servers != 1 || res.Accounts != 1 || res.SecretCount != 4 || res.FailedSecrets != 0 {
+	if res.Servers != 1 || res.Accounts != 1 || res.SecretCount != 0 || res.FailedSecrets != 0 {
 		t.Errorf("恢复统计不符：%+v", res)
 	}
-	if res.BackupAt.IsZero() || !res.IncludeSecrets {
-		t.Errorf("应带备份时间与含密码标记：%+v", res)
-	}
-	if len(written) != 4 {
-		t.Errorf("应写回 4 条密码，得到 %v", written)
+	if res.BackupAt.IsZero() || res.IncludeSecrets {
+		t.Errorf("应带备份时间且不含明文：%+v", res)
 	}
 
 	// 数据真的换了：磁盘上的 portal.json 与备份一致。
@@ -190,7 +212,7 @@ func TestRestoreReplacesData(t *testing.T) {
 // TestRestoreKeepsNutstoreSettings 验证恢复不覆盖本机的坚果云配置。
 func TestRestoreKeepsNutstoreSettings(t *testing.T) {
 	src, _ := backupStore(t)
-	backup, err := src.Backup(false, nil)
+	backup, err := src.Backup()
 	if err != nil {
 		t.Fatalf("Backup: %v", err)
 	}
@@ -244,23 +266,47 @@ func TestRestoreRejectsForeignData(t *testing.T) {
 	}
 }
 
-// TestRestoreCountsFailedSecrets 验证写钥匙串失败只计数、不阻断恢复。
+// TestRestoreV1WritesSecrets 验证旧备份（v1）的明文密码逐条写回，并统计成功条数。
+func TestRestoreV1WritesSecrets(t *testing.T) {
+	src, _ := backupStore(t)
+	secrets := sampleSecrets()
+	data := v1Backup(t, src, secrets)
+
+	dst, _ := backupStore(t)
+	var written []string
+	res, err := dst.Restore(data, func(ref, pwd string) error {
+		written = append(written, ref+"="+pwd)
+		return nil
+	})
+	if err != nil {
+		t.Fatalf("Restore: %v", err)
+	}
+	if res.SecretCount != 4 || res.FailedSecrets != 0 || !res.IncludeSecrets {
+		t.Errorf("旧备份恢复统计不符：%+v", res)
+	}
+	if len(written) != 4 {
+		t.Errorf("应写回 4 条密码，得到 %v", written)
+	}
+	// 按引用名排序后写入，行为确定；account:* 排在 server:* 之前。
+	if len(written) > 0 && !strings.HasPrefix(written[0], "account:c1=") {
+		t.Errorf("写入顺序应按引用名排序：%v", written)
+	}
+}
+
+// TestRestoreCountsFailedSecrets 验证写回密码失败只计数、不阻断恢复。
 func TestRestoreCountsFailedSecrets(t *testing.T) {
 	src, _ := backupStore(t)
-	backup, err := src.Backup(true, mapLookup(sampleSecrets()))
-	if err != nil {
-		t.Fatalf("Backup: %v", err)
-	}
+	data := v1Backup(t, src, sampleSecrets())
 	dst, _ := backupStore(t)
 
-	res, err := dst.Restore(backup.Data, func(ref, pwd string) error {
+	res, err := dst.Restore(data, func(ref, pwd string) error {
 		if strings.HasSuffix(ref, ":ssh") {
 			return errors.New("keychain unavailable")
 		}
 		return nil
 	})
 	if err != nil {
-		t.Fatalf("写钥匙串失败不应阻断恢复：%v", err)
+		t.Fatalf("写密码失败不应阻断恢复：%v", err)
 	}
 	if res.FailedSecrets != 1 || res.SecretCount != 3 {
 		t.Errorf("应记录 1 条失败、3 条成功：%+v", res)
@@ -273,7 +319,7 @@ func TestRestoreCountsFailedSecrets(t *testing.T) {
 // TestBackupRoundTrip 验证备份与恢复的往返：恢复后的数据与备份来源一致。
 func TestBackupRoundTrip(t *testing.T) {
 	src, _ := backupStore(t)
-	backup, err := src.Backup(false, nil)
+	backup, err := src.Backup()
 	if err != nil {
 		t.Fatalf("Backup: %v", err)
 	}

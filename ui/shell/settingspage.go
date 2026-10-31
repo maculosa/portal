@@ -53,6 +53,16 @@ func (a *App) settingsSections() []settingsSection {
 			subs: []settingsSub{{body: a.ownerSettingBody}},
 		},
 		{
+			id: "vault", label: "密码库", icon: lockIcon,
+			hint: "密码只在本机以密文保存；解锁状态决定能否读取。",
+			subs: []settingsSub{
+				{title: "状态", body: a.vaultStatusBody},
+				{title: "主密码", body: a.vaultMasterBody},
+				{title: "闲置自动锁定", body: a.vaultAutoLockBody},
+				{title: "危险动作", body: a.vaultDangerBody},
+			},
+		},
+		{
 			id: "backup", label: "备份与导出", icon: backupIcon,
 			hint: "把数据带出去：导出为本地 JSON 文件，或整库备份到坚果云。",
 			subs: []settingsSub{
@@ -65,7 +75,8 @@ func (a *App) settingsSections() []settingsSection {
 				{
 					title: "坚果云备份（WebDAV）",
 					hint: "账号填坚果云注册邮箱；密码填在坚果云" +
-						"「账户信息 → 安全选项 → 第三方应用管理」里生成的应用密码（不是登录密码）。",
+						"「账户信息 → 安全选项 → 第三方应用管理」里生成的应用密码（不是登录密码）。" +
+						"备份由元数据与加密密码库两个文件组成，云端无法读取密码。",
 					body: a.nutstoreSettingBody,
 				},
 			},
@@ -78,7 +89,7 @@ func (a *App) settingsSections() []settingsSection {
 		},
 		{
 			id: "about", label: "关于 Portal", icon: aboutIcon,
-			hint: "版本、数据位置与本机统计。",
+			hint: "版本、数据位置、密码库位置与本机统计。",
 			subs: []settingsSub{{body: a.aboutSettingBody}},
 		},
 	}
@@ -98,8 +109,10 @@ func (a *App) settingsSectionOf(id string) *settingsSection {
 // settingsView 构建设置窗口：顶部窗口条（隐藏标题栏时）+ 左侧分类列表 + 右侧该分类的内容。
 // 窗口与主窗口一样隐藏标题栏、由界面自绘窗口条；Esc 关闭窗口；右侧内容区随窗口高度滚动。
 func (a *App) settingsView(c *ui.Context) {
-	// 录制快捷键时 Esc 归录制用（取消录制），不关窗口。
-	if a.shortcutRecord == "" && c.Shortcut(0, ui.KeyEscape) {
+	// 录制快捷键时 Esc 归录制用（取消录制），不关窗口；
+	// 解锁弹层打开时 Esc 交给弹层取消，同样不关窗口。
+	if a.shortcutRecord == "" && !a.vaultUnlockOpenFor(vaultOriginSettings) &&
+		c.Shortcut(0, ui.KeyEscape) {
 		a.closeSettingsWindow()
 	}
 	ui.Column(c).Fill().Children(func() {
@@ -111,6 +124,8 @@ func (a *App) settingsView(c *ui.Context) {
 			})
 		})
 	})
+	// 设置窗口里发起的敏感操作在锁定态会弹出解锁层（盖在内容之上）。
+	a.vaultUnlockModal(c, vaultOriginSettings)
 	// 设置里的动作（切换应用、增删归属、导出、备份、打开数据目录）产生的提示显示在本窗口。
 	a.flushSettingsPending(c)
 }
@@ -233,6 +248,7 @@ func (a *App) nutstoreSettingBody(c *ui.Context) {
 func (a *App) aboutSettingBody(c *ui.Context) {
 	t := c.Theme()
 	path := a.store.Path()
+	vaultPath := filepath.Join(a.store.Dir(), vaultFileName)
 	ui.Column(c).Gap(12).Children(func() {
 		a.aboutUpdateRows(c)
 		ui.Text(c, "本机的项目、服务器与账号资产管理工具；数据只存在本机，"+
@@ -245,6 +261,11 @@ func (a *App) aboutSettingBody(c *ui.Context) {
 			ui.Text(c, "数据位置").Width(nutstoreLabelWidth).Shrink(0)
 			ui.Text(c, path).FontSize(12).TextColor(t.TextMuted).SingleLine().Grow(1)
 		})
+		ui.Row(c).Gap(10).AlignItems(ui.Center).Children(func() {
+			ui.Text(c, "密码库").Width(nutstoreLabelWidth).Shrink(0)
+			ui.Text(c, vaultPath).FontSize(12).TextColor(t.TextMuted).SingleLine().Grow(1)
+		})
+		ui.Text(c, a.aboutVaultStateText()).FontSize(12).TextColor(t.TextMuted)
 		// 用 Row + Spacer 让按钮保持自然宽度（列布局里按钮会拉满整宽）。
 		ui.Row(c).Children(func() {
 			if ui.Button(c, "在访达中显示").Label("在访达中显示数据目录").Clicked() {
@@ -255,6 +276,20 @@ func (a *App) aboutSettingBody(c *ui.Context) {
 			ui.Spacer(c)
 		})
 	})
+}
+
+// aboutVaultStateText 返回关于页密码库一行的状态说明。
+func (a *App) aboutVaultStateText() string {
+	switch {
+	case a.vaultBroken != nil:
+		return "已创建，但文件无法读取；请从「备份与导出」恢复，或删除后重新创建。"
+	case a.vault == nil:
+		return "未创建，密码仍存系统钥匙串。"
+	case a.vault.Locked():
+		return "已锁定，密码以密文保存。"
+	default:
+		return "已解锁，密码以密文保存。"
+	}
 }
 
 // appVersion 返回 mygo 打包注入的应用版本（与 Info.plist、mygo.json 的 version 一致）；
@@ -274,6 +309,7 @@ const nutstoreLabelWidth = 64
 // nutstoreSettingRows 构建「坚果云备份」小节的控件：账号、应用密码、立即备份、
 // 每天自动备份与云端备份列表。行内布局（标签 + 控件同行）。
 func (a *App) nutstoreSettingRows(c *ui.Context) {
+	t := c.Theme()
 	ui.Row(c).Gap(10).AlignItems(ui.Center).Children(func() {
 		ui.Text(c, "账号").Width(nutstoreLabelWidth).Shrink(0)
 		if ui.TextInput(c, &a.nutstoreAccount).Placeholder("坚果云注册邮箱").
@@ -284,13 +320,15 @@ func (a *App) nutstoreSettingRows(c *ui.Context) {
 	a.nutstorePasswordRow(c)
 
 	ui.Row(c).Gap(10).AlignItems(ui.Center).Children(func() {
-		ui.Checkbox(c, &a.backup.includeSecrets, "包含密码").Label("备份包含密码").Shrink(0)
 		if ui.Button(c, "立即备份").Label("立即备份到坚果云").
 			Disabled(!a.nutstoreReady() || a.backup.running).Clicked() {
 			a.backupNow()
 		}
 		fieldHint(c, a.backupStatusText())
 	})
+	ui.Text(c, "密码库以密文一并上传，云端无法读取；没创建密码库时只上传元数据。"+
+		"旧版备份可能含明文密码，恢复后请删除云端旧文件。").
+		FontSize(12).TextColor(t.TextMuted).Wrap()
 
 	autoBackup := a.store.Settings().NutstoreAutoBackup
 	if ui.Checkbox(c, &autoBackup, "每天自动备份").Label("每天自动备份到坚果云").Changed() {
@@ -352,10 +390,23 @@ func (a *App) backupListRows(c *ui.Context) {
 		ui.Text(c, "云端还没有备份").FontSize(12).TextColor(t.TextMuted)
 		return
 	}
-	for _, f := range a.backup.list {
+	for _, e := range a.backup.list {
+		f := e.Document
+		meta := backupFileMeta(f)
+		if e.Vault != nil {
+			if meta != "" {
+				meta += " · "
+			}
+			meta += "含加密密码库"
+		} else {
+			if meta != "" {
+				meta += " · "
+			}
+			meta += "不含密码库"
+		}
 		ui.Row(c).Key(f.Name).Gap(10).AlignItems(ui.Center).Children(func() {
 			ui.Text(c, f.Name).FontSize(12)
-			fieldHint(c, backupFileMeta(f))
+			fieldHint(c, meta)
 			ui.Spacer(c)
 			if ui.Button(c, "恢复").Label("从 " + f.Name + " 恢复").
 				Disabled(a.backup.restoring).Clicked() {
@@ -433,6 +484,9 @@ func (a *App) openSettingsWindow() {
 func (a *App) closeSettingsWindow() {
 	a.settingsOpen = false
 	a.shortcutRecord = "" // 关窗即结束录制（录制态会抑制全部快捷键）
+	if a.vaultUnlockOpenFor(vaultOriginSettings) {
+		a.cancelVaultUnlock() // 关窗即丢弃设置窗口里的解锁待办
+	}
 	if a.settingsWin != nil {
 		a.settingsWin.Close() // OnClosed 里清引用并重绘主窗口
 		return
@@ -444,6 +498,7 @@ func (a *App) closeSettingsWindow() {
 // 独立窗口后不再作为 Cocoa 子窗口随主窗口关闭，这里手动联动——否则关完主窗口
 // 应用只剩一个设置窗口悬着（macOS 关完全部窗口也不退出）。
 func (a *App) MainWindowClosed() {
+	a.lockVault("") // 关主窗口即锁定密码库并清剪贴板
 	a.closeSettingsWindow()
 }
 

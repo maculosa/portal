@@ -109,6 +109,9 @@ type fakeSecrets struct {
 	err         error             // 非空时 Set / Get / Delete 返回它
 	missing     bool              // 为真时 Get 一律报告未找到
 	items       map[string]string // ref → 密码（模拟钥匙串内容）
+	getErrs     map[string]error  // ref → Get 返回的错误（按项注入）
+	setErrs     map[string]error  // ref → Set 返回的错误（按项注入）
+	deleteErrs  map[string]error  // ref → Delete 返回的错误（按项注入）
 	sets        []string          // 记录写入，形如 "ref=password"
 	deletes     []string          // 记录删除的 ref
 }
@@ -122,6 +125,9 @@ func (f *fakeSecrets) Set(ref, password string) error {
 		return core.ErrUnsupported
 	}
 	f.sets = append(f.sets, ref+"="+password)
+	if err := f.setErrs[ref]; err != nil {
+		return err
+	}
 	if f.err != nil {
 		return f.err
 	}
@@ -136,6 +142,9 @@ func (f *fakeSecrets) Set(ref, password string) error {
 func (f *fakeSecrets) Get(ref string) (string, error) {
 	if f.unsupported {
 		return "", core.ErrUnsupported
+	}
+	if err := f.getErrs[ref]; err != nil {
+		return "", err
 	}
 	if f.err != nil {
 		return "", f.err
@@ -165,6 +174,9 @@ func (f *fakeSecrets) Delete(ref string) error {
 		return core.ErrUnsupported
 	}
 	f.deletes = append(f.deletes, ref)
+	if err := f.deleteErrs[ref]; err != nil {
+		return err
+	}
 	if f.err != nil {
 		return f.err
 	}
@@ -265,6 +277,12 @@ func testAppDir(t *testing.T, dir string, cfg config) (*App, *store.Store) {
 	}
 	if cfg.nutstore == nil {
 		cfg.nutstore = &fakeNutstore{} // 单元测试里不发真实网络请求
+	}
+	if cfg.clipboard == nil {
+		cfg.clipboard = &fakeClipboard{} // 单元测试里不碰系统剪贴板
+	}
+	if cfg.vaultParams == (core.KDFParams{}) {
+		cfg.vaultParams = shellVaultParams // 测试用低成本 Argon2 参数
 	}
 	app := newApp(s, cfg)
 	// 无头环境出帧不按真实时钟推进，路由过场动画会一直「进行中」并吞掉紧随的点击；

@@ -408,6 +408,10 @@ func (a *App) saveLibAccount(id string) {
 	if a.accountLib.draft == nil {
 		return
 	}
+	if a.vaultLocked() && accountDraftHasPassword(*a.accountLib.draft) {
+		a.withUnlocked(vaultOriginMain, "保存账号密码", func() { a.saveLibAccount(id) })
+		return
+	}
 	acc, ok := a.saveAccountDraft(*a.accountLib.draft, "")
 	if !ok {
 		return

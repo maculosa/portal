@@ -17,7 +17,8 @@ const (
 	// BackupFormat 是坚果云备份文件的 format 值。
 	BackupFormat = "portal-backup"
 	// BackupVersion 是当前备份格式版本。
-	BackupVersion = 1
+	// v2 起备份只含元数据；密码由独立的加密密码库文件承载（见 ui/shell 的备份流程）。
+	BackupVersion = 2
 )
 
 // preRestoreName 是恢复前的本地兜底文件名：恢复会覆盖 portal.json，
@@ -42,11 +43,12 @@ type BackupDoc struct {
 	Version int `json:"version"`
 	// CreatedAt 是备份时间。
 	CreatedAt time.Time `json:"createdAt"`
-	// IncludeSecrets 表明文件里是否带明文密码。
+	// IncludeSecrets 只在读取 v1 旧备份时有意义：文件里是否带明文密码。
 	IncludeSecrets bool `json:"includeSecrets"`
 	// Document 是 portal.json 的完整内容（原样嵌入，恢复时按当前结构解析并迁移）。
 	Document json.RawMessage `json:"document"`
-	// Secrets 是明文密码，键为钥匙串引用名（server:<ID>:ssh 等）；不含密码时省略。
+	// Secrets 只在读取 v1 旧备份时出现：明文密码，键为钥匙串引用名；
+	// v2 起不再写入（密码在独立的加密库文件里）。
 	Secrets map[string]string `json:"secrets,omitempty"`
 }
 
@@ -56,8 +58,18 @@ type BackupResult struct {
 	Data []byte
 	// Projects、Servers、Accounts 是备份到的条目数。
 	Projects, Servers, Accounts int
-	// MissingSecrets 是未读到的密码项数（含从未设置过的）；不含密码时为 0。
-	MissingSecrets int
+}
+
+// BackupInfo 是恢复前的预检结果：版本、时间、是否含旧格式的明文密码与条目数。
+type BackupInfo struct {
+	// Version 是备份格式版本（1 或 2）。
+	Version int
+	// CreatedAt 是备份生成时间。
+	CreatedAt time.Time
+	// HasPlaintextSecrets 表明这是带 secrets 的 v1 旧备份。
+	HasPlaintextSecrets bool
+	// Projects、Servers、Accounts 是备份里的条目数。
+	Projects, Servers, Accounts int
 }
 
 // RestoreResult 是一次恢复的统计。
@@ -72,13 +84,13 @@ type RestoreResult struct {
 	SecretCount, FailedSecrets int
 }
 
-// Backup 构建备份文档：整库数据 +（可选）明文密码。
+// Backup 构建备份文档：只含整库元数据，不含任何密码。
 //
 // 坚果云自身的配置（账号、自动备份开关、上次备份记录）是本机配置而非数据，
 // 在备份里置零：否则恢复一份旧备份会把账号配置抹掉、备份功能随之失效（见 Restore）。
 // 应用密码本身也不进备份文件（它是上传这份文件所用的凭据）。
-// includeSecrets 为真时逐项读取整库密码，读不到的项留空并计入 MissingSecrets。
-func (s *Store) Backup(includeSecrets bool, lookup SecretLookup) (BackupResult, error) {
+// 密码由调用方另行上传加密后的密码库文件（密文，云端无法读取）。
+func (s *Store) Backup() (BackupResult, error) {
 	doc := s.doc
 	doc.Settings = stripNutstoreSettings(doc.Settings)
 	raw, err := json.Marshal(doc)
@@ -91,14 +103,10 @@ func (s *Store) Backup(includeSecrets bool, lookup SecretLookup) (BackupResult, 
 		Accounts: len(doc.Accounts),
 	}
 	out := BackupDoc{
-		Format:         BackupFormat,
-		Version:        BackupVersion,
-		CreatedAt:      time.Now(),
-		IncludeSecrets: includeSecrets,
-		Document:       raw,
-	}
-	if includeSecrets {
-		out.Secrets, res.MissingSecrets = collectSecrets(doc, lookup)
+		Format:    BackupFormat,
+		Version:   BackupVersion,
+		CreatedAt: time.Now(),
+		Document:  raw,
 	}
 	data, err := json.MarshalIndent(out, "", "  ")
 	if err != nil {
@@ -106,6 +114,36 @@ func (s *Store) Backup(includeSecrets bool, lookup SecretLookup) (BackupResult, 
 	}
 	res.Data = append(data, '\n')
 	return res, nil
+}
+
+// InspectBackup 预检一份备份：校验格式与版本，返回版本、时间、是否含旧格式明文密码
+// 与条目数。恢复前用它决定提示文案；错误与 Restore 一致。
+func InspectBackup(data []byte) (BackupInfo, error) {
+	var doc BackupDoc
+	if err := json.Unmarshal(data, &doc); err != nil {
+		return BackupInfo{}, fmt.Errorf("%w：%v", ErrNotBackupFile, err)
+	}
+	if doc.Format != BackupFormat {
+		return BackupInfo{}, ErrNotBackupFile
+	}
+	if doc.Version > BackupVersion {
+		return BackupInfo{}, ErrBackupTooNew
+	}
+	var inner Document
+	if err := json.Unmarshal(doc.Document, &inner); err != nil {
+		return BackupInfo{}, fmt.Errorf("%w：%v", ErrNotBackupFile, err)
+	}
+	if inner.Version > Version {
+		return BackupInfo{}, ErrBackupTooNew
+	}
+	return BackupInfo{
+		Version:             doc.Version,
+		CreatedAt:           doc.CreatedAt,
+		HasPlaintextSecrets: len(doc.Secrets) > 0,
+		Projects:            len(inner.Projects),
+		Servers:             len(inner.Servers),
+		Accounts:            len(inner.Accounts),
+	}, nil
 }
 
 // stripNutstoreSettings 返回清掉坚果云本机配置的设置（供备份使用）。
@@ -117,44 +155,14 @@ func stripNutstoreSettings(s Settings) Settings {
 	return s
 }
 
-// collectSecrets 逐项读取整库的密码（服务器 SSH / 各面板 + 各账号凭据）。
-// 键是钥匙串引用名（见 secretref.go）；读不到的项留空并计入 missing。
-// 一项都没读到时返回 nil（信封里省略 secrets）。
-func collectSecrets(doc Document, lookup SecretLookup) (map[string]string, int) {
-	out := map[string]string{}
-	missing := 0
-	put := func(ref string) {
-		if pwd, ok := readSecret(lookup, ref); ok {
-			out[ref] = pwd
-			return
-		}
-		missing++
-	}
-	for _, srv := range doc.Servers {
-		put(SSHSecretRef(srv.ID))
-		for _, p := range srv.Panels {
-			put(PanelSecretRef(srv.ID, p.ID))
-		}
-	}
-	for _, acc := range doc.Accounts {
-		for _, cred := range acc.Credentials {
-			put(cred.SecretRefName())
-		}
-	}
-	if len(out) == 0 {
-		return nil, missing
-	}
-	return out, missing
-}
-
 // Restore 用备份文件的内容替换本地数据。
 //
 // 顺序：校验格式与版本 → 把当前 portal.json 另存为 portal.json.pre-restore.bak
 // （固定名，只留最近一次；这一步失败就中止，不覆盖现有数据）→ 按与 Load 相同的
-// 路径解析文档结构并迁移 → 写盘 →（含密码时）逐条把密码写回钥匙串。
+// 路径解析文档结构并迁移 → 写盘 →（仅 v1 旧备份）逐条把明文密码写回密码存储。
 //
 // 坚果云自身的配置不被覆盖：备份里是零值，这里保留本机现值。
-// 写钥匙串失败只计数、不阻断：数据已经恢复，失败条数由调用方提示用户。
+// 写密码失败只计数、不阻断：数据已经恢复，失败条数由调用方提示用户。
 func (s *Store) Restore(data []byte, write SecretWriter) (RestoreResult, error) {
 	var doc BackupDoc
 	if err := json.Unmarshal(data, &doc); err != nil {
@@ -197,7 +205,9 @@ func (s *Store) Restore(data []byte, write SecretWriter) (RestoreResult, error) 
 		BackupAt:       doc.CreatedAt,
 		IncludeSecrets: doc.IncludeSecrets,
 	}
-	if write == nil {
+	// v2 起密码在独立的加密库文件里，备份信封不再收密码；
+	// 只有 v1 旧备份才需要把明文密码写回。
+	if doc.Version > 1 || write == nil {
 		return res, nil
 	}
 	// 按引用名排序后写入，行为确定（便于测试与排查）。

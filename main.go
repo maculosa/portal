@@ -52,6 +52,8 @@ func main() {
 		win.OnClosed(app.MainWindowClosed)
 		// 坚果云「每天自动备份」的检查循环（未开启时每次检查都会跳过）。
 		app.StartAutoBackup()
+		// 密码库闲置自动锁定的检查循环（未创建密码库时每次检查都会跳过）。
+		app.StartVaultAutoLock()
 		// 把 Finder 里的文件夹拖进窗口即添加为项目。
 		win.OnFileDrop(app.OnFileDrop)
 		mygo.App.SetMenu(app.Menu())

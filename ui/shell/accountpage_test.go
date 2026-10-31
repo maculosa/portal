@@ -409,7 +409,7 @@ func TestAccountPasswordKeychain(t *testing.T) {
 	if err := tt.Click("复制密码 admin"); err != nil {
 		t.Fatalf("点击复制密码：%v", err)
 	}
-	if got := tt.Clipboard(); got != "pwd-123" {
+	if got := app.clipboardText(); got != "pwd-123" {
 		t.Errorf("剪贴板应为 pwd-123，得到 %q", got)
 	}
 }
@@ -455,8 +455,8 @@ func TestAccountCopyPasswordMissing(t *testing.T) {
 
 	// 钥匙串里没有密码时按钮应禁用，点击不应写入剪贴板。
 	_ = tt.Click("复制密码 admin")
-	if tt.Clipboard() != "" {
-		t.Errorf("未找到时不应写剪贴板：%q", tt.Clipboard())
+	if app.clipboardText() != "" {
+		t.Errorf("未找到时不应写剪贴板：%q", app.clipboardText())
 	}
 }
 
@@ -621,13 +621,13 @@ func TestAccountMultiCredentialsDetail(t *testing.T) {
 	if err := tt.Click("复制密码 admin"); err != nil {
 		t.Fatalf("点击复制 admin 密码：%v", err)
 	}
-	if got := tt.Clipboard(); got != "pwd-1" {
+	if got := app.clipboardText(); got != "pwd-1" {
 		t.Errorf("剪贴板应为 pwd-1，得到 %q", got)
 	}
 	if err := tt.Click("复制密码 ops"); err != nil {
 		t.Fatalf("点击复制 ops 密码：%v", err)
 	}
-	if got := tt.Clipboard(); got != "pwd-2" {
+	if got := app.clipboardText(); got != "pwd-2" {
 		t.Errorf("剪贴板应为 pwd-2，得到 %q", got)
 	}
 }

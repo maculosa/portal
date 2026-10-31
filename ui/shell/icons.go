@@ -22,6 +22,7 @@ var (
 	gearIcon     = mustIcon("gear")     // 图标栏：设置
 	prefsIcon    = mustIcon("prefs")    // 设置分类：个人偏好（带旋钮的滑杆）
 	ownersIcon   = mustIcon("owners")   // 设置分类：资产归属（楼宇）
+	lockIcon     = mustIcon("lock")     // 设置分类：密码库（挂锁）
 	backupIcon   = mustIcon("backup")   // 设置分类：备份与导出（归档箱）
 	keyboardIcon = mustIcon("keyboard") // 设置分类：快捷键（键盘）
 	aboutIcon    = mustIcon("about")    // 设置分类：关于 Portal（信息圈）

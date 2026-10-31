@@ -8,13 +8,13 @@ import (
 	"github.com/egoist/mygo/ui"
 )
 
-// TestIconAssets 验证静态图标资源：代码引用的 8 个图标都已装载且尺寸为 24×24，
+// TestIconAssets 验证静态图标资源：代码引用的图标都已装载且尺寸为 24×24，
 // 且 icons/ 目录里的每个 <名>.svg 都有代码引用（不留没人用的死资源）。
 func TestIconAssets(t *testing.T) {
 	referenced := map[string]*ui.SVG{
 		"folder": folderIcon, "server": serverIcon, "person": personIcon, "gear": gearIcon,
 		"prefs": prefsIcon, "owners": ownersIcon, "backup": backupIcon, "about": aboutIcon,
-		"keyboard": keyboardIcon, "reset": resetIcon,
+		"keyboard": keyboardIcon, "reset": resetIcon, "lock": lockIcon,
 	}
 	for name, ic := range referenced {
 		if ic == nil {

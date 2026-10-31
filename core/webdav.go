@@ -85,7 +85,7 @@ func (c *nutstoreClient) Upload(auth NutstoreAuth, dir, name string, data []byte
 	if err != nil {
 		return err
 	}
-	req.Header.Set("Content-Type", "application/json; charset=utf-8")
+	req.Header.Set("Content-Type", contentTypeFor(name))
 	resp, err := c.do(req)
 	if err != nil {
 		return err
@@ -267,8 +267,24 @@ type propfindDoc struct {
 	} `xml:"response"`
 }
 
-// parsePropfind 解析 PROPFIND 的响应体，只保留 .json 文件（跳过目录本身与其它文件），
-// 按修改时间倒序、时间相同时按名称倒序，让最新的一份排在最前。
+// contentTypeFor 按扩展名返回上传用的 Content-Type：备份元数据是 JSON，
+// 密码库与其它文件按二进制上传。
+func contentTypeFor(name string) string {
+	if strings.EqualFold(path.Ext(name), ".json") {
+		return "application/json; charset=utf-8"
+	}
+	return "application/octet-stream"
+}
+
+// isBackupFileName 报告文件名是否是备份相关文件（元数据 .json 或密码库 .portalvault）。
+func isBackupFileName(name string) bool {
+	lower := strings.ToLower(name)
+	return strings.HasSuffix(lower, ".json") || strings.HasSuffix(lower, ".portalvault")
+}
+
+// parsePropfind 解析 PROPFIND 的响应体，只保留 .json 与 .portalvault 文件
+// （跳过目录本身与其它文件），按修改时间倒序、时间相同时按名称倒序，
+// 让最新的一份排在最前。
 func parsePropfind(data []byte) ([]RemoteFile, error) {
 	var doc propfindDoc
 	if err := xml.Unmarshal(data, &doc); err != nil {
@@ -277,7 +293,7 @@ func parsePropfind(data []byte) ([]RemoteFile, error) {
 	out := make([]RemoteFile, 0, len(doc.Responses))
 	for _, res := range doc.Responses {
 		name := hrefBase(res.Href)
-		if name == "" || !strings.HasSuffix(strings.ToLower(name), ".json") {
+		if name == "" || !isBackupFileName(name) {
 			continue
 		}
 		var size int64

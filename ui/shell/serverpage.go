@@ -534,17 +534,17 @@ func (a *App) panelRefFor(d *serverDraft, p panelDraft) string {
 // passwordRow 构建一行密码编辑：输入框 + 复制密码 + 清除密码（清除前二次确认）。
 // ref 为空（新建尚未落盘）或钥匙串不可用或钥匙串里没有这一项时，复制与清除禁用。
 func (a *App) passwordRow(c *ui.Context, draft *string, ref, what string) {
-	// 复制与清除只在钥匙串可用、引用非空且密码已存在时出现：
+	// 复制与清除在密码功能可用且引用非空时出现；锁定态也能点，点击后先解锁。
 	// 没有可复制的内容时不放失效按钮，行里只留输入框。
-	ready := a.secrets.Available() && ref != "" && a.secrets.Has(ref)
+	copyable := a.secretCopyable(ref)
 	ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
 		ui.TextInput(c, draft).Password().Placeholder("输入新密码，留空不改").
 			Label("输入 " + what).Font("monospace").Width(widthL).Disabled(!a.secrets.Available())
-		if !ready {
+		if !copyable {
 			return
 		}
 		if ui.Button(c, "复制密码").Label("复制 " + what).Clicked() {
-			a.copySecret(c, ref, what)
+			a.copySecret(vaultOriginMain, ref, what)
 		}
 		if ui.Button(c, "清除密码").Label("清除 " + what).Clicked() {
 			a.askConfirm("清除密码", "确定清除"+secretQuoted(what)+"吗？清除后需重新保存才能恢复。", "清除", func() {
@@ -627,10 +627,11 @@ func (a *App) panelSummary(c *ui.Context, d *serverDraft, p *panelDraft) {
 				a.notify(name + "的账号已复制到剪贴板")
 			}
 		}
-		// 复制密码沿用密码行的可用性规则：钥匙串可用、服务器已落盘且密码已存在。
-		if ref := a.panelRefFor(d, *p); ref != "" && a.secrets.Available() && a.secrets.Has(ref) {
+		// 复制密码沿用密码行的可用性规则：密码功能可用、服务器已落盘；
+		// 锁定态也可点，点击后先解锁再判断条目是否存在。
+		if ref := a.panelRefFor(d, *p); a.secretCopyable(ref) {
 			if ui.Button(c, "复制密码").Label("复制密码 " + name).Clicked() {
-				a.copySecret(c, ref, panelSecretWhat(*p))
+				a.copySecret(vaultOriginMain, ref, panelSecretWhat(*p))
 			}
 		}
 		if ui.Button(c, toggle).Label(toggle + " " + name).Clicked() {
@@ -933,6 +934,12 @@ func (a *App) saveServer(d *serverDraft) {
 	}
 	panels := normalizePanels(d)
 
+	// 带密码保存时受解锁门禁保护：锁定态先弹层，解锁后重新走一遍保存。
+	if a.vaultLocked() && serverDraftHasPassword(d) {
+		a.withUnlocked(vaultOriginMain, "保存服务器密码", func() { a.saveServer(d) })
+		return
+	}
+
 	if d.forID == "new" {
 		srv := a.store.AddServer(store.Server{
 			Name: d.Name, Host: d.Host, Port: port, User: d.User, Dir: d.Dir,
@@ -1021,6 +1028,19 @@ func (a *App) writeSecretUpdates(d *serverDraft, serverID string, removedPanels 
 		a.deleteSecrets(refs)
 	}
 	a.saveSecrets(d, writes)
+}
+
+// serverDraftHasPassword 报告服务器草稿里是否有待写入的密码。
+func serverDraftHasPassword(d *serverDraft) bool {
+	if d.SSHPassword != "" {
+		return true
+	}
+	for _, p := range d.Panels {
+		if p.Password != "" {
+			return true
+		}
+	}
+	return false
 }
 
 // parsePort 解析端口输入：空表示由 ssh 决定，非法或越界返回可读错误。

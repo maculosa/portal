@@ -60,9 +60,21 @@ type App struct {
 	docs        core.DocReader       // 项目文档扫描与读写
 	remote      core.RemoteRunner    // 远端命令执行（经系统 ssh）
 	sshTerminal core.SSHTerminal     // 在终端中打开 ssh 会话
-	secrets     core.SecretStore     // 系统钥匙串：存服务器与面板的密码
+	secrets     core.SecretStore     // 生效的密码存储：未创建密码库时即系统钥匙串
 	sync        core.SyncEngine      // 部署上传（rsync）
 	nutstore    core.NutstoreBackend // 坚果云备份（WebDAV）
+
+	keychain     core.SecretStore   // 系统钥匙串：密码库未创建时的存储，也是托管主密码的来源
+	secretRouter *core.SecretRouter // 钥匙串 / 密码库路由；未创建密码库时为 nil
+	vault        *core.Vault        // 本地加密密码库；nil 表示未创建
+	vaultBroken  error              // 启动时读取密码库失败的原因（损坏 / 不可读）
+	clipboard    clipboardAPI       // 系统剪贴板；测试注入内存实现
+	clip         *clipboardGuard    // 复制密码后的 30 秒清除守卫
+	vaultUI      vaultUIState       // 解锁弹层与解锁后的待执行动作
+	vaultStop    chan struct{}      // 闲置检查循环的停止信号；nil 表示未启动
+	vaultParams  core.KDFParams     // 创建密码库使用的 Argon2id 参数
+	vaultMaster  []byte             // 解锁期间记住的主密码（托管 / 轮换用），锁定时清零
+	vaultForm    vaultFormState     // 设置页「密码库」分类的表单与会话状态
 
 	win         *mygo.Window // 主窗口引用，创建后由 SetWindow 回填
 	settingsWin *mygo.Window // 设置窗口引用；nil 表示未打开（关闭后清空）
@@ -155,6 +167,8 @@ type config struct {
 	settingsWin windowOpener         // 打开设置窗口；缺省用真实实现
 	terms       []core.AppChoice     // 终端候选；测试注入固定列表，缺省时真实探测
 	editors     []core.AppChoice     // 编辑器候选；同上
+	clipboard   clipboardAPI         // 剪贴板；缺省用系统实现，测试注入内存实现
+	vaultParams core.KDFParams       // 创建密码库的 Argon2id 参数；零值用生产默认
 }
 
 // New 加载 dir 下的数据并组装应用（生产入口）。
@@ -228,6 +242,7 @@ func newApp(s *store.Store, cfg config) *App {
 		docs:            cfg.docs,
 		remote:          cfg.remote,
 		sshTerminal:     cfg.sshTerminal,
+		keychain:        cfg.secrets,
 		secrets:         cfg.secrets,
 		sync:            cfg.sync,
 		nutstore:        cfg.nutstore,
@@ -259,6 +274,17 @@ func newApp(s *store.Store, cfg config) *App {
 	if a.openSettings == nil {
 		a.openSettings = a.showSettingsWindow // 生产：创建真实的设置窗口
 	}
+	if cfg.clipboard == nil {
+		cfg.clipboard = systemClipboard{}
+	}
+	a.clipboard = cfg.clipboard
+	a.clip = newClipboardGuard(cfg.clipboard)
+	a.clip.post = a.postMain // 到期清理由主线程执行（与复制串行）
+	a.vaultParams = cfg.vaultParams
+	if a.vaultParams == (core.KDFParams{}) {
+		a.vaultParams = core.DefaultKDFParams // 生产参数：64 MiB / 3 次 / 4 线程
+	}
+	a.openVaultAtStartup() // 有密码库时改用密码库路由（锁定态启动）
 	return a
 }
 
@@ -292,6 +318,8 @@ func (a *App) rebindDialogWindows(win *mygo.Window) {
 
 // Flush 把内存中的变更落盘（退出前调用）；失败静默，避免阻断退出流程。
 func (a *App) Flush() {
+	a.stopVaultAutoLock() // 先停闲置检查，避免退出过程中再锁一次
+	a.lockVault("")       // 锁定密码库并清掉本次复制的剪贴板内容
 	a.flushNotes()
 	a.stopAllTasks()       // 不留残留的 dev server
 	a.stopAllRemotes()     // 不留残留的 ssh 连接

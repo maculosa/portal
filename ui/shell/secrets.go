@@ -6,8 +6,6 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/egoist/mygo/ui"
-
 	"portal/core"
 )
 
@@ -82,37 +80,51 @@ func (a *App) writeSecrets(writes []secretWrite, okMsg, failHint string) {
 	})
 }
 
-// copySecret 在后台读取钥匙串并写入剪贴板；没有这一项或读取失败都给出可读提示。
-// c 取自点击那一帧的上下文，剪贴板写入经运行时转发，回调里使用是安全的。
-func (a *App) copySecret(c *ui.Context, ref, what string) {
-	var password string
-	a.asyncRun(func() error {
-		var err error
-		password, err = a.secrets.Get(ref)
-		return err
-	}, func(err error) {
-		switch {
-		case errors.Is(err, core.ErrNoSecret):
-			a.notify("钥匙串里没有 " + what + "，先在表单里保存一次")
-		case err != nil:
-			a.notify("读取钥匙串失败：" + err.Error())
-		default:
-			c.WriteClipboard(password)
-			a.notify(what + "已复制到剪贴板")
-		}
+// copySecret 复制密码到剪贴板：锁定态先解锁（origin 决定弹层挂在哪个窗口），
+// 30 秒后自动清除（内容未被用户改过时）。没有这一项或读取失败给出可读提示。
+func (a *App) copySecret(origin, ref, what string) {
+	a.withUnlocked(origin, "复制"+secretQuoted(what), func() {
+		var password string
+		a.asyncRun(func() error {
+			var err error
+			password, err = a.secrets.Get(ref)
+			return err
+		}, func(err error) {
+			notify := a.notify
+			if origin == vaultOriginSettings {
+				notify = a.notifyInSettings
+			}
+			switch {
+			case errors.Is(err, core.ErrNoSecret):
+				notify("钥匙串里没有 " + what + "，先在表单里保存一次")
+			case errors.Is(err, core.ErrVaultLocked):
+				notify("密码库已锁定，请先解锁")
+			case errors.Is(err, core.ErrVaultAuth):
+				notify("密码库主密码不正确或文件已损坏")
+			case errors.Is(err, core.ErrVaultFormat):
+				notify("密码库文件格式不正确")
+			case err != nil:
+				notify("读取钥匙串失败：" + err.Error())
+			default:
+				a.clip.copy(password)
+				notify(what + "已复制到剪贴板")
+			}
+		})
 	})
 }
 
-// clearSecret 删除钥匙串里的某项密码（幂等），结果回主线程提示。
+// clearSecret 清除某项密码（幂等）：锁定态先解锁，结果回主线程提示。
 func (a *App) clearSecret(ref, what string) {
-	a.asyncRun(func() error {
-		return a.secrets.Delete(ref)
-	}, func(err error) {
-		if err != nil {
-			a.notify("清除钥匙串失败：" + err.Error())
-			return
-		}
-		a.notify("已清除：" + what)
+	a.withUnlocked(vaultOriginMain, "清除"+secretQuoted(what), func() {
+		a.asyncRun(func() error {
+			return a.secrets.Delete(ref)
+		}, func(err error) {
+			if err != nil {
+				a.notify("清除密码失败：" + vaultErrText(err))
+				return
+			}
+			a.notify("已清除：" + what)
+		})
 	})
 }
 
@@ -125,7 +137,9 @@ func (a *App) deleteSecrets(refs []string) {
 	var failed []string
 	a.asyncRun(func() error {
 		for _, ref := range refs {
-			if err := a.secrets.Delete(ref); err != nil {
+			err := a.secrets.Delete(ref)
+			// 锁定态删除密码库条目必然失败：只保留加密孤儿，不打断元数据删除。
+			if err != nil && !errors.Is(err, core.ErrVaultLocked) {
 				failed = append(failed, err.Error())
 			}
 		}

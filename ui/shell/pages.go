@@ -36,6 +36,8 @@ func (a *App) View(c *ui.Context) {
 			})
 		})
 	})
+	// 敏感操作（复制 / 保存 / 清除）在锁定态触发的解锁弹层挂在主窗口最上层。
+	a.vaultUnlockModal(c, vaultOriginMain)
 	// 设置是独立窗口（图标栏「设置」与快捷键打开），主窗口只显示入口高亮。
 	// 概览页已不在前台时，立刻把备注草稿落盘。
 	a.flushNotesIfHidden()
@@ -140,8 +142,8 @@ func (a *App) welcomeEmpty(c *ui.Context, t *ui.Theme) {
 				welcomeCard(c, t, serverIcon, "远端服务器", "SSH 执行命令、一键部署到线上")
 			})
 			ui.Row(c).Gap(12).Children(func() {
-				welcomeCard(c, t, personIcon, "账号凭据", "集中管理域名与登录凭据，安全存钥匙串")
-				welcomeCard(c, t, backupIcon, "云端备份", "一键备份数据到坚果云，自动定时同步")
+				welcomeCard(c, t, personIcon, "账号凭据", "集中管理域名与登录凭据，密码存本地加密库")
+				welcomeCard(c, t, backupIcon, "云端备份", "一键备份数据到坚果云，密码以密文上传")
 			})
 		})
 		// 底部：主 CTA + 次要提示。

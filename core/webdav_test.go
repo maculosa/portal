@@ -17,13 +17,14 @@ import (
 // path 是解码后的路径（Go 的服务端会把 %20 之类还原），raw 是原始的请求目标，
 // 用来断言客户端确实做了逐段转义。
 type request struct {
-	method string
-	path   string
-	raw    string
-	user   string // Basic Auth 的用户名；空表示没带
-	pass   string
-	depth  string
-	body   []byte
+	method      string
+	path        string
+	raw         string
+	user        string // Basic Auth 的用户名；空表示没带
+	pass        string
+	depth       string
+	contentType string
+	body        []byte
 }
 
 // fakeWebDAV 是最小可用的 WebDAV 服务：内存里的目录与文件 + 收到的请求记录。
@@ -51,7 +52,7 @@ func (f *fakeWebDAV) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	user, pass, _ := r.BasicAuth()
 	f.requests = append(f.requests, request{
 		method: r.Method, path: r.URL.Path, raw: r.RequestURI, user: user, pass: pass,
-		depth: r.Header.Get("Depth"), body: body,
+		depth: r.Header.Get("Depth"), contentType: r.Header.Get("Content-Type"), body: body,
 	})
 
 	if f.failWith != 0 {
@@ -195,17 +196,42 @@ func TestNutstoreUploadCreatesDirs(t *testing.T) {
 	}
 }
 
-// TestNutstoreListParses 验证列目录：解析 XML 前缀形式、跳过目录与非 json 文件、
-// 带长度与时间、按时间倒序（时间相同时按名称倒序）。
+// TestNutstoreUploadContentTypes 验证按扩展名设置 Content-Type：
+// 元数据是 JSON，密码库是二进制。
+func TestNutstoreUploadContentTypes(t *testing.T) {
+	c, fake, auth := nutstoreFor(t)
+
+	if err := c.Upload(auth, "Portal", "portal-backup-2026-10-14.json", []byte("{}")); err != nil {
+		t.Fatalf("Upload JSON: %v", err)
+	}
+	if err := c.Upload(auth, "Portal", "portal-vault-2026-10-14.portalvault", []byte{0x50, 0x52}); err != nil {
+		t.Fatalf("Upload vault: %v", err)
+	}
+	puts := requestsOf(fake, http.MethodPut)
+	if len(puts) != 2 {
+		t.Fatalf("应有两次 PUT：%+v", puts)
+	}
+	if got := puts[0].contentType; got != "application/json; charset=utf-8" {
+		t.Errorf("JSON 的 Content-Type 应为 application/json，得到 %q", got)
+	}
+	if got := puts[1].contentType; got != "application/octet-stream" {
+		t.Errorf("密码库的 Content-Type 应为 application/octet-stream，得到 %q", got)
+	}
+}
+
+// TestNutstoreListParses 验证列目录：解析 XML 前缀形式、跳过目录与非备份文件、
+// 保留 .json 与 .portalvault、带长度与时间、按时间倒序（时间相同时按名称倒序）。
 func TestNutstoreListParses(t *testing.T) {
 	c, fake, auth := nutstoreFor(t)
 	fake.dirs["/dav/Portal"] = true
 	fake.files["/dav/Portal/portal-backup-2026-10-12.json"] = []byte("{}")
 	fake.files["/dav/Portal/portal-backup-2026-10-14.json"] = []byte(`{"x":1}`)
+	fake.files["/dav/Portal/portal-vault-2026-10-14.portalvault"] = make([]byte, 80)
 	fake.files["/dav/Portal/notes.txt"] = []byte("hi")
 	fake.files["/dav/Other/x.json"] = []byte("{}")
 	fake.modified["/dav/Portal/portal-backup-2026-10-12.json"] = "Mon, 12 Oct 2026 08:00:00 GMT"
 	fake.modified["/dav/Portal/portal-backup-2026-10-14.json"] = "Wed, 14 Oct 2026 09:30:00 GMT"
+	fake.modified["/dav/Portal/portal-vault-2026-10-14.portalvault"] = "Wed, 14 Oct 2026 09:31:00 GMT"
 
 	files, err := c.List(auth, "Portal")
 	if err != nil {
@@ -215,12 +241,19 @@ func TestNutstoreListParses(t *testing.T) {
 	for _, f := range files {
 		names = append(names, f.Name)
 	}
-	want := []string{"portal-backup-2026-10-14.json", "portal-backup-2026-10-12.json"}
-	if strings.Join(names, ",") != strings.Join(want, ",") {
-		t.Errorf("应按时间倒序只列 json：%v", names)
+	want := []string{
+		"portal-vault-2026-10-14.portalvault",
+		"portal-backup-2026-10-14.json",
+		"portal-backup-2026-10-12.json",
 	}
-	if files[0].Size != int64(len(`{"x":1}`)) {
+	if strings.Join(names, ",") != strings.Join(want, ",") {
+		t.Errorf("应按时间倒序列出备份与密码库：%v", names)
+	}
+	if files[0].Size != 80 {
 		t.Errorf("应带文件长度：%+v", files[0])
+	}
+	if files[1].Size != int64(len(`{"x":1}`)) {
+		t.Errorf("应带 JSON 长度：%+v", files[1])
 	}
 	if files[0].Modified.IsZero() {
 		t.Errorf("应带修改时间：%+v", files[0])

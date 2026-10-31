@@ -698,7 +698,7 @@ func TestServerPageSecretRow(t *testing.T) {
 	if err := tt.Click("复制 SSH 密码"); err != nil {
 		t.Fatalf("点击复制：%v", err)
 	}
-	if got := tt.Clipboard(); got != "ssh-pwd" {
+	if got := app.clipboardText(); got != "ssh-pwd" {
 		t.Errorf("剪贴板为 %q，期望 ssh-pwd", got)
 	}
 	if !tt.HasText("SSH 密码已复制到剪贴板") {
@@ -737,8 +737,8 @@ func TestServerPageCopyMissingSecret(t *testing.T) {
 	if _, ok := tt.Find("清除 SSH 密码"); ok {
 		t.Errorf("钥匙串没有密码时不应显示「清除密码」：%q", tt.Texts())
 	}
-	if tt.Clipboard() != "" {
-		t.Errorf("未找到时不应写入剪贴板：%q", tt.Clipboard())
+	if app.clipboardText() != "" {
+		t.Errorf("未找到时不应写入剪贴板：%q", app.clipboardText())
 	}
 }
 
@@ -914,7 +914,7 @@ func TestServerPagePanelCopyPassword(t *testing.T) {
 	if err := tt.Click("复制密码 宝塔面板"); err != nil {
 		t.Fatalf("复制密码：%v", err)
 	}
-	if got := tt.Clipboard(); got != "panel-pwd" {
+	if got := app.clipboardText(); got != "panel-pwd" {
 		t.Errorf("剪贴板为 %q，期望 panel-pwd", got)
 	}
 	if !tt.HasText("宝塔面板的密码已复制到剪贴板") {
@@ -931,8 +931,8 @@ func TestServerPagePanelCopyPassword(t *testing.T) {
 	if _, ok := tt2.Find("复制密码 宝塔面板"); ok {
 		t.Errorf("钥匙串没有密码时不应显示「复制密码」：%q", tt2.Texts())
 	}
-	if tt2.Clipboard() != "" {
-		t.Errorf("未找到时不应写剪贴板：%q", tt2.Clipboard())
+	if app2.clipboardText() != "" {
+		t.Errorf("未找到时不应写剪贴板：%q", app2.clipboardText())
 	}
 }
 

@@ -100,5 +100,8 @@ func (a *App) exportLibrary(kind exportKind, includeSecrets bool) {
 	}
 	a.askConfirm("导出包含明文密码",
 		"导出文件会把"+kind.secretWhat+"以明文写入，请确认文件将保存在安全的位置。",
-		"继续导出", run)
+		"继续导出", func() {
+			// 含密码的导出在锁定态先解锁，解锁后再选保存位置并写文件。
+			a.withUnlocked(vaultOriginSettings, "导出密码", run)
+		})
 }

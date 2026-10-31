@@ -3,6 +3,8 @@ package shell
 import (
 	"errors"
 	"fmt"
+	"os"
+	"path/filepath"
 	"slices"
 	"strings"
 	"time"
@@ -17,11 +19,14 @@ import (
 const (
 	// nutstoreDir 是坚果云上的备份目录（WebDAV 根下）。
 	nutstoreDir = "Portal"
-	// backupFilePrefix / backupFileSuffix 是备份文件名「portal-backup-2026-10-14.json」的两端；
+	// backupFilePrefix / backupFileSuffix 是元数据备份文件名「portal-backup-2026-10-14.json」的两端；
+	// vaultFilePrefix / vaultFileSuffix 是同日的加密密码库「portal-vault-2026-10-14.portalvault」。
 	// 名称里的日期是 YYYY-MM-DD，字典序即时间序。
 	backupFilePrefix = "portal-backup-"
 	backupFileSuffix = ".json"
-	// backupKeep 是云端保留的份数：上传成功后，更早的备份会被删掉。
+	vaultFilePrefix  = "portal-vault-"
+	vaultFileSuffix  = ".portalvault"
+	// backupKeep 是云端保留的份数（两类文件各自保留）：上传成功后，更早的会被删掉。
 	backupKeep = 7
 	// autoBackupInterval 是自动备份的检查间隔，autoBackupEvery 是两次自动备份的最小间隔。
 	// 用「短间隔轮询 + 间隔判断」而不是长定时器：休眠唤醒后能自然补上一次，条件也便于单测。
@@ -31,19 +36,31 @@ const (
 
 // backupState 是坚果云备份的会话状态（都不落盘）。
 type backupState struct {
-	passwordDraft  string            // 应用密码输入草稿（点「保存」才写钥匙串）
-	includeSecrets bool              // 「包含密码」开关（会话级、默认关）
-	running        bool              // 备份进行中（同一时间只允许一个）
-	list           []core.RemoteFile // 云端备份列表（展开后加载）
-	listLoading    bool              // 列表加载中
-	listLoaded     bool              // 列表是否已加载过（「查看云端备份」按需加载）
-	restoring      bool              // 恢复进行中
-	stop           chan struct{}     // 自动备份循环的停止信号；nil 表示未启动
+	passwordDraft string        // 应用密码输入草稿（点「保存」才写密码存储）
+	running       bool          // 备份进行中（同一时间只允许一个）
+	list          []backupEntry // 云端备份列表（按日期聚合，展开后加载）
+	listLoading   bool          // 列表加载中
+	listLoaded    bool          // 列表是否已加载过（「查看云端备份」按需加载）
+	restoring     bool          // 恢复进行中
+	stop          chan struct{} // 自动备份循环的停止信号；nil 表示未启动
 }
 
-// backupFileName 返回某一天的备份文件名。
+// backupEntry 是云端同一天的一组备份：元数据 + 可选的加密密码库。
+// 旧备份只有元数据；v2 起每次备份都附带密码库（未创建密码库时除外）。
+type backupEntry struct {
+	Date     string           // 备份日期（YYYY-MM-DD），来自文件名
+	Document core.RemoteFile  // 元数据 JSON
+	Vault    *core.RemoteFile // 同日的密码库；旧备份或未创建密码库时为空
+}
+
+// backupFileName 返回某一天的元数据备份文件名。
 func backupFileName(t time.Time) string {
 	return backupFilePrefix + t.Format("2006-01-02") + backupFileSuffix
+}
+
+// vaultBackupName 返回某一天的密码库备份文件名。
+func vaultBackupName(t time.Time) string {
+	return vaultFilePrefix + t.Format("2006-01-02") + vaultFileSuffix
 }
 
 // needAutoBackup 判断是否该跑一次自动备份：开关打开、填了账号、钥匙串里有应用密码、
@@ -55,12 +72,66 @@ func needAutoBackup(enabled bool, account string, hasPassword bool, last, now ti
 	return now.Sub(last) >= autoBackupEvery
 }
 
-// backupFiles 从列目录的结果里只留下备份文件，按名称倒序（最新的在最前）。
-// 名称里的日期是 YYYY-MM-DD，字典序即时间序。
-func backupFiles(files []core.RemoteFile) []core.RemoteFile {
+// backupDateOf 从元数据文件名里取出日期；不是元数据备份时返回 false。
+func backupDateOf(name string) (string, bool) {
+	return trimBackupName(name, backupFilePrefix, backupFileSuffix)
+}
+
+// vaultDateOf 从密码库文件名里取出日期；不是密码库备份时返回 false。
+func vaultDateOf(name string) (string, bool) {
+	return trimBackupName(name, vaultFilePrefix, vaultFileSuffix)
+}
+
+// trimBackupName 校验前缀 / 后缀与日期格式，返回中间的日期部分。
+func trimBackupName(name, prefix, suffix string) (string, bool) {
+	if !strings.HasPrefix(name, prefix) || !strings.HasSuffix(name, suffix) {
+		return "", false
+	}
+	date := strings.TrimSuffix(strings.TrimPrefix(name, prefix), suffix)
+	if _, err := time.Parse("2006-01-02", date); err != nil {
+		return "", false
+	}
+	return date, true
+}
+
+// backupEntries 把列目录的结果按日期聚合成恢复列表：元数据与同日密码库配对，
+// 只有密码库、没有元数据的（无法恢复元数据）忽略；按日期倒序，最新的在最前。
+func backupEntries(files []core.RemoteFile) []backupEntry {
+	byDate := map[string]*backupEntry{}
+	entry := func(date string) *backupEntry {
+		e := byDate[date]
+		if e == nil {
+			e = &backupEntry{Date: date}
+			byDate[date] = e
+		}
+		return e
+	}
+	for _, f := range files {
+		if date, ok := backupDateOf(f.Name); ok {
+			entry(date).Document = f
+			continue
+		}
+		if date, ok := vaultDateOf(f.Name); ok {
+			vault := f
+			entry(date).Vault = &vault
+		}
+	}
+	out := make([]backupEntry, 0, len(byDate))
+	for _, e := range byDate {
+		if e.Document.Name == "" {
+			continue // 没有元数据就没法恢复清单
+		}
+		out = append(out, *e)
+	}
+	slices.SortFunc(out, func(a, b backupEntry) int { return strings.Compare(b.Date, a.Date) })
+	return out
+}
+
+// filesOfKind 从列目录结果里取出某类文件，按名称倒序（最新的在最前）。
+func filesOfKind(files []core.RemoteFile, prefix, suffix string) []core.RemoteFile {
 	out := make([]core.RemoteFile, 0, len(files))
 	for _, f := range files {
-		if strings.HasPrefix(f.Name, backupFilePrefix) && strings.HasSuffix(f.Name, backupFileSuffix) {
+		if strings.HasPrefix(f.Name, prefix) && strings.HasSuffix(f.Name, suffix) {
 			out = append(out, f)
 		}
 	}
@@ -88,10 +159,14 @@ func (a *App) hasNutstorePassword() bool {
 	return err == nil && pwd != ""
 }
 
-// nutstoreReady 报告备份所需的两项都已就绪（账号 + 应用密码）。
+// nutstoreReady 报告备份所需的两项是否就绪（账号 + 应用密码）。
+// 密码库里存着应用密码；锁定态读不到，先按「就绪」处理，解锁后再实际校验。
 func (a *App) nutstoreReady() bool {
 	if strings.TrimSpace(a.store.Settings().NutstoreAccount) == "" {
 		return false
+	}
+	if a.vaultLocked() {
+		return true
 	}
 	return a.hasNutstorePassword()
 }
@@ -108,51 +183,46 @@ func (a *App) setNutstoreAutoBackup(on bool) {
 	a.persist()
 }
 
-// saveNutstorePassword 把密码草稿写进钥匙串并清空草稿（与服务器密码同一套语义）。
+// saveNutstorePassword 把密码草稿写进密码库并清空草稿（与服务器密码同一套语义）。
+// 锁定态先弹解锁，解锁后重走一遍保存。
 func (a *App) saveNutstorePassword() {
 	if a.backup.passwordDraft == "" {
 		return
 	}
-	if err := a.secrets.Set(store.NutstoreSecretRef, a.backup.passwordDraft); err != nil {
-		a.notifyInSettings("写入钥匙串失败：" + err.Error())
-		return
-	}
-	a.backup.passwordDraft = ""
-	a.notifyInSettings("应用密码已保存到钥匙串")
-}
-
-// clearNutstorePassword 清除钥匙串里的应用密码（危险动作，调用方先确认）。
-func (a *App) clearNutstorePassword() {
-	if err := a.secrets.Delete(store.NutstoreSecretRef); err != nil {
-		a.notifyInSettings("清除钥匙串失败：" + err.Error())
-		return
-	}
-	a.backup.passwordDraft = ""
-	a.notifyInSettings("已清除坚果云应用密码")
-}
-
-// copyNutstorePassword 把应用密码复制到剪贴板。
-// 与 copySecret 的差别只在提示通道：这张卡片在设置窗口里，提示要留在那儿。
-func (a *App) copyNutstorePassword(c *ui.Context) {
-	var password string
-	a.asyncRun(func() error {
-		var err error
-		password, err = a.secrets.Get(store.NutstoreSecretRef)
-		return err
-	}, func(err error) {
-		switch {
-		case errors.Is(err, core.ErrNoSecret):
-			a.notifyInSettings("钥匙串里还没有坚果云应用密码，先保存一次")
-		case err != nil:
-			a.notifyInSettings("读取钥匙串失败：" + err.Error())
-		default:
-			c.WriteClipboard(password)
-			a.notifyInSettings("坚果云应用密码已复制到剪贴板")
+	a.withUnlocked(vaultOriginSettings, "保存应用密码", func() {
+		if err := a.secrets.Set(store.NutstoreSecretRef, a.backup.passwordDraft); err != nil {
+			a.notifyInSettings("保存应用密码失败：" + vaultErrText(err))
+			return
 		}
+		a.backup.passwordDraft = ""
+		a.notifyInSettings("应用密码已保存")
 	})
 }
 
-// backupStatusText 返回卡片上的状态小字：进行中 / 未配置 / 上次备份结果。
+// clearNutstorePassword 清除应用密码（危险动作，调用方先确认）；锁定态先解锁。
+func (a *App) clearNutstorePassword() {
+	a.withUnlocked(vaultOriginSettings, "清除应用密码", func() {
+		if err := a.secrets.Delete(store.NutstoreSecretRef); err != nil {
+			a.notifyInSettings("清除应用密码失败：" + vaultErrText(err))
+			return
+		}
+		a.backup.passwordDraft = ""
+		a.notifyInSettings("已清除坚果云应用密码")
+	})
+}
+
+// copyNutstorePassword 把应用密码复制到剪贴板；提示留在设置窗口。
+func (a *App) copyNutstorePassword(_ *ui.Context) {
+	a.copySecret(vaultOriginSettings, store.NutstoreSecretRef, "坚果云应用密码")
+}
+
+// autoBackupPaused 报告自动备份是否因密码库锁定而暂停。
+// 托管主密码时启动会自动解锁，锁定说明自动解锁失败或已闲置锁回，同样按暂停处理。
+func (a *App) autoBackupPaused() bool {
+	return a.store.Settings().NutstoreAutoBackup && a.vaultLocked()
+}
+
+// backupStatusText 返回卡片上的状态小字：进行中 / 未配置 / 自动备份暂停 / 上次备份结果。
 func (a *App) backupStatusText() string {
 	s := a.store.Settings()
 	switch {
@@ -160,6 +230,8 @@ func (a *App) backupStatusText() string {
 		return "备份中…"
 	case a.backup.restoring:
 		return "恢复中…"
+	case a.autoBackupPaused():
+		return "密码库已锁定，自动备份暂停（解锁后恢复）"
 	case s.LastBackupAt.IsZero():
 		if !a.nutstoreReady() {
 			return "先填好账号与应用密码，再点「立即备份」"
@@ -173,29 +245,25 @@ func (a *App) backupStatusText() string {
 	return "上次备份：" + when + "（失败）"
 }
 
-// backupNow 是「立即备份」的入口：勾了「包含密码」时先二次确认（与导出同一约定）。
+// backupNow 是「立即备份」的入口：锁定态先解锁，解锁后再校验应用密码并备份。
 func (a *App) backupNow() {
 	if a.backup.running {
 		return
 	}
-	if !a.nutstoreReady() {
-		a.notifyInSettings("先在设置里填好坚果云账号与应用密码")
-		return
-	}
-	if !a.backup.includeSecrets {
-		a.runBackup(false, false)
-		return
-	}
-	a.askConfirm("备份包含明文密码",
-		"备份文件会把服务器 SSH / 面板密码与账号凭据密码以明文上传到坚果云，"+
-			"请确认这个账号足够安全（建议开启二次验证）。",
-		"继续备份", func() { a.runBackup(true, false) })
+	a.withUnlocked(vaultOriginSettings, "备份密码", func() {
+		if !a.nutstoreReady() {
+			a.notifyInSettings("先在设置里填好坚果云账号与应用密码")
+			return
+		}
+		a.runBackup(false)
+	})
 }
 
-// runBackup 执行一次备份：后台构建并上传 → 清理多余的云端备份 → 回主线程记录结果。
+// runBackup 执行一次备份：后台构建元数据并上传 →（有密码库时）上传加密库 →
+// 清理多余的云端备份 → 回主线程记录结果。
 // auto 为真表示这是自动备份：成功不提示（只更新状态），失败提示在主窗口
 // （用户多半不在看设置窗口）；手动备份的提示都留在设置窗口里。
-func (a *App) runBackup(includeSecrets, auto bool) {
+func (a *App) runBackup(auto bool) {
 	if a.backup.running {
 		return
 	}
@@ -213,17 +281,31 @@ func (a *App) runBackup(includeSecrets, auto bool) {
 
 	a.backup.running = true
 	a.invalidate()
-	name := backupFileName(time.Now())
+	now := time.Now()
+	name := backupFileName(now)
+	vaultName := vaultBackupName(now)
 	var res store.BackupResult
+	vaultIncluded := false
 	a.asyncRun(func() error {
-		// 构建备份（含密码时要逐条读钥匙串）与上传都在后台，避免卡住界面。
+		// 构建备份与上传都在后台，避免卡住界面。
 		var err error
-		res, err = a.store.Backup(includeSecrets, a.secretLookup())
+		res, err = a.store.Backup()
 		if err != nil {
 			return err
 		}
 		if err := a.nutstore.Upload(auth, nutstoreDir, name, res.Data); err != nil {
 			return err
+		}
+		// 密码库文件本身已是密文：原样上传，云端不需要也不能解开。
+		data, ok, err := a.vaultBackupBytes()
+		if err != nil {
+			return err
+		}
+		if ok {
+			if err := a.nutstore.Upload(auth, nutstoreDir, vaultName, data); err != nil {
+				return err
+			}
+			vaultIncluded = true
 		}
 		// 清理更早的备份：失败不影响这次备份本身（下次备份还会再清一次）。
 		_ = a.pruneBackups(auth)
@@ -241,8 +323,8 @@ func (a *App) runBackup(includeSecrets, auto bool) {
 		}
 		msg := fmt.Sprintf("已备份 %d 个项目 / %d 台服务器 / %d 个账号 → %s",
 			res.Projects, res.Servers, res.Accounts, name)
-		if res.MissingSecrets > 0 {
-			msg += fmt.Sprintf("（%d 项密码未读到，已留空）", res.MissingSecrets)
+		if vaultIncluded {
+			msg += "（含加密密码库）"
 		}
 		notify(msg)
 		if a.backup.listLoaded {
@@ -251,102 +333,231 @@ func (a *App) runBackup(includeSecrets, auto bool) {
 	})
 }
 
-// pruneBackups 删除多余的云端备份：按名称倒序保留最近 backupKeep 份。
+// vaultBackupBytes 读取本地密码库文件的原始字节（已是密文）。
+// 没有密码库时 ok 为假；读取失败返回错误（不把半份备份传上去）。
+func (a *App) vaultBackupBytes() ([]byte, bool, error) {
+	data, err := os.ReadFile(filepath.Join(a.store.Dir(), vaultFileName))
+	if errors.Is(err, os.ErrNotExist) {
+		return nil, false, nil
+	}
+	if err != nil {
+		return nil, false, fmt.Errorf("读取密码库失败：%w", err)
+	}
+	return data, true, nil
+}
+
+// pruneBackups 删除多余的云端备份：元数据与密码库两类各自按名称倒序保留最近 7 份。
 // 只在后台协程里调用（全程是网络请求）。
 func (a *App) pruneBackups(auth core.NutstoreAuth) error {
 	files, err := a.nutstore.List(auth, nutstoreDir)
 	if err != nil {
 		return err
 	}
-	names := backupFiles(files)
-	if len(names) <= backupKeep {
-		return nil
+	kinds := []struct{ prefix, suffix string }{
+		{backupFilePrefix, backupFileSuffix},
+		{vaultFilePrefix, vaultFileSuffix},
 	}
 	var firstErr error
-	for _, f := range names[backupKeep:] {
-		if err := a.nutstore.Delete(auth, nutstoreDir, f.Name); err != nil && firstErr == nil {
-			firstErr = err
+	for _, kind := range kinds {
+		names := filesOfKind(files, kind.prefix, kind.suffix)
+		if len(names) <= backupKeep {
+			continue
+		}
+		for _, f := range names[backupKeep:] {
+			if err := a.nutstore.Delete(auth, nutstoreDir, f.Name); err != nil && firstErr == nil {
+				firstErr = err
+			}
 		}
 	}
 	return firstErr
 }
 
 // loadBackupList 异步拉取云端备份列表并写回会话状态。
+// 应用密码存在密码库里，锁定态先解锁再列目录。
 func (a *App) loadBackupList() {
 	if a.backup.listLoading {
 		return
 	}
-	auth, ok := a.nutstoreAuth()
-	if !ok {
-		a.notifyInSettings("先在设置里填好坚果云账号与应用密码")
-		return
-	}
-	a.backup.listLoading = true
-	a.invalidate()
-	var files []core.RemoteFile
-	a.asyncRun(func() error {
-		var err error
-		files, err = a.nutstore.List(auth, nutstoreDir)
-		return err
-	}, func(err error) {
-		a.backup.listLoading = false
-		if err != nil {
-			a.notifyInSettings("读取云端备份失败：" + a.nutstoreErrText(err))
+	a.withUnlocked(vaultOriginSettings, "查看云端备份", func() {
+		auth, ok := a.nutstoreAuth()
+		if !ok {
+			a.notifyInSettings("先在设置里填好坚果云账号与应用密码")
 			return
 		}
-		a.backup.list = backupFiles(files)
-		a.backup.listLoaded = true
+		a.backup.listLoading = true
+		a.invalidate()
+		var files []core.RemoteFile
+		a.asyncRun(func() error {
+			var err error
+			files, err = a.nutstore.List(auth, nutstoreDir)
+			return err
+		}, func(err error) {
+			a.backup.listLoading = false
+			if err != nil {
+				a.notifyInSettings("读取云端备份失败：" + a.nutstoreErrText(err))
+				return
+			}
+			a.backup.list = backupEntries(files)
+			a.backup.listLoaded = true
+		})
 	})
 }
 
-// restoreBackup 从云端某一份备份恢复：先二次确认（会覆盖本地数据），再执行。
+// backupEntry 按元数据文件名找列表里的聚合项；找不到时返回只有元数据的空项。
+func (a *App) backupEntry(name string) (backupEntry, bool) {
+	for _, e := range a.backup.list {
+		if e.Document.Name == name {
+			return e, true
+		}
+	}
+	return backupEntry{Document: core.RemoteFile{Name: name}}, false
+}
+
+// restoreBackup 从云端某一份备份恢复：锁定态先解锁，再二次确认（会覆盖本地数据）。
 func (a *App) restoreBackup(name string) {
 	if a.backup.restoring {
 		return
 	}
-	auth, ok := a.nutstoreAuth()
-	if !ok {
-		a.notifyInSettings("先在设置里填好坚果云账号与应用密码")
-		return
-	}
-	a.askConfirm("从坚果云恢复",
-		"确定用「"+name+"」覆盖本地数据吗？当前数据会先另存为 portal.json.pre-restore.bak，"+
-			"备份里没有的项目 / 服务器 / 账号会从清单里消失。",
-		"恢复", func() { a.runRestore(auth, name) })
+	a.withUnlocked(vaultOriginSettings, "恢复备份", func() {
+		auth, ok := a.nutstoreAuth()
+		if !ok {
+			a.notifyInSettings("先在设置里填好坚果云账号与应用密码")
+			return
+		}
+		entry, _ := a.backupEntry(name)
+		msg := "确定用「" + name + "」覆盖本地数据吗？当前数据会先另存为 portal.json.pre-restore.bak，" +
+			"备份里没有的项目 / 服务器 / 账号会从清单里消失。" +
+			"若这是含明文密码的旧版备份，其中的密码会写回本机密码存储。"
+		if entry.Vault != nil {
+			msg = "确定用「" + name + "」覆盖本地数据吗？云端还有同日的加密密码库，会一并恢复；" +
+				"当前数据会先另存为 portal.json.pre-restore.bak，当前密码库会先另存为 " +
+				vaultFileName + ".pre-restore.bak。"
+		}
+		vaultFile := entry.Vault
+		a.askConfirm("从坚果云恢复", msg, "恢复", func() { a.runRestore(auth, name, vaultFile) })
+	})
 }
 
-// runRestore 下载选定的备份并在主线程替换本地数据，随后重置会话状态并导航。
+// runRestore 下载选定的备份（含同日密码库）并在主线程替换本地数据，
+// 随后重置会话状态并导航。
 // 替换数据放在主线程：它是整库写入，不能与界面读取并发；写入期间的短暂停顿可接受
 // （恢复是罕见的主动操作，期间卡片显示「恢复中…」）。
-func (a *App) runRestore(auth core.NutstoreAuth, name string) {
+// 密码库先预检主密码：不匹配时元数据与本地密码库都不动。
+func (a *App) runRestore(auth core.NutstoreAuth, name string, vaultFile *core.RemoteFile) {
 	a.backup.restoring = true
 	a.invalidate()
-	var data []byte
+	master := string(a.vaultMaster)
+	var meta, vaultData []byte
+	var info store.BackupInfo
 	a.asyncRun(func() error {
 		var err error
-		data, err = a.nutstore.Download(auth, nutstoreDir, name)
-		return err
+		meta, err = a.nutstore.Download(auth, nutstoreDir, name)
+		if err != nil {
+			return err
+		}
+		info, err = store.InspectBackup(meta)
+		if err != nil {
+			return err
+		}
+		if vaultFile == nil {
+			return nil
+		}
+		vaultData, err = a.nutstore.Download(auth, nutstoreDir, vaultFile.Name)
+		if err != nil {
+			return err
+		}
+		// 本机已有密码库时，备份必须能用当前主密码解开才能继续；
+		// 本机还没有密码库时只能先装上，等用户用备份时的主密码解锁。
+		if a.vault != nil {
+			return core.VerifyVault(vaultData, master)
+		}
+		return nil
 	}, func(err error) {
 		a.backup.restoring = false
+		if err != nil {
+			if errors.Is(err, core.ErrVaultAuth) {
+				a.notifyInSettings("恢复失败：备份的密码库使用了不同的主密码，未恢复任何数据")
+				return
+			}
+			a.notifyInSettings("恢复失败：" + a.nutstoreErrText(err))
+			return
+		}
+		res, err := a.store.Restore(meta, a.secrets.Set)
 		if err != nil {
 			a.notifyInSettings("恢复失败：" + a.nutstoreErrText(err))
 			return
 		}
-		res, err := a.store.Restore(data, a.secrets.Set)
-		if err != nil {
-			a.notifyInSettings("恢复失败：" + a.nutstoreErrText(err))
-			return
+		note := ""
+		switch {
+		case vaultFile != nil && len(vaultData) > 0:
+			if err := a.installRestoredVault(vaultData, master); err != nil {
+				a.notifyInSettings("元数据已恢复，但密码库替换失败：" + vaultErrText(err))
+				note = ""
+			} else if a.vault != nil && a.vault.Locked() {
+				note = "；加密密码库已恢复，请用备份时的主密码解锁"
+			} else {
+				note = "；加密密码库已一并恢复"
+			}
+		case a.vault != nil:
+			note = "；这份备份不含密码库，本机密码保持现状"
 		}
 		a.resetSession()
 		a.router.Replace(startPath(a.store))
 		msg := fmt.Sprintf("已从「%s」恢复 %d 个项目 / %d 台服务器 / %d 个账号",
 			name, res.Projects, res.Servers, res.Accounts)
-		if res.FailedSecrets > 0 {
-			msg += fmt.Sprintf("；%d 个密码未能写回钥匙串，可在对应页面重新保存", res.FailedSecrets)
+		if info.HasPlaintextSecrets {
+			msg += fmt.Sprintf("；旧备份中的 %d 个明文密码已写入密码存储，建议删除云端旧备份", res.SecretCount)
 		}
+		if res.FailedSecrets > 0 {
+			msg += fmt.Sprintf("；%d 个密码未能写回，可在对应页面重新保存", res.FailedSecrets)
+		}
+		msg += note
 		a.notifyInSettings(msg)
 		a.invalidate()
 	})
+}
+
+// installRestoredVault 用备份里的密码库字节替换本地文件：
+// 先另存当前库为 vault.portalvault.pre-restore.bak → 原子替换 → 重新接管。
+// 本机已有密码库时用 master 解锁新库；本机还没有密码库时装为锁定态。
+func (a *App) installRestoredVault(data []byte, master string) error {
+	path := filepath.Join(a.store.Dir(), vaultFileName)
+	if cur, err := os.ReadFile(path); err == nil {
+		if err := os.WriteFile(path+".pre-restore.bak", cur, 0o600); err != nil {
+			return fmt.Errorf("另存当前密码库失败：%w", err)
+		}
+	} else if !errors.Is(err, os.ErrNotExist) {
+		return fmt.Errorf("读取当前密码库失败：%w", err)
+	}
+	if err := core.ReplaceVaultFile(path, data); err != nil {
+		return err
+	}
+	v, err := core.OpenVault(path)
+	if err != nil {
+		return err
+	}
+	if a.vault != nil {
+		if err := v.Unlock(master); err != nil {
+			a.vault = v
+			a.rebindVault(v)
+			return err
+		}
+		a.rememberVaultMaster(master)
+	}
+	a.vault = v
+	a.vaultBroken = nil
+	a.rebindVault(v)
+	return nil
+}
+
+// rebindVault 让密码路由指向恢复后的密码库（首次从钥匙串模式恢复时新建路由）。
+func (a *App) rebindVault(v *core.Vault) {
+	if a.secretRouter != nil {
+		a.secretRouter.UseVault(v)
+		return
+	}
+	a.secretRouter = core.NewSecretRouter(a.keychain, v, nil)
+	a.secrets = a.secretRouter
 }
 
 // nutstoreErrText 把底层错误转成界面可读的提示。
@@ -413,10 +624,13 @@ func (a *App) checkAutoBackup() {
 		if a.backup.running || !a.nutstoreReady() {
 			return
 		}
+		if a.vaultLocked() {
+			return // 锁定态读不到应用密码，也按约定暂停自动备份（状态小字会说明）
+		}
 		s := a.store.Settings()
 		if !needAutoBackup(s.NutstoreAutoBackup, s.NutstoreAccount, true, s.LastBackupAt, time.Now()) {
 			return
 		}
-		a.runBackup(false, true) // 自动备份默认不含密码
+		a.runBackup(true)
 	})
 }

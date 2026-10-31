@@ -1,5 +1,7 @@
 package store
 
+import "sort"
+
 // 本文件推导钥匙串引用名：服务器 SSH 密码、面板密码与账号凭据密码的条目名。
 // 运行期读写与导出共用同一套规则，避免两处各写一份导致漂移。
 
@@ -26,3 +28,35 @@ func (c Credential) SecretRefName() string {
 // NutstoreSecretRef 是坚果云备份应用密码的钥匙串引用名。
 // 它是全局唯一的一条（不像服务器 / 账号那样按 ID 分条），因此用固定名。
 const NutstoreSecretRef = "nutstore:password"
+
+// SecretRefs 返回当前数据引用的全部密码项：服务器 SSH、各面板、各账号凭据、
+// 坚果云应用密码。结果去重后按字典序排序，供创建密码库时迁移钥匙串与清点条数。
+// 坚果云应用密码是全局唯一项，无论账号是否填写都包含在内（不存在时迁移会跳过）。
+func (s *Store) SecretRefs() []string {
+	seen := make(map[string]struct{})
+	add := func(ref string) {
+		if ref == "" {
+			return
+		}
+		seen[ref] = struct{}{}
+	}
+	for _, srv := range s.doc.Servers {
+		add(SSHSecretRef(srv.ID))
+		for _, panel := range srv.Panels {
+			add(PanelSecretRef(srv.ID, panel.ID))
+		}
+	}
+	for _, acc := range s.doc.Accounts {
+		for _, cred := range acc.Credentials {
+			add(cred.SecretRefName())
+		}
+	}
+	add(NutstoreSecretRef)
+
+	refs := make([]string, 0, len(seen))
+	for ref := range seen {
+		refs = append(refs, ref)
+	}
+	sort.Strings(refs)
+	return refs
+}

@@ -241,6 +241,11 @@ type Settings struct {
 	// Onboarded 标记用户是否已完成首次使用引导；首次启动时为 false，
 	// 引导结束（完成或跳过）后置为 true，后续启动不再显示引导窗口。
 	Onboarded bool `json:"onboarded,omitempty"`
+	// VaultAutoLockMinutes 是密码库闲置自动锁定的分钟数；0 表示默认 5 分钟。
+	VaultAutoLockMinutes int `json:"vaultAutoLockMinutes,omitempty"`
+	// VaultKeychainCustody 为真时把主密码交给系统钥匙串保管，启动可自动解锁。
+	// 默认关闭；开启后本机无需输入主密码即可解锁，安全性取决于系统登录与钥匙串。
+	VaultKeychainCustody bool `json:"vaultKeychainCustody,omitempty"`
 }
 
 // Document 是 portal.json 的根结构。

@@ -397,11 +397,11 @@ func (a *App) accountCredentialsBlock(c *ui.Context, acc store.Account) {
 					c.WriteClipboard(cred.Account)
 					a.notify("「" + acc.Name + "」" + name + "的账号已复制到剪贴板")
 				}
-				// 复制密码：钥匙串可用、引用非空且密码已存在时启用。
+				// 复制密码：锁定态也可点（点击后解锁），解锁后只在密码存在时可用。
 				ref := cred.SecretRefName()
 				if ui.Button(c, "复制密码").Label("复制密码 " + name).
-					Disabled(!a.secrets.Available() || ref == "" || !a.secrets.Has(ref)).Clicked() {
-					a.copySecret(c, ref, accountCredentialWhat(acc.Name, cred.Account, i))
+					Disabled(!a.secretCopyable(ref)).Clicked() {
+					a.copySecret(vaultOriginMain, ref, accountCredentialWhat(acc.Name, cred.Account, i))
 				}
 			})
 		}
@@ -626,11 +626,25 @@ func (a *App) saveAccount(projectID string) {
 	if s.edit == nil {
 		return
 	}
+	if a.vaultLocked() && accountDraftHasPassword(*s.edit) {
+		a.withUnlocked(vaultOriginMain, "保存账号密码", func() { a.saveAccount(projectID) })
+		return
+	}
 	acc, ok := a.saveAccountDraft(*s.edit, projectID)
 	if !ok {
 		return
 	}
 	s.selected, s.edit = acc.ID, nil
+}
+
+// accountDraftHasPassword 报告账号草稿里是否有待写入的密码。
+func accountDraftHasPassword(d accountDraft) bool {
+	for _, cred := range d.Credentials {
+		if cred.Password != "" {
+			return true
+		}
+	}
+	return false
 }
 
 // buildAccountFromDraft 把编辑草稿转成待落盘的账号：行内账号与密码都为空即丢弃

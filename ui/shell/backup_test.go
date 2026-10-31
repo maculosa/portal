@@ -1,6 +1,7 @@
 package shell
 
 import (
+	"bytes"
 	"encoding/json"
 	"errors"
 	"os"
@@ -117,6 +118,43 @@ func configuredBackupApp(t *testing.T) (*App, *store.Store, *ui.Tester, *fakeNut
 	return app, s, tt, nut, sec
 }
 
+// vaultBackupApp 构造带密码库（已解锁）的应用：坚果云应用密码存在密码库里，
+// 备份与恢复都要在解锁态下进行。返回数据目录以便读取密码库文件。
+func vaultBackupApp(t *testing.T, entries map[string]string, cfg config) (*App, *store.Store, *ui.Tester, *fakeNutstore, string) {
+	t.Helper()
+	dir := t.TempDir()
+	seeded := map[string]string{store.NutstoreSecretRef: "app-pwd"}
+	for ref, pwd := range entries {
+		seeded[ref] = pwd
+	}
+	createShellVault(t, dir, shellVaultMaster, seeded)
+	nut := &fakeNutstore{}
+	cfg.nutstore = nut
+	app, s := testAppDir(t, dir, cfg)
+	app.termApps, app.editorApps = appCandidates()
+	app.nutstoreAccount = "me@example.com"
+	app.saveNutstoreAccount()
+	if err := app.vault.Unlock(shellVaultMaster); err != nil {
+		t.Fatalf("Unlock: %v", err)
+	}
+	app.rememberVaultMaster(shellVaultMaster)
+	tt := ui.NewTester(app.settingsView, settingsWindowWidth, settingsWindowHeight)
+	openSettingsSection(t, tt, "备份与导出")
+	return app, s, tt, nut, dir
+}
+
+// seedBackupFiles 往假云端放一份元数据 + 同日密码库（内容由调用方提供）。
+func seedBackupFiles(nut *fakeNutstore, day time.Time, meta, vault []byte) (metaName, vaultName string) {
+	metaName = backupFileName(day)
+	vaultName = vaultBackupName(day)
+	if nut.files == nil {
+		nut.files = map[string][]byte{}
+	}
+	nut.files[nutstoreDir+"/"+metaName] = meta
+	nut.files[nutstoreDir+"/"+vaultName] = vault
+	return metaName, vaultName
+}
+
 // TestNutstoreCardRenders 验证设置窗口里的坚果云卡片：要素齐全，
 // 未配置账号与密码时「立即备份」禁用并给出提示。
 func TestNutstoreCardRenders(t *testing.T) {
@@ -131,6 +169,17 @@ func TestNutstoreCardRenders(t *testing.T) {
 	}
 	if !tt.HasText("先填好账号与应用密码") {
 		t.Errorf("未配置时应有提示：%q", tt.Texts())
+	}
+	if tt.HasText("备份包含密码") {
+		t.Errorf("云端备份不应再有「包含密码」开关：%q", tt.Texts())
+	}
+	if !tt.HasText("密文") {
+		t.Errorf("应说明密码库以密文上传：%q", tt.Texts())
+	}
+	for _, want := range []string{"旧版备份", "删除云端旧文件"} {
+		if !tt.HasText(want) {
+			t.Errorf("应提示旧备份含明文、恢复后删除云端旧文件（缺 %q）：%q", want, tt.Texts())
+		}
 	}
 	// 未配置时点「立即备份」：按钮是禁用的，因此不会产生任何上传。
 	if err := tt.Click("立即备份到坚果云"); err != nil {
@@ -173,7 +222,7 @@ func TestNutstoreAccountAndPasswordSaved(t *testing.T) {
 	if app.backup.passwordDraft != "" {
 		t.Error("保存后应清空密码草稿")
 	}
-	if !tt.HasText("应用密码已保存到钥匙串") {
+	if !tt.HasText("应用密码已保存") {
 		t.Errorf("应有保存提示：%q", tt.Texts())
 	}
 	if !app.nutstoreReady() {
@@ -181,7 +230,7 @@ func TestNutstoreAccountAndPasswordSaved(t *testing.T) {
 	}
 }
 
-// TestBackupNowUploads 验证「立即备份」：上传到约定路径、内容是可解析的备份、
+// TestBackupNowUploads 验证「立即备份」：上传到约定路径、内容是可解析的 v2 备份、
 // 凭据正确、状态与提示更新。
 func TestBackupNowUploads(t *testing.T) {
 	app, s, tt, nut, _ := configuredBackupApp(t)
@@ -193,7 +242,7 @@ func TestBackupNowUploads(t *testing.T) {
 	}
 	want := backupFileName(time.Now())
 	if got := nut.uploads(); len(got) != 1 || got[0] != want {
-		t.Fatalf("应上传一次 %q：%v", want, got)
+		t.Fatalf("应只上传一次元数据 %q：%v", want, got)
 	}
 	if len(nut.auths) == 0 || nut.auths[0].Account != "me@example.com" || nut.auths[0].Password != "app-pwd" {
 		t.Errorf("应带配置的凭据：%+v", nut.auths)
@@ -203,7 +252,7 @@ func TestBackupNowUploads(t *testing.T) {
 	if err := json.Unmarshal(nut.files[nutstoreDir+"/"+want], &doc); err != nil {
 		t.Fatalf("上传内容应是备份 JSON：%v", err)
 	}
-	if doc.Format != store.BackupFormat || doc.IncludeSecrets {
+	if doc.Format != store.BackupFormat || doc.Version != store.BackupVersion || doc.IncludeSecrets {
 		t.Errorf("信封字段不符：%+v", doc)
 	}
 	var inner store.Document
@@ -226,86 +275,151 @@ func TestBackupNowUploads(t *testing.T) {
 	}
 }
 
-// TestBackupKeepsSeven 验证云端只保留最近 7 份：多出来的旧备份被删除。
-func TestBackupKeepsSeven(t *testing.T) {
-	app, _, tt, nut, _ := configuredBackupApp(t)
-	_ = app
-	nut.files = map[string][]byte{}
-	// 预置 8 份旧备份（日期从早到晚）。
-	var names []string
-	for day := 1; day <= 8; day++ {
-		name := backupFileName(time.Date(2026, 10, day, 10, 0, 0, 0, time.UTC))
-		names = append(names, name)
-		nut.files[nutstoreDir+"/"+name] = []byte("{}")
+// TestBackupUploadsVaultCiphertext 验证有密码库时：元数据与加密库各上传一份，
+// 库文件字节与本地文件一致、不含明文密码，提示里标明含加密密码库。
+func TestBackupUploadsVaultCiphertext(t *testing.T) {
+	app, s, tt, nut, dir := vaultBackupApp(t, map[string]string{"server:s1:ssh": "plain-secret"}, config{})
+	s.AddServer(store.Server{ID: store.NewID(), Name: "生产", Host: "prod"})
+	if err := s.Save(); err != nil {
+		t.Fatal(err)
 	}
 
 	if err := tt.Click("立即备份到坚果云"); err != nil {
 		t.Fatalf("点击立即备份：%v", err)
 	}
-	// 新备份 + 8 份旧的 = 9 份，应删掉最旧的 1 份（10-01），剩 8 份？不：
-	// 保留 7 份，即新备份 + 6 份旧的，应删掉最旧的 2 份（10-01、10-02）。
-	survived := 0
-	for key := range nut.files {
-		if _, name, _ := strings.Cut(key, "/"); strings.HasPrefix(name, backupFilePrefix) {
-			survived++
+	wantMeta := backupFileName(time.Now())
+	wantVault := vaultBackupName(time.Now())
+	if got := nut.uploads(); len(got) != 2 || got[0] != wantMeta || got[1] != wantVault {
+		t.Fatalf("应依次上传元数据与密码库：%v", got)
+	}
+
+	local, err := os.ReadFile(filepath.Join(dir, vaultFileName))
+	if err != nil {
+		t.Fatalf("读取本地密码库：%v", err)
+	}
+	remote := nut.files[nutstoreDir+"/"+wantVault]
+	if !bytes.Equal(remote, local) {
+		t.Error("上传的密码库应与本地文件逐字节一致")
+	}
+	if bytes.Contains(remote, []byte("plain-secret")) {
+		t.Error("上传的密码库不应含明文密码")
+	}
+
+	var doc store.BackupDoc
+	if err := json.Unmarshal(nut.files[nutstoreDir+"/"+wantMeta], &doc); err != nil {
+		t.Fatalf("上传内容应是备份 JSON：%v", err)
+	}
+	if doc.Version != store.BackupVersion || doc.IncludeSecrets || len(doc.Secrets) != 0 {
+		t.Errorf("元数据不应含明文密码：%+v", doc)
+	}
+	if !tt.HasText("（含加密密码库）") {
+		t.Errorf("成功提示应标明含加密密码库：%q", tt.Texts())
+	}
+	_ = app
+}
+
+// TestBackupKeepsSevenEach 验证两类文件各保留最近 7 份。
+func TestBackupKeepsSevenEach(t *testing.T) {
+	app, _, tt, nut, _ := vaultBackupApp(t, nil, config{})
+	_ = app
+	nut.files = map[string][]byte{}
+	var metas, vaults []string
+	for day := 1; day <= 8; day++ {
+		d := time.Date(2026, 10, day, 10, 0, 0, 0, time.UTC)
+		meta, vault := seedBackupFiles(nut, d, []byte("{}"), []byte("vault"))
+		metas = append(metas, meta)
+		vaults = append(vaults, vault)
+	}
+
+	if err := tt.Click("立即备份到坚果云"); err != nil {
+		t.Fatalf("点击立即备份：%v", err)
+	}
+	count := func(prefix, suffix string) int {
+		n := 0
+		for key := range nut.files {
+			_, name, _ := strings.Cut(key, "/")
+			if strings.HasPrefix(name, prefix) && strings.HasSuffix(name, suffix) {
+				n++
+			}
+		}
+		return n
+	}
+	if got := count(backupFilePrefix, backupFileSuffix); got != backupKeep {
+		t.Errorf("云端应保留 %d 份元数据，得到 %d", backupKeep, got)
+	}
+	if got := count(vaultFilePrefix, vaultFileSuffix); got != backupKeep {
+		t.Errorf("云端应保留 %d 份密码库，得到 %d", backupKeep, got)
+	}
+	for _, gone := range [][]string{metas[:2], vaults[:2]} {
+		for _, name := range gone {
+			if _, ok := nut.files[nutstoreDir+"/"+name]; ok {
+				t.Errorf("最旧的 %q 应被删除", name)
+			}
 		}
 	}
-	if survived != backupKeep {
-		t.Errorf("云端应保留 %d 份，得到 %d：%v", backupKeep, survived, nut.files)
+	if _, ok := nut.files[nutstoreDir+"/"+metas[2]]; !ok {
+		t.Errorf("第 3 旧的 %q 应保留", metas[2])
 	}
-	for _, gone := range names[:2] {
-		if _, ok := nut.files[nutstoreDir+"/"+gone]; ok {
-			t.Errorf("最旧的 %q 应被删除", gone)
-		}
-	}
-	if _, ok := nut.files[nutstoreDir+"/"+names[2]]; !ok {
-		t.Errorf("第 3 旧的 %q 应保留", names[2])
+	if _, ok := nut.files[nutstoreDir+"/"+vaults[2]]; !ok {
+		t.Errorf("第 3 旧的 %q 应保留", vaults[2])
 	}
 }
 
-// TestBackupWithSecretsConfirm 验证勾选「包含密码」：先二次确认，
-// 取消不上传；确认后备份里带明文密码。
-func TestBackupWithSecretsConfirm(t *testing.T) {
-	app, s, tt, nut, sec := configuredBackupApp(t)
-	cred := store.Credential{ID: store.NewID(), Account: "admin"}
-	s.AddAccount(store.Account{ID: store.NewID(), Name: "前台", Credentials: []store.Credential{cred}})
-	sec.seed(cred.SecretRefName(), "cred-pwd")
-
-	allow := false
-	app.confirm = func(_, message string) bool {
-		if !strings.Contains(message, "明文") {
-			t.Errorf("确认文案应说明明文：%q", message)
-		}
-		return allow
-	}
-	if err := tt.Click("备份包含密码"); err != nil {
-		t.Fatalf("勾选包含密码：%v", err)
-	}
-	if !app.backup.includeSecrets {
-		t.Fatal("勾选后开关应打开")
+// TestAutoBackupPausedWhenLocked 验证锁定且未托管时自动备份暂停；
+// 手动备份会先弹解锁，解锁后照常上传元数据与密码库。
+func TestAutoBackupPausedWhenLocked(t *testing.T) {
+	dir := t.TempDir()
+	createShellVault(t, dir, shellVaultMaster, map[string]string{store.NutstoreSecretRef: "app-pwd"})
+	nut := &fakeNutstore{}
+	app, s := testAppDir(t, dir, config{nutstore: nut})
+	app.nutstoreAccount = "me@example.com"
+	app.saveNutstoreAccount()
+	s.SetNutstoreAutoBackup(true)
+	if !app.store.Settings().NutstoreAutoBackup {
+		t.Fatal("自动备份开关应已打开")
 	}
 
-	if err := tt.Click("立即备份到坚果云"); err != nil {
-		t.Fatalf("点击立即备份：%v", err)
+	app.checkAutoBackup()
+	if got := nut.uploads(); len(got) != 0 {
+		t.Fatalf("锁定态不应自动备份：%v", got)
 	}
-	if len(nut.uploads()) != 0 {
-		t.Fatalf("取消确认后不应上传：%v", nut.uploads())
+	if !strings.Contains(app.backupStatusText(), "自动备份暂停") {
+		t.Errorf("状态小字应说明自动备份暂停：%q", app.backupStatusText())
 	}
 
-	allow = true
-	if err := tt.Click("立即备份到坚果云"); err != nil {
-		t.Fatalf("再次点击立即备份：%v", err)
+	app.backupNow()
+	if !app.vaultUI.unlockOpen || app.vaultUI.origin != vaultOriginSettings {
+		t.Fatalf("手动备份应先弹设置窗口的解锁弹层：%+v", app.vaultUI)
 	}
-	name := backupFileName(time.Now())
-	var doc store.BackupDoc
-	if err := json.Unmarshal(nut.files[nutstoreDir+"/"+name], &doc); err != nil {
-		t.Fatalf("上传内容应是备份 JSON：%v", err)
+	tt := ui.NewTester(app.settingsView, settingsWindowWidth, settingsWindowHeight)
+	submitUnlockModal(t, tt, shellVaultMaster)
+	if got := nut.uploads(); len(got) != 2 {
+		t.Fatalf("解锁后应上传元数据与密码库：%v", got)
 	}
-	if !doc.IncludeSecrets {
-		t.Error("应标记含密码")
+}
+
+// TestAutoBackupWithCustodyRuns 验证开启钥匙串托管时启动即自动解锁，自动备份照常执行。
+func TestAutoBackupWithCustodyRuns(t *testing.T) {
+	dir := t.TempDir()
+	createShellVault(t, dir, shellVaultMaster, map[string]string{store.NutstoreSecretRef: "app-pwd"})
+	setShellVaultCustody(t, dir, true)
+	sec := &fakeSecrets{}
+	sec.seed(core.VaultMasterRef, shellVaultMaster)
+	nut := &fakeNutstore{}
+	app, s := testAppDir(t, dir, config{nutstore: nut, secrets: sec})
+	if app.vault.Locked() {
+		t.Fatal("托管时启动应自动解锁")
 	}
-	if doc.Secrets[cred.SecretRefName()] != "cred-pwd" {
-		t.Errorf("应带上凭据密码：%v", doc.Secrets)
+	app.nutstoreAccount = "me@example.com"
+	app.saveNutstoreAccount()
+	s.SetNutstoreAutoBackup(true)
+
+	app.checkAutoBackup()
+	if got := nut.uploads(); len(got) != 2 {
+		t.Fatalf("托管解锁后应自动上传元数据与密码库：%v", got)
+	}
+	if strings.Contains(app.backupStatusText(), "自动备份暂停") {
+		t.Errorf("解锁态不应提示自动备份暂停：%q", app.backupStatusText())
 	}
 }
 
@@ -323,7 +437,7 @@ func TestBackupListAndRestore(t *testing.T) {
 	if err := src.Save(); err != nil {
 		t.Fatal(err)
 	}
-	backup, err := src.Backup(false, nil)
+	backup, err := src.Backup()
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -382,6 +496,267 @@ func TestBackupListAndRestore(t *testing.T) {
 	}
 	if !tt.HasText("已从「" + name + "」恢复 0 个项目 / 1 台服务器 / 1 个账号") {
 		t.Errorf("应有恢复提示：%q", tt.Texts())
+	}
+}
+
+// TestRestoreWithVault 验证配对恢复：元数据与加密库一并替换，主密码不变；
+// 当前密码库先另存为 vault.portalvault.pre-restore.bak。
+func TestRestoreWithVault(t *testing.T) {
+	// 「另一台机器」：一台服务器 + 一个密码库。
+	remoteDir := t.TempDir()
+	remote, err := store.Load(remoteDir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	remote.AddServer(store.Server{ID: "s9", Name: "云端来的服务器", Host: "backup-host"})
+	if err := remote.Save(); err != nil {
+		t.Fatal(err)
+	}
+	createShellVault(t, remoteDir, shellVaultMaster, map[string]string{store.SSHSecretRef("s9"): "remote-pw"})
+	meta, err := remote.Backup()
+	if err != nil {
+		t.Fatal(err)
+	}
+	remoteVault, err := os.ReadFile(filepath.Join(remoteDir, vaultFileName))
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	// 本机：旧服务器 + 另一个密码库。
+	dir := t.TempDir()
+	createShellVault(t, dir, shellVaultMaster, map[string]string{
+		"old": "old-pw", store.NutstoreSecretRef: "app-pwd",
+	})
+	localBefore, err := os.ReadFile(filepath.Join(dir, vaultFileName))
+	if err != nil {
+		t.Fatal(err)
+	}
+	nut := &fakeNutstore{}
+	metaName, vaultName := seedBackupFiles(nut, time.Date(2026, 10, 13, 10, 0, 0, 0, time.UTC), meta.Data, remoteVault)
+	app, s := testAppDir(t, dir, config{nutstore: nut})
+	app.nutstoreAccount = "me@example.com"
+	app.saveNutstoreAccount()
+	if err := app.vault.Unlock(shellVaultMaster); err != nil {
+		t.Fatalf("Unlock: %v", err)
+	}
+	app.rememberVaultMaster(shellVaultMaster)
+	s.AddServer(store.Server{ID: "old", Name: "本地旧服务器", Host: "old"})
+	if err := s.Save(); err != nil {
+		t.Fatal(err)
+	}
+	app.backup.list = backupEntries([]core.RemoteFile{{Name: vaultName}, {Name: metaName}})
+	app.backup.listLoaded = true
+
+	app.confirm = func(_, msg string) bool {
+		if !strings.Contains(msg, "加密密码库") || !strings.Contains(msg, vaultFileName+".pre-restore.bak") {
+			t.Errorf("确认文案应说明密码库一并恢复与兜底：%q", msg)
+		}
+		return true
+	}
+	app.restoreBackup(metaName)
+
+	if got := s.Servers(); len(got) != 1 || got[0].Host != "backup-host" {
+		t.Errorf("元数据应恢复成云端的数据：%+v", got)
+	}
+	gotVault, err := os.ReadFile(filepath.Join(dir, vaultFileName))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !bytes.Equal(gotVault, remoteVault) {
+		t.Error("本地密码库应被云端版本替换")
+	}
+	if app.vault.Locked() {
+		t.Error("恢复后应保持解锁（用备份时的主密码）")
+	}
+	if pwd, err := app.vault.Get(store.SSHSecretRef("s9")); err != nil || pwd != "remote-pw" {
+		t.Errorf("恢复后的密码库应含云端条目：%q, %v", pwd, err)
+	}
+	if app.vault.Has("old") {
+		t.Error("旧密码库的条目不应残留")
+	}
+	bak, err := os.ReadFile(filepath.Join(dir, vaultFileName+".pre-restore.bak"))
+	if err != nil {
+		t.Fatalf("应有恢复前密码库兜底：%v", err)
+	}
+	if !bytes.Equal(bak, localBefore) {
+		t.Error("兜底文件应是恢复前的本地密码库")
+	}
+	if !strings.Contains(app.settingsPending, "加密密码库已一并恢复") {
+		t.Errorf("恢复提示应说明密码库已恢复：%q", app.settingsPending)
+	}
+}
+
+// TestRestoreVaultWrongMaster 验证预检主密码：云端密码库用了不同主密码时，
+// 元数据与本地密码库都不被改动。
+func TestRestoreVaultWrongMaster(t *testing.T) {
+	remoteDir := t.TempDir()
+	remote, err := store.Load(remoteDir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	remote.AddServer(store.Server{ID: "s9", Name: "云端来的服务器", Host: "backup-host"})
+	if err := remote.Save(); err != nil {
+		t.Fatal(err)
+	}
+	otherMaster := "another master password"
+	createShellVault(t, remoteDir, otherMaster, map[string]string{store.SSHSecretRef("s9"): "remote-pw"})
+	meta, err := remote.Backup()
+	if err != nil {
+		t.Fatal(err)
+	}
+	remoteVault, err := os.ReadFile(filepath.Join(remoteDir, vaultFileName))
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	dir := t.TempDir()
+	createShellVault(t, dir, shellVaultMaster, map[string]string{
+		"old": "old-pw", store.NutstoreSecretRef: "app-pwd",
+	})
+	localBefore, err := os.ReadFile(filepath.Join(dir, vaultFileName))
+	if err != nil {
+		t.Fatal(err)
+	}
+	nut := &fakeNutstore{}
+	metaName, vaultName := seedBackupFiles(nut, time.Date(2026, 10, 13, 10, 0, 0, 0, time.UTC), meta.Data, remoteVault)
+	app, s := testAppDir(t, dir, config{nutstore: nut})
+	app.nutstoreAccount = "me@example.com"
+	app.saveNutstoreAccount()
+	if err := app.vault.Unlock(shellVaultMaster); err != nil {
+		t.Fatalf("Unlock: %v", err)
+	}
+	app.rememberVaultMaster(shellVaultMaster)
+	s.AddServer(store.Server{ID: "old", Name: "本地旧服务器", Host: "old"})
+	if err := s.Save(); err != nil {
+		t.Fatal(err)
+	}
+	app.backup.list = backupEntries([]core.RemoteFile{{Name: vaultName}, {Name: metaName}})
+
+	app.confirm = func(string, string) bool { return true }
+	app.restoreBackup(metaName)
+
+	if !strings.Contains(app.settingsPending, "不同的主密码") {
+		t.Errorf("应提示主密码不匹配：%q", app.settingsPending)
+	}
+	if got := s.Servers(); len(got) != 1 || got[0].Host != "old" {
+		t.Errorf("主密码不匹配时不应恢复元数据：%+v", got)
+	}
+	gotVault, err := os.ReadFile(filepath.Join(dir, vaultFileName))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !bytes.Equal(gotVault, localBefore) {
+		t.Error("主密码不匹配时不应替换本地密码库")
+	}
+	if _, err := os.Stat(filepath.Join(dir, vaultFileName+".pre-restore.bak")); !errors.Is(err, os.ErrNotExist) {
+		t.Error("主密码不匹配时不应产生密码库兜底文件")
+	}
+}
+
+// TestRestoreV1PlaintextBackup 验证旧备份（v1）的明文密码在恢复时写回密码存储，
+// 提示里建议清理云端旧文件。
+func TestRestoreV1PlaintextBackup(t *testing.T) {
+	srcDir := t.TempDir()
+	src, err := store.Load(srcDir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	src.AddServer(store.Server{ID: "s9", Name: "旧备份服务器", Host: "legacy-host"})
+	if err := src.Save(); err != nil {
+		t.Fatal(err)
+	}
+	raw, err := os.ReadFile(src.Path())
+	if err != nil {
+		t.Fatal(err)
+	}
+	legacy := map[string]any{
+		"format":         store.BackupFormat,
+		"version":        1,
+		"createdAt":      time.Now(),
+		"includeSecrets": true,
+		"document":       json.RawMessage(raw),
+		"secrets":        map[string]string{store.NutstoreSecretRef: "legacy-pw"},
+	}
+	data, err := json.Marshal(legacy)
+	if err != nil {
+		t.Fatal(err)
+	}
+	name := "portal-backup-2026-10-13.json"
+	nut := &fakeNutstore{files: map[string][]byte{nutstoreDir + "/" + name: data}}
+	app, s := testAppDir(t, t.TempDir(), config{nutstore: nut, secrets: &fakeSecrets{}})
+	app.nutstoreAccount = "me@example.com"
+	app.saveNutstoreAccount()
+	if err := app.secrets.Set(store.NutstoreSecretRef, "app-pwd"); err != nil {
+		t.Fatal(err)
+	}
+	app.backup.list = backupEntries([]core.RemoteFile{{Name: name}})
+	app.backup.listLoaded = true
+
+	app.confirm = func(string, string) bool { return true }
+	app.restoreBackup(name)
+
+	if got := s.Servers(); len(got) != 1 || got[0].Host != "legacy-host" {
+		t.Errorf("应恢复旧备份的数据：%+v", got)
+	}
+	sec := app.keychain.(*fakeSecrets)
+	if got := sec.items[store.NutstoreSecretRef]; got != "legacy-pw" {
+		t.Errorf("旧备份的明文密码应写回钥匙串，得到 %q", got)
+	}
+	if !strings.Contains(app.settingsPending, "旧备份") || !strings.Contains(app.settingsPending, "明文密码") {
+		t.Errorf("提示应提醒旧备份与明文密码：%q", app.settingsPending)
+	}
+}
+
+// TestRestoreNoVaultConfirmMentionsLegacy 验证没有配对密码库的备份：
+// 列表标注「不含密码库」，恢复确认提醒旧版明文密码会写回本机。
+func TestRestoreNoVaultConfirmMentionsLegacy(t *testing.T) {
+	app, _, tt, nut, _ := configuredBackupApp(t)
+	day := time.Date(2026, 10, 13, 10, 0, 0, 0, time.UTC)
+	name := backupFileName(day)
+	nut.files = map[string][]byte{nutstoreDir + "/" + name: []byte("{}")}
+	nut.modified = map[string]time.Time{nutstoreDir + "/" + name: day}
+	if err := tt.Click("查看云端备份"); err != nil {
+		t.Fatalf("点击查看云端备份：%v", err)
+	}
+	if !tt.HasText("不含密码库") {
+		t.Errorf("没有密码库的备份应标注：%q", tt.Texts())
+	}
+
+	var message string
+	app.confirm = func(_, msg string) bool {
+		message = msg
+		return false
+	}
+	if err := tt.Click("从 " + name + " 恢复"); err != nil {
+		t.Fatalf("点击恢复：%v", err)
+	}
+	if !strings.Contains(message, "旧版备份") || !strings.Contains(message, "写回本机密码存储") {
+		t.Errorf("恢复确认应提醒旧版明文密码：%q", message)
+	}
+}
+
+// TestBackupListShowsVault 验证列表按日期聚合：同一天有密码库时标注「含加密密码库」。
+func TestBackupListShowsVault(t *testing.T) {
+	app, _, tt, nut, _ := configuredBackupApp(t)
+	_ = app
+	day := time.Date(2026, 10, 14, 10, 0, 0, 0, time.UTC)
+	metaName, vaultName := seedBackupFiles(nut, day, []byte("{}"), []byte("vault"))
+	nut.modified = map[string]time.Time{
+		nutstoreDir + "/" + metaName:  day,
+		nutstoreDir + "/" + vaultName: day.Add(time.Minute),
+	}
+
+	if err := tt.Click("查看坚果云上的备份"); err != nil {
+		t.Fatalf("点击查看云端备份：%v", err)
+	}
+	if !tt.HasText(metaName) {
+		t.Errorf("列表应显示元数据文件名：%q", tt.Texts())
+	}
+	if !tt.HasText("含加密密码库") {
+		t.Errorf("配对密码库应标注：%q", tt.Texts())
+	}
+	if tt.HasText(vaultName) {
+		t.Errorf("密码库文件不应单独成行：%q", tt.Texts())
 	}
 }
 
@@ -466,21 +841,25 @@ func TestNeedAutoBackup(t *testing.T) {
 	}
 }
 
-// TestBackupFilesFilterAndOrder 验证列表过滤与倒序：只留备份文件、最新在最前。
-func TestBackupFilesFilterAndOrder(t *testing.T) {
+// TestBackupEntriesGroups 验证列表聚合：元数据与同日密码库配对、孤儿密码库忽略、
+// 按日期倒序（最新的在最前）。
+func TestBackupEntriesGroups(t *testing.T) {
 	files := []core.RemoteFile{
 		{Name: "notes.txt"},
 		{Name: "portal-backup-2026-10-12.json"},
+		{Name: "portal-vault-2026-10-14.portalvault"},
 		{Name: "portal-backup-2026-10-14.json"},
-		{Name: "other-2026-10-14.json"},
+		{Name: "portal-vault-2026-10-12.portalvault"},
+		{Name: "portal-vault-2026-10-13.portalvault"}, // 没有同日元数据，忽略
 	}
-	got := backupFiles(files)
-	want := []string{"portal-backup-2026-10-14.json", "portal-backup-2026-10-12.json"}
-	names := make([]string, 0, len(got))
-	for _, f := range got {
-		names = append(names, f.Name)
+	got := backupEntries(files)
+	if len(got) != 2 {
+		t.Fatalf("应聚合成 2 份备份，得到 %d：%+v", len(got), got)
 	}
-	if !slices.Equal(names, want) {
-		t.Errorf("过滤与排序不符：%v，期望 %v", names, want)
+	if got[0].Date != "2026-10-14" || got[0].Document.Name != "portal-backup-2026-10-14.json" || got[0].Vault == nil {
+		t.Errorf("最新一份应是 10-14 且含密码库：%+v", got[0])
+	}
+	if got[1].Date != "2026-10-12" || got[1].Vault == nil || got[1].Vault.Name != "portal-vault-2026-10-12.portalvault" {
+		t.Errorf("旧一份应是 10-12 且含密码库：%+v", got[1])
 	}
 }

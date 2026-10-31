@@ -161,6 +161,9 @@ func (s *Store) Warning() string { return s.warning }
 // Path 返回数据文件 portal.json 的绝对路径（「关于 Portal」展示与在访达中定位用）。
 func (s *Store) Path() string { return filepath.Join(s.dir, fileName) }
 
+// Dir 返回数据目录；密码库文件与 portal.json 同目录。
+func (s *Store) Dir() string { return s.dir }
+
 // Projects 返回项目清单。切片为内部数据，调用方只读、不得修改。
 func (s *Store) Projects() []Project { return s.doc.Projects }
 
@@ -278,6 +281,16 @@ func (s *Store) SetRemotePaneWidth(width float32) {
 // SetAccountPaneWidth 记录账号页列表的宽度；0 表示回到默认值。
 func (s *Store) SetAccountPaneWidth(width float32) {
 	s.doc.Settings.AccountPaneWidth = width
+}
+
+// SetVaultAutoLockMinutes 记录密码库闲置自动锁定的分钟数；0 表示默认 5。
+func (s *Store) SetVaultAutoLockMinutes(minutes int) {
+	s.doc.Settings.VaultAutoLockMinutes = minutes
+}
+
+// SetVaultKeychainCustody 记录是否把主密码交给系统钥匙串保管。
+func (s *Store) SetVaultKeychainCustody(on bool) {
+	s.doc.Settings.VaultKeychainCustody = on
 }
 
 // SetOnboarded 标记用户已完成首次使用引导；引导窗口关闭时调用。
