@@ -31,7 +31,7 @@ func main() {
 		// 首次启动时先弹引导窗口，主窗口暂不显示；引导结束后 OnClosed 回调负责显示主窗口。
 		needOnboard := app.NeedsOnboarding()
 		win := mygo.NewWindow(mygo.WindowOptions{
-			Title:     "",
+			Title:     "Portal",
 			Width:     1200,
 			Height:    800,
 			MinWidth:  960,

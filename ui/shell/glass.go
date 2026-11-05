@@ -7,78 +7,11 @@ import (
 
 // 玻璃外观的尺寸：只收敛圆角，不把整页做成大圆角气泡。
 // 结构面板（图标栏 / 侧栏）用 Regular 磨砂；内容区改用近实底，保证正文可读。
+// 数值来自 tokens.go，避免两处圆角各自漂移。
 const (
-	glassPaneRadius = 20
-	glassCardRadius = 12
+	glassPaneRadius = radius2XL
+	glassCardRadius = radiusXL
 )
-
-// applyGlassTheme 把本帧主题换成中性玻璃调色板：背景留一点冷暖偏移，
-// 控件用低对比的中性面，蓝色只留给主操作与选中。跟随系统浅色 / 深色外观。
-func applyGlassTheme(c *ui.Context) {
-	base := c.Theme()
-	t := *base
-	if t.Dark {
-		t.Background = ui.Hex("#080C15")
-		t.Surface = ui.RGBA(255, 255, 255, 0.08)
-		t.SurfaceHover = ui.RGBA(255, 255, 255, 0.12)
-		t.SurfacePressed = ui.RGBA(255, 255, 255, 0.18)
-		t.Border = ui.RGBA(255, 255, 255, 0.14)
-		t.Text = ui.Hex("#EDF3FA")
-		t.TextMuted = ui.Hex("#98A8BC")
-		t.Accent = ui.Hex("#4D9EF5")
-		t.AccentHover = ui.Hex("#74B6FF")
-		t.AccentPressed = ui.Hex("#2F86DE")
-		t.AccentText = ui.Hex("#06111F")
-		t.Danger = ui.Hex("#F26D6D")
-		t.Warning = ui.Hex("#E9A23B")
-		t.Success = ui.Hex("#3BC98C")
-		t.Selection = ui.RGBA(77, 158, 245, 0.26)
-		t.Focus = ui.RGBA(116, 182, 255, 0.62)
-		t.Scrollbar = ui.RGBA(255, 255, 255, 0.24)
-		t.Inverse = ui.RGBA(237, 243, 250, 0.94)
-		t.InverseText = ui.Hex("#0A1220")
-	} else {
-		t.Background = ui.Hex("#E9EEF6")
-		t.Surface = ui.RGBA(22, 38, 60, 0.055)
-		t.SurfaceHover = ui.RGBA(22, 38, 60, 0.085)
-		t.SurfacePressed = ui.RGBA(22, 38, 60, 0.12)
-		t.Border = ui.RGBA(22, 38, 60, 0.12)
-		t.Text = ui.Hex("#122033")
-		t.TextMuted = ui.Hex("#5D6C80")
-		t.Accent = ui.Hex("#0A74E8")
-		t.AccentHover = ui.Hex("#2C8DF3")
-		t.AccentPressed = ui.Hex("#085FC0")
-		t.AccentText = ui.Hex("#FFFFFF")
-		t.Danger = ui.Hex("#D6454B")
-		t.Warning = ui.Hex("#A96300")
-		t.Success = ui.Hex("#0B8F63")
-		t.Selection = ui.RGBA(10, 116, 232, 0.16)
-		t.Focus = ui.RGBA(10, 116, 232, 0.50)
-		t.Scrollbar = ui.RGBA(22, 38, 60, 0.22)
-		t.Inverse = ui.RGBA(18, 32, 51, 0.92)
-		t.InverseText = ui.Hex("#F5F9FF")
-	}
-	t.Radius = 9
-	c.SetTheme(&t)
-}
-
-// contentSurface 返回内容面板的近实底：只留极弱的背景色透出，
-// 让正文、表格和输入框有一个稳定的阅读底，而不是叠在彩色光斑上。
-func contentSurface(t *ui.Theme) ui.Color {
-	if t.Dark {
-		return ui.RGBA(16, 23, 35, 0.92)
-	}
-	return ui.RGBA(250, 251, 253, 0.94)
-}
-
-// cardSurface 返回内容区卡片的填充：比内容底略深一档（浅色）或略亮一档（深色），
-// 靠描边分层，不再用第二层玻璃去折射第一层玻璃。
-func cardSurface(t *ui.Theme) ui.Color {
-	if t.Dark {
-		return ui.RGBA(255, 255, 255, 0.045)
-	}
-	return ui.RGBA(22, 38, 60, 0.035)
-}
 
 // glassBackdrop 构建窗口根背景：极光渐变 + 几团柔光。
 // 玻璃面板从它上面取样，透出的就是这层光。
@@ -101,22 +34,23 @@ func paintAurora(p *ui.Painter, r ui.Rect, dark bool) {
 	}
 	p.FillGradient(r, ui.LinearGradient{From: from, To: to, Angle: 135, Oklab: true}, 0)
 
-	m := min(r.W, r.H)
+	// 光斑基准尺寸按窗口长边取：大屏铺得开，小屏也不会糊成一团。
+	blob := max(r.W, r.H) * 0.42
 	if dark {
-		auroraBlob(p, r, 0.18, 0.10, m*0.62, ui.RGBA(37, 99, 235, 0.16), ui.RGBA(37, 99, 235, 0.12))
-		auroraBlob(p, r, 0.86, 0.18, m*0.52, ui.RGBA(124, 58, 237, 0.13), ui.RGBA(124, 58, 237, 0.10))
-		auroraBlob(p, r, 0.74, 0.92, m*0.62, ui.RGBA(6, 182, 212, 0.10), ui.RGBA(6, 182, 212, 0.08))
-		auroraBlob(p, r, 0.08, 0.80, m*0.46, ui.RGBA(219, 39, 119, 0.06), ui.RGBA(219, 39, 119, 0.05))
+		auroraBlob(p, r, 0.18, 0.10, blob, ui.RGBA(37, 99, 235, 0.16), ui.RGBA(37, 99, 235, 0.12))
+		auroraBlob(p, r, 0.86, 0.18, blob*0.86, ui.RGBA(124, 58, 237, 0.13), ui.RGBA(124, 58, 237, 0.10))
+		auroraBlob(p, r, 0.74, 0.92, blob, ui.RGBA(6, 182, 212, 0.10), ui.RGBA(6, 182, 212, 0.08))
+		auroraBlob(p, r, 0.08, 0.80, blob*0.76, ui.RGBA(219, 39, 119, 0.06), ui.RGBA(219, 39, 119, 0.05))
 		// 顶部一道很淡的月光，给玻璃上缘一点高光。
 		p.FillGradient(r, ui.LinearGradient{
 			From: ui.RGBA(255, 255, 255, 0.05), To: ui.Transparent, Angle: 180, Start: 0, End: 0.38,
 		}, 0)
 		return
 	}
-	auroraBlob(p, r, 0.16, 0.10, m*0.60, ui.RGBA(59, 130, 246, 0.11), ui.RGBA(59, 130, 246, 0.08))
-	auroraBlob(p, r, 0.86, 0.16, m*0.52, ui.RGBA(139, 92, 246, 0.09), ui.RGBA(139, 92, 246, 0.07))
-	auroraBlob(p, r, 0.76, 0.94, m*0.60, ui.RGBA(34, 211, 238, 0.07), ui.RGBA(34, 211, 238, 0.05))
-	auroraBlob(p, r, 0.06, 0.82, m*0.44, ui.RGBA(251, 113, 133, 0.05), ui.RGBA(251, 113, 133, 0.04))
+	// 浅色只留蓝 / 紫 / 青三团：粉色在浅底上几乎不可见，只多一层绘制成本。
+	auroraBlob(p, r, 0.16, 0.10, blob, ui.RGBA(59, 130, 246, 0.11), ui.RGBA(59, 130, 246, 0.08))
+	auroraBlob(p, r, 0.86, 0.16, blob*0.86, ui.RGBA(139, 92, 246, 0.09), ui.RGBA(139, 92, 246, 0.07))
+	auroraBlob(p, r, 0.76, 0.94, blob, ui.RGBA(34, 211, 238, 0.07), ui.RGBA(34, 211, 238, 0.05))
 	p.FillGradient(r, ui.LinearGradient{
 		From: ui.RGBA(255, 255, 255, 0.12), To: ui.Transparent, Angle: 180, Start: 0, End: 0.42,
 	}, 0)
@@ -190,14 +124,19 @@ func glassToastViewport(c *ui.Context) {
 			box := p.Root.Row().AlignItems(ui.Center).Gap(t.Space(4)).
 				Padding(t.Space(2.5), t.Space(4)).Radius(t.Space(2)).MaxWidth(420).
 				Background(fill).TextColor(text)
+			// 卡片本身也不吃指针：多条提示叠在右上角时会盖住页头的动作按钮，
+			// 让指针穿过去；卡片里真正的动作按钮是独立子元素，仍可点击。
+			box.PassThrough()
 			box.Shadow(0, 6, 20, 0, ui.RGBA(0, 0, 0, 0.25))
 			box.Children(func() {
+				// 文字同样要穿透：MyGo 的命中表按元素逐个收集，只让父级穿透
+				// 仍然会把点击记在文字上，导致下面的页头按钮点不到。
 				if ts.Description == "" {
-					ui.Text(c, ts.Title)
+					ui.Text(c, ts.Title).PassThrough()
 				} else {
-					ui.Column(c).Shrink(1).Gap(t.Space(0.5)).Children(func() {
-						ui.Text(c, ts.Title).FontWeight(600)
-						ui.Text(c, ts.Description).TextColor(text.Alpha(0.75))
+					ui.Column(c).Shrink(1).Gap(t.Space(0.5)).PassThrough().Children(func() {
+						ui.Text(c, ts.Title).FontWeight(600).PassThrough()
+						ui.Text(c, ts.Description).TextColor(text.Alpha(0.75)).PassThrough()
 					})
 				}
 				if ts.Action == "" {
