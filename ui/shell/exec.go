@@ -16,6 +16,7 @@ import (
 const (
 	taskOutputLimit     = 5000                   // 每次运行保留的输出行数上限
 	taskOutputDrop      = 1000                   // 达到上限时一次丢弃的旧行数（摊销开销）
+	taskOutputArchive   = taskOutputLimit * 2    // 被丢弃的旧行最多再留这么多，供「展开」回看
 	outputPaintInterval = 100 * time.Millisecond // 输出写入触发的重绘间隔
 )
 
@@ -32,49 +33,79 @@ const (
 
 // outputBuffer 是一次运行输出的环形缓冲，读取协程与视图共用。
 type outputBuffer struct {
-	mu    sync.Mutex
-	lines []string
+	mu      sync.Mutex
+	lines   []string // 当前展示的窗口（最多 taskOutputLimit 行）
+	archive []string // 被挤出窗口的更早行，供「展开」时回看（最多 taskOutputArchive 行）
 }
 
-// append 追加一行；超过上限时按批丢弃最早的行。
+// append 追加一行；超过上限时按批丢弃最早的行，
+// 被丢弃的行转存进 archive，界面据此给出「已隐藏更早 N 行」的提示。
 func (b *outputBuffer) append(line string) {
 	b.mu.Lock()
 	defer b.mu.Unlock()
 	if len(b.lines) >= taskOutputLimit {
+		b.archiveLines(b.lines[:taskOutputDrop])
 		b.lines = append(b.lines[:0], b.lines[taskOutputDrop:]...)
 	}
 	b.lines = append(b.lines, line)
 }
 
-// linesSnapshot 返回输出行的副本（视图渲染与复制用）。
+// archiveLines 把一批行转存进 archive；archive 超过上限时同样按批丢弃最旧的，
+// 避免长时间运行的命令把内存撑大。
+func (b *outputBuffer) archiveLines(dropped []string) {
+	b.archive = append(b.archive, dropped...)
+	if extra := len(b.archive) - taskOutputArchive; extra > 0 {
+		b.archive = append(b.archive[:0], b.archive[extra:]...)
+	}
+}
+
+// linesSnapshot 返回当前展示窗口的副本（视图渲染与复制用）。
 func (b *outputBuffer) linesSnapshot() []string {
 	b.mu.Lock()
 	defer b.mu.Unlock()
 	return slices.Clone(b.lines)
 }
 
-// text 返回整段输出的纯文本，供复制到剪贴板。
-func (b *outputBuffer) text() string {
-	return strings.Join(b.linesSnapshot(), "\n")
+// fullSnapshot 返回「展开」后的完整输出：更早的转存行在前，当前窗口在后。
+func (b *outputBuffer) fullSnapshot() []string {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	out := make([]string, 0, len(b.archive)+len(b.lines))
+	out = append(out, b.archive...)
+	out = append(out, b.lines...)
+	return out
 }
 
-// reset 清空输出。
+// hiddenCount 返回被挤出展示窗口、仍可展开回看的行数。
+func (b *outputBuffer) hiddenCount() int {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	return len(b.archive)
+}
+
+// text 返回整段输出的纯文本，供复制到剪贴板（含被折叠的更早输出）。
+func (b *outputBuffer) text() string {
+	return strings.Join(b.fullSnapshot(), "\n")
+}
+
+// reset 清空输出，连同转存的历史一起丢弃。
 func (b *outputBuffer) reset() {
 	b.mu.Lock()
 	defer b.mu.Unlock()
-	b.lines = nil
+	b.lines, b.archive = nil, nil
 }
 
 // execRun 是一次运行的状态（未运行过也有输出区状态）。
 type execRun struct {
-	session core.Session // 运行中的会话；结束或被停止后为 nil
-	out     outputBuffer // 输出缓冲（读取协程写入，视图读取）
-	list    ui.ListState // 输出列表（跟随末尾）
-	status  runStatus    // 运行状态
-	code    int          // 退出码（被停止时为 -1）
-	started time.Time    // 开始时刻
-	ended   time.Time    // 结束时刻；运行中为零值
-	runErr  string       // 启动失败的原因
+	session    core.Session // 运行中的会话；结束或被停止后为 nil
+	out        outputBuffer // 输出缓冲（读取协程写入，视图读取）
+	list       ui.ListState // 输出列表（跟随末尾）
+	status     runStatus    // 运行状态
+	code       int          // 退出码（被停止时为 -1）
+	started    time.Time    // 开始时刻
+	ended      time.Time    // 结束时刻；运行中为零值
+	runErr     string       // 启动失败的原因
+	showHidden bool         // 是否已展开被折叠的更早输出
 }
 
 // elapsed 返回运行耗时：运行中算到此刻，结束后算到结束时刻。
@@ -112,6 +143,7 @@ func (a *App) startExecRun(run *execRun, command string,
 	run.status, run.code, run.runErr = statusRunning, 0, ""
 	run.started, run.ended = time.Now(), time.Time{}
 	run.list.FollowEnd = true // 新一次运行从末尾开始跟随输出
+	run.showHidden = false    // 新一次运行的折叠状态重新开始
 
 	var lastPaint time.Time
 	session, err := start(
@@ -223,12 +255,16 @@ func outputPanel(c *ui.Context, run *execRun, label string) {
 		return
 	}
 	// 每帧取一份切片头副本（缓冲已克隆），行数与会话追加互不干扰。
+	// 用户点过「展开」后，把被折叠的更早输出一起取回。
 	lines := run.out.linesSnapshot()
+	if run.showHidden {
+		lines = run.out.fullSnapshot()
+	}
 	if len(lines) == 0 {
 		outputHintPanel(c, outputHint(run))
 		return
 	}
-	outputTextPanel(c, &run.list, lines, label)
+	outputTextPanel(c, &run.out, &run.list, &run.showHidden, lines, label)
 }
 
 // outputHintPanel 渲染输出面板的空态提示。
@@ -240,9 +276,32 @@ func outputHintPanel(c *ui.Context, hint string) {
 }
 
 // outputTextPanel 渲染输出面板的正文：等宽、逐行、跟随末尾。
-func outputTextPanel(c *ui.Context, list *ui.ListState, lines []string, label string) {
+// 输出超过上限被截断时，顶部给一条「已隐藏更早 N 行」的提示，
+// 点击可把转存的历史接回来（只影响本次运行的展示，不改变缓冲本身）。
+//
+// 参数：
+//   - c：绘制上下文；
+//   - out：输出缓冲，用于取折叠行数；
+//   - list：输出列表状态（跟随末尾、滚动位置）；
+//   - showHidden：本次运行的折叠状态，点击提示后置为 true；
+//   - lines：本帧要渲染的行；
+//   - label：列表的无障碍标签。
+func outputTextPanel(c *ui.Context, out *outputBuffer, list *ui.ListState, showHidden *bool,
+	lines []string, label string) {
 	t := c.Theme()
 	glassCard(ui.Column(c).Grow(1).Padding(8), t).Children(func() {
+		if !*showHidden {
+			if hidden := out.hiddenCount(); hidden > 0 {
+				hint := ui.Row(c).FillWidth().Padding(4, 6).Cursor(ui.CursorPointer)
+				hint.Children(func() {
+					ui.Textf(c, "已隐藏更早 %d 行，点击展开", hidden).
+						FontSize(12).TextColor(t.TextMuted)
+				})
+				if hint.Clicked() {
+					*showHidden = true
+				}
+			}
+		}
 		ui.List(c, list, len(lines), func(i int) {
 			ui.Text(c, lines[i]).Font("monospace").FontSize(12).SingleLine().Padding(1, 6)
 		}).Grow(1).Label(label)

@@ -44,15 +44,16 @@ func deployStepName(step deployStep) string {
 
 // deployRun 是一次部署的状态（一个「项目 × 服务器」同一时刻只允许一次）。
 type deployRun struct {
-	step    deployStep   // 当前阶段
-	out     outputBuffer // 全部阶段的输出（阶段标题分隔）
-	list    ui.ListState // 输出列表（跟随末尾）
-	status  runStatus    // 复用共用的运行状态
-	code    int          // 结束阶段的退出码
-	started time.Time    // 开始时刻
-	ended   time.Time    // 结束时刻；进行中为零值
-	runErr  string       // 启动失败等非退出码原因
-	session core.Session // 当前阶段的会话（用于停止）
+	step       deployStep   // 当前阶段
+	out        outputBuffer // 全部阶段的输出（阶段标题分隔）
+	list       ui.ListState // 输出列表（跟随末尾）
+	status     runStatus    // 复用共用的运行状态
+	code       int          // 结束阶段的退出码
+	started    time.Time    // 开始时刻
+	ended      time.Time    // 结束时刻；进行中为零值
+	runErr     string       // 启动失败等非退出码原因
+	session    core.Session // 当前阶段的会话（用于停止）
+	showHidden bool         // 是否已展开被折叠的更早输出
 }
 
 // elapsed 返回部署耗时：进行中算到此刻，结束后算到结束时刻。
@@ -128,11 +129,14 @@ func deployOutputPanel(c *ui.Context, run *deployRun) {
 		return
 	}
 	lines := run.out.linesSnapshot()
+	if run.showHidden {
+		lines = run.out.fullSnapshot()
+	}
 	if len(lines) == 0 {
 		outputHintPanel(c, deployOutputHint(run))
 		return
 	}
-	outputTextPanel(c, &run.list, lines, "部署输出")
+	outputTextPanel(c, &run.out, &run.list, &run.showHidden, lines, "部署输出")
 }
 
 // deployOutputHint 返回部署输出面板的空态提示。
@@ -253,6 +257,7 @@ func (a *App) beginDeploy(plan *deployPlan) {
 	run.status, run.code, run.runErr = statusRunning, 0, ""
 	run.started, run.ended = time.Now(), time.Time{}
 	run.list.FollowEnd = true // 新一次部署从末尾开始跟随输出
+	run.showHidden = false    // 新一次部署的折叠状态重新开始
 	s.outView = 1             // 输出区切到部署输出
 	a.advanceDeploy(plan, run, deployBuild)
 }

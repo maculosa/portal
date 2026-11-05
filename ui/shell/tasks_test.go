@@ -178,6 +178,48 @@ func TestTaskClearOutput(t *testing.T) {
 	}
 }
 
+// TestOutputBufferArchive 验证超限丢行时把更早的行转存起来，供「展开」回看。
+func TestOutputBufferArchive(t *testing.T) {
+	var buf outputBuffer
+	total := taskOutputLimit + taskOutputDrop
+	for i := 0; i < total; i++ {
+		buf.append(fmt.Sprintf("line %d", i))
+	}
+	if got := buf.hiddenCount(); got != taskOutputDrop {
+		t.Errorf("应转存 %d 行更早输出，得到 %d", taskOutputDrop, got)
+	}
+	full := buf.fullSnapshot()
+	if len(full) != total {
+		t.Fatalf("展开后应回到全部 %d 行，得到 %d", total, len(full))
+	}
+	if full[0] != "line 0" || full[len(full)-1] != fmt.Sprintf("line %d", total-1) {
+		t.Errorf("展开后的首尾行异常：%q … %q", full[0], full[len(full)-1])
+	}
+	if text := buf.text(); !strings.Contains(text, "line 0") {
+		t.Error("复制的整段输出应包含被折叠的更早行")
+	}
+	buf.reset()
+	if got := buf.hiddenCount(); got != 0 {
+		t.Errorf("清空后不应再有转存行，得到 %d", got)
+	}
+}
+
+// TestOutputBufferArchiveLimit 验证转存区自身也有上限，不会无限增长。
+func TestOutputBufferArchiveLimit(t *testing.T) {
+	var buf outputBuffer
+	total := taskOutputLimit + taskOutputDrop*10 // 丢弃 10 批，远超转存上限
+	for i := 0; i < total; i++ {
+		buf.append(fmt.Sprintf("line %d", i))
+	}
+	if got := buf.hiddenCount(); got != taskOutputArchive {
+		t.Errorf("转存行数应停在 %d，得到 %d", taskOutputArchive, got)
+	}
+	full := buf.fullSnapshot()
+	if full[len(full)-1] != fmt.Sprintf("line %d", total-1) {
+		t.Errorf("最后一行异常：%q", full[len(full)-1])
+	}
+}
+
 // TestOutputBufferLimit 验证输出上限：超出后按批丢弃最早的行。
 func TestOutputBufferLimit(t *testing.T) {
 	var buf outputBuffer
