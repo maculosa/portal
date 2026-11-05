@@ -52,7 +52,6 @@ func sidebarShell(c *ui.Context) *ui.Element {
 
 // projectSidebar 构建项目模块侧栏：搜索框、置顶区与标签分组、底部「添加项目」。
 func (a *App) projectSidebar(c *ui.Context) {
-	t := c.Theme()
 	sidebarShell(c).Children(func() {
 		ui.TextInput(c, &a.query).Placeholder("搜索项目").Label("搜索项目")
 
@@ -61,12 +60,22 @@ func (a *App) projectSidebar(c *ui.Context) {
 		withNeutralSelection(c, func() {
 			list = ui.Sidebar(c, &selected, func() {
 				if len(a.store.Projects()) == 0 {
-					ui.Text(c, "还没有项目，点下方添加").FontSize(12).TextColor(t.TextMuted).Padding(4, 8)
+					// 空态自己带主按钮：此时底部的「添加项目」不再重复渲染。
+					emptyState(c, emptyStateOptions{
+						Title:   "还没有项目",
+						Detail:  "把 Finder 里的文件夹拖进窗口，或点下面的按钮选择目录。",
+						Primary: stateAction{Label: "选择文件夹", OnClick: a.AddProjectByPicker},
+						Compact: true,
+					})
 					return
 				}
 				pinned, groups := a.projectDisplay()
 				if len(pinned) == 0 && len(groups) == 0 {
-					ui.Text(c, "没有匹配的项目").FontSize(12).TextColor(t.TextMuted).Padding(4, 8)
+					emptyState(c, emptyStateOptions{
+						Title:   "没有匹配的项目",
+						Detail:  "换个关键词试试。",
+						Compact: true,
+					})
 					return
 				}
 				duplicated := duplicatedNames(pinned, groups)
@@ -157,7 +166,6 @@ func (a *App) projectGroupSection(c *ui.Context, g group, duplicated map[string]
 // serverSidebar 构建服务器模块侧栏：搜索框、服务器列表与底部「＋ 新建服务器」。
 // 置顶的服务器排在整个列表最前（置顶区，平铺），其余按所属公司分组。
 func (a *App) serverSidebar(c *ui.Context) {
-	t := c.Theme()
 	sidebarShell(c).Children(func() {
 		ui.TextInput(c, &a.serverQuery).Placeholder("搜索服务器").Label("搜索服务器")
 
@@ -166,12 +174,25 @@ func (a *App) serverSidebar(c *ui.Context) {
 		withNeutralSelection(c, func() {
 			list = ui.Sidebar(c, &selected, func() {
 				if len(a.store.Servers()) == 0 {
-					ui.Text(c, "还没有服务器，点下方新建").FontSize(12).TextColor(t.TextMuted).Padding(4, 8)
+					// 空态自己带主按钮：此时底部的「新建服务器」不再重复渲染。
+					emptyState(c, emptyStateOptions{
+						Title:  "还没有服务器",
+						Detail: "把远端主机加进来，就能在这里 SSH 执行命令、一键部署。",
+						Primary: stateAction{Label: "新建服务器", OnClick: func() {
+							a.router.Push(serverNewRoute)
+							a.invalidate()
+						}},
+						Compact: true,
+					})
 					return
 				}
 				pinned, groups := a.serverDisplay()
 				if len(pinned) == 0 && len(groups) == 0 {
-					ui.Text(c, "没有匹配的服务器").FontSize(12).TextColor(t.TextMuted).Padding(4, 8)
+					emptyState(c, emptyStateOptions{
+						Title:   "没有匹配的服务器",
+						Detail:  "换个关键词试试。",
+						Compact: true,
+					})
 					return
 				}
 				for _, srv := range pinned {
@@ -264,6 +285,8 @@ func sidebarSubtext(chosen bool, text *ui.Element, secondary ui.Color) {
 func (a *App) serverSidebarCard(c *ui.Context, srv store.Server, chosen bool) {
 	t := c.Theme()
 	item := ui.SidebarItem(c, serverRoute(srv.ID), nil, srv.Name)
+	item.MinHeight(rowLoose) // 两行卡片：按侧栏最宽松的一档行高对齐
+	focusRing(item, radiusMD)
 	if bg := pinnedCardBackground(t, !srv.PinnedAt.IsZero(), chosen); bg != ui.Transparent {
 		item.Background(bg)
 	}
@@ -274,11 +297,12 @@ func (a *App) serverSidebarCard(c *ui.Context, srv store.Server, chosen bool) {
 		ui.Row(c).WidthPercent(100).Gap(6).AlignItems(ui.Center).Children(func() {
 			// 名称与 IP 相同时第二行不再重复主机名，只留状态，省出一行信息位。
 			if host := strings.TrimSpace(srv.Host); host != "" && host != strings.TrimSpace(srv.Name) {
-				sidebarSubtext(chosen, ui.Text(c, host).FontSize(11).SingleLine().Shrink(0), t.TextMuted)
+				sidebarSubtext(chosen, ui.Text(c, host).FontSize(fontCaption).SingleLine().Shrink(0), t.TextMuted)
 			}
 			status := serverStatusName(srv.Status)
 			sidebarSubtext(chosen, ui.Text(c, "●").FontSize(8).Shrink(0), serverStatusColor(t, status))
-			sidebarSubtext(chosen, ui.Text(c, status).FontSize(11).SingleLine().Shrink(0), serverStatusColor(t, status))
+			sidebarSubtext(chosen, ui.Text(c, status).FontSize(fontCaption).SingleLine().Shrink(0),
+				serverStatusColor(t, status))
 		})
 	})
 	item.ContextMenu(func(m *ui.Menu) { a.serverMenu(c, m, srv) })
@@ -424,7 +448,6 @@ func serverMatches(srv store.Server, query string) bool {
 
 // accountSidebar 构建账号模块侧栏：搜索框、账号列表与底部「＋ 新建账号」。
 func (a *App) accountSidebar(c *ui.Context) {
-	t := c.Theme()
 	sidebarShell(c).Children(func() {
 		ui.TextInput(c, &a.accountQuery).Placeholder("搜索账号").Label("搜索账号")
 
@@ -433,12 +456,25 @@ func (a *App) accountSidebar(c *ui.Context) {
 		withNeutralSelection(c, func() {
 			list = ui.Sidebar(c, &selected, func() {
 				if len(a.store.Accounts()) == 0 {
-					ui.Text(c, "还没有账号，点下方新建").FontSize(12).TextColor(t.TextMuted).Padding(4, 8)
+					// 空态自己带主按钮：此时底部的「新建账号」不再重复渲染。
+					emptyState(c, emptyStateOptions{
+						Title:  "还没有账号",
+						Detail: "把域名、后台与登录凭据集中记在这里，密码存本地加密库。",
+						Primary: stateAction{Label: "新建账号", OnClick: func() {
+							a.router.Push(accountNewRoute)
+							a.invalidate()
+						}},
+						Compact: true,
+					})
 					return
 				}
 				accounts := a.matchedAccounts()
 				if len(accounts) == 0 {
-					ui.Text(c, "没有匹配的账号").FontSize(12).TextColor(t.TextMuted).Padding(4, 8)
+					emptyState(c, emptyStateOptions{
+						Title:   "没有匹配的账号",
+						Detail:  "换个关键词试试。",
+						Compact: true,
+					})
 					return
 				}
 				for _, acc := range accounts {
@@ -471,6 +507,8 @@ func (a *App) accountSidebar(c *ui.Context) {
 func (a *App) accountSidebarCard(c *ui.Context, acc store.Account) {
 	t := c.Theme()
 	item := ui.SidebarItem(c, accountRoute(acc.ID), nil, acc.Name)
+	item.MinHeight(rowComfortable) // 侧栏普通行：与项目项同一档行高
+	focusRing(item, radiusMD)
 	item.Wrap().GapY(4)
 	chosen := a.sidebarSelection() == accountRoute(acc.ID)
 	if bg := pinnedCardBackground(t, !acc.PinnedAt.IsZero(), chosen); bg != ui.Transparent {
@@ -479,7 +517,7 @@ func (a *App) accountSidebarCard(c *ui.Context, acc store.Account) {
 	item.Children(func() {
 		value, _ := accountValue(acc.URL, "未填域名")
 		ui.Row(c).WidthPercent(100).Children(func() {
-			sidebarSubtext(chosen, ui.Text(c, value).FontSize(11).SingleLine(), t.TextMuted)
+			sidebarSubtext(chosen, ui.Text(c, value).FontSize(fontCaption).SingleLine(), t.TextMuted)
 		})
 	})
 	item.ContextMenu(func(m *ui.Menu) { a.accountMenu(c, m, acc) })
@@ -641,6 +679,8 @@ func accountMatches(acc store.Account, query string) bool {
 func (a *App) sidebarItem(c *ui.Context, p store.Project, duplicate bool) {
 	t := c.Theme()
 	item := ui.SidebarItem(c, projectRoute(p.ID, tabNames[0]), nil, p.Name)
+	item.MinHeight(rowComfortable) // 侧栏普通行：与账号项同一档行高
+	focusRing(item, radiusMD)
 	if duplicate {
 		item.Wrap().GapY(4)
 	}
@@ -654,7 +694,7 @@ func (a *App) sidebarItem(c *ui.Context, p store.Project, duplicate bool) {
 	if duplicate {
 		item.Children(func() {
 			ui.Row(c).WidthPercent(100).Children(func() {
-				ui.Text(c, parentDirName(p.Path)).FontSize(11).TextColor(t.TextMuted).SingleLine()
+				ui.Text(c, parentDirName(p.Path)).FontSize(fontCaption).TextColor(t.TextMuted).SingleLine()
 			})
 		})
 	}

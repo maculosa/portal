@@ -78,7 +78,7 @@ func TestModuleRailServersEmpty(t *testing.T) {
 	if got := app.router.Path(); got != serverNewRoute {
 		t.Errorf("应落在新建服务器页 %q，得到 %q", serverNewRoute, got)
 	}
-	if !tt.HasText("还没有服务器，点下方新建") {
+	if !tt.HasText("还没有服务器") {
 		t.Errorf("空态应给出提示：%q", tt.Texts())
 	}
 }
