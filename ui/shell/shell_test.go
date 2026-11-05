@@ -638,6 +638,27 @@ func TestOpenFailureNotifies(t *testing.T) {
 	}
 }
 
+// TestOpenInRejectsNonWebURL 验证只有 http/https 链接会交给系统打开，
+// 恢复数据里的 file://、smb:// 等协议不会触发系统处理程序。
+func TestOpenInRejectsNonWebURL(t *testing.T) {
+	opener := &fakeOpener{}
+	app, _ := testApp(t, config{opener: opener})
+	for _, url := range []string{"file:///tmp/evil.app", "smb://nas/share", "x-apple.systempreferences:x"} {
+		app.openIn(core.KindURL, url)
+	}
+	if len(opener.calls) != 0 {
+		t.Fatalf("非网页链接不应交给系统打开：%v", opener.calls)
+	}
+	if app.pending == "" {
+		t.Error("被拒绝的链接应有提示")
+	}
+
+	app.openIn(core.KindURL, "https://example.com")
+	if len(opener.calls) != 1 {
+		t.Fatalf("https 链接应被打开：%v", opener.calls)
+	}
+}
+
 // errBoom 是测试用的固定错误。
 var errBoom = errors.New("boom")
 
@@ -1173,8 +1194,9 @@ func TestProjectMoveOrder(t *testing.T) {
 }
 
 // TestHiddenTitleBarStrip 验证隐藏标题栏后的顶部窗口条：
-// 系统上报标题栏高度时内容整体下移、让出窗口条，图标栏加宽到能容纳窗口控件（红绿灯）；
-// 全屏（上报为零）时不占位、图标栏回到基准宽度。
+// 系统上报标题栏高度时内容整体下移、让出窗口条，红绿灯落在窗口条里而不是图标栏里，
+// 所以图标栏保持紧凑的基准宽度；只有窗口条不占位（全屏上报为零）而控件又超出基准宽度时，
+// 图标栏才加宽把红绿灯包在栏内。
 func TestHiddenTitleBarStrip(t *testing.T) {
 	app, _ := testApp(t, config{})
 	tt := ui.NewTester(app.View, 1100, 720)
@@ -1200,8 +1222,8 @@ func TestHiddenTitleBarStrip(t *testing.T) {
 	if !ok {
 		t.Fatalf("找不到图标栏入口：%q", tt.Texts())
 	}
-	if got := railAfter.X - railBefore.X; got < 13.5 || got > 14.5 {
-		t.Errorf("图标栏应加宽到容纳红绿灯（条目中心右移 14），实际 %v", got)
+	if railAfter.X != railBefore.X {
+		t.Errorf("窗口条已让出红绿灯时，图标栏不应为它加宽：%v vs %v", railAfter.X, railBefore.X)
 	}
 
 	tt.SetTitleBar(ui.TitleBar{}) // 全屏：上报为零
@@ -1213,6 +1235,14 @@ func TestHiddenTitleBarStrip(t *testing.T) {
 	railFlat, _ := tt.Find("切换到项目")
 	if railFlat.X != railBefore.X {
 		t.Errorf("全屏时图标栏应回到基准宽度：%v vs %v", railFlat.X, railBefore.X)
+	}
+
+	// 窗口条不占位、但控件超出基准宽度：图标栏加宽到 Left+12，条目右移加宽量的一半。
+	tt.SetTitleBar(ui.TitleBar{Left: 72})
+	tt.Frame()
+	wide, _ := tt.Find("切换到项目")
+	if want := float32(72+12-railWidth) / 2; wide.X-railFlat.X != want {
+		t.Errorf("窗口条不占位时图标栏应加宽包住红绿灯（条目右移 %v），实际 %v", want, wide.X-railFlat.X)
 	}
 }
 

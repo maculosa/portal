@@ -569,7 +569,7 @@ func (a *App) panelCards(c *ui.Context, d *serverDraft) {
 	remove := -1
 	for i := range d.Panels {
 		p := &d.Panels[i]
-		ui.Column(c).Key(p.ID).Gap(8).Padding(10).Radius(t.Radius).Border(1, t.Border).Children(func() {
+		glassCard(ui.Column(c).Key(p.ID).Gap(8).Padding(10), t).Children(func() {
 			a.panelSummary(c, d, p)
 			if !p.expanded {
 				return
@@ -593,14 +593,11 @@ func (a *App) panelCards(c *ui.Context, d *serverDraft) {
 func (a *App) panelSummary(c *ui.Context, d *serverDraft, p *panelDraft) {
 	t := c.Theme()
 	name := panelName(*p)
-	// ▶ / ▼ 在当前字体栈里能正常渲染成三角（▸ / ▾ 会退化成小点）。
-	marker := "▶"
 	toggle := "编辑"
 	if p.expanded {
-		marker, toggle = "▼", "收起"
+		toggle = "收起"
 	}
 	ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
-		ui.Text(c, marker).FontSize(10).TextColor(t.TextMuted).Shrink(0)
 		ui.Text(c, p.Kind).FontSize(12).SingleLine().Shrink(0)
 		ui.Text(c, "·").FontSize(12).TextColor(t.TextMuted)
 		if url := strings.TrimSpace(p.URL); url == "" {
@@ -811,7 +808,7 @@ func remoteElapsedText(d time.Duration) string {
 func (a *App) serverActions(c *ui.Context, d *serverDraft, creating bool) {
 	t := c.Theme()
 	ui.Row(c).FillWidth().Padding(12, 28).Gap(8).AlignItems(ui.Center).Shrink(0).
-		BorderWidth(1, 0, 0, 0).BorderColor(t.Border).Background(t.Background).Children(func() {
+		BorderWidth(1, 0, 0, 0).BorderColor(t.Border).Background(t.Surface).Children(func() {
 		if !creating {
 			a.serverDanger(c, d)
 		}

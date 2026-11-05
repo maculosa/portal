@@ -16,12 +16,11 @@ import (
 	"portal/store"
 )
 
-// sidebarWidth 是左侧栏宽度（DIP）。
-const sidebarWidth = 240
+// defaultSidebarWidth 是模块侧栏的默认宽度（DIP）。侧栏与内容区同处一张卡片，
+// 中间的分栏线可按住拖动调整宽度，调整结果写回设置（Settings.SidebarWidth），下次启动沿用。
+const defaultSidebarWidth = 208
 
-// railWidth 是模块图标栏的基准宽度（DIP）；隐藏标题栏的窗口里会按窗口控件的宽度加宽
-// （见 railWidthFor），把红绿灯包在栏内。
-const railWidth = 56
+// railWidth（图标栏基准宽度）等紧凑尺寸常量与模块项一起定义在 rail.go。
 
 // pathWelcome 是欢迎页的路由路径：没有选中项目时显示。
 const pathWelcome = "/"
@@ -97,6 +96,7 @@ type App struct {
 	docPaneW        float32                  // 文档页文件列表宽度（可拖拽，退出时写回设置）
 	remotePaneW     float32                  // 服务器页引用列表宽度（可拖拽，退出时写回设置）
 	accountPaneW    float32                  // 账号页列表宽度（可拖拽，退出时写回设置）
+	sidebarW        float32                  // 模块侧栏宽度（分栏线可拖拽，退出时写回设置）
 	probes          map[string]core.Info     // 项目 ID → 最近一次探测结果
 	probing         map[string]bool          // 项目 ID → 探测进行中
 	probeSeq        map[string]int           // 项目 ID → 探测代号，用于丢弃过期结果
@@ -255,6 +255,7 @@ func newApp(s *store.Store, cfg config) *App {
 		docPaneW:        docPaneWidth(s),
 		remotePaneW:     remotePaneWidth(s),
 		accountPaneW:    accountPaneWidth(s),
+		sidebarW:        sidebarPaneWidth(s),
 		modulePaths:     map[string]string{},
 		collapsedGroups: map[string]bool{},
 		probes:          map[string]core.Info{},
@@ -331,6 +332,7 @@ func (a *App) Flush() {
 	a.store.SetDocPaneWidth(a.docPaneW)
 	a.store.SetRemotePaneWidth(a.remotePaneW)
 	a.store.SetAccountPaneWidth(a.accountPaneW)
+	a.store.SetSidebarWidth(a.sidebarW)
 	_ = a.store.Save()
 }
 

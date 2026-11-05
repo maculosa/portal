@@ -83,7 +83,7 @@ func (a *App) vaultStatusBody(c *ui.Context) {
 		ui.Text(c, "输入主密码解锁后才能复制或保存密码。").
 			FontSize(12).TextColor(t.TextMuted)
 		ui.Row(c).Children(func() {
-			if ui.Button(c, "输入主密码解锁").Clicked() {
+			if ui.PrimaryButton(c, "输入主密码解锁").Clicked() {
 				a.withUnlocked(vaultOriginSettings, "查看密码库", nil)
 			}
 			ui.Spacer(c)

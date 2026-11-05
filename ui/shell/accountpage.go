@@ -145,9 +145,13 @@ func (a *App) accountList(c *ui.Context, p *store.Project, s *accountState) {
 	s.list.Key = func(i int) any { return p.Accounts[i].AccountID }
 	s.list.Label = func(i int) string { return a.refAccountName(p, i) }
 
-	list := ui.List(c, &s.list, len(p.Accounts), func(i int) {
-		a.accountRefRow(c, p.Accounts[i])
-	}).Grow(1).Label("账号列表")
+	var list *ui.Element
+	withNeutralSelection(c, func() {
+		list = ui.List(c, &s.list, len(p.Accounts), func(i int) {
+			a.accountRefRow(c, p.Accounts[i])
+		})
+	})
+	list.Grow(1).Label("账号列表")
 	list.Children(func() {
 		if len(p.Accounts) == 0 {
 			ui.Text(c, "还没有引用账号，点「＋ 新建账号」或「引用已有账号」添加").FontSize(12).TextColor(t.TextMuted).Padding(10)
@@ -205,7 +209,7 @@ func refRowIndex(refs []store.ProjectAccount, accountID string) int {
 func (a *App) accountCandidates(c *ui.Context, p *store.Project, s *accountState) {
 	t := c.Theme()
 	cands := a.unreferencedAccounts(p)
-	ui.Column(c).Gap(4).Padding(8).Radius(t.Radius).Border(1, t.Border).Children(func() {
+	glassCard(ui.Column(c).Gap(4).Padding(8), t).Children(func() {
 		if len(cands) == 0 {
 			ui.Text(c, "全局账号库里没有更多可引用的账号").FontSize(12).TextColor(t.TextMuted)
 			return
@@ -263,6 +267,11 @@ func (a *App) accountDetailPane(c *ui.Context, p *store.Project, s *accountState
 				if ui.Button(c, "移除引用").Clicked() {
 					a.removeAccountRef(p.ID, ref.AccountID, "已移除的账号")
 				}
+				return
+			}
+			if len(p.Accounts) == 0 {
+				// 列表侧已经给了创建入口，这里只交代「引用之后能看到什么」。
+				ui.Text(c, "引用账号后，这里显示服务、域名与凭据").FontSize(12).TextColor(t.TextMuted)
 				return
 			}
 			ui.Text(c, "点左侧选择账号，查看详情").FontSize(12).TextColor(t.TextMuted)

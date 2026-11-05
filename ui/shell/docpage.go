@@ -72,14 +72,18 @@ func (a *App) docListPane(c *ui.Context, p *store.Project, s *docsState) {
 			return items[i].doc.Rel
 		}
 
-		list := ui.List(c, &s.list, len(items), func(i int) {
-			if items[i].title != "" { // 分节标题行，随列表滚动并吸顶
-				ui.Text(c, items[i].title).FontSize(11).TextColor(t.TextMuted).
-					Padding(4, 8).Background(t.Background).FillWidth()
-				return
-			}
-			a.docRow(c, items[i].doc)
-		}).Grow(1).Label("文档列表")
+		var list *ui.Element
+		withNeutralSelection(c, func() {
+			list = ui.List(c, &s.list, len(items), func(i int) {
+				if items[i].title != "" { // 分节标题行，随列表滚动并吸顶
+					glassBar(ui.Text(c, items[i].title).FontSize(11).TextColor(t.TextMuted).
+						Padding(4, 8).FillWidth(), t)
+					return
+				}
+				a.docRow(c, items[i].doc)
+			})
+		})
+		list.Grow(1).Label("文档列表")
 		if list.Changed() && s.listRow >= 0 && items[s.listRow].title == "" {
 			a.pickDoc(p.ID, items[s.listRow].doc.Rel)
 		}
@@ -103,7 +107,12 @@ func (a *App) docDetailPane(c *ui.Context, p *store.Project, s *docsState) {
 	t := c.Theme()
 	ui.Column(c).Fill().Gap(10).Padding(4, 10).Children(func() {
 		if s.selected == "" {
-			ui.Text(c, "点左侧选择文件，开始阅读").FontSize(12).TextColor(t.TextMuted)
+			// 一个文件都没有时不提示「点左侧」，改为说明如何出现文件。
+			if len(s.docs) == 0 {
+				ui.Text(c, "项目里有 Markdown 文件后，选中即可阅读").FontSize(12).TextColor(t.TextMuted)
+			} else {
+				ui.Text(c, "点左侧选择文件，开始阅读").FontSize(12).TextColor(t.TextMuted)
+			}
 			return
 		}
 		a.docToolbar(c, p, s)

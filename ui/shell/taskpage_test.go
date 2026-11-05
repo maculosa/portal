@@ -55,8 +55,11 @@ func TestTaskPageEmptyState(t *testing.T) {
 	if !tt.HasText("还没有任务，点「＋ 新建任务」添加") {
 		t.Errorf("任务列表应显示空态提示：%q", tt.Texts())
 	}
-	if !tt.HasText("点左侧选择任务") {
-		t.Errorf("输出区应提示选中任务：%q", tt.Texts())
+	if !tt.HasText("任务运行后，这里显示输出与退出码") {
+		t.Errorf("输出区应说明这里显示什么：%q", tt.Texts())
+	}
+	if tt.HasText("点左侧选择任务") {
+		t.Errorf("一条任务都没有时，不应再让人去点左侧：%q", tt.Texts())
 	}
 	if _, ok := tt.Find("运行"); ok {
 		t.Errorf("没有任务时不应出现运行按钮：%q", tt.Texts())

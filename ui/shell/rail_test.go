@@ -1,6 +1,7 @@
 package shell
 
 import (
+	"slices"
 	"testing"
 
 	"github.com/egoist/mygo/ui"
@@ -285,5 +286,134 @@ func TestServerSidebarCreate(t *testing.T) {
 	}
 	if !tt.HasText("新建服务器") {
 		t.Errorf("应显示新建页面：%q", tt.Texts())
+	}
+}
+
+// serverMenuView 进入服务器模块并返回无窗口测试器（侧栏列出服务器卡片）。
+func serverMenuView(t *testing.T, app *App) *ui.Tester {
+	t.Helper()
+	tt := railView(t, app)
+	if err := tt.Click("切换到服务器"); err != nil {
+		t.Fatalf("切换到服务器：%v", err)
+	}
+	return tt
+}
+
+// TestServerMenuPanelGroup 验证右键菜单把「打开面板 / 复制账号 / 复制密码」归为一组：
+// 三者排在连接动作之后、置顶之前，且复制账号与复制密码都可直接用。
+func TestServerMenuPanelGroup(t *testing.T) {
+	secrets := &fakeSecrets{}
+	opener := &fakeOpener{}
+	app, s := testApp(t, config{secrets: secrets, opener: opener})
+	srv := s.AddServer(store.Server{Name: "生产机", Host: "dev-box", Panels: []store.Panel{
+		{ID: "p1", Kind: store.PanelKindBT, URL: "1.2.3.4:8888/abc", Account: "admin"},
+	}})
+	secrets.seed(store.PanelSecretRef(srv.ID, "p1"), "panel-pwd")
+	tt := serverMenuView(t, app)
+
+	if err := tt.RightClick("生产机"); err != nil {
+		t.Fatalf("右键服务器：%v", err)
+	}
+	want := []string{
+		"测试连接", "在终端中打开", "-",
+		"打开面板", "复制账号", "复制密码", "-",
+		"置顶", "-", "删除服务器",
+	}
+	if got := tt.Menu(); !slices.Equal(got, want) {
+		t.Fatalf("菜单分组不符：\n得到 %q\n期望 %q", got, want)
+	}
+
+	if err := tt.ChooseMenuItem("复制账号"); err != nil {
+		t.Fatalf("复制账号：%v", err)
+	}
+	if got := tt.Clipboard(); got != "admin" {
+		t.Errorf("剪贴板应为账号 admin，得到 %q", got)
+	}
+	if !tt.HasText("宝塔面板的账号已复制到剪贴板") {
+		t.Errorf("应提示账号已复制：%q", tt.Texts())
+	}
+
+	if err := tt.RightClick("生产机"); err != nil {
+		t.Fatalf("右键服务器：%v", err)
+	}
+	if err := tt.ChooseMenuItem("复制密码"); err != nil {
+		t.Fatalf("复制密码：%v", err)
+	}
+	if got := app.clipboardText(); got != "panel-pwd" {
+		t.Errorf("剪贴板应为面板密码，得到 %q", got)
+	}
+
+	if err := tt.RightClick("生产机"); err != nil {
+		t.Fatalf("右键服务器：%v", err)
+	}
+	if err := tt.ChooseMenuItem("打开面板"); err != nil {
+		t.Fatalf("打开面板：%v", err)
+	}
+	if want := "url:http://1.2.3.4:8888/abc"; !slices.Contains(opener.calls, want) {
+		t.Errorf("打开调用为 %q，期望含 %q", opener.calls, want)
+	}
+}
+
+// TestServerMenuPanelGroupMultiple 验证多面板时三个动作各自展开子菜单，
+// 逐面板按可用性禁用（缺地址 / 缺账号 / 没有密码）。
+func TestServerMenuPanelGroupMultiple(t *testing.T) {
+	secrets := &fakeSecrets{}
+	app, s := testApp(t, config{secrets: secrets})
+	srv := s.AddServer(store.Server{Name: "生产机", Host: "dev-box", Panels: []store.Panel{
+		{ID: "p1", Kind: store.PanelKindBT, URL: "https://1.2.3.4:8888/abc", Account: "admin"},
+		{ID: "p2", Kind: store.PanelKind1Panel},
+	}})
+	secrets.seed(store.PanelSecretRef(srv.ID, "p1"), "panel-pwd")
+	tt := serverMenuView(t, app)
+
+	if err := tt.RightClick("生产机"); err != nil {
+		t.Fatalf("右键服务器：%v", err)
+	}
+	for _, label := range []string{"打开面板", "复制账号", "复制密码"} {
+		if !slices.Contains(tt.Menu(), label) {
+			t.Errorf("多面板时 %q 应作为子菜单出现：%q", label, tt.Menu())
+		}
+	}
+
+	// 第一个面板可用：复制账号可从子菜单找到并执行。
+	if err := tt.ChooseMenuItem("复制账号", "宝塔面板"); err != nil {
+		t.Fatalf("复制账号（宝塔面板）：%v", err)
+	}
+	if got := tt.Clipboard(); got != "admin" {
+		t.Errorf("剪贴板应为账号 admin，得到 %q", got)
+	}
+
+	// 第二个面板缺账号：子菜单项禁用。
+	if err := tt.RightClick("生产机"); err != nil {
+		t.Fatalf("右键服务器：%v", err)
+	}
+	if err := tt.ChooseMenuItem("复制账号", "1Panel"); err == nil {
+		t.Error("缺账号的面板不应能复制账号")
+	}
+
+	// 第二个面板也没有密码：复制密码项同样禁用。
+	if err := tt.RightClick("生产机"); err != nil {
+		t.Fatalf("右键服务器：%v", err)
+	}
+	if err := tt.ChooseMenuItem("复制密码", "1Panel"); err == nil {
+		t.Error("没有密码的面板不应能复制密码")
+	}
+}
+
+// TestServerMenuNoPanels 验证没有面板时只保留禁用的「打开面板」提示，不出现复制项。
+func TestServerMenuNoPanels(t *testing.T) {
+	app, s := testApp(t, config{})
+	s.AddServer(store.Server{Name: "生产机", Host: "dev-box"})
+	tt := serverMenuView(t, app)
+
+	if err := tt.RightClick("生产机"); err != nil {
+		t.Fatalf("右键服务器：%v", err)
+	}
+	want := []string{"测试连接", "在终端中打开", "-", "打开面板", "-", "置顶", "-", "删除服务器"}
+	if got := tt.Menu(); !slices.Equal(got, want) {
+		t.Fatalf("没有面板时菜单不符：\n得到 %q\n期望 %q", got, want)
+	}
+	if err := tt.ChooseMenuItem("打开面板"); err == nil {
+		t.Error("没有面板时「打开面板」应禁用")
 	}
 }

@@ -283,6 +283,11 @@ func (s *Store) SetAccountPaneWidth(width float32) {
 	s.doc.Settings.AccountPaneWidth = width
 }
 
+// SetSidebarWidth 记录主窗口模块侧栏的宽度；0 表示回到默认值。
+func (s *Store) SetSidebarWidth(width float32) {
+	s.doc.Settings.SidebarWidth = width
+}
+
 // SetVaultAutoLockMinutes 记录密码库闲置自动锁定的分钟数；0 表示默认 5。
 func (s *Store) SetVaultAutoLockMinutes(minutes int) {
 	s.doc.Settings.VaultAutoLockMinutes = minutes

@@ -13,8 +13,8 @@ const (
 	onboardWinHeight = 600
 	onboardSteps     = 5
 	// 两栏布局：左侧插图区 + 右侧内容区。
-	onboardLeftW  = 400
-	onboardRightW = 420 // 400 + 420 + 左右 padding(20*2) = 860
+	onboardLeftW  = 380
+	onboardRightW = 442 // 860 - 左栏 380 - 左右边距(14*2) - 栏间缝(10)
 )
 
 // 引导插图：embed 嵌入 PNG，init 时解码为 Bitmap 供 ui.Image 渲染。
@@ -62,22 +62,24 @@ func decodeOnboardImg(prefix string) *ui.Bitmap {
 
 // onboardView 构建首次使用引导窗口的根视图：两栏布局（插图 + 内容）。
 func (a *App) onboardView(c *ui.Context) {
+	applyGlassTheme(c)
 	t := c.Theme()
-	ui.Column(c).Fill().Background(t.Background).Children(func() {
-		a.onboardTitleBarStrip(c)
-		ui.Row(c).Grow(1).MinHeight(0).Children(func() {
-			a.onboardLeftPanel(c, t)
-			a.onboardRightPanel(c, t)
+	glassBackdrop(c).Children(func() {
+		ui.Column(c).Grow(1).MinHeight(0).Children(func() {
+			a.onboardTitleBarStrip(c)
+			ui.Row(c).Grow(1).MinHeight(0).AlignItems(ui.Stretch).Padding(0, 14, 14).Gap(10).Children(func() {
+				a.onboardLeftPanel(c, t)
+				a.onboardRightPanel(c, t)
+			})
 		})
-		a.onboardNav(c, t)
 	})
+	glassToastViewport(c)
 }
 
-// onboardLeftPanel 左侧插图区：浅色背景 + 步骤指示 + 插图。
+// onboardLeftPanel 左侧插图区：强调色染的玻璃面板 + 步骤指示 + 插图。
 func (a *App) onboardLeftPanel(c *ui.Context, t *ui.Theme) {
-	// 浅蓝色背景，与主题 Accent 呼应。
-	bg := blendColor(t.Accent, 0.08)
-	ui.Column(c).Width(onboardLeftW).Shrink(0).Background(bg).Children(func() {
+	glassPaneTinted(ui.Column(c).Width(onboardLeftW).Shrink(0), glassPaneRadius, t.Accent.Alpha(0.10)).
+		Border(1, glassHairline(t)).Children(func() {
 		// 顶部步骤指示圆点。
 		a.onboardStepDots(c, t)
 		// 居中插图。
@@ -108,24 +110,28 @@ func (a *App) onboardIllustration(c *ui.Context) {
 	if bmp == nil {
 		return
 	}
-	ui.Image(c, bmp).Size(320, 320).Fit(ui.Contain)
+	ui.Image(c, bmp).Size(320, 320).Fit(ui.Contain).Radius(24)
 }
 
 // onboardRightPanel 右侧内容区：标题 + 描述 + 功能要点。
 func (a *App) onboardRightPanel(c *ui.Context, t *ui.Theme) {
-	ui.Column(c).Width(onboardRightW).Shrink(0).Padding(32, 40, 32, 24).Children(func() {
-		switch a.onboardStep {
-		case 0:
-			a.onboardWelcomeContent(c, t)
-		case 1:
-			a.onboardProjectsContent(c, t)
-		case 2:
-			a.onboardServersContent(c, t)
-		case 3:
-			a.onboardAccountsContent(c, t)
-		case 4:
-			a.onboardFinishContent(c, t)
-		}
+	glassPane(ui.Column(c).Width(onboardRightW).Shrink(0), glassPaneRadius).
+		Border(1, glassHairline(t)).Children(func() {
+		ui.Column(c).Grow(1).MinHeight(0).Padding(32, 36, 24, 24).Children(func() {
+			switch a.onboardStep {
+			case 0:
+				a.onboardWelcomeContent(c, t)
+			case 1:
+				a.onboardProjectsContent(c, t)
+			case 2:
+				a.onboardServersContent(c, t)
+			case 3:
+				a.onboardAccountsContent(c, t)
+			case 4:
+				a.onboardFinishContent(c, t)
+			}
+		})
+		a.onboardNav(c, t)
 	})
 }
 
@@ -220,9 +226,7 @@ func (a *App) onboardTitleBarStrip(c *ui.Context) {
 	if bar.Height <= 0 {
 		return
 	}
-	t := c.Theme()
-	ui.Row(c).FillWidth().Height(bar.Height).Shrink(0).
-		DragWindow().Background(t.SurfaceHover)
+	ui.Row(c).FillWidth().Height(bar.Height).Shrink(0).DragWindow()
 }
 
 // onboardStepDots 构建步骤指示器：当前步骤高亮，其余暗淡。
@@ -242,7 +246,8 @@ func (a *App) onboardStepDots(c *ui.Context, t *ui.Theme) {
 
 // onboardNav 构建底部导航栏：左侧跳过、右侧上一步/下一步/开始使用。
 func (a *App) onboardNav(c *ui.Context, t *ui.Theme) {
-	ui.Row(c).FillWidth().Padding(20, 16).AlignItems(ui.Center).Children(func() {
+	ui.Row(c).FillWidth().Padding(20, 24).AlignItems(ui.Center).
+		BorderWidth(1, 0, 0, 0).BorderColor(t.Border).Children(func() {
 		// 左侧：跳过（仅非最后一步显示）。
 		if a.onboardStep < onboardSteps-1 {
 			if ui.Button(c, "跳过").Label("跳过引导").Clicked() {
@@ -336,25 +341,25 @@ func (a *App) replayOnboard() {
 
 // onboardFeatureCard 构建欢迎页里的一张功能卡片。
 func onboardFeatureCard(c *ui.Context, t *ui.Theme, icon *ui.SVG, title, desc string) {
-	ui.Column(c).Width(190).Gap(6).Padding(14).Radius(t.Radius).
-		Background(t.Surface).Border(1, t.Border).Children(func() {
-		ui.Icon(c, icon).FontSize(18).TextColor(t.Accent)
-		ui.Text(c, title).FontSize(13).Bold()
-		ui.Text(c, desc).FontSize(11).TextColor(t.TextMuted).Wrap()
-	})
+	glassTile(ui.Column(c).Width(180).Gap(6).Padding(14), t, glassCardRadius).
+		Children(func() {
+			ui.Icon(c, icon).FontSize(18).TextColor(t.Accent)
+			ui.Text(c, title).FontSize(13).Bold()
+			ui.Text(c, desc).FontSize(11).TextColor(t.TextMuted).Wrap()
+		})
 }
 
 // onboardFeatureList 构建功能要点列表（带勾选标记）。
 func onboardFeatureList(c *ui.Context, t *ui.Theme, items ...string) {
-	ui.Column(c).Gap(10).Padding(16).Radius(t.Radius).
-		Background(t.Surface).Border(1, t.Border).Children(func() {
-		for _, item := range items {
-			ui.Row(c).Gap(10).AlignItems(ui.Center).Children(func() {
-				ui.Text(c, "✓").FontSize(13).TextColor(t.Accent)
-				ui.Text(c, item).FontSize(13).TextColor(t.Text).Wrap()
-			})
-		}
-	})
+	glassTile(ui.Column(c).Gap(10).Padding(16), t, glassCardRadius).
+		Children(func() {
+			for _, item := range items {
+				ui.Row(c).Gap(10).AlignItems(ui.Center).Children(func() {
+					ui.Text(c, "✓").FontSize(13).TextColor(t.Accent)
+					ui.Text(c, item).FontSize(13).TextColor(t.Text).Wrap()
+				})
+			}
+		})
 }
 
 // blendColor 将颜色 c 与白色按比例混合，返回更浅的版本（用于左侧面板背景）。

@@ -35,12 +35,19 @@ func (a *App) sidebar(c *ui.Context) {
 	a.projectSidebar(c)
 }
 
-// sidebarShell 构建模块侧栏的共用外壳：底色比模块栏亮一档、比内容深一档，
-// 右侧 1px 分隔线与内容区分开。
+// sidebarPaneWidth 返回设置里保存的模块侧栏宽度，未设置时用默认值。
+func sidebarPaneWidth(s *store.Store) float32 {
+	if w := s.Settings().SidebarWidth; w > 0 {
+		return w
+	}
+	return defaultSidebarWidth
+}
+
+// sidebarShell 构建模块侧栏的外壳：它不再是独立的悬浮面板，而是合并卡片里分栏线左侧那一栏。
+// 宽度由 sideSplit 给出（可拖动调整），这里只填充分栏、留出与内容区一致的呼吸感；
+// 底色交给列表自己的 Surface，卡片底 + 一层列表底，比再叠一层弱底色更干净。
 func sidebarShell(c *ui.Context) *ui.Element {
-	t := c.Theme()
-	return ui.Column(c).Width(sidebarWidth).Padding(12).Gap(10).
-		Background(t.Surface).BorderWidth(0, 1, 0, 0).BorderColor(t.Border).Shrink(0)
+	return ui.Column(c).Fill().Padding(12).Gap(10)
 }
 
 // projectSidebar 构建项目模块侧栏：搜索框、置顶区与标签分组、底部「添加项目」。
@@ -50,22 +57,26 @@ func (a *App) projectSidebar(c *ui.Context) {
 		ui.TextInput(c, &a.query).Placeholder("搜索项目").Label("搜索项目")
 
 		selected := a.sidebarSelection()
-		if ui.Sidebar(c, &selected, func() {
-			if len(a.store.Projects()) == 0 {
-				ui.Text(c, "还没有项目，点下方添加").FontSize(12).TextColor(t.TextMuted).Padding(4, 8)
-				return
-			}
-			pinned, groups := a.projectDisplay()
-			if len(pinned) == 0 && len(groups) == 0 {
-				ui.Text(c, "没有匹配的项目").FontSize(12).TextColor(t.TextMuted).Padding(4, 8)
-				return
-			}
-			duplicated := duplicatedNames(pinned, groups)
-			for _, p := range pinned { // 置顶区：平铺在整个列表最前（不带分组标题）
-				a.sidebarItem(c, p, duplicated[p.Name])
-			}
-			a.projectGroupList(c, groups, duplicated)
-		}).Grow(1).Label("导航").Changed() {
+		var list *ui.Element
+		withNeutralSelection(c, func() {
+			list = ui.Sidebar(c, &selected, func() {
+				if len(a.store.Projects()) == 0 {
+					ui.Text(c, "还没有项目，点下方添加").FontSize(12).TextColor(t.TextMuted).Padding(4, 8)
+					return
+				}
+				pinned, groups := a.projectDisplay()
+				if len(pinned) == 0 && len(groups) == 0 {
+					ui.Text(c, "没有匹配的项目").FontSize(12).TextColor(t.TextMuted).Padding(4, 8)
+					return
+				}
+				duplicated := duplicatedNames(pinned, groups)
+				for _, p := range pinned { // 置顶区：平铺在整个列表最前（不带分组标题）
+					a.sidebarItem(c, p, duplicated[p.Name])
+				}
+				a.projectGroupList(c, groups, duplicated)
+			})
+		})
+		if list.Grow(1).Label("导航").Changed() {
 			a.openSidebarPath(selected)
 		}
 
@@ -151,27 +162,31 @@ func (a *App) serverSidebar(c *ui.Context) {
 		ui.TextInput(c, &a.serverQuery).Placeholder("搜索服务器").Label("搜索服务器")
 
 		selected := a.sidebarSelection()
-		if ui.Sidebar(c, &selected, func() {
-			if len(a.store.Servers()) == 0 {
-				ui.Text(c, "还没有服务器，点下方新建").FontSize(12).TextColor(t.TextMuted).Padding(4, 8)
-				return
-			}
-			pinned, groups := a.serverDisplay()
-			if len(pinned) == 0 && len(groups) == 0 {
-				ui.Text(c, "没有匹配的服务器").FontSize(12).TextColor(t.TextMuted).Padding(4, 8)
-				return
-			}
-			for _, srv := range pinned {
-				a.serverSidebarCard(c, srv, serverPageSelected(selected, srv.ID))
-			}
-			for _, g := range groups {
-				ui.SidebarSection(c, g.title, nil, func() {
-					for _, srv := range g.servers {
-						a.serverSidebarCard(c, srv, serverPageSelected(selected, srv.ID))
-					}
-				})
-			}
-		}).Grow(1).Label("导航").Changed() {
+		var list *ui.Element
+		withNeutralSelection(c, func() {
+			list = ui.Sidebar(c, &selected, func() {
+				if len(a.store.Servers()) == 0 {
+					ui.Text(c, "还没有服务器，点下方新建").FontSize(12).TextColor(t.TextMuted).Padding(4, 8)
+					return
+				}
+				pinned, groups := a.serverDisplay()
+				if len(pinned) == 0 && len(groups) == 0 {
+					ui.Text(c, "没有匹配的服务器").FontSize(12).TextColor(t.TextMuted).Padding(4, 8)
+					return
+				}
+				for _, srv := range pinned {
+					a.serverSidebarCard(c, srv, serverPageSelected(selected, srv.ID))
+				}
+				for _, g := range groups {
+					ui.SidebarSection(c, g.title, nil, func() {
+						for _, srv := range g.servers {
+							a.serverSidebarCard(c, srv, serverPageSelected(selected, srv.ID))
+						}
+					})
+				}
+			})
+		})
+		if list.Grow(1).Label("导航").Changed() {
 			a.openSidebarPath(selected)
 		}
 
@@ -235,20 +250,17 @@ func serverGroupsOf(servers []store.Server) []serverGroup {
 	return out
 }
 
-// sidebarSubtext 给侧栏卡片的次要行上色：未选中时用给定的次要色（如灰色、语义色），
-// 选中时不上色、继承框架给选中项设的前景色——选中项是强调色底 + AccentText 前景，
-// 灰字在蓝底上看不清；侧栏失焦时选中项是灰底，继承的深色前景同样可读。
+// sidebarSubtext 给侧栏卡片的次要行上色：选中项现在是中性选中底，
+// 次要信息仍用给定的灰色 / 语义色，不必再为蓝底反白让路。
 func sidebarSubtext(chosen bool, text *ui.Element, secondary ui.Color) {
-	if !chosen {
-		text.TextColor(secondary)
-	}
+	text.TextColor(secondary)
 }
 
 // serverSidebarCard 构建服务器列表卡片：第一行名称（超长省略号），
 // 第二行是 IP（灰，为空则跳过）与状态（小圆点 + 文字，语义色）；
 // 选中时两行都随选中项前景色，次要色只在未选中时使用。
-// 卡片带右键菜单：测试连接 / 在终端中打开 / 置顶 / 删除，菜单项显示对应快捷键；
-// 置顶且未选中的卡片铺强调色淡底做区隔。
+// 卡片带右键菜单：测试连接 / 在终端中打开 / 面板操作（打开面板、复制账号、复制密码）/
+// 置顶 / 删除，菜单项显示对应快捷键；置顶且未选中的卡片铺强调色淡底做区隔。
 func (a *App) serverSidebarCard(c *ui.Context, srv store.Server, chosen bool) {
 	t := c.Theme()
 	item := ui.SidebarItem(c, serverRoute(srv.ID), nil, srv.Name)
@@ -272,8 +284,9 @@ func (a *App) serverSidebarCard(c *ui.Context, srv store.Server, chosen bool) {
 	item.ContextMenu(func(m *ui.Menu) { a.serverMenu(c, m, srv) })
 }
 
-// serverMenu 构建服务器列表项的右键菜单：菜单项与全局服务器模块快捷键一一对应
-// （测试连接、在终端中打开、打开面板 — 多面板时展开子菜单、置顶 / 取消置顶、删除服务器）。
+// serverMenu 构建服务器列表项的右键菜单：连接与终端之后是面板操作一组
+// （打开面板、复制账号、复制密码），再是置顶 / 取消置顶与删除服务器；
+// 菜单项与全局服务器模块快捷键一一对应（键位见 keymap.go，可在设置里自定义）。
 func (a *App) serverMenu(c *ui.Context, m *ui.Menu, srv store.Server) {
 	if m.Item("测试连接").Shortcut(a.menuShortcut(actServerTest)).Chosen() {
 		a.testConnection(srv.ID)
@@ -281,27 +294,8 @@ func (a *App) serverMenu(c *ui.Context, m *ui.Menu, srv store.Server) {
 	if m.Item("在终端中打开").Shortcut(a.menuShortcut(actServerTerminal)).Chosen() {
 		a.openServerTerminal(srv.ID)
 	}
-	// 打开面板：多面板走子菜单（每个面板一项、URL 为空的 Disabled），
-	// 单面板直接点就打开；完全没有面板时菜单项 Disabled。
-	if len(srv.Panels) == 0 {
-		m.Item("打开面板").Disabled(true)
-	} else if len(srv.Panels) == 1 {
-		p := srv.Panels[0]
-		url := strings.TrimSpace(p.URL)
-		if m.Item("打开面板").Disabled(url == "").Chosen() {
-			a.openIn(core.KindURL, normalizeAddr(url))
-		}
-	} else {
-		m.Submenu("打开面板", func(m *ui.Menu) {
-			for _, p := range srv.Panels {
-				url := strings.TrimSpace(p.URL)
-				name := panelDisplayName(p)
-				if m.Item(name).Disabled(url == "").Chosen() {
-					a.openIn(core.KindURL, normalizeAddr(url))
-				}
-			}
-		})
-	}
+	m.Separator()
+	a.panelMenuGroup(c, m, srv)
 	m.Separator()
 	pinLabel := "置顶"
 	if !srv.PinnedAt.IsZero() {
@@ -313,6 +307,63 @@ func (a *App) serverMenu(c *ui.Context, m *ui.Menu, srv store.Server) {
 	m.Separator()
 	if m.Item("删除服务器").Shortcut(a.menuShortcut(actServerRemove)).Chosen() {
 		a.askRemoveServer(srv.ID)
+	}
+}
+
+// panelMenuGroup 构建「打开面板 / 复制账号 / 复制密码」这一组菜单项。
+// 单面板时三项直接可点（不可用时禁用）；多面板时各自展开子菜单逐面板列出；
+// 完全没有面板时只留一个禁用的「打开面板」提示入口。
+func (a *App) panelMenuGroup(c *ui.Context, m *ui.Menu, srv store.Server) {
+	if len(srv.Panels) == 0 {
+		m.Item("打开面板").Disabled(true)
+		return
+	}
+	if len(srv.Panels) == 1 {
+		p := srv.Panels[0]
+		a.openPanelMenuItem(m, "打开面板", p)
+		a.copyPanelAccountMenuItem(c, m, "复制账号", p)
+		a.copyPanelPasswordMenuItem(m, "复制密码", srv, p)
+		return
+	}
+	m.Submenu("打开面板", func(m *ui.Menu) {
+		for _, p := range srv.Panels {
+			a.openPanelMenuItem(m, panelDisplayName(p), p)
+		}
+	})
+	m.Submenu("复制账号", func(m *ui.Menu) {
+		for _, p := range srv.Panels {
+			a.copyPanelAccountMenuItem(c, m, panelDisplayName(p), p)
+		}
+	})
+	m.Submenu("复制密码", func(m *ui.Menu) {
+		for _, p := range srv.Panels {
+			a.copyPanelPasswordMenuItem(m, panelDisplayName(p), srv, p)
+		}
+	})
+}
+
+// openPanelMenuItem 添加一项「打开面板」：地址为空时禁用，点击走系统浏览器。
+func (a *App) openPanelMenuItem(m *ui.Menu, label string, p store.Panel) {
+	url := strings.TrimSpace(p.URL)
+	if m.Item(label).Disabled(url == "").Chosen() {
+		a.openIn(core.KindURL, normalizeAddr(url))
+	}
+}
+
+// copyPanelAccountMenuItem 添加一项「复制账号」：账号为空时禁用。
+func (a *App) copyPanelAccountMenuItem(c *ui.Context, m *ui.Menu, label string, p store.Panel) {
+	if m.Item(label).Disabled(strings.TrimSpace(p.Account) == "").Chosen() {
+		c.WriteClipboard(p.Account)
+		a.notify(panelDisplayName(p) + "的账号已复制到剪贴板")
+	}
+}
+
+// copyPanelPasswordMenuItem 添加一项「复制密码」：沿用密码行的可用性规则，
+// 钥匙串没密码或密码功能不可用时禁用；锁定态可点，点击后先解锁再判断条目是否存在。
+func (a *App) copyPanelPasswordMenuItem(m *ui.Menu, label string, srv store.Server, p store.Panel) {
+	ref := store.PanelSecretRef(srv.ID, p.ID)
+	if m.Item(label).Disabled(!a.secretCopyable(ref)).Chosen() {
+		a.copySecret(vaultOriginMain, ref, panelDisplayName(p)+"的密码")
 	}
 }
 
@@ -378,20 +429,24 @@ func (a *App) accountSidebar(c *ui.Context) {
 		ui.TextInput(c, &a.accountQuery).Placeholder("搜索账号").Label("搜索账号")
 
 		selected := a.sidebarSelection()
-		list := ui.Sidebar(c, &selected, func() {
-			if len(a.store.Accounts()) == 0 {
-				ui.Text(c, "还没有账号，点下方新建").FontSize(12).TextColor(t.TextMuted).Padding(4, 8)
-				return
-			}
-			accounts := a.matchedAccounts()
-			if len(accounts) == 0 {
-				ui.Text(c, "没有匹配的账号").FontSize(12).TextColor(t.TextMuted).Padding(4, 8)
-				return
-			}
-			for _, acc := range accounts {
-				a.accountSidebarCard(c, acc)
-			}
-		}).Grow(1).Label("导航")
+		var list *ui.Element
+		withNeutralSelection(c, func() {
+			list = ui.Sidebar(c, &selected, func() {
+				if len(a.store.Accounts()) == 0 {
+					ui.Text(c, "还没有账号，点下方新建").FontSize(12).TextColor(t.TextMuted).Padding(4, 8)
+					return
+				}
+				accounts := a.matchedAccounts()
+				if len(accounts) == 0 {
+					ui.Text(c, "没有匹配的账号").FontSize(12).TextColor(t.TextMuted).Padding(4, 8)
+					return
+				}
+				for _, acc := range accounts {
+					a.accountSidebarCard(c, acc)
+				}
+			})
+		})
+		list.Grow(1).Label("导航")
 		// 拖到列表空白（卡片之外）：把账号移到所在段末尾；搜索态不挂（与卡片一致）。
 		if strings.TrimSpace(a.accountQuery) == "" {
 			if dragged, ok := ui.Drop[string](list); ok {

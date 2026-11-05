@@ -200,8 +200,8 @@ func TestDocPageStates(t *testing.T) {
 	if !tt.HasText("这个项目里没有 Markdown 文件") {
 		t.Errorf("空项目应有空态提示：%q", tt.Texts())
 	}
-	if !tt.HasText("点左侧选择文件") {
-		t.Errorf("右侧应提示选中文档：%q", tt.Texts())
+	if tt.HasText("点左侧选择文件") {
+		t.Errorf("一个文件都没有时，不应再让人去点左侧：%q", tt.Texts())
 	}
 
 	// 扫描失败

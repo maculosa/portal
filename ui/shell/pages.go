@@ -8,34 +8,23 @@ import (
 	"portal/store"
 )
 
-// View 构建窗口界面：可拖拽的顶部窗口条（隐藏标题栏时） + 模块图标栏 + 模块侧栏 + 当前页面。
+// View 构建窗口界面：可拖拽的顶部窗口条（隐藏标题栏时） + 模块图标栏 + 「侧栏 + 页面」合并卡片。
+// 液态玻璃布局：极光背景上浮着图标栏这一块玻璃，侧栏与内容区同处一张卡片，
+// 中间的分栏线可拖动；卡片与图标栏之间留缝，让背景的光透上来。
 func (a *App) View(c *ui.Context) {
+	applyGlassTheme(c)
 	a.flushPending(c)
 	a.rememberModulePath()
 	a.appShortcuts(c)
-	ui.Column(c).Fill().Children(func() {
+	glassBackdrop(c).Children(func() {
 		a.titleBarStrip(c)
-		ui.Row(c).Grow(1).MinHeight(0).AlignItems(ui.Stretch).Children(func() {
+		ui.Row(c).Grow(1).MinHeight(0).AlignItems(ui.Stretch).Padding(4, 8, 8, 8).Gap(8).Children(func() {
 			a.moduleRail(c)
-			a.sidebar(c)
-			ui.Column(c).Grow(1).MinWidth(0).Children(func() {
-				a.router.View(c, func(r *ui.Route) {
-					switch {
-					case r.Match("/p/{id}/{tab}"):
-						a.projectPage(c, r, r.Param("id"), r.Param("tab"))
-					case r.Match("/p/{id}"):
-						a.projectPage(c, r, r.Param("id"), tabNames[0])
-					case r.Match("/s/{id}"):
-						a.serverPage(c, r, r.Param("id")) // 含 /s/new：id 为 "new" 时是新建；页签状态在 App 内存里
-					case r.Match("/accounts/{id}"):
-						a.accountLibPage(c, r, r.Param("id")) // 含 /accounts/new：id 为 "new" 时是新建
-					default:
-						a.welcome(c, r)
-					}
-				})
-			})
+			a.shellCard(c)
 		})
 	})
+	// 提示落在顶部，不压住页面底部的动作条。
+	glassToastViewport(c)
 	// 敏感操作（复制 / 保存 / 清除）在锁定态触发的解锁弹层挂在主窗口最上层。
 	a.vaultUnlockModal(c, vaultOriginMain)
 	// 设置是独立窗口（图标栏「设置」与快捷键打开），主窗口只显示入口高亮。
@@ -43,23 +32,115 @@ func (a *App) View(c *ui.Context) {
 	a.flushNotesIfHidden()
 }
 
-// titleBarStrip 在隐藏标题栏的窗口（TitleBarStyle: TitleBarHidden）顶部铺一条与窗口控件
-// 同高的窗口条：按三栏配色续接（与下面的图标栏 / 侧栏连成一片），红绿灯落在图标栏那一段内。
-// 只有图标栏这一段（以及图标栏本身）能拖动窗口，其余部分不响应拖拽。
+// shellCard 把模块侧栏与内容区合进同一张卡片：外框只有一次圆角、底色与描边，
+// 中间是一条可按住拖动的分栏线。
+func (a *App) shellCard(c *ui.Context) {
+	contentPane(ui.Column(c).Grow(1).MinWidth(0).MinHeight(0), c.Theme()).Children(func() {
+		a.sideSplit(c, func() { a.sidebar(c) }, func() { a.contentPage(c) })
+	})
+}
+
+// 分栏线的尺寸与上下限（DIP）。
+const (
+	minSidebarWidth  = 160 // 侧栏最窄：搜索框与列表仍可读
+	minContentWidth  = 360 // 内容区最窄：正文不被侧栏吃掉
+	sidebarGrip      = 7   // 分栏线的可拖动命中区（画出来只有 1 DIP 宽）
+	sidebarNudge     = 12  // Tab 到分栏线后，方向键每步的宽度
+	sidebarSplitLine = 1   // 分栏线的可见宽度
+)
+
+// sideSplit 把卡片左右分栏：first 占 a.sidebarW 宽，中间的分栏线可按住拖动，
+// Tab 到它之后用左右方向键微调；拖动结果写进 a.sidebarW，退出时持久化（见 Flush）。
+// 没有直接用 ui.Split：它的上下限是「离两边各 40 DIP」，把 208 DIP 的列表压到 40 也算合法，
+// 这里按本应用的可用性给上下限，并给分栏线一个中文无障碍名（页面里的分栏线仍叫 Divider）。
+func (a *App) sideSplit(c *ui.Context, first, second func()) {
+	t := c.Theme()
+	row := ui.Row(c).Grow(1).MinHeight(0).AlignItems(ui.Stretch)
+
+	// 上限按上一帧量到的整行宽度给；首帧还没量到（宽为 0）时只夹下限，
+	// 免得把设置里恢复的宽度在第一帧就压掉。
+	lo := float32(minSidebarWidth)
+	hi := float32(0)
+	if w := row.Bounds().W; w > 0 {
+		hi = max(lo, w-sidebarSplitLine-minContentWidth)
+	}
+	clamp := func(v float32) float32 {
+		v = max(v, lo)
+		if hi > 0 {
+			v = min(v, hi)
+		}
+		return v
+	}
+	a.sidebarW = clamp(a.sidebarW)
+
+	row.Children(func() {
+		ui.Box(c).Width(a.sidebarW).Shrink(0).Clip().Children(first)
+
+		// 分栏线本身：1 DIP 宽，夹在两栏之间，Tab 得到它后可用方向键微调。
+		div := ui.Box(c).Width(sidebarSplitLine).Shrink(0).Focusable().
+			Role(ui.RoleSplitter).Label("调整侧栏宽度").
+			Range(float64(lo), float64(max(hi, lo)), float64(a.sidebarW))
+		if div.Shortcut(0, ui.KeyLeft) {
+			a.sidebarW = clamp(a.sidebarW - sidebarNudge)
+		}
+		if div.Shortcut(0, ui.KeyRight) {
+			a.sidebarW = clamp(a.sidebarW + sidebarNudge)
+		}
+
+		ui.Box(c).Grow(1).Shrink(1).MinWidth(0).Clip().Children(second)
+
+		// 命中区盖在分栏线上、左右各让出一半：指针落在旁边几 DIP 也能拖。
+		handle := ui.Box(c).Absolute().Top(0).Bottom(0).
+			Left(a.sidebarW - (sidebarGrip-sidebarSplitLine)/2).Width(sidebarGrip).
+			Cursor(ui.CursorResizeEW)
+		hovered := handle.Hovered()
+		dx, _, held := handle.Dragged()
+		if held {
+			div.Focus()
+			a.sidebarW = clamp(a.sidebarW + dx)
+		}
+		div.Draw(func(p *ui.Painter, r ui.Rect) {
+			line := t.Border
+			if held || hovered {
+				line = t.Accent
+			}
+			p.Fill(r, line, 0)
+		})
+		handle.Draw(func(p *ui.Painter, r ui.Rect) {
+			if div.FocusVisible() {
+				p.FocusRing(r, [4]float32{})
+			}
+		})
+	})
+}
+
+// contentPage 构建卡片右栏：按当前路由渲染一页。
+func (a *App) contentPage(c *ui.Context) {
+	a.router.View(c, func(r *ui.Route) {
+		switch {
+		case r.Match("/p/{id}/{tab}"):
+			a.projectPage(c, r, r.Param("id"), r.Param("tab"))
+		case r.Match("/p/{id}"):
+			a.projectPage(c, r, r.Param("id"), tabNames[0])
+		case r.Match("/s/{id}"):
+			a.serverPage(c, r, r.Param("id")) // 含 /s/new：id 为 "new" 时是新建；页签状态在 App 内存里
+		case r.Match("/accounts/{id}"):
+			a.accountLibPage(c, r, r.Param("id")) // 含 /accounts/new：id 为 "new" 时是新建
+		default:
+			a.welcome(c, r)
+		}
+	})
+}
+
+// titleBarStrip 在隐藏标题栏的窗口（TitleBarStyle: TitleBarHidden）顶部留一条与窗口控件
+// 同高的透明窗口条：红绿灯浮在极光背景上，整条都可以拖动窗口。
 // 全屏或平台不上报标题栏高度（c.TitleBar() 为零）时不占位。
 func (a *App) titleBarStrip(c *ui.Context) {
 	bar := c.TitleBar()
 	if bar.Height <= 0 {
 		return
 	}
-	t := c.Theme()
-	ui.Row(c).FillWidth().Height(bar.Height).Shrink(0).AlignItems(ui.Stretch).Children(func() {
-		ui.Row(c).Width(railWidthFor(c)).Shrink(0).DragWindow().
-			Background(t.SurfaceHover).BorderWidth(0, 1, 0, 0).BorderColor(t.Border)
-		ui.Row(c).Width(sidebarWidth).Shrink(0).
-			Background(t.Surface).BorderWidth(0, 1, 0, 0).BorderColor(t.Border)
-		ui.Spacer(c) // 内容段随根背景
-	})
+	ui.Row(c).FillWidth().Height(bar.Height).Shrink(0).DragWindow()
 }
 
 // projectPage 构建项目内的一页：页签栏 + 页面内容。
@@ -85,7 +166,7 @@ func (a *App) projectPage(c *ui.Context, r *ui.Route, id, tab string) {
 	case tabNames[accountTabIndex]:
 		a.accountPage(c, p) // 账号页自己管理滚动：账号列表与详情各自滚动
 	default:
-		ui.Scroll(c).Grow(1).Padding(20, 28, 24).Gap(16).Children(func() { a.overview(c, p) })
+		ui.Scroll(c).Grow(1).Padding(18, 24, 28).Gap(20).Children(func() { a.overview(c, p) })
 	}
 }
 
@@ -104,7 +185,8 @@ func (a *App) missingProject(c *ui.Context, r *ui.Route) {
 func (a *App) tabBar(c *ui.Context, id, current string) {
 	t := c.Theme()
 	index := tabIndex(current)
-	ui.Row(c).Gap(12).AlignItems(ui.Center).Children(func() {
+	// 右侧留 12 DIP：内容区是圆角裁剪的玻璃面板，快捷键提示贴着圆角会被切掉。
+	ui.Row(c).Gap(12).AlignItems(ui.Center).Padding(0, 12, 0, 8).Children(func() {
 		if ui.Tabs(c, &index, tabLabels...).Label("页面").Changed() {
 			a.router.Push(projectRoute(id, tabName(index)))
 		}
@@ -158,8 +240,7 @@ func (a *App) welcomeEmpty(c *ui.Context, t *ui.Theme) {
 
 // welcomeCard 构建欢迎页里的一张功能卡片：图标 + 标题 + 描述。
 func welcomeCard(c *ui.Context, t *ui.Theme, icon *ui.SVG, title, desc string) {
-	ui.Column(c).Width(220).Gap(8).Padding(16).Radius(t.Radius).
-		Background(t.Surface).BorderWidth(1).BorderColor(t.Border).Children(func() {
+	glassCard(ui.Column(c).Width(220).Gap(8).Padding(16), t).Children(func() {
 		ui.Icon(c, icon).FontSize(20).TextColor(t.Accent)
 		ui.Text(c, title).FontSize(14).Bold()
 		ui.Text(c, desc).FontSize(12).TextColor(t.TextMuted).Wrap()

@@ -55,11 +55,15 @@ func (a *App) remoteRefList(c *ui.Context, p *store.Project, s *remoteState) {
 	s.list.Key = func(i int) any { return p.Servers[i].ServerID }
 	s.list.Label = func(i int) string { return a.remoteRefName(p.Servers[i]) }
 
-	list := ui.List(c, &s.list, len(p.Servers), func(i int) {
-		ref := p.Servers[i]
-		srv, ok := a.store.ServerByID(ref.ServerID)
-		a.remoteRefRow(c, ref, srv, ok, s.runs[ref.ServerID])
-	}).Grow(1).Label("服务器列表")
+	var list *ui.Element
+	withNeutralSelection(c, func() {
+		list = ui.List(c, &s.list, len(p.Servers), func(i int) {
+			ref := p.Servers[i]
+			srv, ok := a.store.ServerByID(ref.ServerID)
+			a.remoteRefRow(c, ref, srv, ok, s.runs[ref.ServerID])
+		})
+	})
+	list.Grow(1).Label("服务器列表")
 	list.Children(func() {
 		if len(p.Servers) == 0 {
 			ui.Text(c, "还没有引用服务器，点「＋ 引用服务器」添加").FontSize(12).TextColor(t.TextMuted).Padding(10)
@@ -131,7 +135,7 @@ func remoteRowIndex(refs []store.ProjectServer, serverID string) int {
 func (a *App) remoteCandidates(c *ui.Context, p *store.Project, s *remoteState) {
 	t := c.Theme()
 	cands := a.unreferencedServers(p)
-	ui.Column(c).Gap(4).Padding(8).Radius(t.Radius).Border(1, t.Border).Children(func() {
+	glassCard(ui.Column(c).Gap(4).Padding(8), t).Children(func() {
 		if len(cands) == 0 {
 			ui.Text(c, "全局库里没有更多可引用的服务器").FontSize(12).TextColor(t.TextMuted)
 			if ui.Button(c, "去新建服务器").Clicked() {
@@ -155,7 +159,12 @@ func (a *App) remoteDetailPane(c *ui.Context, p *store.Project, s *remoteState) 
 	ui.Column(c).Fill().Gap(10).Padding(4, 10).Children(func() {
 		ref, ok := projectRefOf(p, s.selected)
 		if !ok {
-			ui.Text(c, "点左侧选择服务器，查看输出；双击即运行").FontSize(12).TextColor(t.TextMuted)
+			// 一条引用都没有时，引导指向「引用服务器」入口而不是空列表。
+			if len(p.Servers) == 0 {
+				ui.Text(c, "引用服务器后，这里执行远端命令与部署").FontSize(12).TextColor(t.TextMuted)
+			} else {
+				ui.Text(c, "点左侧选择服务器，查看输出；双击即运行").FontSize(12).TextColor(t.TextMuted)
+			}
 			return
 		}
 		srv, found := a.store.ServerByID(ref.ServerID)

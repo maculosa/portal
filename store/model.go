@@ -223,6 +223,9 @@ type Settings struct {
 	RemotePaneWidth float32 `json:"remotePaneWidth,omitzero"`
 	// AccountPaneWidth 是账号页列表的宽度（DIP）；0 表示用默认值。
 	AccountPaneWidth float32 `json:"accountPaneWidth,omitzero"`
+	// SidebarWidth 是主窗口模块侧栏的宽度（DIP）；0 表示用默认值。
+	// 侧栏与内容区同处一张卡片，两者之间的分栏线可拖动调整这个宽度。
+	SidebarWidth float32 `json:"sidebarWidth,omitzero"`
 	// NutstoreAccount 是坚果云备份的账号（注册邮箱）；空表示未配置。
 	// 应用密码不在这里，存在 macOS 钥匙串（引用名见 NutstoreSecretRef）。
 	NutstoreAccount string `json:"nutstoreAccount,omitempty"`

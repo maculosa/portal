@@ -38,8 +38,11 @@ func TestServerTabEmptyAndAddRef(t *testing.T) {
 	if tt.HasText("即将实现") {
 		t.Errorf("服务器页签不应再有占位页：%q", tt.Texts())
 	}
-	if !tt.HasText("还没有引用服务器，点「＋ 引用服务器」添加") || !tt.HasText("点左侧选择服务器") {
+	if !tt.HasText("还没有引用服务器，点「＋ 引用服务器」添加") || !tt.HasText("引用服务器后，这里执行远端命令与部署") {
 		t.Fatalf("空态提示缺失：%q", tt.Texts())
+	}
+	if tt.HasText("点左侧选择服务器") {
+		t.Errorf("一条引用都没有时，不应再让人去点左侧：%q", tt.Texts())
 	}
 
 	if err := tt.Click("＋ 引用服务器"); err != nil {

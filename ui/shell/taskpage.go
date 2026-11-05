@@ -60,9 +60,13 @@ func (a *App) taskList(c *ui.Context, p *store.Project, s *tasksState) {
 	s.list.Key = func(i int) any { return p.Tasks[i].ID }
 	s.list.Label = func(i int) string { return p.Tasks[i].Name }
 
-	list := ui.List(c, &s.list, len(p.Tasks), func(i int) {
-		a.taskRow(c, p.Tasks[i], s.runs[p.Tasks[i].ID])
-	}).Grow(1).Label("任务列表")
+	var list *ui.Element
+	withNeutralSelection(c, func() {
+		list = ui.List(c, &s.list, len(p.Tasks), func(i int) {
+			a.taskRow(c, p.Tasks[i], s.runs[p.Tasks[i].ID])
+		})
+	})
+	list.Grow(1).Label("任务列表")
 	list.Children(func() {
 		if len(p.Tasks) == 0 {
 			ui.Text(c, "还没有任务，点「＋ 新建任务」添加").FontSize(12).TextColor(t.TextMuted).Padding(10)
@@ -91,27 +95,30 @@ func (a *App) taskRow(c *ui.Context, task store.Task, run *execRun) {
 	})
 }
 
-// suggestionCard 构建建议区：每条建议一个「导入」按钮把它导入为任务；
+// suggestionCard 构建建议区：每条建议一个「添加」按钮把它导入为任务；
 // 标题行右侧显示条数，超出一屏可见数量时提示可滚动。
 // 探测失败（文件损坏等）时显示一行说明，不影响任务列表。
 func (a *App) suggestionCard(c *ui.Context, projectID string, s *tasksState) {
 	t := c.Theme()
-	ui.Column(c).Gap(4).Padding(10).Radius(t.Radius).Border(1, t.Border).Children(func() {
+	glassCard(ui.Column(c).Gap(8).Padding(12), t).Children(func() {
 		ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
-			ui.Text(c, "建议（探测到）").FontSize(12).TextColor(t.TextMuted)
+			ui.Text(c, "建议（探测到）").FontSize(12).FontWeight(600)
 			ui.Spacer(c)
 			ui.Text(c, suggestionCountText(s.sugg)).FontSize(11).TextColor(t.TextMuted)
 		})
 		if s.suggErr != "" {
 			ui.Text(c, s.suggErr).FontSize(11).TextColor(t.Warning)
+			return
 		}
+		ui.Text(c, "从项目配置生成，点右侧「添加」即可成为任务").FontSize(11).TextColor(t.TextMuted)
 		ui.Scroll(c).Height(suggestHeight).Gap(2).Children(func() {
 			for _, sg := range s.sugg {
-				ui.Row(c).Gap(6).AlignItems(ui.Center).Children(func() {
-					if ui.Button(c, "导入").Label("导入 " + sg.Name).Clicked() {
+				ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
+					ui.Text(c, sg.Command).Font("monospace").FontSize(12).TextColor(t.TextMuted).
+						Grow(1).SingleLine()
+					if ui.Button(c, "添加").Label("导入 " + sg.Name).Clicked() {
 						a.importSuggestion(projectID, sg)
 					}
-					ui.Text(c, sg.Command).Font("monospace").FontSize(12).Grow(1).SingleLine()
 				})
 			}
 		})
@@ -138,7 +145,12 @@ func (a *App) taskDetailPane(c *ui.Context, p *store.Project, s *tasksState) {
 		}
 		task, ok := taskByID(p, s.selected)
 		if !ok {
-			ui.Text(c, "点左侧选择任务，查看输出；双击即运行").FontSize(12).TextColor(t.TextMuted)
+			// 空列表与未选中是两回事：没有任务时只给创建入口，不再让人去点左侧。
+			if len(p.Tasks) == 0 {
+				ui.Text(c, "任务运行后，这里显示输出与退出码").FontSize(12).TextColor(t.TextMuted)
+			} else {
+				ui.Text(c, "点左侧选择任务，查看输出；双击即运行").FontSize(12).TextColor(t.TextMuted)
+			}
 			return
 		}
 		a.taskToolbar(c, p, task, s.runs[task.ID])

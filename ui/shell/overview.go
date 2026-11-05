@@ -31,13 +31,12 @@ func (a *App) overview(c *ui.Context, p *store.Project) {
 	}
 	info, found, probing := a.probeState(p.ID)
 
-	ui.Column(c).Gap(16).Children(func() {
+	ui.Column(c).Gap(20).Children(func() {
 		a.projectHeader(c, p)
 		if found && !info.PathExists {
 			a.missingBanner(c, p)
 		}
-		a.probeCard(c, p.ID, info, found, probing)
-		a.quickActions(c, p)
+		a.probeCard(c, p, info, found, probing)
 		a.projectMeta(c, p)
 		a.notesEditor(c, p)
 		a.removeAction(c, p)
@@ -47,32 +46,42 @@ func (a *App) overview(c *ui.Context, p *store.Project) {
 // removeAction 构建页面底部的「从清单中移除」入口，移除前二次确认。
 func (a *App) removeAction(c *ui.Context, p *store.Project) {
 	t := c.Theme()
-	ui.Row(c).Children(func() {
+	ui.Divider(c)
+	ui.Row(c).Gap(12).AlignItems(ui.Center).Children(func() {
+		ui.Column(c).Shrink(1).Children(func() {
+			ui.Text(c, "从 Portal 的清单移除，不会删除磁盘上的文件").FontSize(11).TextColor(t.TextMuted)
+		})
+		ui.Spacer(c)
 		if ui.Button(c, "从清单中移除").TextColor(t.Danger).Clicked() {
 			a.askRemove(p)
 		}
 	})
 }
 
-// projectHeader 构建标题区：可编辑的名称、只读路径与复制按钮。
+// projectHeader 构建标题区：名称可就地修改，路径弱化显示，复制路径收在右侧。
 func (a *App) projectHeader(c *ui.Context, p *store.Project) {
 	t := c.Theme()
-	if ui.TextInput(c, &p.Name).Placeholder("项目名称").Label("项目名称").FontSize(18).Width(360).Changed() {
-		a.bumpAndSave(p.ID)
-	}
-	ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
-		ui.Text(c, p.Path).TextColor(t.TextMuted).Grow(1)
+	ui.Row(c).Gap(12).AlignItems(ui.Center).Children(func() {
+		name := ui.TextInput(c, &p.Name).Placeholder("项目名称").Label("项目名称").
+			FontSize(20).FontWeight(600).Width(380).
+			Background(ui.Transparent).BorderWidth(0, 0, 1, 0).BorderColor(t.Border)
+		if name.Changed() {
+			a.bumpAndSave(p.ID)
+		}
+		ui.Spacer(c)
 		if ui.Button(c, "复制路径").Clicked() {
 			c.WriteClipboard(p.Path)
 			a.notify("路径已复制到剪贴板")
 		}
 	})
+	ui.Text(c, p.Path).FontSize(11).TextColor(t.TextMuted).SingleLine()
 }
 
 // missingBanner 构建路径失效的警示条，并提供从清单中移除的入口。
 func (a *App) missingBanner(c *ui.Context, p *store.Project) {
 	t := c.Theme()
-	ui.Row(c).Gap(12).AlignItems(ui.Center).Padding(10).Radius(t.Radius).Border(1, t.Danger).Children(func() {
+	glassTile(ui.Row(c).Gap(12).AlignItems(ui.Center).Padding(10), t, glassCardRadius).
+		Border(1, t.Danger).Children(func() {
 		ui.Text(c, "目录不存在，可能已被移动或删除").TextColor(t.Danger).Grow(1)
 		if ui.Button(c, "从清单中移除").TextColor(t.Danger).Clicked() {
 			a.askRemove(p)
@@ -80,28 +89,31 @@ func (a *App) missingBanner(c *ui.Context, p *store.Project) {
 	})
 }
 
-// probeCard 构建探测卡片：路径有效性、git 状态、技术栈与刷新按钮。
-func (a *App) probeCard(c *ui.Context, id string, info core.Info, found, probing bool) {
+// probeCard 构建状态卡片：git 状态、技术栈、刷新按钮，以及同一张卡里的快捷打开入口。
+func (a *App) probeCard(c *ui.Context, p *store.Project, info core.Info, found, probing bool) {
 	t := c.Theme()
-	ui.Column(c).Gap(6).Padding(12).Radius(t.Radius).Border(1, t.Border).Children(func() {
+	glassCard(ui.Column(c).Gap(8).Padding(14), t).Children(func() {
 		ui.Row(c).Gap(12).AlignItems(ui.Center).Children(func() {
-			ui.Text(c, "项目状态").Bold()
+			ui.Text(c, "项目状态").FontSize(12).FontWeight(600).TextColor(t.TextMuted)
 			if probing {
 				ui.Text(c, "探测中…").FontSize(12).TextColor(t.TextMuted)
 			}
+			ui.Spacer(c)
 			if ui.Button(c, "刷新").Clicked() {
-				a.startProbe(id)
+				a.startProbe(p.ID)
 			}
 		})
 		if !found {
 			ui.Text(c, "尚未探测").FontSize(12).TextColor(t.TextMuted)
-			return
+		} else {
+			ui.Text(c, gitSummary(info))
+			ui.Text(c, stacksSummary(info))
+			if info.Err != "" {
+				ui.Text(c, info.Err).TextColor(t.Warning)
+			}
 		}
-		ui.Text(c, gitSummary(info)).TextColor(t.TextMuted)
-		ui.Text(c, stacksSummary(info)).TextColor(t.TextMuted)
-		if info.Err != "" {
-			ui.Text(c, info.Err).TextColor(t.Warning)
-		}
+		ui.Divider(c)
+		a.quickActions(c, p)
 	})
 }
 
@@ -127,48 +139,71 @@ func stacksSummary(info core.Info) string {
 	return "技术栈：" + strings.Join(info.Stacks, "、")
 }
 
-// quickActions 构建快捷操作：在 Finder、终端与编辑器中打开项目。
+// quickActions 构建快捷打开入口：与状态同卡，标签和按钮排在一条基线上。
 func (a *App) quickActions(c *ui.Context, p *store.Project) {
 	t := c.Theme()
-	ui.Text(c, "快捷操作").FontSize(12).TextColor(t.TextMuted)
-	ui.Row(c).Gap(8).Children(func() {
+	ui.Row(c).Gap(12).AlignItems(ui.Center).Children(func() {
+		ui.Text(c, "快捷操作").FontSize(12).FontWeight(600).TextColor(t.TextMuted).Width(64)
 		for _, action := range openActions {
 			if ui.Button(c, action.label).Clicked() {
 				a.openIn(action.kind, p.Path)
 			}
 		}
+		ui.Spacer(c)
 	})
 }
 
 // openIn 在外部程序中打开路径；失败时提示原因。
+// 链接类地址只放行 http/https：面板与账号地址可能来自导入或备份恢复的数据，
+// 不能让 file://、smb:// 之类的协议直接交给系统处理程序。
 func (a *App) openIn(kind core.OpenKind, path string) {
+	if kind == core.KindURL && !isWebURL(path) {
+		a.notify("只能打开 http/https 链接")
+		return
+	}
 	if err := a.opener.Open(kind, path); err != nil {
 		a.notify("打开失败：" + err.Error())
 	}
 }
 
-// projectMeta 构建描述与标签编辑。
+// isWebURL 判断地址是否是可放行的网页链接（忽略大小写与首尾空白）。
+func isWebURL(url string) bool {
+	lower := strings.ToLower(strings.TrimSpace(url))
+	return strings.HasPrefix(lower, "http://") || strings.HasPrefix(lower, "https://")
+}
+
+// projectMeta 构建项目信息：描述、所属与标签，收在一张卡片里，
+// 让「身份信息」和上方的运行状态分开。
 func (a *App) projectMeta(c *ui.Context, p *store.Project) {
 	t := c.Theme()
-	if ui.TextInput(c, &p.Description).Placeholder("一句话描述这个项目").Label("项目描述").Width(480).Changed() {
-		a.bumpAndSave(p.ID)
-	}
-
-	ui.Text(c, "所属").FontSize(12).TextColor(t.TextMuted)
-	choice := ownerChoiceLabel(p.Owner)
-	sel := ui.Combobox(c, &choice, ownerOptions(a.store.Owners(), p.Owner)).Label("项目所属").Width(240)
-	if sel.Changed() {
-		if owner := ownerChoiceValue(choice); owner != p.Owner {
-			a.store.Update(p.ID, func(q *store.Project) { q.Owner = owner })
-			a.persist()
+	glassCard(ui.Column(c).Gap(12).Padding(14), t).Children(func() {
+		ui.Text(c, "项目信息").FontSize(12).FontWeight(600).TextColor(t.TextMuted)
+		if ui.TextInput(c, &p.Description).Placeholder("一句话描述这个项目").Label("项目描述").
+			FillWidth().Changed() {
+			a.bumpAndSave(p.ID)
 		}
-	}
 
-	ui.Text(c, "标签").FontSize(12).TextColor(t.TextMuted)
-	a.tagChips(c, p)
-	if input := ui.TextInput(c, &a.tagDraft).Placeholder("输入标签后回车添加").Label("添加标签").Width(220); input.Submitted() {
-		a.addTag(p, a.tagDraft)
-	}
+		ui.Row(c).Gap(24).AlignItems(ui.Start).Children(func() {
+			ui.Column(c).Gap(6).Width(260).Shrink(0).Children(func() {
+				ui.Text(c, "所属").FontSize(12).TextColor(t.TextMuted)
+				choice := ownerChoiceLabel(p.Owner)
+				sel := ui.Combobox(c, &choice, ownerOptions(a.store.Owners(), p.Owner)).Label("项目所属").Width(240)
+				if sel.Changed() {
+					if owner := ownerChoiceValue(choice); owner != p.Owner {
+						a.store.Update(p.ID, func(q *store.Project) { q.Owner = owner })
+						a.persist()
+					}
+				}
+			})
+			ui.Column(c).Gap(6).Grow(1).Children(func() {
+				ui.Text(c, "标签").FontSize(12).TextColor(t.TextMuted)
+				a.tagChips(c, p)
+				if input := ui.TextInput(c, &a.tagDraft).Placeholder("输入标签后回车添加").Label("添加标签").Width(220); input.Submitted() {
+					a.addTag(p, a.tagDraft)
+				}
+			})
+		})
+	})
 }
 
 // tagChips 构建标签列表，每枚标签右侧的 × 用于移除。
@@ -226,7 +261,11 @@ func (a *App) removeTag(p *store.Project, index int) {
 func (a *App) notesEditor(c *ui.Context, p *store.Project) {
 	t := c.Theme()
 	a.syncNotes(p)
-	ui.Text(c, "备注").FontSize(12).TextColor(t.TextMuted)
+	ui.Row(c).AlignItems(ui.Center).Children(func() {
+		ui.Text(c, "备注").FontSize(12).FontWeight(600).TextColor(t.TextMuted)
+		ui.Spacer(c)
+		ui.Text(c, "停止输入后自动保存").FontSize(11).TextColor(t.TextMuted)
+	})
 	area := ui.TextArea(c, &a.notes.text).
 		Placeholder("记录这个项目的维护要点、环境差异、待办（支持 Markdown）").
 		Label("备注编辑区").FillWidth().Height(200)

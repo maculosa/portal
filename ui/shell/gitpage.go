@@ -97,13 +97,17 @@ func (a *App) gitBranches(c *ui.Context, id string, s *gitState) {
 			return items[i].branch.Name
 		}
 
-		list := ui.List(c, &s.branchList, len(items), func(i int) {
-			if items[i].title != "" { // 分节标题行，点击折叠 / 展开，随列表滚动并吸顶
-				gitSectionHeader(c, s, items[i].title)
-				return
-			}
-			a.gitBranchRow(c, items[i].branch)
-		}).Grow(1).Label("分支列表")
+		var list *ui.Element
+		withNeutralSelection(c, func() {
+			list = ui.List(c, &s.branchList, len(items), func(i int) {
+				if items[i].title != "" { // 分节标题行，点击折叠 / 展开，随列表滚动并吸顶
+					gitSectionHeader(c, s, items[i].title)
+					return
+				}
+				a.gitBranchRow(c, items[i].branch)
+			})
+		})
+		list.Grow(1).Label("分支列表")
 		if list.Changed() && s.branchRow >= 0 && items[s.branchRow].title == "" {
 			a.showGitBranch(id, items[s.branchRow].branch.Name)
 		}
@@ -120,7 +124,8 @@ func gitSectionHeader(c *ui.Context, s *gitState, title string) {
 	}
 	// ButtonBase 默认内容居中，这里显式左对齐（标题靠左，纵向保持居中）。
 	item := ui.ButtonBase(c).FillWidth().Justify(ui.Start).AlignItems(ui.Center).
-		Padding(4, 8).Background(t.Background).Label("折叠或展开" + title)
+		Padding(4, 8).Label("折叠或展开" + title)
+	glassBar(item, t)
 	item.Children(func() {
 		ui.Text(c, arrow+" "+title).FontSize(11).TextColor(t.TextMuted)
 	})
@@ -202,19 +207,23 @@ func (a *App) gitLogTable(c *ui.Context, id string, s *gitState) {
 	s.logList.Key = func(i int) any { return commits[i].Hash }
 	s.logList.Label = func(i int) string { return commits[i].Subject }
 
-	table := ui.Table(c, &s.logList, columns, len(commits), func(row, col int) {
-		commit := commits[row]
-		switch col {
-		case 0:
-			ui.Text(c, commit.Short).Font("monospace")
-		case 1:
-			ui.Text(c, commit.Subject).SingleLine()
-		case 2:
-			ui.Text(c, commit.Author).SingleLine()
-		case 3:
-			ui.Text(c, relativeTime(commit.Date)).TextColor(t.TextMuted)
-		}
-	}).Grow(1).Label("提交日志")
+	var table *ui.Element
+	withNeutralSelection(c, func() {
+		table = ui.Table(c, &s.logList, columns, len(commits), func(row, col int) {
+			commit := commits[row]
+			switch col {
+			case 0:
+				ui.Text(c, commit.Short).Font("monospace")
+			case 1:
+				ui.Text(c, commit.Subject).SingleLine()
+			case 2:
+				ui.Text(c, commit.Author).SingleLine()
+			case 3:
+				ui.Text(c, relativeTime(commit.Date)).TextColor(t.TextMuted)
+			}
+		})
+	})
+	table.Grow(1).Label("提交日志")
 	table.Children(func() {
 		if len(commits) == 0 {
 			ui.Text(c, logEmptyHint(s)).TextColor(t.TextMuted).Padding(10)
@@ -228,7 +237,7 @@ func (a *App) gitLogTable(c *ui.Context, id string, s *gitState) {
 // gitDetail 构建提交详情面板。
 func (a *App) gitDetail(c *ui.Context, s *gitState) {
 	t := c.Theme()
-	ui.Column(c).Height(detailHeight).Padding(12).Radius(t.Radius).Border(1, t.Border).Children(func() {
+	glassCard(ui.Column(c).Height(detailHeight).Padding(12), t).Children(func() {
 		switch {
 		case s.selected == "":
 			ui.Text(c, "选择一条提交查看详情").TextColor(t.TextMuted)

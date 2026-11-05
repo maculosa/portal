@@ -54,7 +54,7 @@ func (a *App) shortcutRow(c *ui.Context, act shortcutAction) {
 		if recording {
 			label, hint = "按下组合键…", "正在录制"+act.label+"的快捷键，Esc 取消"
 		}
-		btn := ui.Button(c, label).Key("shortcut-" + act.id).Label(hint).
+		btn := ui.Button(c, label).Key("shortcut-"+act.id).Label(hint).
 			Padding(4, 14).Radius(6).Background(t.Surface)
 		if recording {
 			// 录制中：聚焦并接管按键（应用快捷键此时都被抑制，见 App.shortcut）。

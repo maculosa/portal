@@ -109,42 +109,41 @@ func (a *App) settingsSectionOf(id string) *settingsSection {
 // settingsView 构建设置窗口：顶部窗口条（隐藏标题栏时）+ 左侧分类列表 + 右侧该分类的内容。
 // 窗口与主窗口一样隐藏标题栏、由界面自绘窗口条；Esc 关闭窗口；右侧内容区随窗口高度滚动。
 func (a *App) settingsView(c *ui.Context) {
+	applyGlassTheme(c)
 	// 录制快捷键时 Esc 归录制用（取消录制），不关窗口；
 	// 解锁弹层打开时 Esc 交给弹层取消，同样不关窗口。
 	if a.shortcutRecord == "" && !a.vaultUnlockOpenFor(vaultOriginSettings) &&
 		c.Shortcut(0, ui.KeyEscape) {
 		a.closeSettingsWindow()
 	}
-	ui.Column(c).Fill().Children(func() {
-		a.settingsTitleBarStrip(c)
-		ui.Row(c).Grow(1).MinHeight(0).AlignItems(ui.Stretch).Children(func() {
-			a.settingsNav(c)
-			ui.Scroll(c).Grow(1).MinWidth(0).Padding(24, 28).Children(func() {
-				a.settingsSectionBody(c)
+	glassBackdrop(c).Children(func() {
+		ui.Column(c).Grow(1).MinHeight(0).Children(func() {
+			a.settingsTitleBarStrip(c)
+			ui.Row(c).Grow(1).MinHeight(0).AlignItems(ui.Stretch).Padding(10, 12, 12).Gap(10).Children(func() {
+				a.settingsNav(c)
+				contentPane(ui.Scroll(c).Grow(1).MinWidth(0).Padding(24, 28).Clip(), c.Theme()).
+					Children(func() {
+						a.settingsSectionBody(c)
+					})
 			})
 		})
 	})
+	glassToastViewport(c)
 	// 设置窗口里发起的敏感操作在锁定态会弹出解锁层（盖在内容之上）。
 	a.vaultUnlockModal(c, vaultOriginSettings)
 	// 设置里的动作（切换应用、增删归属、导出、备份、打开数据目录）产生的提示显示在本窗口。
 	a.flushSettingsPending(c)
 }
 
-// settingsTitleBarStrip 在隐藏标题栏的设置窗口顶部铺一条与窗口控件同高的窗口条：
-// 左段与下面的分类列表连成一片（同色），右侧内容段随窗口背景；红绿灯落在左段内。
-// 只有左段能拖动窗口（与主窗口一样：拖得动，点按仍是选择分类）。
+// settingsTitleBarStrip 在隐藏标题栏的设置窗口顶部留一条与窗口控件同高的透明窗口条：
+// 红绿灯浮在极光背景上，整条都可以拖动窗口。
 // 平台不上报标题栏高度（c.TitleBar() 为零）时不占位。
 func (a *App) settingsTitleBarStrip(c *ui.Context) {
 	bar := c.TitleBar()
 	if bar.Height <= 0 {
 		return
 	}
-	t := c.Theme()
-	ui.Row(c).FillWidth().Height(bar.Height).Shrink(0).AlignItems(ui.Stretch).Children(func() {
-		ui.Row(c).Width(settingsNavWidthFor(c)).Shrink(0).DragWindow().
-			Background(t.Surface).BorderWidth(0, 1, 0, 0).BorderColor(t.Border)
-		ui.Spacer(c) // 内容段随根背景
-	})
+	ui.Row(c).FillWidth().Height(bar.Height).Shrink(0).DragWindow()
 }
 
 // settingsNavWidthFor 返回左栏宽度：至少 settingsNavWidth；隐藏标题栏的窗口里还要放得下
@@ -163,14 +162,19 @@ func (a *App) settingsNav(c *ui.Context) {
 	if a.settingsSectionOf(a.settingsSection) == nil {
 		a.settingsSection = sections[0].id // 首次打开落在第一个分类
 	}
-	sb := ui.Sidebar(c, &a.settingsSection, func() {
-		for _, sec := range sections {
-			// 文本是分类名；无障碍名加前缀，避免与右侧内容里的同名文字混淆。
-			ui.SidebarItem(c, sec.id, sec.icon, sec.label).Label("设置分类：" + sec.label)
-		}
-		// 首次引导：独立入口，点击直接打开引导窗口。
-		ui.SidebarItem(c, "onboard", aboutIcon, "首次引导").Label("设置分类：首次引导")
-	}).Width(settingsNavWidthFor(c)).BorderWidth(0, 1, 0, 0).BorderColor(c.Theme().Border).Label("设置分类")
+	var sb *ui.Element
+	withNeutralSelection(c, func() {
+		sb = ui.Sidebar(c, &a.settingsSection, func() {
+			for _, sec := range sections {
+				// 文本是分类名；无障碍名加前缀，避免与右侧内容里的同名文字混淆。
+				ui.SidebarItem(c, sec.id, sec.icon, sec.label).Label("设置分类：" + sec.label)
+			}
+			// 首次引导：独立入口，点击直接打开引导窗口。
+			ui.SidebarItem(c, "onboard", aboutIcon, "首次引导").Label("设置分类：首次引导")
+		})
+	})
+	sb.Width(settingsNavWidthFor(c)).Label("设置分类")
+	glassPane(sb, glassPaneRadius).Border(1, glassHairline(c.Theme()))
 	// 点击「首次引导」时关闭设置窗口并打开引导窗口。
 	if sb.Changed() && a.settingsSection == "onboard" {
 		a.postMain(func() {
