@@ -313,3 +313,98 @@ func TestAccountDraftDirty(t *testing.T) {
 		t.Error("新建账号应算改动")
 	}
 }
+
+// TestOutputHiddenHintKeyboard 验证「已隐藏更早 N 行」提示是自绘可点行：
+// 在 Tab 顺序里、回车能展开（改造前是只有鼠标能点的 Row）。
+func TestOutputHiddenHintKeyboard(t *testing.T) {
+	buf := outputBuffer{
+		lines:   []string{"line 3", "line 4"},
+		archive: []string{"line 0", "line 1", "line 2"},
+	}
+	showHidden := false
+	var list ui.ListState
+	tt := ui.NewTester(statesView(func(c *ui.Context) {
+		outputTextPanel(c, &buf, &list, &showHidden, buf.linesSnapshot(), "任务输出")
+	}), 720, 480)
+
+	if !tt.HasText("已隐藏更早 3 行，点击展开") {
+		t.Fatalf("应显示折叠提示：%q", tt.Texts())
+	}
+	// 提示排在列表之前，第一次 Tab 就落在它上面。
+	tt.Key(0, ui.KeyTab)
+	if !tt.Focused("展开更早的 3 行输出") {
+		t.Fatal("折叠提示应能被 Tab 聚焦（自绘可点行要走 ButtonBase）")
+	}
+	tt.Key(0, ui.KeyEnter)
+	if !showHidden {
+		t.Error("回车应展开折叠的更早输出")
+	}
+	if tt.HasText("已隐藏更早 3 行，点击展开") {
+		t.Error("展开后折叠提示应消失")
+	}
+}
+
+// TestTagRemoveButtonKeyboard 验证标签上的 × 有可访问名、点击区域够大，
+// 并且能 Tab 到、用空格移除。
+func TestTagRemoveButtonKeyboard(t *testing.T) {
+	app, s := testApp(t, config{})
+	app.AddProject(mkProject(t, "chip"))
+	p, _ := s.ByID(s.Projects()[0].ID)
+	app.addTag(p, "go")
+	tt := ui.NewTester(app.View, 900, 640)
+
+	if err := tt.Click("编辑"); err != nil { // 标签的移除入口只在编辑态出现
+		t.Fatalf("进入项目信息编辑态：%v", err)
+	}
+	r, ok := tt.Find("移除标签 go")
+	if !ok {
+		t.Fatal("标签移除按钮应有无障碍名「移除标签 go」")
+	}
+	if r.W < 18 || r.H < 18 {
+		t.Errorf("移除按钮的点击区域应不小于 18×18，得到 %.0f×%.0f", r.W, r.H)
+	}
+
+	var reached bool
+	for i := 0; i < 60 && !reached; i++ {
+		tt.Key(0, ui.KeyTab)
+		reached = tt.Focused("移除标签 go")
+	}
+	if !reached {
+		t.Fatal("标签移除按钮应能通过 Tab 到达")
+	}
+	tt.Key(0, ui.KeySpace)
+	if len(p.Tags) != 0 {
+		t.Errorf("空格应移除该标签，得到 %v", p.Tags)
+	}
+}
+
+// TestOwnerChipRemoveKeyboard 验证设置页归属的 × 与标签一致：
+// 有可访问名、点击区域够大、可 Tab 到并用空格移除。
+func TestOwnerChipRemoveKeyboard(t *testing.T) {
+	app, tt := settingsApp(t)
+	if !app.store.AddOwner("万利财务") {
+		t.Fatal("预置归属失败")
+	}
+	openSettingsSection(t, tt, "资产归属")
+
+	r, ok := tt.Find("移除归属 万利财务")
+	if !ok {
+		t.Fatal("归属移除按钮应有无障碍名「移除归属 万利财务」")
+	}
+	if r.W < 18 || r.H < 18 {
+		t.Errorf("移除按钮的点击区域应不小于 18×18，得到 %.0f×%.0f", r.W, r.H)
+	}
+
+	var reached bool
+	for i := 0; i < 60 && !reached; i++ {
+		tt.Key(0, ui.KeyTab)
+		reached = tt.Focused("移除归属 万利财务")
+	}
+	if !reached {
+		t.Fatal("归属移除按钮应能通过 Tab 到达")
+	}
+	tt.Key(0, ui.KeySpace)
+	if got := app.store.Owners(); len(got) != 0 {
+		t.Errorf("空格应移除该归属，得到 %v", got)
+	}
+}

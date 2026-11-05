@@ -525,8 +525,11 @@ func (a *App) ownerSettingRows(c *ui.Context) {
 		for i, name := range owners {
 			ui.Row(c).Key(name).Gap(6).AlignItems(ui.Center).Padding(3, 10).Radius(999).Background(t.Surface).Children(func() {
 				ui.Text(c, name).FontSize(12)
-				if ui.ButtonBase(c).Children(func() {
-					ui.Text(c, "×").FontSize(12).TextColor(t.TextMuted)
+				// × 是自绘按钮：内边距与圆角让焦点环有可识别的形状，也放大点击区域。
+				if ui.ButtonBase(c).Label("移除归属 "+name).
+					Padding(spaceXXS, spaceXS).MinWidth(18).MinHeight(18).
+					Radius(radiusSM).Children(func() {
+					ui.Text(c, "×").FontSize(fontSmall).TextColor(t.TextMuted)
 				}).Clicked() {
 					remove = i
 				}

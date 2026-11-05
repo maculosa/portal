@@ -292,10 +292,14 @@ func outputTextPanel(c *ui.Context, out *outputBuffer, list *ui.ListState, showH
 	glassCard(ui.Column(c).Grow(1).Padding(8), t).Children(func() {
 		if !*showHidden {
 			if hidden := out.hiddenCount(); hidden > 0 {
-				hint := ui.Row(c).FillWidth().Padding(4, 6).Cursor(ui.CursorPointer)
+				// 这条提示是自绘的可点行，用 ButtonBase 而不是 Row：它能 Tab 到、
+				// 回车 / 空格也能展开，焦点环由框架按统一样式绘制。
+				hint := ui.ButtonBase(c).Label(fmt.Sprintf("展开更早的 %d 行输出", hidden)).
+					FillWidth().Justify(ui.Start).Padding(spaceXS, spaceSM).Radius(radiusSM).
+					Cursor(ui.CursorPointer)
 				hint.Children(func() {
 					ui.Textf(c, "已隐藏更早 %d 行，点击展开", hidden).
-						FontSize(12).TextColor(t.TextMuted)
+						FontSize(fontSmall).TextColor(t.TextMuted)
 				})
 				if hint.Clicked() {
 					*showHidden = true

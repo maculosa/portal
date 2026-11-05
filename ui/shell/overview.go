@@ -308,8 +308,12 @@ func (a *App) tagChips(c *ui.Context, p *store.Project) {
 		for i, tag := range p.Tags {
 			ui.Row(c).Key(tag).Gap(6).AlignItems(ui.Center).Padding(3, 10).Radius(999).Background(t.Surface).Children(func() {
 				ui.Text(c, tag).FontSize(12)
-				if ui.ButtonBase(c).Children(func() {
-					ui.Text(c, "×").FontSize(12).TextColor(t.TextMuted)
+				// × 是自绘按钮：给一点内边距与圆角，焦点环才不是贴着字形的一圈细方框，
+				// 点击区域也从 12px 字形扩大到可用手指/触控板点中的尺寸。
+				if ui.ButtonBase(c).Label("移除标签 "+tag).
+					Padding(spaceXXS, spaceXS).MinWidth(18).MinHeight(18).
+					Radius(radiusSM).Children(func() {
+					ui.Text(c, "×").FontSize(fontSmall).TextColor(t.TextMuted)
 				}).Clicked() {
 					remove = i
 				}
