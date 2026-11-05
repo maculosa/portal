@@ -93,7 +93,7 @@ func detectStacks(dir string) []string {
 // probeGit 用 git 命令补齐仓库信息。
 // 目录不是仓库（或环境没有 git）时保持零值，不记为错误。
 func (p *prober) probeGit(ctx context.Context, dir string, info *Info) {
-	if _, err := p.run(ctx, "git", "-C", dir, "rev-parse", "--is-inside-work-tree"); err != nil {
+	if _, err := p.run(ctx, "git", gitProbeArgs(dir, "rev-parse", "--is-inside-work-tree")...); err != nil {
 		if ctx.Err() != nil {
 			info.Err = "git 探测超时"
 		}
@@ -101,22 +101,28 @@ func (p *prober) probeGit(ctx context.Context, dir string, info *Info) {
 	}
 	info.IsGit = true
 
-	branch, err := p.run(ctx, "git", "-C", dir, "rev-parse", "--abbrev-ref", "HEAD")
+	branch, err := p.run(ctx, "git", gitProbeArgs(dir, "rev-parse", "--abbrev-ref", "HEAD")...)
 	if err != nil {
 		info.Err = fmt.Sprintf("读取分支失败：%v", err)
 		return
 	}
 	info.Branch = strings.TrimSpace(string(branch))
 	if info.Branch == "HEAD" { // detached HEAD：改用短 hash 表示
-		if short, err := p.run(ctx, "git", "-C", dir, "rev-parse", "--short", "HEAD"); err == nil {
+		if short, err := p.run(ctx, "git", gitProbeArgs(dir, "rev-parse", "--short", "HEAD")...); err == nil {
 			info.Branch = strings.TrimSpace(string(short))
 		}
 	}
 
-	out, err := p.run(ctx, "git", "-C", dir, "status", "--porcelain")
+	out, err := p.run(ctx, "git", gitProbeArgs(dir, "status", "--porcelain")...)
 	if err != nil {
 		info.Err = fmt.Sprintf("读取变更状态失败：%v", err)
 		return
 	}
 	info.Dirty = len(bytes.TrimSpace(out)) > 0
+}
+
+// gitProbeArgs 构造探测用的 git 参数：用 -C 指定工作目录，并关闭仓库本地
+// 配置里的 core.fsmonitor 钩子，避免不可信仓库在探测时执行任意程序。
+func gitProbeArgs(dir string, rest ...string) []string {
+	return append([]string{"-c", "core.fsmonitor=false", "-C", dir}, rest...)
 }

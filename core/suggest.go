@@ -26,6 +26,11 @@ type Suggestion struct {
 // 行首是名字，紧跟冒号，且冒号后不是等号（排除 `VAR := x` 这类赋值）。
 var targetPattern = regexp.MustCompile(`^([A-Za-z0-9][A-Za-z0-9._/-]*):([^=]|$)`)
 
+// scriptNamePattern 限制能拼进命令的 npm 脚本名：只允许字母、数字与 . _ - : @ /。
+// 脚本名来自项目里的 package.json，含 ; & | $ 反引号 空白等字符时会被 shell 解释，
+// 因此直接跳过这类名字，不让它们进入建议列表。
+var scriptNamePattern = regexp.MustCompile(`^[A-Za-z0-9._:\-@/]+$`)
+
 // conventionEntry 是一条惯用命令。
 type conventionEntry struct {
 	name    string
@@ -106,6 +111,9 @@ func suggestPackageScripts(dir string) ([]Suggestion, error) {
 	}
 	names := make([]string, 0, len(pkg.Scripts))
 	for name := range pkg.Scripts {
+		if !scriptNamePattern.MatchString(name) {
+			continue
+		}
 		names = append(names, name)
 	}
 	sort.Strings(names)

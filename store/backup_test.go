@@ -64,6 +64,34 @@ func v1Backup(t *testing.T, src *Store, secrets map[string]string) []byte {
 	return append(data, '\n')
 }
 
+// TestRestoreRejectsUnsafeIDs 验证备份里带冒号或为空的 ID 会被拒绝：
+// 这类 ID 会让钥匙串引用名撞名，读出别处的密码。
+func TestRestoreRejectsUnsafeIDs(t *testing.T) {
+	cases := []struct{ name, inner string }{
+		{"服务器 ID 带冒号", `{"version":2,"servers":[{"id":"a:panel:b"}],"accounts":[]}`},
+		{"面板 ID 带冒号", `{"version":2,"servers":[{"id":"s1","panels":[{"id":"p:1"}]}],"accounts":[]}`},
+		{"凭据 ID 带冒号", `{"version":2,"servers":[],"accounts":[{"id":"a1","credentials":[{"id":"c:1"}]}]}`},
+		{"服务器 ID 为空", `{"version":2,"servers":[{"id":""}],"accounts":[]}`},
+	}
+	for _, tc := range cases {
+		s, _ := Load(t.TempDir())
+		data, err := json.Marshal(BackupDoc{
+			Format:   BackupFormat,
+			Version:  2,
+			Document: json.RawMessage(tc.inner),
+		})
+		if err != nil {
+			t.Fatalf("%s：构造备份失败：%v", tc.name, err)
+		}
+		if _, err := s.Restore(data, nil); !errors.Is(err, ErrNotBackupFile) {
+			t.Errorf("%s：期望 ErrNotBackupFile，得到 %v", tc.name, err)
+		}
+		if len(s.Servers()) != 0 || len(s.Accounts()) != 0 {
+			t.Errorf("%s：拒绝时应保持本地数据不变", tc.name)
+		}
+	}
+}
+
 // TestBackupMetadataOnly 验证 v2 备份：只写元数据、不含明文密码、坚果云配置被置零。
 func TestBackupMetadataOnly(t *testing.T) {
 	s, _ := backupStore(t)

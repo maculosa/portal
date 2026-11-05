@@ -8,6 +8,7 @@ import (
 	"os"
 	"path/filepath"
 	"sort"
+	"strings"
 	"time"
 )
 
@@ -181,6 +182,9 @@ func (s *Store) Restore(data []byte, write SecretWriter) (RestoreResult, error) 
 	if restored.Version > Version {
 		return RestoreResult{}, ErrBackupTooNew
 	}
+	if err := checkRefIDs(restored); err != nil {
+		return RestoreResult{}, err
+	}
 
 	if err := s.savePreRestore(); err != nil {
 		return RestoreResult{}, err
@@ -240,4 +244,36 @@ func (s *Store) savePreRestore() error {
 		return fmt.Errorf("另存当前数据失败：%w", err)
 	}
 	return nil
+}
+
+// checkRefIDs 校验备份里的服务器 / 面板 / 凭据 ID 能安全参与钥匙串引用名拼接。
+// 引用名靠冒号连接各段（server:<服务器ID>:panel:<面板ID>），ID 里若带冒号就可能与
+// 另一条引用撞成同一个名字，让密码读写跨条目错位；空 ID 也会撞名，一并拒绝。
+func checkRefIDs(doc Document) error {
+	bad := func(kind string) error {
+		return fmt.Errorf("%w：备份里的%s ID 非法", ErrNotBackupFile, kind)
+	}
+	for _, srv := range doc.Servers {
+		if !validRefID(srv.ID) {
+			return bad("服务器")
+		}
+		for _, panel := range srv.Panels {
+			if !validRefID(panel.ID) {
+				return bad("面板")
+			}
+		}
+	}
+	for _, acc := range doc.Accounts {
+		for _, cred := range acc.Credentials {
+			if !validRefID(cred.ID) {
+				return bad("凭据")
+			}
+		}
+	}
+	return nil
+}
+
+// validRefID 判断 ID 是否可用于引用名：非空且不含分隔符冒号。
+func validRefID(id string) bool {
+	return id != "" && !strings.Contains(id, ":")
 }

@@ -1,6 +1,9 @@
 package store
 
-import "sort"
+import (
+	"sort"
+	"strings"
+)
 
 // 本文件推导钥匙串引用名：服务器 SSH 密码、面板密码与账号凭据密码的条目名。
 // 运行期读写与导出共用同一套规则，避免两处各写一份导致漂移。
@@ -18,11 +21,25 @@ func PanelSecretRef(serverID, panelID string) string {
 // SecretRefName 返回这条凭据密码的钥匙串引用名。
 // v1 迁移数据沿用 SecretRef 里记录的旧引用名（project:<项目ID>:account:<凭据ID>），
 // 新凭据按 account:<凭据ID> 推出；凭据 ID 一经生成不再变化，引用名随之稳定。
+// 只有符合 v1 形态的旧引用名才被采纳：SecretRef 会随数据文件与备份一起流转，
+// 不做校验就可能被改成 vault:master 等内部条目，让业务字段读到别处的密码。
 func (c Credential) SecretRefName() string {
-	if c.SecretRef != "" {
+	if c.SecretRef != "" && legacySecretRef(c.SecretRef, c.ID) {
 		return c.SecretRef
 	}
 	return "account:" + c.ID
+}
+
+// legacySecretRef 判断 ref 是否是 v1 迁移写入的合法引用名
+// （project:<项目ID>:account:<本凭据ID>）：前缀与「本凭据 ID」后缀都必须对上，
+// 中间的 project ID 不能为空。
+func legacySecretRef(ref, credID string) bool {
+	const prefix, marker = "project:", ":account:"
+	// 空 ID 无法推出引用名，也挡掉只写了前缀的伪造值。
+	return credID != "" &&
+		strings.HasPrefix(ref, prefix) &&
+		strings.HasSuffix(ref, marker+credID) &&
+		len(ref) > len(prefix)+len(marker+credID)
 }
 
 // NutstoreSecretRef 是坚果云备份应用密码的钥匙串引用名。

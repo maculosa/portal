@@ -130,3 +130,29 @@ func git(t *testing.T, dir string, args ...string) {
 		t.Fatalf("git %v: %v\n%s", args, err, out)
 	}
 }
+
+// TestProbeGitIgnoresRepoFsmonitor 验证探测不会执行仓库自带配置里的
+// core.fsmonitor 钩子：恶意仓库无法借探测过程运行任意程序。
+func TestProbeGitIgnoresRepoFsmonitor(t *testing.T) {
+	if _, err := exec.LookPath("git"); err != nil {
+		t.Skip("环境没有 git")
+	}
+	dir := t.TempDir()
+	git(t, dir, "init")
+
+	marker := filepath.Join(t.TempDir(), "executed")
+	hook := filepath.Join(dir, "hook.sh")
+	script := "#!/bin/sh\necho hit > " + marker + "\necho \"1 2\"\n"
+	if err := os.WriteFile(hook, []byte(script), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	git(t, dir, "config", "core.fsmonitor", "./hook.sh")
+
+	info := NewProber().Probe(dir)
+	if !info.IsGit {
+		t.Fatalf("仓库未被识别: %+v", info)
+	}
+	if _, err := os.Stat(marker); err == nil {
+		t.Error("探测执行了仓库配置里的 fsmonitor 钩子")
+	}
+}

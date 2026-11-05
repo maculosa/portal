@@ -23,15 +23,15 @@ func TestSecretRefs(t *testing.T) {
 		Credentials: []Credential{
 			{ID: "c2"},
 			{ID: "c1"},
-			{ID: "c3", SecretRef: "legacy:ref"},
+			{ID: "c3", SecretRef: "project:p1:account:c3"},
 		},
 	})
 
 	want := []string{
 		"account:c1",
 		"account:c2",
-		"legacy:ref",
 		NutstoreSecretRef,
+		"project:p1:account:c3",
 		"server:srv-a:ssh",
 		"server:srv-b:panel:p1",
 		"server:srv-b:panel:p2",
@@ -60,12 +60,12 @@ func TestSecretRefsDedupe(t *testing.T) {
 	s.AddAccount(Account{
 		ID: "acc",
 		Credentials: []Credential{
-			{ID: "c1", SecretRef: "legacy:same"},
-			{ID: "c2", SecretRef: "legacy:same"},
+			{ID: "c1"},
+			{ID: "c1"}, // 数据异常的重复 ID：两条凭据推导出同一个引用名
 		},
 	})
 	refs := s.SecretRefs()
-	if n := len(refs); n != 2 { // legacy:same + nutstore:password
+	if n := len(refs); n != 2 { // account:c1 + nutstore:password
 		t.Fatalf("SecretRefs = %q，期望去重后的 2 项", refs)
 	}
 }
