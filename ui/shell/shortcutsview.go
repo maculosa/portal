@@ -4,8 +4,22 @@ import (
 	"github.com/egoist/mygo/ui"
 )
 
-// shortcutLabelWidth 是快捷键行里动作名的固定宽度（DIP），让键位按钮纵向对齐。
-const shortcutLabelWidth = 200
+// 快捷键行按 12 列栅格分配：动作名 5 列、键位 3 列、重置 1 列、录制提示 3 列。
+// 每行用同一组轨道，键位按钮因此在整页纵向对齐，不用再写死标签宽度。
+const (
+	shortcutActionSpan = 5
+	shortcutKeySpan    = 3
+	shortcutResetSpan  = 1
+	shortcutHintSpan   = 12 - shortcutActionSpan - shortcutKeySpan - shortcutResetSpan
+)
+
+// shortcutRowGrid 返回一条快捷键行的栅格容器（4 段轨道，跨行对齐）。
+func shortcutRowGrid(c *ui.Context) *ui.Element {
+	return ui.Grid(c).FillWidth().GapX(spaceMD).AlignItems(ui.Center).ColumnTracks(
+		ui.Fr(shortcutActionSpan), ui.Fr(shortcutKeySpan),
+		ui.Fr(shortcutResetSpan), ui.Fr(shortcutHintSpan),
+	)
+}
 
 // shortcutGroupOrder 返回设置页里分组的展示顺序。
 func shortcutGroupOrder() []string {
@@ -28,7 +42,7 @@ func (a *App) shortcutSubs() []settingsSub {
 
 // shortcutGroupRows 构建一个分组里的全部动作行（顺序同注册表）。
 func (a *App) shortcutGroupRows(c *ui.Context, group string) {
-	ui.Column(c).Gap(6).Children(func() {
+	ui.Column(c).Gap(spaceXS).Children(func() {
 		for _, act := range shortcutActions() {
 			if act.group == group {
 				a.shortcutRow(c, act)
@@ -37,15 +51,16 @@ func (a *App) shortcutGroupRows(c *ui.Context, group string) {
 	})
 }
 
-// shortcutRow 构建一行：动作名（左）+ 键位胶囊按钮（中，点击进入录制）
-// + 圆形重置图标（右，有自定义时才显示）。
+// shortcutRow 构建一行：动作名（5 列）+ 键位胶囊按钮（3 列，点击进入录制）
+// + 圆形重置图标（1 列，有自定义时才显示）+ 录制提示（3 列）。
 func (a *App) shortcutRow(c *ui.Context, act shortcutAction) {
 	t := c.Theme()
 	recording := a.shortcutRecord == act.id
 	mods, key, _ := a.binding(act.id)
 
-	ui.Row(c).Gap(10).AlignItems(ui.Center).Children(func() {
-		ui.Text(c, act.label).Width(shortcutLabelWidth).Shrink(0)
+	row := shortcutRowGrid(c)
+	row.Children(func() {
+		ui.Text(c, act.label).SingleLine().Ellipsis("…")
 
 		// 键位按钮：胶囊样式（背景 + 圆角），录制中显示「按下组合键…」。
 		// 固定 Key，避免邻帧布局变化让点击身份漂移（既有教训）。
@@ -55,7 +70,7 @@ func (a *App) shortcutRow(c *ui.Context, act shortcutAction) {
 			label, hint = "按下组合键…", "正在录制"+act.label+"的快捷键，Esc 取消"
 		}
 		btn := ui.Button(c, label).Key("shortcut-"+act.id).Label(hint).
-			Padding(4, 14).Radius(6).Background(t.Surface)
+			Padding(spaceXS, spaceMD).Radius(radiusMD).Background(t.Surface)
 		if recording {
 			// 录制中：聚焦并接管按键（应用快捷键此时都被抑制，见 App.shortcut）。
 			btn.Focusable().Focus()
@@ -68,14 +83,15 @@ func (a *App) shortcutRow(c *ui.Context, act shortcutAction) {
 		// 重置：有自定义时才显示，用圆形图标按钮替代文字「重置」。
 		if a.customShortcut(act.id) {
 			if ui.ButtonBase(c).Key("reset-" + act.id).Label("重置" + act.label + "的快捷键").
-				Padding(6).Radius(999).Children(func() {
+				Padding(spaceXS).Radius(radiusFull).Children(func() {
 				ui.Icon(c, resetIcon).FontSize(14).TextColor(t.TextMuted)
 			}).Clicked() {
 				a.resetShortcut(act.id)
 			}
 		}
+
 		if recording {
-			ui.Text(c, "按 Esc 取消").FontSize(11).TextColor(t.TextMuted)
+			ui.Text(c, "按 Esc 取消").FontSize(fontCaption).TextColor(t.TextMuted).SingleLine()
 		}
 	})
 }
@@ -85,7 +101,7 @@ func (a *App) shortcutRow(c *ui.Context, act shortcutAction) {
 func (a *App) shortcutHead(c *ui.Context) {
 	t := c.Theme()
 	if a.shortcutRecord != "" {
-		ui.Text(c, "录制中：按下新组合键，Esc 取消").FontSize(11).TextColor(t.Accent).SingleLine()
+		ui.Text(c, "录制中：按下新组合键，Esc 取消").FontSize(fontCaption).TextColor(t.Accent).SingleLine()
 	}
 	if !a.hasCustomShortcuts() {
 		return

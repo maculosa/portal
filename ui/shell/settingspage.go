@@ -167,10 +167,14 @@ func (a *App) settingsNav(c *ui.Context) {
 		sb = ui.Sidebar(c, &a.settingsSection, func() {
 			for _, sec := range sections {
 				// 文本是分类名；无障碍名加前缀，避免与右侧内容里的同名文字混淆。
-				ui.SidebarItem(c, sec.id, sec.icon, sec.label).Label("设置分类：" + sec.label)
+				item := ui.SidebarItem(c, sec.id, sec.icon, sec.label).Label("设置分类：" + sec.label)
+				item.MinHeight(rowComfortable)
+				focusRing(item, radiusMD)
 			}
 			// 首次引导：独立入口，点击直接打开引导窗口。
-			ui.SidebarItem(c, "onboard", aboutIcon, "首次引导").Label("设置分类：首次引导")
+			onboard := ui.SidebarItem(c, "onboard", aboutIcon, "首次引导").Label("设置分类：首次引导")
+			onboard.MinHeight(rowComfortable)
+			focusRing(onboard, radiusMD)
 		})
 	})
 	sb.Width(settingsNavWidthFor(c)).Label("设置分类")
@@ -220,12 +224,9 @@ func (a *App) settingsSectionBody(c *ui.Context) {
 	})
 }
 
-// appSettingBody 构建「个人偏好 · 默认应用」的控件。
+// appSettingBody 构建「个人偏好 · 默认应用」的控件：终端与编辑器各占半行。
 func (a *App) appSettingBody(c *ui.Context) {
-	ui.Column(c).Gap(12).Children(func() {
-		a.appSettingRow(c, core.AppTerminal)
-		a.appSettingRow(c, core.AppEditor)
-	})
+	formGrid(c, a.appSettingField(c, core.AppTerminal), a.appSettingField(c, core.AppEditor))
 }
 
 // ownerSettingBody 构建「资产归属」的控件。
@@ -261,15 +262,16 @@ func (a *App) aboutSettingBody(c *ui.Context) {
 		ui.Textf(c, "当前管理 %d 个项目 / %d 台服务器 / %d 个账号。",
 			len(a.store.Projects()), len(a.store.Servers()), len(a.store.Accounts())).
 			FontSize(12).TextColor(t.TextMuted)
-		ui.Row(c).Gap(10).AlignItems(ui.Center).Children(func() {
-			ui.Text(c, "数据位置").Width(nutstoreLabelWidth).Shrink(0)
-			ui.Text(c, path).FontSize(12).TextColor(t.TextMuted).SingleLine().Grow(1)
-		})
-		ui.Row(c).Gap(10).AlignItems(ui.Center).Children(func() {
-			ui.Text(c, "密码库").Width(nutstoreLabelWidth).Shrink(0)
-			ui.Text(c, vaultPath).FontSize(12).TextColor(t.TextMuted).SingleLine().Grow(1)
-		})
 		ui.Text(c, a.aboutVaultStateText()).FontSize(12).TextColor(t.TextMuted)
+		// 路径是只读信息：label 在上、值在下，长路径有整行可省略显示。
+		formGrid(c,
+			gridField{Label: "数据位置", Span: 12, Build: func() {
+				ui.Text(c, path).FontSize(12).TextColor(t.TextMuted).SingleLine().Ellipsis("…")
+			}},
+			gridField{Label: "密码库", Span: 12, Build: func() {
+				ui.Text(c, vaultPath).FontSize(12).TextColor(t.TextMuted).SingleLine().Ellipsis("…")
+			}},
+		)
 		// 用 Row + Spacer 让按钮保持自然宽度（列布局里按钮会拉满整宽）。
 		ui.Row(c).Children(func() {
 			if ui.Button(c, "在访达中显示").Label("在访达中显示数据目录").Clicked() {
@@ -306,22 +308,25 @@ func appVersion() string {
 	return v
 }
 
-// nutstoreLabelWidth 是设置窗口右侧各行的行首标签宽度（坚果云那几行、关于页的「数据位置」），
-// 让各行的控件纵向对齐。
-const nutstoreLabelWidth = 64
+// settingsRowLabelWidth 是设置窗口里仍按行式排布的动作行（导出勾选、备份状态）的行首标签宽度，
+// 让同一小节里各行的控件纵向对齐。
+const settingsRowLabelWidth = 64
 
 // nutstoreSettingRows 构建「坚果云备份」小节的控件：账号、应用密码、立即备份、
-// 每天自动备份与云端备份列表。行内布局（标签 + 控件同行）。
+// 每天自动备份与云端备份列表。账号与密码按 12 列栅格半行/整行摆放。
 func (a *App) nutstoreSettingRows(c *ui.Context) {
 	t := c.Theme()
-	ui.Row(c).Gap(10).AlignItems(ui.Center).Children(func() {
-		ui.Text(c, "账号").Width(nutstoreLabelWidth).Shrink(0)
-		if ui.TextInput(c, &a.nutstoreAccount).Placeholder("坚果云注册邮箱").
-			Label("坚果云账号").Width(220).Changed() {
-			a.saveNutstoreAccount() // 改动即落盘（与项目名称等输入同一约定）
-		}
-	})
-	a.nutstorePasswordRow(c)
+	formGrid(c,
+		gridField{Label: "账号", Span: 5, Input: true, Build: func() {
+			if ui.TextInput(c, &a.nutstoreAccount).Placeholder("坚果云注册邮箱").
+				Label("坚果云账号").FillWidth().Changed() {
+				a.saveNutstoreAccount() // 改动即落盘（与项目名称等输入同一约定）
+			}
+		}},
+		gridField{Label: "应用密码", Span: 7, Input: true, Build: func() {
+			a.nutstorePasswordRow(c)
+		}},
+	)
 
 	ui.Row(c).Gap(10).AlignItems(ui.Center).Children(func() {
 		if ui.Button(c, "立即备份").Label("立即备份到坚果云").
@@ -350,35 +355,36 @@ func (a *App) nutstoreSettingRows(c *ui.Context) {
 	a.backupListRows(c)
 }
 
-// nutstorePasswordRow 构建应用密码一行：标签 + 输入框 + 保存 / 复制 / 清除。
+// nutstorePasswordRow 构建应用密码的输入框与保存 / 复制 / 清除三个动作。
 // 与服务器密码同一套语义（草稿只在内存，点「保存密码」才进钥匙串），
-// 但提示留在设置窗口里。
+// 但提示留在设置窗口里；label 由外层的栅格字段提供。
 func (a *App) nutstorePasswordRow(c *ui.Context) {
 	available := a.secrets.Available()
 	has := a.hasNutstorePassword()
-	ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
-		ui.Text(c, "应用密码").Width(nutstoreLabelWidth).Shrink(0)
-		ui.TextInput(c, &a.backup.passwordDraft).Password().
-			Placeholder("输入后点「保存密码」").Label("输入坚果云应用密码").
-			Font("monospace").Width(150).Disabled(!available)
-		if ui.Button(c, "保存密码").Label("保存坚果云应用密码").
-			Disabled(!available || a.backup.passwordDraft == "").Clicked() {
-			a.saveNutstorePassword()
-		}
-		if ui.Button(c, "复制密码").Label("复制坚果云应用密码").
-			Disabled(!available || !has).Clicked() {
-			a.copyNutstorePassword(c)
-		}
-		if ui.Button(c, "清除密码").Label("清除坚果云应用密码").
-			Disabled(!available || !has).Clicked() {
-			a.askConfirm("清除密码", "确定清除坚果云应用密码吗？清除后需重新保存才能恢复。", "清除", func() {
-				a.clearNutstorePassword()
-			})
+	ui.Column(c).Gap(spaceSM).Children(func() {
+		ui.Row(c).Gap(spaceSM).AlignItems(ui.Center).Children(func() {
+			ui.TextInput(c, &a.backup.passwordDraft).Password().
+				Placeholder("输入后点「保存密码」").Label("输入坚果云应用密码").
+				Font("monospace").Grow(1).MinWidth(0).Disabled(!available)
+			if ui.Button(c, "保存密码").Label("保存坚果云应用密码").
+				Disabled(!available || a.backup.passwordDraft == "").Clicked() {
+				a.saveNutstorePassword()
+			}
+			if ui.Button(c, "复制密码").Label("复制坚果云应用密码").
+				Disabled(!available || !has).Clicked() {
+				a.copyNutstorePassword(c)
+			}
+			if ui.Button(c, "清除密码").Label("清除坚果云应用密码").
+				Disabled(!available || !has).Clicked() {
+				a.askConfirm("清除密码", "确定清除坚果云应用密码吗？清除后需重新保存才能恢复。", "清除", func() {
+					a.clearNutstorePassword()
+				})
+			}
+		})
+		if !available {
+			fieldHint(c, "当前平台不支持系统钥匙串，密码请用系统工具管理")
 		}
 	})
-	if !available {
-		fieldHint(c, "当前平台不支持系统钥匙串，密码请用系统工具管理")
-	}
 }
 
 // backupListRows 构建云端备份列表：加载中、空列表与每一行（文件名 + 大小时间 + 恢复）。
@@ -593,7 +599,7 @@ func (a *App) removeOwner(name string) {
 func (a *App) exportSettingRow(c *ui.Context, kind exportKind, secrets *bool) {
 	t := c.Theme()
 	ui.Row(c).Gap(10).AlignItems(ui.Center).Children(func() {
-		ui.Text(c, kind.rowLabel).Width(64).Shrink(0)
+		ui.Text(c, kind.rowLabel).Width(settingsRowLabelWidth).Shrink(0)
 		ui.Checkbox(c, secrets, "包含密码").Label(kind.title + "包含密码")
 		if ui.Button(c, "导出").Label(kind.title).Disabled(kind.total == 0).Clicked() {
 			a.exportLibrary(kind, *secrets)
@@ -606,23 +612,20 @@ func (a *App) exportSettingRow(c *ui.Context, kind exportKind, secrets *bool) {
 	})
 }
 
-// appSettingRow 构建一项应用设置：标签（左）、下拉（右）与下方说明。
+// appSettingField 构建一项应用设置：label 在上、下拉在下，说明垫在控件下方。
 // 下拉的显示值每帧由设置推导（设置是唯一来源），选择后立即落盘。
-func (a *App) appSettingRow(c *ui.Context, kind core.AppKind) {
+func (a *App) appSettingField(c *ui.Context, kind core.AppKind) gridField {
 	label := kindAppLabel(kind)
 	options := append([]string{appAutoLabel}, appNames(a.appList(kind))...)
 	value := a.appSettingLabel(kind)
 
-	ui.Column(c).Gap(6).Children(func() {
-		ui.Row(c).Gap(10).AlignItems(ui.Center).Children(func() {
-			ui.Text(c, label).Width(64).Shrink(0)
-			sel := ui.Select(c, &value, options).Label(label + "应用").Width(200)
-			if sel.Changed() {
-				a.applyAppSetting(kind, value)
-			}
-		})
+	return gridField{Label: label, Span: 6, Input: true, Build: func() {
+		sel := ui.Select(c, &value, options).Label(label + "应用").FillWidth()
+		if sel.Changed() {
+			a.applyAppSetting(kind, value)
+		}
 		fieldHint(c, a.appSettingHint(kind))
-	})
+	}}
 }
 
 // appSettingLabel 返回设置页下拉应显示的文本：
