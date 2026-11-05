@@ -368,7 +368,9 @@ func (a *App) accountLibForm(c *ui.Context, editing bool, id string) {
 		a.accountFormFields(c, draft, editing)
 		ui.Row(c).Gap(8).Children(func() {
 			// 动作行加固定 Key：条件按钮（删除）与邻帧布局变化不应让点击身份漂移。
-			if ui.PrimaryButton(c, a.withKey(actAccountSave, "保存")).Label("保存").Key("lib-save").Clicked() {
+			// 与项目页签一致：只有存在未保存改动时才出现「保存」，取消与删除始终可点。
+			if a.accountDraftDirty(draft) &&
+				ui.PrimaryButton(c, a.withKey(actAccountSave, "保存")).Label("保存").Key("lib-save").Clicked() {
 				a.saveLibAccount(id)
 			}
 			if editing && ui.Button(c, "删除账号").Key("lib-delete").TextColor(t.Danger).Clicked() {

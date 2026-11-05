@@ -215,6 +215,7 @@ func TestAccountEditAndCancel(t *testing.T) {
 		t.Fatalf("应显示编辑表单：%q", tt.Texts())
 	}
 	app.accountStateOf(pid).edit.Name = "管理后台" // 直接改草稿，避免在测试里敲中文回退
+	tt.Frame()                                 // 保存按钮只在有改动时出现，改动后重渲染一帧
 	if err := tt.Click("保存"); err != nil {
 		t.Fatalf("点击保存：%v", err)
 	}
@@ -232,6 +233,7 @@ func TestAccountEditAndCancel(t *testing.T) {
 		t.Fatalf("再次点击编辑：%v", err)
 	}
 	app.accountStateOf(pid).edit.Credentials[0].Account = "root"
+	tt.Frame() // 草稿变脏会多出「保存」，先重渲染让动作行的位置稳定
 	if err := tt.Click("取消"); err != nil {
 		t.Fatalf("点击取消：%v", err)
 	}
@@ -425,6 +427,7 @@ func TestAccountLegacySecretRefPreserved(t *testing.T) {
 		t.Fatalf("点击编辑：%v", err)
 	}
 	app.accountStateOf(pid).edit.URL = "admin.example.com"
+	tt.Frame() // 保存按钮只在有改动时出现，改动后重渲染一帧
 	if err := tt.Click("保存"); err != nil {
 		t.Fatalf("点击保存：%v", err)
 	}

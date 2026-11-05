@@ -142,6 +142,7 @@ func TestAccountLibEdit(t *testing.T) {
 		t.Fatalf("点击编辑：%v", err)
 	}
 	app.accountLib.draft.URL = "admin.example.com" // 直接改草稿，避免在测试里敲中文回退
+	tt.Frame()                                     // 保存按钮只在有改动时出现，改动后重渲染一帧
 	if err := tt.Click("保存"); err != nil {
 		t.Fatalf("点击保存：%v", err)
 	}

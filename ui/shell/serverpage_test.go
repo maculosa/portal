@@ -235,6 +235,8 @@ func TestServerCompanyOrphanKept(t *testing.T) {
 		t.Fatalf("下拉选项应并入旧值：%q", tt.Texts())
 	}
 	tt.Key(0, ui.KeyEscape)
+	app.serverDraftFor(srv.ID).Region = "华南" // 造一处改动，保存按钮才会出现
+	tt.Frame()                               // 保存按钮只在有改动时出现，改动后重渲染一帧
 	if err := tt.Click("保存"); err != nil {
 		t.Fatalf("点击保存：%v", err)
 	}
@@ -570,6 +572,7 @@ func TestServerPageEditCancelAndDelete(t *testing.T) {
 
 	// 编辑保存
 	app.serverDraftFor(sid).Host = "dev-box-2"
+	tt.Frame() // 保存按钮只在有改动时出现，改动后重渲染一帧
 	if err := tt.Click("保存"); err != nil {
 		t.Fatalf("点击保存：%v", err)
 	}

@@ -473,7 +473,9 @@ func (a *App) accountEditForm(c *ui.Context, p *store.Project, s *accountState) 
 		a.accountFormFields(c, draft, editing)
 		ui.Row(c).Gap(8).Children(func() {
 			// 动作行加固定 Key：邻帧布局/字号测量的微小变化不应让点击身份漂移。
-			if ui.PrimaryButton(c, a.withKey(actAccountSave, "保存")).Label("保存").Key("account-save").Clicked() {
+			// 只有存在未保存改动时才出现「保存」；取消入口始终保留，方便退出编辑态。
+			if a.accountDraftDirty(draft) &&
+				ui.PrimaryButton(c, a.withKey(actAccountSave, "保存")).Label("保存").Key("account-save").Clicked() {
 				a.saveAccount(p.ID)
 			}
 			if ui.Button(c, "取消 Esc").Label("取消").Key("account-cancel").Clicked() {
@@ -483,25 +485,26 @@ func (a *App) accountEditForm(c *ui.Context, p *store.Project, s *accountState) 
 	})
 }
 
-// accountFormFields 构建账号表单字段：服务名、域名、凭据与服务器；两个入口共用。
+// accountFormFields 构建账号表单字段：服务名、域名、服务器与凭据；两个入口共用。
+// 字段按 12 列栅格排：服务名与域名成对（域名给更多列），服务器独占一行，凭据整行；
 // editing 为真表示编辑已有账号（复制密码 / 清除可用，空行丢弃规则一致）。
 func (a *App) accountFormFields(c *ui.Context, d *accountDraft, editing bool) {
-	ui.Form(c, func() {
-		ui.Field(c, "服务名", func() {
+	formGrid(c,
+		gridField{Label: "服务名", Span: 5, Input: true, Build: func() {
 			ui.TextInput(c, &d.Name).Placeholder("如「前台」「宝塔」").
-				Label("账号服务名").Width(360)
-		})
-		ui.Field(c, "域名", func() {
+				Label("账号服务名").FillWidth()
+		}},
+		gridField{Label: "域名", Span: 7, Input: true, Build: func() {
 			ui.TextInput(c, &d.URL).Placeholder("如 https://admin.example.com").
-				Label("账号域名").Font("monospace").Width(420)
-		})
-		ui.Field(c, "凭据", func() {
-			a.accountCredentialsEditor(c, d, editing)
-		})
-		ui.Field(c, "服务器", func() {
+				Label("账号域名").Font("monospace").FillWidth()
+		}},
+		gridField{Label: "服务器", Span: 5, Input: true, Build: func() {
 			a.accountServerSelect(c, d)
-		})
-	})
+		}},
+		gridField{Label: "凭据", Span: 12, Input: true, Build: func() {
+			a.accountCredentialsEditor(c, d, editing)
+		}},
+	)
 }
 
 // accountCredentialsEditor 构建「凭据」编辑器：每条凭据两行——「账号 + 密码 + 移除」
@@ -552,15 +555,13 @@ func (a *App) accountCredentialsEditor(c *ui.Context, d *accountDraft, editing b
 func (a *App) accountServerSelect(c *ui.Context, d *accountDraft) {
 	t := c.Theme()
 	labels, ids := a.accountServerOptions()
-	ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
-		sel := ui.Select(c, &d.ServerLabel, labels).Label("账号服务器").Width(240)
-		if sel.Changed() {
-			if i := slices.Index(labels, d.ServerLabel); i >= 0 {
-				d.ServerID = ids[i]
-			}
+	sel := ui.Select(c, &d.ServerLabel, labels).Label("账号服务器").FillWidth()
+	if sel.Changed() {
+		if i := slices.Index(labels, d.ServerLabel); i >= 0 {
+			d.ServerID = ids[i]
 		}
-		fieldHint(c, "指向全局服务器库里的服务器")
-	})
+	}
+	fieldHint(c, "指向全局服务器库里的服务器")
 	if d.serverMissing {
 		ui.Text(c, "原服务器已移除，已重置为「不指定」").FontSize(11).TextColor(t.Warning)
 	}
@@ -654,6 +655,39 @@ func accountDraftHasPassword(d accountDraft) bool {
 		}
 	}
 	return false
+}
+
+// accountDraftDirty 报告账号草稿是否与库里已存的账号不一致。
+// 库里没有这个 ID（新建）永远视为有改动；已存账号按「保存后的形态」比较
+// 服务名 / 域名 / 服务器与凭据集合，另外待写入的密码也算改动（它随保存进钥匙串）。
+func (a *App) accountDraftDirty(d *accountDraft) bool {
+	acc, ok := a.store.AccountByID(d.ID)
+	if !ok {
+		return true
+	}
+	if accountDraftHasPassword(*d) {
+		return true
+	}
+	if strings.TrimSpace(d.Name) != acc.Name || strings.TrimSpace(d.URL) != acc.URL ||
+		d.ServerID != acc.ServerID {
+		return true
+	}
+	return !sameCredentials(buildAccountFromDraft(*d).Credentials, acc.Credentials)
+}
+
+// sameCredentials 报告两组凭据是否等价：逐项比较 ID、账号、备注与旧钥匙串引用名。
+// 顺序与保存时一致，按位比较即可。
+func sameCredentials(a, b []store.Credential) bool {
+	if len(a) != len(b) {
+		return false
+	}
+	for i := range a {
+		if a[i].ID != b[i].ID || a[i].Account != b[i].Account ||
+			a[i].Notes != b[i].Notes || a[i].SecretRef != b[i].SecretRef {
+			return false
+		}
+	}
+	return true
 }
 
 // buildAccountFromDraft 把编辑草稿转成待落盘的账号：行内账号与密码都为空即丢弃
