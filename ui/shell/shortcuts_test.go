@@ -59,7 +59,7 @@ func TestShortcutLabelsOnButtons(t *testing.T) {
 	app, pid := tasksTestApp(t, &fakeRunner{})
 	addTask(t, app, pid, "构建", "make build")
 	tt := taskView(t, app, pid)
-	for _, want := range []string{"运行 ⌘R", "清空 ⌘K", "编辑 ⌘E", "＋ 新建任务 ⌘N"} {
+	for _, want := range []string{"运行 ⌘R", "清空 ⌘⇧K", "编辑 ⌘E", "＋ 新建任务 ⌘N"} {
 		if !tt.HasText(want) {
 			t.Errorf("任务页按钮应标出 %q：%q", want, tt.Texts())
 		}
@@ -127,10 +127,10 @@ func TestTaskShortcuts(t *testing.T) {
 		t.Fatalf("⌘R 应运行任务：%+v", run)
 	}
 
-	// ⌘K 清空输出
-	tt.Key(ui.Cmd, ui.KeyK)
+	// ⌘⇧K 清空输出（⌘K 留给命令面板）
+	tt.Key(ui.Cmd|ui.Shift, ui.KeyK)
 	if got := strings.Join(run.out.linesSnapshot(), "\n"); got != "" {
-		t.Errorf("⌘K 应清空输出，得到 %q", got)
+		t.Errorf("⌘⇧K 应清空输出，得到 %q", got)
 	}
 
 	// ⌘N 进新建；编辑态 ⌘R 被忽略

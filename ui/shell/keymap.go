@@ -12,6 +12,8 @@ import (
 const (
 	actAppSettings = "app.settings" // 打开设置（图标栏之外的 ⌘,）
 	actAppAccounts = "app.accounts" // 打开账号管理
+	actAppPalette  = "app.palette"  // 打开命令面板（实体 + 动作的全局搜索）
+	actAppSearch   = "app.search"   // 聚焦当前模块侧栏的过滤框
 
 	actNavTab1 = "nav.tab1" // 切换到「概览」页签
 	actNavTab2 = "nav.tab2" // 切换到「任务」页签
@@ -91,6 +93,8 @@ func shortcutActions() []shortcutAction {
 	acts := []shortcutAction{
 		{actAppSettings, groupGlobal, "打开设置", ui.Cmd, ui.KeyComma},
 		{actAppAccounts, groupGlobal, "打开账号管理", ui.Cmd | ui.Shift, ui.KeyA},
+		{actAppPalette, groupGlobal, "打开命令面板", ui.Cmd, ui.KeyK},
+		{actAppSearch, groupGlobal, "搜索当前列表", ui.Cmd, ui.KeyF},
 	}
 	for i, label := range tabLabels {
 		acts = append(acts, shortcutAction{
@@ -108,7 +112,7 @@ func shortcutActions() []shortcutAction {
 		shortcutAction{actTaskNew, groupTask, "新建任务", ui.Cmd, ui.KeyN},
 		shortcutAction{actTaskEdit, groupTask, "编辑任务", ui.Cmd, ui.KeyE},
 		shortcutAction{actTaskRun, groupTask, "运行 / 停止任务", ui.Cmd, ui.KeyR},
-		shortcutAction{actTaskClear, groupTask, "清空任务输出", ui.Cmd, ui.KeyK},
+		shortcutAction{actTaskClear, groupTask, "清空任务输出", ui.Cmd | ui.Shift, ui.KeyK},
 
 		shortcutAction{actGitSearch, groupGit, "搜索提交", ui.Cmd, ui.KeyF},
 		shortcutAction{actGitRefresh, groupGit, "刷新提交", ui.Cmd, ui.KeyR},

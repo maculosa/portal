@@ -9,9 +9,19 @@ import (
 	"portal/store"
 )
 
-// appShortcuts 注册全局快捷键：打开设置窗口、打开账号管理（键位见 keymap.go，可自定义）。
-// 每帧无条件注册（既有教训）；已在对应模块时不重复入栈。
+// appShortcuts 注册全局快捷键：命令面板、聚焦当前列表过滤框、打开设置窗口、打开账号管理
+// （键位见 keymap.go，可自定义）。每帧无条件注册（既有教训）；已在对应模块时不重复入栈。
 func (a *App) appShortcuts(c *ui.Context) {
+	if a.shortcut(c, actAppPalette) {
+		a.openPalette() // 面板打开时窗口快捷键被 Modal 屏蔽，这里不用处理「再按一次收起」
+	}
+	// ⌘F 在 Git 页属于「搜索提交」（groupGit）：同一个键位先请求者先得，
+	// 这里不在 Git 页注册，避免抢走提交搜索。
+	if a.currentTab() != tabNames[2] {
+		if a.shortcut(c, actAppSearch) {
+			a.sidebarSearchFocus = true
+		}
+	}
 	if a.shortcut(c, actAppSettings) {
 		a.openSettingsWindow() // 已在打开时只把它带到前台，无副作用
 	}

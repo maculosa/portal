@@ -82,6 +82,9 @@ type App struct {
 	openSettings windowOpener // 打开设置窗口：生产创建真实窗口，测试注入替换
 	updateCheck  func()       // 「检查更新」入口：main 传入 mygo 内置更新；nil 表示未接入
 
+	palette            paletteState // 命令面板（⌘K）的会话状态
+	sidebarSearchFocus bool         // 下一帧把焦点交给侧栏过滤框（⌘F）
+
 	query           string                   // 项目侧栏搜索词
 	settingsOpen    bool                     // 设置窗口是否打开（图标栏「设置」点亮、快捷键打开）
 	onboardStep     int                      // 首次引导窗口当前步骤（0 起始）

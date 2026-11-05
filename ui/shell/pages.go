@@ -25,6 +25,8 @@ func (a *App) View(c *ui.Context) {
 	})
 	// 提示落在顶部，不压住页面底部的动作条。
 	glassToastViewport(c)
+	// 命令面板（⌘K）盖在页面之上、解锁弹层之下。
+	a.commandPalette(c)
 	// 敏感操作（复制 / 保存 / 清除）在锁定态触发的解锁弹层挂在主窗口最上层。
 	a.vaultUnlockModal(c, vaultOriginMain)
 	// 设置是独立窗口（图标栏「设置」与快捷键打开），主窗口只显示入口高亮。

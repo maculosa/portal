@@ -24,6 +24,8 @@ type group struct {
 // sidebar 构建模块侧栏：按当前模块分派到项目列表、服务器列表或账号列表；
 // 设置是窗内模态（不属于任何模块），打开时背后仍是当前模块的侧栏。
 func (a *App) sidebar(c *ui.Context) {
+	// ⌘F 的聚焦请求只在本帧有效：侧栏构建完就作废，避免带到下一个页面。
+	defer func() { a.sidebarSearchFocus = false }()
 	switch a.currentModule() {
 	case moduleServers:
 		a.serverSidebar(c)
@@ -33,6 +35,19 @@ func (a *App) sidebar(c *ui.Context) {
 		return
 	}
 	a.projectSidebar(c)
+}
+
+// takeSidebarSearchFocus 在收到 ⌘F 后把焦点交给侧栏过滤框。
+// 请求由 appShortcuts 置位，侧栏构建时消费一次（元素引用不能跨帧保存）。
+//
+// 参数：
+//   - input：当前模块侧栏的搜索框。
+func (a *App) takeSidebarSearchFocus(input *ui.Element) {
+	if !a.sidebarSearchFocus || input == nil {
+		return
+	}
+	input.Focus()
+	a.sidebarSearchFocus = false
 }
 
 // sidebarPaneWidth 返回设置里保存的模块侧栏宽度，未设置时用默认值。
@@ -53,7 +68,8 @@ func sidebarShell(c *ui.Context) *ui.Element {
 // projectSidebar 构建项目模块侧栏：搜索框、置顶区与标签分组、底部「添加项目」。
 func (a *App) projectSidebar(c *ui.Context) {
 	sidebarShell(c).Children(func() {
-		ui.TextInput(c, &a.query).Placeholder("搜索项目").Label("搜索项目")
+		search := ui.TextInput(c, &a.query).Placeholder("搜索项目").Label("搜索项目")
+		a.takeSidebarSearchFocus(search)
 
 		selected := a.sidebarSelection()
 		var list *ui.Element
@@ -167,7 +183,8 @@ func (a *App) projectGroupSection(c *ui.Context, g group, duplicated map[string]
 // 置顶的服务器排在整个列表最前（置顶区，平铺），其余按所属公司分组。
 func (a *App) serverSidebar(c *ui.Context) {
 	sidebarShell(c).Children(func() {
-		ui.TextInput(c, &a.serverQuery).Placeholder("搜索服务器").Label("搜索服务器")
+		search := ui.TextInput(c, &a.serverQuery).Placeholder("搜索服务器").Label("搜索服务器")
+		a.takeSidebarSearchFocus(search)
 
 		selected := a.sidebarSelection()
 		var list *ui.Element
@@ -449,7 +466,8 @@ func serverMatches(srv store.Server, query string) bool {
 // accountSidebar 构建账号模块侧栏：搜索框、账号列表与底部「＋ 新建账号」。
 func (a *App) accountSidebar(c *ui.Context) {
 	sidebarShell(c).Children(func() {
-		ui.TextInput(c, &a.accountQuery).Placeholder("搜索账号").Label("搜索账号")
+		search := ui.TextInput(c, &a.accountQuery).Placeholder("搜索账号").Label("搜索账号")
+		a.takeSidebarSearchFocus(search)
 
 		selected := a.sidebarSelection()
 		var list *ui.Element
