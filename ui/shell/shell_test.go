@@ -515,7 +515,7 @@ func TestNotesSavedOnBlur(t *testing.T) {
 		t.Fatalf("草稿未写入：%q", got)
 	}
 
-	if err := tt.Click("项目名称"); err != nil { // 点击名称输入框使备注区失焦
+	if err := tt.Click("编辑"); err != nil { // 点「项目信息」的编辑按钮，使备注区失焦
 		t.Fatalf("切换焦点：%v", err)
 	}
 	if got := s.Projects()[0].Notes; got != "构建用 make build" {
@@ -589,6 +589,9 @@ func TestTagChipRemovedByClick(t *testing.T) {
 	app.addTag(p, "go")
 	tt := ui.NewTester(app.View, 900, 640)
 
+	if err := tt.Click("编辑"); err != nil { // 标签的移除入口只在编辑态出现
+		t.Fatalf("进入项目信息编辑态：%v", err)
+	}
 	if err := tt.Click("×"); err != nil {
 		t.Fatalf("点击标签移除按钮：%v", err)
 	}
@@ -668,6 +671,9 @@ func TestNameEditPersists(t *testing.T) {
 	app.AddProject(mkProject(t, "rename"))
 	tt := ui.NewTester(app.View, 900, 640)
 
+	if err := tt.Click("编辑"); err != nil { // 名称输入框在编辑态才出现
+		t.Fatalf("进入项目信息编辑态：%v", err)
+	}
 	if err := tt.Click("项目名称"); err != nil {
 		t.Fatalf("聚焦名称输入框：%v", err)
 	}
@@ -723,13 +729,13 @@ func TestProjectSidebarGroupFlattenAndCollapse(t *testing.T) {
 		t.Errorf("未归属的孤项不应显示孤标题：%q", tt.Texts())
 	}
 
-	// 折叠多项目分组：标题留在侧栏、项目项隐藏；再点恢复。
-	// 「alpha / beta」只作为侧栏项目名出现，可精确断言；「工作」在概览页标签处也有，
-	// 用 x 坐标确认命中的是侧栏里的标题（侧栏宽 240 + 图标栏 56）。
+	// 折叠多项目分组：标题留在侧栏、未选中的项目项隐藏；再点恢复。
+	// 注意用「beta · 概览」断言：「alpha」是当前项目，它的文本已上移到页面头部，
+	// 侧栏项的无障碍标签在折叠后仍会留在标签表里，不能作为可见性依据。
 	if err := tt.Click("工作"); err != nil {
 		t.Fatalf("点击分组标题：%v", err)
 	}
-	if _, ok := tt.Find("alpha"); ok {
+	if _, ok := tt.Find("beta"); ok {
 		t.Fatalf("折叠后项目项应隐藏：%q", tt.Texts())
 	}
 	if r, ok := tt.Find("工作"); !ok || r.X > 300 {
@@ -738,7 +744,7 @@ func TestProjectSidebarGroupFlattenAndCollapse(t *testing.T) {
 	if err := tt.Click("工作"); err != nil {
 		t.Fatalf("再次点击分组标题：%v", err)
 	}
-	if _, ok := tt.Find("alpha"); !ok {
+	if _, ok := tt.Find("beta"); !ok {
 		t.Errorf("展开后项目项应恢复：%q", tt.Texts())
 	}
 }
@@ -768,6 +774,9 @@ func TestProjectOwnerPick(t *testing.T) {
 	app.AddProject(mkProject(t, "crm"))
 	tt := ui.NewTester(app.View, 1100, 720)
 
+	if err := tt.Click("编辑"); err != nil { // 所属下拉在编辑态才出现
+		t.Fatalf("进入项目信息编辑态：%v", err)
+	}
 	if err := tt.Click("项目所属"); err != nil {
 		t.Fatalf("展开所属：%v", err)
 	}

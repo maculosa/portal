@@ -132,15 +132,26 @@ func (a *App) contentPage(c *ui.Context) {
 	})
 }
 
+// titleBarActionsWidth 是窗口条右侧留给后续控件（搜索入口等）的宽度。
+const titleBarActionsWidth float32 = 88
+
 // titleBarStrip 在隐藏标题栏的窗口（TitleBarStyle: TitleBarHidden）顶部留一条与窗口控件
-// 同高的透明窗口条：红绿灯浮在极光背景上，整条都可以拖动窗口。
+// 同高的透明窗口条。红绿灯所在的最左侧区域不设拖拽（否则红绿灯点不动），
+// 中间整段可以拖动窗口，右侧留出固定宽度给后续放进来的控件。
 // 全屏或平台不上报标题栏高度（c.TitleBar() 为零）时不占位。
 func (a *App) titleBarStrip(c *ui.Context) {
 	bar := c.TitleBar()
 	if bar.Height <= 0 {
 		return
 	}
-	ui.Row(c).FillWidth().Height(bar.Height).Shrink(0).DragWindow()
+	ui.Row(c).FillWidth().Height(bar.Height).Shrink(0).Children(func() {
+		// 红绿灯区：不设 DragWindow，让系统按钮保持可点。
+		ui.Box(c).Width(bar.Left).Height(bar.Height).Shrink(0)
+		// 中间空白：整段可拖动，双击可最大化。
+		ui.Box(c).Grow(1).Height(bar.Height).DragWindow()
+		// 右侧动作区：目前留空，等命令面板入口落位后再放控件。
+		ui.Box(c).Width(titleBarActionsWidth).Height(bar.Height).Shrink(0)
+	})
 }
 
 // projectPage 构建项目内的一页：页签栏 + 页面内容。
@@ -153,7 +164,7 @@ func (a *App) projectPage(c *ui.Context, r *ui.Route, id, tab string) {
 	a.setPageTitle(r, p.Name+" · "+tabLabel(tab))
 	a.pageShortcuts(c, p, tab)
 	a.projectShortcuts(c, p)
-	a.tabBar(c, p.ID, tab)
+	a.pageHeader(c, p, tab)
 	switch tab {
 	case tabNames[1]:
 		a.taskPage(c, p) // 任务页自己管理滚动：任务列表与输出面板各自滚动
@@ -181,18 +192,61 @@ func (a *App) missingProject(c *ui.Context, r *ui.Route) {
 	})
 }
 
-// tabBar 构建项目页顶部的页签栏：点击切换页面，右侧显示当前页的快捷键提示。
-func (a *App) tabBar(c *ui.Context, id, current string) {
+// pageHeader 构建项目页头部：左侧项目名与页签，右侧本页动作，底部一条细分线。
+// 原来「页签栏 + 页内大标题」两层信息合并成一行工具条高度的头部，项目名只在这里出现一次；
+// 页签右侧原先常驻的快捷键提示改为悬浮查看，把横向空间还给页签。
+//
+// 参数：
+//   - c：当前帧上下文；
+//   - p：当前项目；
+//   - tab：当前页签名。
+func (a *App) pageHeader(c *ui.Context, p *store.Project, tab string) {
 	t := c.Theme()
-	index := tabIndex(current)
-	// 右侧留 12 DIP：内容区是圆角裁剪的玻璃面板，快捷键提示贴着圆角会被切掉。
-	ui.Row(c).Gap(12).AlignItems(ui.Center).Padding(0, 12, 0, 8).Children(func() {
-		if ui.Tabs(c, &index, tabLabels...).Label("页面").Changed() {
-			a.router.Push(projectRoute(id, tabName(index)))
+	index := tabIndex(tab)
+	hint := a.hint(tab)
+	ui.Row(c).FillWidth().Height(rowToolbar).Shrink(0).
+		Gap(spaceLG).AlignItems(ui.Center).Padding(0, spaceMD, 0, spaceSM).Children(func() {
+		// 项目名：过长省略，悬浮看全名；只读，改名在概览页的「项目信息」编辑态里。
+		ui.Text(c, p.Name).FontSize(fontTitle).FontWeight(600).
+			SingleLine().Ellipsis("…").MaxWidth(220).Shrink(0).Tooltip(p.Name)
+		tabs := ui.Tabs(c, &index, tabLabels...).Label("页面")
+		if hint != "" {
+			tabs.Tooltip(hint)
 		}
-		if hint := a.hint(current); hint != "" {
-			ui.Spacer(c)
-			ui.Text(c, hint).FontSize(11).TextColor(t.TextMuted).SingleLine()
+		if tabs.Changed() {
+			a.router.Push(projectRoute(p.ID, tabName(index)))
+		}
+		ui.Spacer(c)
+		a.pageActions(c, p)
+	})
+	ui.Box(c).FillWidth().Height(1).Shrink(0).Background(t.Border)
+}
+
+// pageActions 构建头部右侧的动作区：按「最多 1 个主按钮 + 2 个次按钮 + 1 个⋯溢出菜单」摆放，
+// 没有主操作时整段留空（不放灰按钮）。当前各页的主操作仍在页内工具条上，
+// 这里只承载跨页通用的项目动作，避免同一操作在头部与页内各出现一次。
+//
+// 参数：
+//   - c：当前帧上下文；
+//   - p：当前项目。
+func (a *App) pageActions(c *ui.Context, p *store.Project) {
+	t := c.Theme()
+	more := ui.ButtonBase(c).Label("更多项目操作").Tooltip("更多项目操作").
+		Padding(spaceXS, spaceSM).Radius(radiusMD)
+	more.Children(func() {
+		ui.Text(c, "⋯").FontSize(fontTitle).TextColor(t.TextMuted)
+	})
+	more.Menu(func(m *ui.Menu) {
+		if m.Item("复制项目路径").Chosen() {
+			c.WriteClipboard(p.Path)
+			a.notify("路径已复制到剪贴板")
+		}
+		m.Separator()
+		for _, action := range openActions {
+			action := action
+			if m.Item(action.label).Chosen() {
+				a.openIn(action.kind, p.Path)
+			}
 		}
 	})
 }

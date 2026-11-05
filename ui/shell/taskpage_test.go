@@ -286,7 +286,7 @@ func TestTaskPageEditAndDeleteTask(t *testing.T) {
 	}
 	app.confirm = func(string, string) bool { return false }
 	if err := tt.Click("删除任务"); err != nil {
-		t.Fatalf("点击删除任务：%v", err)
+		t.Fatalf("点击删除任务：%v（当前文本：%q）", err, tt.Texts())
 	}
 	if len(p.Tasks) != 1 {
 		t.Fatalf("取消确认后任务不应被删除：%+v", p.Tasks)

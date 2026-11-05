@@ -119,6 +119,7 @@ type App struct {
 	settingsPendingRun    func()
 	windowTitle           string                // 最近一次设置到窗口标题栏的文案（相同值不重复设置）
 	tagDraft              string                // 标签输入框草稿
+	metaEditing           string                // 概览页「项目信息」正处于编辑态的项目 ID；空表示只读
 	ownerDraft            string                // 归属清单输入框草稿（设置页）
 	nutstoreAccount       string                // 坚果云账号输入框的会话镜像（改动即落盘）
 	backup                backupState           // 坚果云备份 / 恢复的会话状态
