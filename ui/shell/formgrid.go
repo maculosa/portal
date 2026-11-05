@@ -11,6 +11,10 @@ import "github.com/egoist/mygo/ui"
 // formGridColumns 是表单栅格的列数。
 const formGridColumns = 12
 
+// formGridNarrowWidth 是栅格进入窄窗模式的窗口宽度阈值（DIP）。
+// 小于它时并排的字段已经挤到读不清，自动改成整行摆放，页面不用各自判断。
+const formGridNarrowWidth float32 = 820
+
 // gridPlacement 描述一个表单项在栅格里的位置：行号与列号都从 1 开始。
 type gridPlacement struct {
 	Row  int // 行号（1 起）
@@ -57,7 +61,39 @@ func placeGridFields(spans []int) []gridPlacement {
 	return out
 }
 
+// effectiveSpans 计算每个字段实际占用的列数。
+// 宽窗（narrow=false）原样使用字段声明的 Span；窄窗下成对的半行字段（5/6 列）
+// 各占 6 列保持两列并排，其余短字段一律回到整行，避免窄窗里三四个字段挤成一条。
+//
+// 参数：
+//   - fields：按顺序排列的字段。
+//   - narrow：是否处于窄窗模式。
+//
+// 返回：与 fields 等长的列数列表。
+func effectiveSpans(fields []gridField, narrow bool) []int {
+	spans := make([]int, len(fields))
+	if !narrow {
+		for i, f := range fields {
+			spans[i] = f.Span
+		}
+		return spans
+	}
+	for i := 0; i < len(fields); i++ {
+		span := fields[i].Span
+		paired := span >= 5 && span < formGridColumns &&
+			i+1 < len(fields) && fields[i+1].Span == span
+		if paired {
+			spans[i], spans[i+1] = 6, 6
+			i++
+			continue
+		}
+		spans[i] = formGridColumns
+	}
+	return spans
+}
+
 // formGrid 构建一张 12 列表单：字段按 Span 自动换行，列间距 16、行间距 20。
+// 窗口窄于 formGridNarrowWidth 时自动回落为两列或整行，页面代码无需判断。
 //
 // 参数：
 //   - c：当前帧上下文。
@@ -69,11 +105,8 @@ func formGrid(c *ui.Context, fields ...gridField) *ui.Element {
 	for i := range tracks {
 		tracks[i] = ui.Fr(1)
 	}
-	spans := make([]int, len(fields))
-	for i, f := range fields {
-		spans[i] = f.Span
-	}
-	placed := placeGridFields(spans)
+	width, _ := c.Size()
+	placed := placeGridFields(effectiveSpans(fields, float32(width) < formGridNarrowWidth))
 
 	grid := ui.Grid(c).FillWidth().ColumnTracks(tracks...).GapX(spaceLG).GapY(spaceXL)
 	grid.Children(func() {

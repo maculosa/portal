@@ -207,8 +207,9 @@ func (a *App) pageHeader(c *ui.Context, p *store.Project, tab string) {
 	ui.Row(c).FillWidth().Height(rowToolbar).Shrink(0).
 		Gap(spaceLG).AlignItems(ui.Center).Padding(0, spaceMD, 0, spaceSM).Children(func() {
 		// 项目名：过长省略，悬浮看全名；只读，改名在概览页的「项目信息」编辑态里。
-		ui.Text(c, p.Name).FontSize(fontTitle).FontWeight(600).
-			SingleLine().Ellipsis("…").MaxWidth(220).Shrink(0).Tooltip(p.Name)
+		// 名字先让位：窄窗下先压缩它（最少 140），页签不能被挤掉。
+		ui.Text(c, p.Name).FontSize(fontDisplay).FontWeight(600).
+			SingleLine().Ellipsis("…").MaxWidth(240).MinWidth(140).Shrink(1).Tooltip(p.Name)
 		tabs := ui.Tabs(c, &index, tabLabels...).Label("页面")
 		if hint != "" {
 			tabs.Tooltip(hint)

@@ -749,6 +749,45 @@ func TestProjectSidebarGroupFlattenAndCollapse(t *testing.T) {
 	}
 }
 
+// TestHeaderProjectNameTruncatesBeforeTabs 验证窄窗（960）下先压缩项目名而不是页签：
+// 名字最多占 240 且自动省略，六个页签仍完整可点。
+func TestHeaderProjectNameTruncatesBeforeTabs(t *testing.T) {
+	app, s := testApp(t, config{})
+	app.AddProject(mkProject(t, "header-long-name"))
+	p := s.Projects()[0]
+	longName := strings.Repeat("很长的项目名称", 8)
+	s.Update(p.ID, func(p *store.Project) { p.Name = longName })
+	app.router.Push(projectRoute(p.ID, tabNames[0]))
+	tt := ui.NewTester(app.View, 960, 720)
+
+	name, ok := tt.Find(longName)
+	if !ok {
+		t.Fatalf("页头应显示项目名：%q", tt.Texts())
+	}
+	if name.W > 240 {
+		t.Errorf("窄窗下项目名应省略到 240 以内，实际宽 %.0f", name.W)
+	}
+	// 页签不该被压缩：960 下每个页签的文字宽度应与 1200 宽窗一致。
+	wide := ui.NewTester(app.View, 1200, 720)
+	for _, tab := range tabLabels {
+		narrowRect, ok := tt.Find(tab)
+		if !ok {
+			t.Fatalf("窄窗下页签 %q 不应消失：%q", tab, tt.Texts())
+		}
+		wideRect, ok := wide.Find(tab)
+		if !ok {
+			t.Fatalf("宽窗下找不到页签 %q", tab)
+		}
+		if diff := wideRect.W - narrowRect.W; diff > 0.5 || diff < -0.5 {
+			t.Errorf("窄窗下页签 %q 被挤压（窄 %.1f / 宽 %.1f），应优先压缩项目名",
+				tab, narrowRect.W, wideRect.W)
+		}
+	}
+	if err := tt.Click("服务器"); err != nil {
+		t.Errorf("窄窗下点阅页签应可用：%v", err)
+	}
+}
+
 // TestProjectOwnerGroupTitleShown 验证给单个项目设置归属后侧栏出现同名分组标题
 // （回归：单项目分组的标题曾被「拆平铺」规则隐藏，归属在列表里完全不可见）。
 func TestProjectOwnerGroupTitleShown(t *testing.T) {
