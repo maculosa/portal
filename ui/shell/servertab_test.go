@@ -176,7 +176,10 @@ func TestServerTabRemoveRef(t *testing.T) {
 	st := app.remoteStateOf(pid)
 	st.cmd = "sleep 30"
 	app.runRemote(pid, sid)
-	if err := tt.Click("移除引用"); err != nil {
+	if err := tt.Click("更多远端操作"); err != nil {
+		t.Fatalf("打开远端操作菜单：%v", err)
+	}
+	if err := tt.ChooseMenuItem("移除引用"); err != nil {
 		t.Fatalf("点击移除引用：%v", err)
 	}
 	if remote.stops != 1 {
@@ -416,7 +419,10 @@ func TestServerTabRemoveRefConfirm(t *testing.T) {
 	app.confirm = func(string, string) bool { return confirmed }
 	tt := serverTabView(t, app, pid)
 
-	if err := tt.Click("移除引用"); err != nil {
+	if err := tt.Click("更多远端操作"); err != nil {
+		t.Fatalf("打开远端操作菜单：%v", err)
+	}
+	if err := tt.ChooseMenuItem("移除引用"); err != nil {
 		t.Fatalf("点击移除引用：%v", err)
 	}
 	p, _ := app.store.ByID(pid)
@@ -424,7 +430,10 @@ func TestServerTabRemoveRefConfirm(t *testing.T) {
 		t.Fatalf("取消确认后引用应保留：%+v", p.Servers)
 	}
 	confirmed = true
-	if err := tt.Click("移除引用"); err != nil {
+	if err := tt.Click("更多远端操作"); err != nil {
+		t.Fatalf("再次打开远端操作菜单：%v", err)
+	}
+	if err := tt.ChooseMenuItem("移除引用"); err != nil {
 		t.Fatalf("再次点击移除引用：%v", err)
 	}
 	if len(p.Servers) != 0 {

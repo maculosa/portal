@@ -131,7 +131,7 @@ func TestServerPageSectionsAndHints(t *testing.T) {
 		"归属", "所属公司、云厂商与地区", "状态", "服务器状态", "所属公司", "云厂商", "地区", "服务器标签",
 		"配置", "规格与到期时间", "CPU", "内存", "磁盘", "带宽", "操作系统", "到期时间",
 		"备注",
-		"删除服务器", "会清理钥匙串里的密码",
+		"更多服务器操作",
 	} {
 		if !tt.HasText(want) {
 			t.Errorf("应显示 %q：%q", want, tt.Texts())
@@ -566,8 +566,8 @@ func TestServerPageEditCancelAndDelete(t *testing.T) {
 	if !tt.HasText("未测试") {
 		t.Errorf("未测试时应显示「未测试」：%q", tt.Texts())
 	}
-	if !tt.HasText("会清理 1 个项目的引用与钥匙串里的密码") {
-		t.Errorf("危险区应写明清理后果：%q", tt.Texts())
+	if !tt.HasText("更多服务器操作") {
+		t.Errorf("页头应提供 ⋯ 菜单：%q", tt.Texts())
 	}
 
 	// 编辑保存
@@ -589,8 +589,11 @@ func TestServerPageEditCancelAndDelete(t *testing.T) {
 		t.Errorf("取消后草稿应恢复已存值，得到 %q", got)
 	}
 
-	// 删除：确认框提示引用数，删除后引用被清理并回到欢迎页
-	if err := tt.Click("删除服务器"); err != nil {
+	// 删除：确认框提示引用数，删除后引用被清理并回到欢迎页（入口在页头 ⋯ 里）
+	if err := tt.Click("更多服务器操作"); err != nil {
+		t.Fatalf("打开服务器操作菜单：%v", err)
+	}
+	if err := tt.ChooseMenuItem("删除服务器"); err != nil {
 		t.Fatalf("点击删除：%v", err)
 	}
 	if len(messages) != 1 || !strings.Contains(messages[0], "1 个项目正在引用") {
@@ -614,7 +617,10 @@ func TestServerPageDeleteCancel(t *testing.T) {
 	srv := s.AddServer(store.Server{Name: "保留", Host: "dev-box"})
 	tt := serverView(t, app, srv.ID)
 
-	if err := tt.Click("删除服务器"); err != nil {
+	if err := tt.Click("更多服务器操作"); err != nil {
+		t.Fatalf("打开服务器操作菜单：%v", err)
+	}
+	if err := tt.ChooseMenuItem("删除服务器"); err != nil {
 		t.Fatalf("点击删除：%v", err)
 	}
 	if len(s.Servers()) != 1 {
@@ -708,15 +714,21 @@ func TestServerPageSecretRow(t *testing.T) {
 		t.Errorf("复制后应提示：%q", tt.Texts())
 	}
 
-	// 清除：先取消确认（不删），再确认（删钥匙串项）
-	if err := tt.Click("清除 SSH 密码"); err != nil {
+	// 清除：先取消确认（不删），再确认（删钥匙串项）；入口在密码行尾的 ⋯ 里
+	if err := tt.Click("更多密码操作 SSH 密码"); err != nil {
+		t.Fatalf("打开密码操作菜单：%v", err)
+	}
+	if err := tt.ChooseMenuItem("清除 SSH 密码"); err != nil {
 		t.Fatalf("点击清除：%v", err)
 	}
 	if len(secrets.deletes) != 0 {
 		t.Errorf("取消确认后不应删除钥匙串项：%q", secrets.deletes)
 	}
 	confirmed = true
-	if err := tt.Click("清除 SSH 密码"); err != nil {
+	if err := tt.Click("更多密码操作 SSH 密码"); err != nil {
+		t.Fatalf("再次打开密码操作菜单：%v", err)
+	}
+	if err := tt.ChooseMenuItem("清除 SSH 密码"); err != nil {
 		t.Fatalf("再次点击清除：%v", err)
 	}
 	if want := "server:" + srv.ID + ":ssh"; !slices.Contains(secrets.deletes, want) {
@@ -813,8 +825,12 @@ func TestServerPagePanelCard(t *testing.T) {
 		t.Errorf("打开调用为 %q，期望含 %q", opener.calls, want)
 	}
 
-	// 移除面板：先只从草稿移除，保存后落盘并清理钥匙串项
-	if err := tt.Click("移除面板 宝塔面板"); err != nil {
+	// 移除面板：先确认，只从草稿移除，保存后落盘并清理钥匙串项
+	app.confirm = func(string, string) bool { return true }
+	if err := tt.Click("更多面板操作 宝塔面板"); err != nil {
+		t.Fatalf("打开面板操作菜单：%v", err)
+	}
+	if err := tt.ChooseMenuItem("移除面板"); err != nil {
 		t.Fatalf("移除面板：%v", err)
 	}
 	if !tt.HasText("点「保存」后生效") || len(app.serverDraftFor(sid).Panels) != 0 {

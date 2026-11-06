@@ -305,8 +305,8 @@ func (a *App) removedRefPane(c *ui.Context, projectID string) {
 	})
 }
 
-// remoteToolbar 构建顶部信息条：服务器名、目标文本、连接徽章与
-// 测试连接 / 在终端中打开 / 移除引用。
+// remoteToolbar 构建顶部信息条：服务器名、目标文本、连接徽章，以及
+// 测试连接 / 在终端中打开与 ⋯ 溢出菜单（移除引用收进 ⋯）。
 func (a *App) remoteToolbar(c *ui.Context, p *store.Project, srv *store.Server) {
 	t := c.Theme()
 	ui.Row(c).Gap(10).AlignItems(ui.Center).Children(func() {
@@ -321,9 +321,11 @@ func (a *App) remoteToolbar(c *ui.Context, p *store.Project, srv *store.Server) 
 		if ui.Button(c, "在终端中打开").Clicked() {
 			a.openServerTerminal(srv.ID)
 		}
-		if ui.Button(c, "移除引用").Clicked() {
-			a.askRemoveRemoteRef(p, srv)
-		}
+		overflowMenu(c, "更多远端操作", "更多远端操作", func(m *ui.Menu) {
+			if m.Item("移除引用").Chosen() {
+				a.askRemoveRemoteRef(p, srv)
+			}
+		})
 	})
 }
 

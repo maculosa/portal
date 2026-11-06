@@ -296,7 +296,8 @@ func (a *App) missingServer(c *ui.Context, r *ui.Route) {
 	})
 }
 
-// serverHeader 构建标题行：名称与「测试连接」「在终端中打开」。
+// serverHeader 构建标题行：名称、「测试连接」「在终端中打开」与 ⋯ 溢出菜单
+// （删除服务器收进 ⋯，悬浮提示里带后果说明）。
 func (a *App) serverHeader(c *ui.Context, d *serverDraft, creating bool) {
 	title := "新建服务器"
 	if !creating {
@@ -313,6 +314,11 @@ func (a *App) serverHeader(c *ui.Context, d *serverDraft, creating bool) {
 		if ui.Button(c, a.withKey(actServerTerminal, "在终端中打开")).Label("在终端中打开").Clicked() {
 			a.openServerTerminal(d.forID)
 		}
+		overflowMenu(c, "更多服务器操作", "更多服务器操作："+a.removeServerHint(d.forID), func(m *ui.Menu) {
+			if m.Item("删除服务器").Chosen() {
+				a.askRemoveServer(d.forID)
+			}
+		})
 	})
 }
 
@@ -478,8 +484,8 @@ func (a *App) panelRefFor(d *serverDraft, p panelDraft) string {
 	return store.PanelSecretRef(d.forID, p.ID)
 }
 
-// passwordRow 构建一行密码编辑：输入框 + 复制密码 + 清除密码（清除前二次确认）。
-// ref 为空（新建尚未落盘）或钥匙串不可用或钥匙串里没有这一项时，复制与清除禁用。
+// passwordRow 构建一行密码编辑：输入框 + 复制密码 + ⋯（清除密码收在 ⋯ 里，清除前二次确认）。
+// ref 为空（新建尚未落盘）或钥匙串不可用或钥匙串里没有这一项时，复制与 ⋯ 都不出现。
 func (a *App) passwordRow(c *ui.Context, draft *string, ref, what string) {
 	// 复制与清除在密码功能可用且引用非空时出现；锁定态也能点，点击后先解锁。
 	// 没有可复制的内容时不放失效按钮，行里只留输入框。
@@ -493,11 +499,13 @@ func (a *App) passwordRow(c *ui.Context, draft *string, ref, what string) {
 		if ui.Button(c, "复制密码").Label("复制 " + what).Clicked() {
 			a.copySecret(vaultOriginMain, ref, what)
 		}
-		if ui.Button(c, "清除密码").Label("清除 " + what).Clicked() {
-			a.askConfirm("清除密码", "确定清除"+secretQuoted(what)+"吗？清除后需重新保存才能恢复。", "清除", func() {
-				a.clearSecret(ref, what)
-			})
-		}
+		overflowMenu(c, "更多密码操作 "+what, "更多密码操作", func(m *ui.Menu) {
+			if m.Item("清除 " + what).Chosen() {
+				a.askConfirm("清除密码", "确定清除"+secretQuoted(what)+"吗？清除后需重新保存才能恢复。", "清除", func() {
+					a.clearSecret(ref, what)
+				})
+			}
+		})
 	})
 }
 
@@ -510,29 +518,47 @@ func secretQuoted(what string) string {
 }
 
 // panelCards 构建管理面板列表：默认折叠成一行摘要，点「编辑」展开字段；
-// 「移除面板」只从草稿移除，「保存」后生效。
+// 「移除面板」收在卡片行尾的 ⋯ 里，只从草稿移除，「保存」后生效。
 func (a *App) panelCards(c *ui.Context, d *serverDraft) {
 	t := c.Theme()
 	remove := -1
 	for i := range d.Panels {
 		p := &d.Panels[i]
+		index := i // 闭包捕获当帧的下标
 		glassCard(ui.Column(c).Key(p.ID).Gap(8).Padding(10), t).Children(func() {
 			a.panelSummary(c, d, p)
 			if !p.expanded {
 				return
 			}
 			a.panelFields(c, d, p)
-			ui.Row(c).Children(func() {
+			ui.Row(c).AlignItems(ui.Center).Children(func() {
 				ui.Spacer(c)
-				if ui.Button(c, "移除面板").Label("移除面板 " + panelName(*p)).Clicked() {
-					remove = i
-				}
+				overflowMenu(c, "更多面板操作 "+panelName(*p), "更多面板操作", func(m *ui.Menu) {
+					if m.Item("移除面板").Chosen() {
+						remove = index // 遍历结束后再确认与删除，避免遍历中途改切片
+					}
+				})
 			})
 		})
 	}
 	if remove >= 0 {
-		a.removePanelDraft(d, remove) // 「＋ 添加面板」在分区标题里，不受下标影响
+		a.askRemovePanel(d, remove)
 	}
+}
+
+// askRemovePanel 从草稿移除面板前二次确认；「保存」后才真正生效。
+//
+// 参数：
+//   - d：当前服务器草稿；
+//   - index：要移除的面板下标。
+func (a *App) askRemovePanel(d *serverDraft, index int) {
+	name := "面板"
+	if index >= 0 && index < len(d.Panels) {
+		name = panelName(d.Panels[index])
+	}
+	a.askConfirm("移除面板", "确定从表单移除面板「"+name+"」吗？保存后生效。", "移除", func() {
+		a.removePanelDraft(d, index)
+	})
 }
 
 // panelSummary 构建面板摘要行：折叠时是「类型 · 地址 · 账号」一行加摘要动作，
@@ -750,18 +776,15 @@ func remoteElapsedText(d time.Duration) string {
 	return elapsedText(d)
 }
 
-// serverActions 构建常驻底部的动作条：左侧删除服务器（破坏性动作与保存流拉开距离），
-// 右侧未保存指示与保存 / 取消；顶部细分线铺满窗宽，把它与限宽居中的滚动内容分隔开。
-// 只有存在未保存改动（或正在新建）时才出现「未保存指示 + 保存」这一簇：
-// 干净状态下不占位、不暗示「还有东西没保存」，取消入口始终保留，方便退出编辑态。
+// serverActions 构建常驻底部的动作条：右侧未保存指示与保存 / 取消；
+// 顶部细分线铺满窗宽，把它与限宽居中的滚动内容分隔开。删除服务器已收进页头 ⋯，
+// 底栏不再放破坏性按钮。只有存在未保存改动（或正在新建）时才出现「未保存指示 + 保存」
+// 这一簇：干净状态下不占位、不暗示「还有东西没保存」，取消入口始终保留。
 func (a *App) serverActions(c *ui.Context, d *serverDraft, creating bool) {
 	t := c.Theme()
 	dirty := creating || a.serverDraftDirty(d)
 	ui.Row(c).FillWidth().Padding(12, 28).Gap(8).AlignItems(ui.Center).Shrink(0).
 		BorderWidth(1, 0, 0, 0).BorderColor(t.Border).Background(t.Surface).Children(func() {
-		if !creating {
-			a.serverDanger(c, d)
-		}
 		ui.Spacer(c)
 		if dirty {
 			if !creating {
@@ -836,17 +859,7 @@ func samePanelDrafts(drafts []panelDraft, saved []store.Panel) bool {
 	return true
 }
 
-// serverDanger 构建动作条左侧的删除簇：删除按钮加紧随的后果小字
-// （引用数与钥匙串里的密码）；小字单行可截断，窄窗口不挤掉右侧的保存 / 取消。
-func (a *App) serverDanger(c *ui.Context, d *serverDraft) {
-	t := c.Theme()
-	if ui.Button(c, "删除服务器").TextColor(t.Danger).Shrink(0).Clicked() {
-		a.askRemoveServer(d.forID)
-	}
-	ui.Text(c, a.removeServerHint(d.forID)).FontSize(11).TextColor(t.TextMuted).SingleLine()
-}
-
-// removeServerHint 返回危险区右侧的后果说明：没有引用时只说明钥匙串。
+// removeServerHint 返回删除服务器的后果说明：没有引用时只说明钥匙串。
 func (a *App) removeServerHint(serverID string) string {
 	refs := len(a.referringProjects(serverID))
 	if refs == 0 {

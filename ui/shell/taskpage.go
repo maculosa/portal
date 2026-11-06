@@ -185,9 +185,8 @@ func (a *App) taskToolbar(c *ui.Context, p *store.Project, task store.Task, run 
 }
 
 // taskEditForm 构建编辑表单：名称、命令、工作目录与环境变量，
-// 以及保存 / 删除 / 取消；新建的草稿没有删除。
+// 以及保存 / 取消；删除任务收进标题行右侧的 ⋯（新建的草稿没有删除）。
 func (a *App) taskEditForm(c *ui.Context, p *store.Project, s *tasksState) {
-	t := c.Theme()
 	draft := s.edit
 	_, editing := taskByID(p, draft.ID)
 	ui.Column(c).Fill().Gap(12).Children(func() {
@@ -195,7 +194,17 @@ func (a *App) taskEditForm(c *ui.Context, p *store.Project, s *tasksState) {
 		if editing {
 			title = "编辑任务"
 		}
-		ui.Text(c, title).FontSize(15).Bold()
+		ui.Row(c).FillWidth().AlignItems(ui.Center).Children(func() {
+			ui.Text(c, title).FontSize(15).Bold()
+			ui.Spacer(c)
+			if editing {
+				overflowMenu(c, "更多任务操作", "更多任务操作", func(m *ui.Menu) {
+					if m.Item("删除任务").Chosen() {
+						a.askDeleteTask(p.ID, draft.ID)
+					}
+				})
+			}
+		})
 		ui.Form(c, func() {
 			ui.Field(c, "名称", func() {
 				ui.TextInput(c, &draft.Name).Placeholder("留空时用命令作为名称").Width(360)
@@ -213,9 +222,6 @@ func (a *App) taskEditForm(c *ui.Context, p *store.Project, s *tasksState) {
 		ui.Row(c).Gap(8).Children(func() {
 			if ui.PrimaryButton(c, "保存").Clicked() {
 				a.saveTask(p.ID)
-			}
-			if editing && ui.Button(c, "删除任务").TextColor(t.Danger).Clicked() {
-				a.askDeleteTask(p.ID, draft.ID)
 			}
 			if ui.Button(c, "取消 Esc").Label("取消").Clicked() {
 				a.cancelTaskEdit(p.ID)
