@@ -517,6 +517,14 @@ func secretQuoted(what string) string {
 	return "「" + what + "」"
 }
 
+// panelFold 是面板字段区的展开 / 收起动效：高度收起的同时淡入淡出。
+// 键按面板 ID 取，多张面板同时展开时仍是各自独立的动画。
+var panelFold = ui.ElementTransition{
+	Duration: 160 * time.Millisecond,
+	Enter:    &ui.Motion{Collapse: true},
+	Exit:     &ui.Motion{Collapse: true},
+}
+
 // panelCards 构建管理面板列表：默认折叠成一行摘要，点「编辑」展开字段；
 // 「移除面板」收在卡片行尾的 ⋯ 里，只从草稿移除，「保存」后生效。
 func (a *App) panelCards(c *ui.Context, d *serverDraft) {
@@ -530,13 +538,15 @@ func (a *App) panelCards(c *ui.Context, d *serverDraft) {
 			if !p.expanded {
 				return
 			}
-			a.panelFields(c, d, p)
-			ui.Row(c).AlignItems(ui.Center).Children(func() {
-				ui.Spacer(c)
-				overflowMenu(c, "更多面板操作 "+panelName(*p), "更多面板操作", func(m *ui.Menu) {
-					if m.Item("移除面板").Chosen() {
-						remove = index // 遍历结束后再确认与删除，避免遍历中途改切片
-					}
+			ui.Column(c).Key("fields-" + p.ID).Gap(8).Transition(panelFold).Children(func() {
+				a.panelFields(c, d, p)
+				ui.Row(c).AlignItems(ui.Center).Children(func() {
+					ui.Spacer(c)
+					overflowMenu(c, "更多面板操作 "+panelName(*p), "更多面板操作", func(m *ui.Menu) {
+						if m.Item("移除面板").Chosen() {
+							remove = index // 遍历结束后再确认与删除，避免遍历中途改切片
+						}
+					})
 				})
 			})
 		})

@@ -2,6 +2,7 @@ package shell
 
 import (
 	"sort"
+	"time"
 
 	"github.com/egoist/mygo/ui"
 
@@ -116,21 +117,32 @@ func (a *App) sideSplit(c *ui.Context, first, second func()) {
 	})
 }
 
-// contentPage 构建卡片右栏：按当前路由渲染一页。
+// pageEnter 是切换路由时新页面的入场动效：从下方 8 DIP 淡入。
+// 只做入场、不做退场——退场是对旧页面做一份副本盖在新页面上，
+// 列表、输入框这类页面重影明显，反而更乱。
+var pageEnter = ui.ElementTransition{
+	Duration: 180 * time.Millisecond,
+	Enter:    &ui.Motion{Y: 8},
+}
+
+// contentPage 构建卡片右栏：按当前路由渲染一页。键取完整路由，
+// 换项目、切页签、进设置都按新页面淡入；系统开启「减弱动态效果」时自动不动。
 func (a *App) contentPage(c *ui.Context) {
 	a.router.View(c, func(r *ui.Route) {
-		switch {
-		case r.Match("/p/{id}/{tab}"):
-			a.projectPage(c, r, r.Param("id"), r.Param("tab"))
-		case r.Match("/p/{id}"):
-			a.projectPage(c, r, r.Param("id"), tabNames[0])
-		case r.Match("/s/{id}"):
-			a.serverPage(c, r, r.Param("id")) // 含 /s/new：id 为 "new" 时是新建；页签状态在 App 内存里
-		case r.Match("/accounts/{id}"):
-			a.accountLibPage(c, r, r.Param("id")) // 含 /accounts/new：id 为 "new" 时是新建
-		default:
-			a.welcome(c, r)
-		}
+		ui.Box(c).Key(r.Path()).Fill().Transition(pageEnter).Children(func() {
+			switch {
+			case r.Match("/p/{id}/{tab}"):
+				a.projectPage(c, r, r.Param("id"), r.Param("tab"))
+			case r.Match("/p/{id}"):
+				a.projectPage(c, r, r.Param("id"), tabNames[0])
+			case r.Match("/s/{id}"):
+				a.serverPage(c, r, r.Param("id")) // 含 /s/new：id 为 "new" 时是新建；页签状态在 App 内存里
+			case r.Match("/accounts/{id}"):
+				a.accountLibPage(c, r, r.Param("id")) // 含 /accounts/new：id 为 "new" 时是新建
+			default:
+				a.welcome(c, r)
+			}
+		})
 	})
 }
 
