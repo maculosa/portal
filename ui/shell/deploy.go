@@ -156,7 +156,7 @@ func (a *App) startDeploy(projectID, serverID string) {
 	}
 	plan, err := a.deployPlan(projectID, serverID)
 	if err != nil {
-		a.notify(err.Error())
+		a.notifyError(err.Error())
 		return
 	}
 	if plan.delete {
@@ -209,7 +209,7 @@ func checkDeploySource(plan *deployPlan) error {
 func (a *App) failDeployAt(run *deployRun, step deployStep, reason string) {
 	run.step, run.status, run.ended = step, statusFailed, time.Now()
 	run.runErr = reason
-	a.notify("部署失败：" + reason)
+	a.notifyError("部署失败：" + reason)
 }
 
 // askDeploy 弹出「删除远端多余文件」的二次确认，确认后开始部署。
@@ -242,7 +242,7 @@ func (a *App) askDeploy(plan *deployPlan) {
 	}, func(err error) {
 		switch {
 		case err != nil:
-			a.notify("无法显示确认对话框：" + err.Error())
+			a.notifyError("无法显示确认对话框：" + err.Error())
 		case confirmed:
 			a.beginDeploy(plan)
 		}
@@ -272,7 +272,7 @@ func (a *App) advanceDeploy(plan *deployPlan, run *deployRun, step deployStep) {
 			step = deployDone // 没有发布后命令，跳过
 		case step == deployDone:
 			run.step, run.status, run.code, run.ended = deployDone, statusExited, 0, time.Now()
-			a.notify("部署完成：" + plan.serverName)
+			a.notifySuccess("部署完成：" + plan.serverName)
 			return
 		case step == deployBuild:
 			a.runDeployBuild(plan, run)
@@ -369,7 +369,7 @@ func (a *App) deployStage(plan *deployPlan, run *deployRun, step deployStep, com
 					run.status, run.ended = statusStopped, time.Now()
 				case code != 0:
 					run.status, run.code, run.ended = statusFailed, code, time.Now()
-					a.notify("部署失败：" + deployStepName(step) + "（退出码 " + strconv.Itoa(code) + "）")
+					a.notifyError("部署失败：" + deployStepName(step) + "（退出码 " + strconv.Itoa(code) + "）")
 				default:
 					a.advanceDeploy(plan, run, next)
 				}
@@ -378,7 +378,7 @@ func (a *App) deployStage(plan *deployPlan, run *deployRun, step deployStep, com
 	if err != nil {
 		run.status, run.ended = statusFailed, time.Now()
 		run.runErr = "启动失败：" + err.Error()
-		a.notify("部署失败：" + run.runErr)
+		a.notifyError("部署失败：" + run.runErr)
 		return
 	}
 	// 只有本阶段仍是当前阶段、且尚未被停止时才记下会话：
@@ -395,7 +395,7 @@ func (a *App) stopDeploy(projectID, serverID string) {
 		return
 	}
 	run.session.Stop()
-	a.notify("已停止部署，已上传的文件不会回滚")
+	a.notifyWarn("已停止部署，已上传的文件不会回滚")
 }
 
 // stopDeploys 停止指定项目里正在进行的部署。

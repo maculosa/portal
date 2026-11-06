@@ -395,7 +395,7 @@ func (a *App) openPanelMenuItem(m *ui.Menu, label string, p store.Panel) {
 func (a *App) copyPanelAccountMenuItem(c *ui.Context, m *ui.Menu, label string, p store.Panel) {
 	if m.Item(label).Disabled(strings.TrimSpace(p.Account) == "").Chosen() {
 		c.WriteClipboard(p.Account)
-		a.notify(panelDisplayName(p) + "的账号已复制到剪贴板")
+		a.notifySuccess(panelDisplayName(p) + "的账号已复制到剪贴板")
 	}
 }
 
@@ -753,7 +753,7 @@ func (a *App) projectMenu(c *ui.Context, m *ui.Menu, p store.Project) {
 // copyProjectPath 把项目路径写入剪贴板并提示。
 func (a *App) copyProjectPath(c *ui.Context, p store.Project) {
 	c.WriteClipboard(p.Path)
-	a.notify("「" + p.Name + "」的路径已复制到剪贴板")
+	a.notifySuccess("「" + p.Name + "」的路径已复制到剪贴板")
 }
 
 // toggleProjectPin 切换项目的置顶状态并提示；置顶会把它排到列表最前（置顶区首位）。
@@ -768,13 +768,13 @@ func (a *App) toggleProjectPin(id string) {
 	if !pinned {
 		if a.store.PinProject(id) {
 			a.persist()
-			a.notify("已置顶：" + name)
+			a.notifySuccess("已置顶：" + name)
 		}
 		return
 	}
 	if a.store.UnpinProject(id) {
 		a.persist()
-		a.notify("已取消置顶：" + name)
+		a.notifySuccess("已取消置顶：" + name)
 	}
 }
 

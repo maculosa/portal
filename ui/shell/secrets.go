@@ -54,7 +54,7 @@ func (a *App) saveSecrets(d *serverDraft, writes []secretWrite) {
 // writes 为空时只提示成功（okMsg）。有失败时先列出原因，再追加 failHint。
 func (a *App) writeSecrets(writes []secretWrite, okMsg, failHint string) {
 	if len(writes) == 0 {
-		a.notify(okMsg)
+		a.notifySuccess(okMsg)
 		return
 	}
 	var failed, failedRefs []string
@@ -73,10 +73,10 @@ func (a *App) writeSecrets(writes []secretWrite, okMsg, failHint string) {
 			}
 		}
 		if len(failed) == 0 {
-			a.notify(okMsg)
+			a.notifySuccess(okMsg)
 			return
 		}
-		a.notify("写入钥匙串失败：" + strings.Join(failed, "；") + failHint)
+		a.notifyError("写入钥匙串失败：" + strings.Join(failed, "；") + failHint)
 	})
 }
 
@@ -120,10 +120,10 @@ func (a *App) clearSecret(ref, what string) {
 			return a.secrets.Delete(ref)
 		}, func(err error) {
 			if err != nil {
-				a.notify("清除密码失败：" + vaultErrText(err))
+				a.notifyError("清除密码失败：" + vaultErrText(err))
 				return
 			}
-			a.notify("已清除：" + what)
+			a.notifySuccess("已清除：" + what)
 		})
 	})
 }
@@ -146,7 +146,7 @@ func (a *App) deleteSecrets(refs []string) {
 		return nil
 	}, func(error) {
 		if len(failed) > 0 {
-			a.notify("清理钥匙串失败：" + strings.Join(failed, "；"))
+			a.notifyError("清理钥匙串失败：" + strings.Join(failed, "；"))
 		}
 	})
 }

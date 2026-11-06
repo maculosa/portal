@@ -137,9 +137,9 @@ func (a *App) completeVaultUnlock(master string) {
 	a.vaultUI = vaultUIState{}
 	a.vaultForm.oldMaster = "" // 改密草稿里的旧密码不再需要
 	if origin == vaultOriginSettings {
-		a.notifyInSettings("密码库已解锁")
+		a.notifySettingsSuccess("密码库已解锁")
 	} else {
-		a.notify("密码库已解锁")
+		a.notifySuccess("密码库已解锁")
 	}
 	a.invalidate()
 	if pending != nil {

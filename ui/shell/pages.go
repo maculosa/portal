@@ -236,7 +236,7 @@ func (a *App) pageActions(c *ui.Context, p *store.Project) {
 	overflowMenu(c, "更多项目操作", "更多项目操作", func(m *ui.Menu) {
 		if m.Item("复制项目路径").Chosen() {
 			c.WriteClipboard(p.Path)
-			a.notify("路径已复制到剪贴板")
+			a.notifySuccess("路径已复制到剪贴板")
 		}
 		m.Separator()
 		for _, action := range openActions {

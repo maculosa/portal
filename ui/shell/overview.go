@@ -169,11 +169,11 @@ func (a *App) quickActions(c *ui.Context, p *store.Project) {
 // 不能让 file://、smb:// 之类的协议直接交给系统处理程序。
 func (a *App) openIn(kind core.OpenKind, path string) {
 	if kind == core.KindURL && !isWebURL(path) {
-		a.notify("只能打开 http/https 链接")
+		a.notifyError("只能打开 http/https 链接")
 		return
 	}
 	if err := a.opener.Open(kind, path); err != nil {
-		a.notify("打开失败：" + err.Error())
+		a.notifyError("打开失败：" + err.Error())
 	}
 }
 
@@ -317,7 +317,7 @@ func (a *App) addTag(p *store.Project, tag string) {
 	}
 	a.tagDraft = ""
 	if slices.Contains(p.Tags, tag) {
-		a.notify("标签已存在：" + tag)
+		a.notifyError("标签已存在：" + tag)
 		return
 	}
 	a.store.Update(p.ID, func(q *store.Project) { q.Tags = append(q.Tags, tag) })

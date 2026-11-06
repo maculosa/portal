@@ -262,7 +262,7 @@ func (a *App) gitDetailBody(c *ui.Context, d core.CommitDetail) {
 		ui.Text(c, d.Short).Font("monospace").Bold()
 		if ui.Button(c, "复制哈希").Clicked() {
 			c.WriteClipboard(d.Hash)
-			a.notify("已复制提交哈希：" + d.Short)
+			a.notifySuccess("已复制提交哈希：" + d.Short)
 		}
 		ui.Text(c, d.Author).FontSize(12).TextColor(t.TextMuted)
 		ui.Text(c, absoluteTime(d.Date)).FontSize(12).TextColor(t.TextMuted)

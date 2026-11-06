@@ -222,7 +222,7 @@ func (a *App) applyGitError(s *gitState, err error) {
 		return
 	}
 	s.err = "读取 Git 信息失败：" + err.Error()
-	a.notify(s.err)
+	a.notifyError(s.err)
 }
 
 // visibleCommits 返回按搜索词过滤后的提交（只过滤已加载的部分）。

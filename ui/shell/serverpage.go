@@ -594,7 +594,7 @@ func (a *App) panelSummary(c *ui.Context, d *serverDraft, p *panelDraft) {
 		if strings.TrimSpace(p.Account) != "" {
 			if ui.Button(c, "复制账号").Label("复制账号 " + name).Clicked() {
 				c.WriteClipboard(p.Account)
-				a.notify(name + "的账号已复制到剪贴板")
+				a.notifySuccess(name + "的账号已复制到剪贴板")
 			}
 		}
 		// 复制密码沿用密码行的可用性规则：密码功能可用、服务器已落盘；
@@ -647,7 +647,7 @@ func (a *App) removePanelDraft(d *serverDraft, index int) {
 	}
 	name := panelName(d.Panels[index])
 	d.Panels = slices.Delete(d.Panels, index, index+1)
-	a.notify("已移除" + name + "，点「保存」后生效")
+	a.notifySuccess("已移除" + name + "，点「保存」后生效")
 }
 
 // serverBadges 构建页头常驻徽章：连接状态 pill 与引用 pill；
@@ -883,12 +883,12 @@ func (a *App) saveServer(d *serverDraft) {
 	d.Spec = normalizeServerSpec(d.Spec)
 	d.Status = serverStatusName(serverStatusCode(d.Status)) // 显示名规范化后再转代码
 	if d.Host == "" {
-		a.notify("IP 不能为空")
+		a.notifyError("IP 不能为空")
 		return
 	}
 	port, err := parsePort(d.Port)
 	if err != nil {
-		a.notify(err.Error())
+		a.notifyError(err.Error())
 		return
 	}
 	if d.Name == "" {
@@ -1084,7 +1084,7 @@ func (a *App) removeServer(id string) {
 	a.persist()
 	a.deleteSecrets(refs)
 	a.router.Replace(pathWelcome)
-	a.notify("已删除服务器")
+	a.notifySuccess("已删除服务器")
 }
 
 // toggleServerPin 切换服务器的置顶状态并提示；置顶会把它排到列表最前（置顶区首位）。
@@ -1097,12 +1097,12 @@ func (a *App) toggleServerPin(id string) {
 	if !srv.PinnedAt.IsZero() {
 		if a.store.UnpinServer(id) {
 			a.persist()
-			a.notify("已取消置顶：" + name)
+			a.notifySuccess("已取消置顶：" + name)
 		}
 		return
 	}
 	if a.store.PinServer(id) {
 		a.persist()
-		a.notify("已置顶：" + name)
+		a.notifySuccess("已置顶：" + name)
 	}
 }

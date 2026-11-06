@@ -176,7 +176,7 @@ func (a *App) copyAccountURL(c *ui.Context, id string) {
 		return
 	}
 	c.WriteClipboard(acc.URL)
-	a.notify("「" + acc.Name + "」的域名已复制到剪贴板")
+	a.notifySuccess("「" + acc.Name + "」的域名已复制到剪贴板")
 }
 
 // editAccount 切到该账号并进入编辑态（右键菜单里编辑的未必是当前选中的账号）。
@@ -240,13 +240,13 @@ func (a *App) toggleAccountPin(id string) {
 	if !pinned {
 		if a.store.PinAccount(id) {
 			a.persist()
-			a.notify("已置顶：" + name)
+			a.notifySuccess("已置顶：" + name)
 		}
 		return
 	}
 	if a.store.UnpinAccount(id) {
 		a.persist()
-		a.notify("已取消置顶：" + name)
+		a.notifySuccess("已取消置顶：" + name)
 	}
 }
 
@@ -476,7 +476,7 @@ func (a *App) deleteLibAccount(accountID string) {
 		refs = append(refs, cred.SecretRefName())
 	}
 	a.deleteSecrets(refs)
-	a.notify("已删除账号：" + name)
+	a.notifySuccess("已删除账号：" + name)
 	if a.currentAccountID() == accountID {
 		a.router.Replace(a.defaultModulePath(moduleAccounts))
 	}

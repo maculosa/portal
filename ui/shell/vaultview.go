@@ -109,7 +109,7 @@ func (a *App) vaultStatusBody(c *ui.Context) {
 // lockVaultNow 是设置页「立即锁定」的动作：锁定后把提示留在设置窗口。
 func (a *App) lockVaultNow() {
 	a.lockVault("")
-	a.notifyInSettings("密码库已锁定")
+	a.notifySettingsSuccess("密码库已锁定")
 }
 
 // vaultMasterBody 构建「主密码」小节：未创建显示创建表单，已有库显示改密与托管。
@@ -166,11 +166,11 @@ func (a *App) createVault() {
 	}
 	master := f.createMaster
 	if len([]rune(master)) < vaultMinMasterLen {
-		a.notifyInSettings("主密码至少 8 个字符")
+		a.notifySettingsError("主密码至少 8 个字符")
 		return
 	}
 	if master != f.createConfirm {
-		a.notifyInSettings("两次输入的主密码不一致")
+		a.notifySettingsError("两次输入的主密码不一致")
 		return
 	}
 
@@ -219,7 +219,7 @@ func (a *App) createVault() {
 	}, func(err error) {
 		f.busy = false
 		if err != nil {
-			a.notifyInSettings("创建密码库失败：" + err.Error())
+			a.notifySettingsError("创建密码库失败：" + err.Error())
 			return
 		}
 		a.installVault(v)
@@ -235,7 +235,12 @@ func (a *App) createVault() {
 		if cleanupFailed > 0 {
 			msg += fmt.Sprintf(" %d 项未能从钥匙串清理（不影响使用）。", cleanupFailed)
 		}
-		a.notifyInSettings(msg)
+		// 主体已完成；有密码留在钥匙串或没清理干净时降级为警告，提醒用户仍有残留。
+		kind := toastSuccess
+		if readFailed > 0 || cleanupFailed > 0 {
+			kind = toastWarning
+		}
+		a.notifyInSettingsKind(kind, msg)
 	})
 }
 
@@ -293,16 +298,16 @@ func (a *App) rekeyVault() {
 		return
 	}
 	if len([]rune(f.newMaster)) < vaultMinMasterLen {
-		a.notifyInSettings("新主密码至少 8 个字符")
+		a.notifySettingsError("新主密码至少 8 个字符")
 		return
 	}
 	if f.newMaster != f.newConfirm {
-		a.notifyInSettings("两次输入的新主密码不一致")
+		a.notifySettingsError("两次输入的新主密码不一致")
 		return
 	}
 	locked := a.vault.Locked()
 	if locked && f.oldMaster == "" {
-		a.notifyInSettings("请输入当前主密码")
+		a.notifySettingsError("请输入当前主密码")
 		return
 	}
 
@@ -332,10 +337,10 @@ func (a *App) rekeyVault() {
 		f.busy = false
 		if err != nil {
 			if errors.Is(err, core.ErrVaultAuth) {
-				a.notifyInSettings("当前主密码不正确")
+				a.notifySettingsError("当前主密码不正确")
 				return
 			}
-			a.notifyInSettings("修改主密码失败：" + vaultErrText(err))
+			a.notifySettingsError("修改主密码失败：" + vaultErrText(err))
 			return
 		}
 		a.rememberVaultMaster(next)
@@ -343,10 +348,10 @@ func (a *App) rekeyVault() {
 		if custodyFailed {
 			a.store.SetVaultKeychainCustody(false)
 			a.persist()
-			a.notifyInSettings("主密码已修改，但更新钥匙串托管失败，已关闭托管。")
+			a.notifySettingsWarn("主密码已修改，但更新钥匙串托管失败，已关闭托管。")
 			return
 		}
-		a.notifyInSettings("主密码已修改；旧云端备份仍需旧主密码才能打开。")
+		a.notifySettingsWarn("主密码已修改；旧云端备份仍需旧主密码才能打开。")
 	})
 }
 
@@ -386,26 +391,26 @@ func (a *App) setVaultCustody(on bool) {
 	k := a.keychain
 	if on {
 		if a.vault == nil || a.vault.Locked() {
-			a.notifyInSettings("先解锁密码库才能把主密码交给钥匙串保管")
+			a.notifySettingsError("先解锁密码库才能把主密码交给钥匙串保管")
 			return
 		}
 		if k == nil || !k.Available() {
-			a.notifyInSettings("当前平台不支持系统钥匙串")
+			a.notifySettingsError("当前平台不支持系统钥匙串")
 			return
 		}
 		if len(a.vaultMaster) == 0 {
-			a.notifyInSettings("请先重新解锁密码库，再开启钥匙串托管")
+			a.notifySettingsError("请先重新解锁密码库，再开启钥匙串托管")
 			return
 		}
 		master := string(a.vaultMaster)
 		a.asyncRun(func() error { return k.Set(core.VaultMasterRef, master) }, func(err error) {
 			if err != nil {
-				a.notifyInSettings("写入钥匙串失败：" + err.Error())
+				a.notifySettingsError("写入钥匙串失败：" + err.Error())
 				return
 			}
 			a.store.SetVaultKeychainCustody(true)
 			a.persist()
-			a.notifyInSettings("已交给系统钥匙串保管：启动时将自动解锁。")
+			a.notifySettingsSuccess("已交给系统钥匙串保管：启动时将自动解锁。")
 		})
 		return
 	}
@@ -413,15 +418,15 @@ func (a *App) setVaultCustody(on bool) {
 	a.store.SetVaultKeychainCustody(false)
 	a.persist()
 	if k == nil || !k.Available() {
-		a.notifyInSettings("已关闭钥匙串托管。")
+		a.notifySettingsSuccess("已关闭钥匙串托管。")
 		return
 	}
 	a.asyncRun(func() error { return k.Delete(core.VaultMasterRef) }, func(err error) {
 		if err != nil {
-			a.notifyInSettings("已关闭钥匙串托管，但清理钥匙串失败：" + err.Error())
+			a.notifySettingsWarn("已关闭钥匙串托管，但清理钥匙串失败：" + err.Error())
 			return
 		}
-		a.notifyInSettings("已关闭钥匙串托管。")
+		a.notifySettingsSuccess("已关闭钥匙串托管。")
 	})
 }
 
@@ -497,7 +502,7 @@ func (a *App) deleteVault() {
 		return nil
 	}, func(err error) {
 		if err != nil {
-			a.notifyInSettings("删除密码库失败：" + err.Error())
+			a.notifySettingsError("删除密码库失败：" + err.Error())
 			return
 		}
 		a.vault = nil
@@ -517,6 +522,6 @@ func (a *App) deleteVault() {
 		if cleanupErr != nil {
 			msg += "（清理钥匙串托管项失败：" + cleanupErr.Error() + "）"
 		}
-		a.notifyInSettings(msg)
+		a.notifySettingsSuccess(msg)
 	})
 }

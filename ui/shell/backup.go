@@ -191,11 +191,11 @@ func (a *App) saveNutstorePassword() {
 	}
 	a.withUnlocked(vaultOriginSettings, "保存应用密码", func() {
 		if err := a.secrets.Set(store.NutstoreSecretRef, a.backup.passwordDraft); err != nil {
-			a.notifyInSettings("保存应用密码失败：" + vaultErrText(err))
+			a.notifySettingsError("保存应用密码失败：" + vaultErrText(err))
 			return
 		}
 		a.backup.passwordDraft = ""
-		a.notifyInSettings("应用密码已保存")
+		a.notifySettingsSuccess("应用密码已保存")
 	})
 }
 
@@ -203,11 +203,11 @@ func (a *App) saveNutstorePassword() {
 func (a *App) clearNutstorePassword() {
 	a.withUnlocked(vaultOriginSettings, "清除应用密码", func() {
 		if err := a.secrets.Delete(store.NutstoreSecretRef); err != nil {
-			a.notifyInSettings("清除应用密码失败：" + vaultErrText(err))
+			a.notifySettingsError("清除应用密码失败：" + vaultErrText(err))
 			return
 		}
 		a.backup.passwordDraft = ""
-		a.notifyInSettings("已清除坚果云应用密码")
+		a.notifySettingsSuccess("已清除坚果云应用密码")
 	})
 }
 
@@ -252,7 +252,7 @@ func (a *App) backupNow() {
 	}
 	a.withUnlocked(vaultOriginSettings, "备份密码", func() {
 		if !a.nutstoreReady() {
-			a.notifyInSettings("先在设置里填好坚果云账号与应用密码")
+			a.notifySettingsError("先在设置里填好坚果云账号与应用密码")
 			return
 		}
 		a.runBackup(false)
@@ -270,7 +270,7 @@ func (a *App) runBackup(auto bool) {
 	auth, ok := a.nutstoreAuth()
 	if !ok {
 		if !auto {
-			a.notifyInSettings("先在设置里填好坚果云账号与应用密码")
+			a.notifySettingsError("先在设置里填好坚果云账号与应用密码")
 		}
 		return
 	}
@@ -381,7 +381,7 @@ func (a *App) loadBackupList() {
 	a.withUnlocked(vaultOriginSettings, "查看云端备份", func() {
 		auth, ok := a.nutstoreAuth()
 		if !ok {
-			a.notifyInSettings("先在设置里填好坚果云账号与应用密码")
+			a.notifySettingsError("先在设置里填好坚果云账号与应用密码")
 			return
 		}
 		a.backup.listLoading = true
@@ -394,7 +394,7 @@ func (a *App) loadBackupList() {
 		}, func(err error) {
 			a.backup.listLoading = false
 			if err != nil {
-				a.notifyInSettings("读取云端备份失败：" + a.nutstoreErrText(err))
+				a.notifySettingsError("读取云端备份失败：" + a.nutstoreErrText(err))
 				return
 			}
 			a.backup.list = backupEntries(files)
@@ -421,7 +421,7 @@ func (a *App) restoreBackup(name string) {
 	a.withUnlocked(vaultOriginSettings, "恢复备份", func() {
 		auth, ok := a.nutstoreAuth()
 		if !ok {
-			a.notifyInSettings("先在设置里填好坚果云账号与应用密码")
+			a.notifySettingsError("先在设置里填好坚果云账号与应用密码")
 			return
 		}
 		entry, _ := a.backupEntry(name)
@@ -476,22 +476,22 @@ func (a *App) runRestore(auth core.NutstoreAuth, name string, vaultFile *core.Re
 		a.backup.restoring = false
 		if err != nil {
 			if errors.Is(err, core.ErrVaultAuth) {
-				a.notifyInSettings("恢复失败：备份的密码库使用了不同的主密码，未恢复任何数据")
+				a.notifySettingsError("恢复失败：备份的密码库使用了不同的主密码，未恢复任何数据")
 				return
 			}
-			a.notifyInSettings("恢复失败：" + a.nutstoreErrText(err))
+			a.notifySettingsError("恢复失败：" + a.nutstoreErrText(err))
 			return
 		}
 		res, err := a.store.Restore(meta, a.secrets.Set)
 		if err != nil {
-			a.notifyInSettings("恢复失败：" + a.nutstoreErrText(err))
+			a.notifySettingsError("恢复失败：" + a.nutstoreErrText(err))
 			return
 		}
 		note := ""
 		switch {
 		case vaultFile != nil && len(vaultData) > 0:
 			if err := a.installRestoredVault(vaultData, master); err != nil {
-				a.notifyInSettings("元数据已恢复，但密码库替换失败：" + vaultErrText(err))
+				a.notifySettingsError("元数据已恢复，但密码库替换失败：" + vaultErrText(err))
 				note = ""
 			} else if a.vault != nil && a.vault.Locked() {
 				note = "；加密密码库已恢复，请用备份时的主密码解锁"
@@ -512,7 +512,12 @@ func (a *App) runRestore(auth core.NutstoreAuth, name string, vaultFile *core.Re
 			msg += fmt.Sprintf("；%d 个密码未能写回，可在对应页面重新保存", res.FailedSecrets)
 		}
 		msg += note
-		a.notifyInSettings(msg)
+		// 恢复已完成；有密码没写回或旧备份含明文密码时降级为警告。
+		kind := toastSuccess
+		if res.FailedSecrets > 0 || info.HasPlaintextSecrets {
+			kind = toastWarning
+		}
+		a.notifyInSettingsKind(kind, msg)
 		a.invalidate()
 	})
 }

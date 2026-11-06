@@ -24,7 +24,7 @@ func (a *App) AddProjectByPicker() {
 	}, func(err error) {
 		switch {
 		case err != nil:
-			a.notify("打开目录选择器失败：" + err.Error())
+			a.notifyError("打开目录选择器失败：" + err.Error())
 		case chosen != "":
 			a.AddProject(chosen)
 		}
@@ -36,21 +36,21 @@ func (a *App) AddProjectByPicker() {
 func (a *App) AddProject(path string) {
 	fi, err := os.Stat(path)
 	if err != nil || !fi.IsDir() {
-		a.notify("不是有效的目录：" + path)
+		a.notifyError("不是有效的目录：" + path)
 		return
 	}
 	if existing, ok := a.store.ByPath(path); ok {
-		a.notify("项目已在清单中：" + existing.Name)
+		a.notifyError("项目已在清单中：" + existing.Name)
 		a.openProject(existing.ID)
 		return
 	}
 	p, err := a.store.Add(path, "")
 	if err != nil {
-		a.notify("添加项目失败：" + err.Error())
+		a.notifyError("添加项目失败：" + err.Error())
 		return
 	}
 	a.persist()
-	a.notify("已添加项目：" + p.Name)
+	a.notifySuccess("已添加项目：" + p.Name)
 	a.openProject(p.ID)
 }
 
@@ -136,7 +136,7 @@ func (a *App) askConfirm(title, message, okLabel string, onOK func()) {
 	}, func(err error) {
 		switch {
 		case err != nil:
-			a.notify("无法显示确认对话框：" + err.Error())
+			a.notifyError("无法显示确认对话框：" + err.Error())
 		case confirmed:
 			onOK()
 		}
@@ -178,7 +178,7 @@ func (a *App) startProbe(id string) {
 // persist 把数据写入磁盘，失败时提示用户并返回 false。
 func (a *App) persist() bool {
 	if err := a.store.Save(); err != nil {
-		a.notify("保存失败：" + err.Error())
+		a.notifyError("保存失败：" + err.Error())
 		return false
 	}
 	return true

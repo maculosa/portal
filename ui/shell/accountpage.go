@@ -245,7 +245,7 @@ func (a *App) addAccountRef(projectID, accountID string) string {
 		return ""
 	}
 	a.persist()
-	a.notify("已引用账号：" + name)
+	a.notifySuccess("已引用账号：" + name)
 	return name
 }
 
@@ -381,7 +381,7 @@ func (a *App) removeAccountRef(projectID, accountID, name string) {
 	if s.edit != nil && s.edit.ID == accountID {
 		s.edit = nil
 	}
-	a.notify("已移除引用：" + name)
+	a.notifySuccess("已移除引用：" + name)
 }
 
 // accountCredentialsBlock 构建详情里的凭据清单：每行账号、（可选）灰色备注与
@@ -413,7 +413,7 @@ func (a *App) accountCredentialsBlock(c *ui.Context, acc store.Account) {
 				if ui.Button(c, "复制账号").Label("复制账号 " + name).
 					Disabled(strings.TrimSpace(cred.Account) == "").Clicked() {
 					c.WriteClipboard(cred.Account)
-					a.notify("「" + acc.Name + "」" + name + "的账号已复制到剪贴板")
+					a.notifySuccess("「" + acc.Name + "」" + name + "的账号已复制到剪贴板")
 				}
 				// 复制密码：锁定态也可点（点击后解锁），解锁后只在密码存在时可用。
 				ref := cred.SecretRefName()
@@ -572,7 +572,7 @@ func (a *App) askRemoveCredential(d *accountDraft, index int) {
 			return
 		}
 		d.Credentials = slices.Delete(d.Credentials, index, index+1)
-		a.notify("已从表单移除，保存后生效")
+		a.notifySuccess("已从表单移除，保存后生效")
 	})
 }
 
@@ -738,7 +738,7 @@ func (a *App) saveAccountDraft(d accountDraft, ensureRefProject string) (store.A
 	d.Name = strings.TrimSpace(d.Name)
 	d.URL = strings.TrimSpace(d.URL)
 	if d.Name == "" {
-		a.notify("服务名不能为空")
+		a.notifyError("服务名不能为空")
 		return store.Account{}, false
 	}
 	acc := buildAccountFromDraft(d)

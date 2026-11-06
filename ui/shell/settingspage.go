@@ -285,7 +285,7 @@ func (a *App) aboutSettingBody(c *ui.Context) {
 		ui.Row(c).Children(func() {
 			if ui.Button(c, "在访达中显示").Label("在访达中显示数据目录").Clicked() {
 				if err := a.opener.Open(core.KindFinder, filepath.Dir(path)); err != nil {
-					a.notifyInSettings("打开失败：" + err.Error())
+					a.notifySettingsError("打开失败：" + err.Error())
 				}
 			}
 			ui.Spacer(c)
@@ -567,15 +567,15 @@ func (a *App) addOwner(name string) {
 	a.ownerDraft = ""
 	name = strings.TrimSpace(name)
 	if name == ownerUnsetLabel {
-		a.notifyInSettings("「" + ownerUnsetLabel + "」是下拉里的空值占位，不能作为归属名")
+		a.notifySettingsError("「" + ownerUnsetLabel + "」是下拉里的空值占位，不能作为归属名")
 		return
 	}
 	if !a.store.AddOwner(name) {
-		a.notifyInSettings("归属名不能为空或在清单中已存在：" + name)
+		a.notifySettingsError("归属名不能为空或在清单中已存在：" + name)
 		return
 	}
 	a.persist()
-	a.notifyInSettings("已添加归属：" + name)
+	a.notifySettingsSuccess("已添加归属：" + name)
 }
 
 // askRemoveOwner 从清单移除归属：仍被项目 / 服务器使用时先二次确认
@@ -612,7 +612,7 @@ func (a *App) removeOwner(name string) {
 		return
 	}
 	a.persist()
-	a.notifyInSettings("已移除归属：" + name)
+	a.notifySettingsSuccess("已移除归属：" + name)
 }
 
 // exportSettingRow 构建一项导出设置：标签（左）、包含密码开关与导出按钮（右）与条目数小字。
@@ -678,7 +678,7 @@ func (a *App) applyAppSetting(kind core.AppKind, value string) {
 	if value == appAutoLabel {
 		if a.appSettingID(kind) != "" {
 			a.saveAppSetting(kind, "")
-			a.notifyInSettings(kindAppLabel(kind) + "已切换为自动选择")
+			a.notifySettingsSuccess(kindAppLabel(kind) + "已切换为自动选择")
 		}
 		return
 	}
@@ -691,7 +691,7 @@ func (a *App) applyAppSetting(kind core.AppKind, value string) {
 			return
 		}
 		a.saveAppSetting(kind, choice.ID)
-		a.notifyInSettings(kindAppLabel(kind) + "已切换：" + choice.Name)
+		a.notifySettingsSuccess(kindAppLabel(kind) + "已切换：" + choice.Name)
 		return
 	}
 }

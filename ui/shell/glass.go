@@ -129,6 +129,12 @@ func glassToastViewport(c *ui.Context) {
 			box.PassThrough()
 			box.Shadow(0, 6, 20, 0, ui.RGBA(0, 0, 0, 0.25))
 			box.Children(func() {
+				// 类型色标：成功绿、警告黄、错误红；普通信息不画。只做视觉区分，
+				// 无障碍名写出类型，读屏用户也能听出这条提示是成功还是失败。
+				if color, ok := toastMarkerColor(t, ts.Type); ok {
+					ui.Box(c).Width(3).Height(t.Space(4.5)).Radius(t.Space(1.5)).
+						Background(color).Shrink(0).Label(toastTypeLabel(ts.Type)).PassThrough()
+				}
 				// 文字同样要穿透：MyGo 的命中表按元素逐个收集，只让父级穿透
 				// 仍然会把点击记在文字上，导致下面的页头按钮点不到。
 				if ts.Description == "" {
@@ -148,6 +154,20 @@ func glassToastViewport(c *ui.Context) {
 			})
 		}
 	})
+}
+
+// toastMarkerColor 返回提示左侧色标的颜色；普通信息不画色标（ok 为 false）。
+func toastMarkerColor(t *ui.Theme, typ string) (ui.Color, bool) {
+	switch typ {
+	case "success":
+		return t.Success, true
+	case "warning":
+		return t.Warning, true
+	case "error":
+		return t.Danger, true
+	default:
+		return ui.Color{}, false
+	}
 }
 
 // glassBar 把吸顶标题行变成一条磨砂条：滚动内容从下面经过时被磨砂遮住。

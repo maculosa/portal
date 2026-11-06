@@ -108,7 +108,7 @@ func (a *App) shortcutHead(c *ui.Context) {
 	}
 	if ui.Button(c, "全部恢复默认").Label("全部恢复默认的快捷键").Clicked() {
 		a.resetAllShortcuts()
-		a.notifyInSettings("已恢复默认快捷键")
+		a.notifySettingsSuccess("已恢复默认快捷键")
 	}
 }
 
@@ -121,17 +121,17 @@ func (a *App) captureShortcut(ev ui.InputEvent) bool {
 	id := a.shortcutRecord
 	if ev.Key == ui.KeyEscape && ev.Mods&acceptableMods == 0 {
 		a.shortcutRecord = ""
-		a.notifyInSettings("已取消录制")
+		a.notifySettingsSuccess("已取消录制")
 		return true
 	}
 	if why := a.recordShortcut(id, ev.Mods, ev.Key); why != "" {
-		a.notifyInSettings(why) // 不合法：保持录制，等下一个键
+		a.notifySettingsError(why) // 不合法：保持录制，等下一个键
 		return true
 	}
 	act, _ := shortcutActionOf(id)
 	mods, key, _ := a.binding(id)
 	a.shortcutRecord = ""
-	a.notifyInSettings("「" + act.label + "」已改为 " + bindingLabel(mods, key))
+	a.notifySettingsSuccess("「" + act.label + "」已改为 " + bindingLabel(mods, key))
 	return true
 }
 
@@ -143,5 +143,5 @@ func (a *App) resetShortcut(id string) {
 	}
 	a.store.SetShortcut(id, "")
 	a.invalidateKeymap()
-	a.notifyInSettings("「" + act.label + "」已恢复默认：" + bindingLabel(act.mods, act.key))
+	a.notifySettingsSuccess("「" + act.label + "」已恢复默认：" + bindingLabel(act.mods, act.key))
 }

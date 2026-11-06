@@ -154,7 +154,7 @@ func (a *App) autoUnlockFromKeychain() {
 		return a.vault.Unlock(master)
 	}, func(err error) {
 		if err != nil {
-			a.notify("密码库自动解锁失败，请在设置 → 密码库中手动解锁")
+			a.notifyError("密码库自动解锁失败，请在设置 → 密码库中手动解锁")
 			return
 		}
 		a.rememberVaultMaster(master)

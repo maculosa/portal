@@ -241,7 +241,7 @@ func (a *App) copyTaskOutput(c *ui.Context, run *execRun) {
 		return
 	}
 	c.WriteClipboard(text)
-	a.notify("已复制输出到剪贴板")
+	a.notifySuccess("已复制输出到剪贴板")
 }
 
 // taskRowIndex 返回选中任务在列表中的行号；不在列表里时返回 -1。

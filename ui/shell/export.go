@@ -80,7 +80,7 @@ func (a *App) exportLibrary(kind exportKind, includeSecrets bool) {
 		}, func(err error) {
 			switch {
 			case err != nil:
-				a.notifyInSettings("导出失败：" + err.Error())
+				a.notifySettingsError("导出失败：" + err.Error())
 			case saved == "":
 				// 用户取消保存：静默
 			default:

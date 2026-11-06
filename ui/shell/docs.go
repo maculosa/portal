@@ -124,7 +124,7 @@ func (a *App) askReloadDocs(id string) {
 func (a *App) reloadDocs(id string) {
 	s := a.docStateOf(id)
 	if s.dirty && !s.conflict {
-		a.notify("已放弃未保存的改动并重新读取")
+		a.notifySuccess("已放弃未保存的改动并重新读取")
 	}
 	rel := s.selected
 	a.scanDocs(id)
@@ -179,7 +179,7 @@ func (a *App) pickDoc(projectID, rel string) {
 	a.flushDocDraft(projectID)
 	if s.dirty && s.conflict {
 		// 有冲突时不写盘也不留着草稿，避免误以为改动还在
-		a.notify("已放弃未保存的改动：" + s.selected + "（磁盘版本较新）")
+		a.notifySuccess("已放弃未保存的改动：" + s.selected + "（磁盘版本较新）")
 	}
 	a.openDoc(projectID, rel)
 }
@@ -229,7 +229,7 @@ func (a *App) flushDocDraft(projectID string) {
 		if s.selected != rel {
 			// 保存期间已经切走：磁盘上的结果仍然有效，只是不再影响当前文件的状态
 			if werr != nil {
-				a.notify("「" + rel + "」的保存未完成：" + docWriteError(werr))
+				a.notifyError("「" + rel + "」的保存未完成：" + docWriteError(werr))
 			}
 			return
 		}
@@ -239,10 +239,10 @@ func (a *App) flushDocDraft(projectID string) {
 			s.dirty, s.saveErr = false, ""
 		case errors.Is(werr, core.ErrDocChanged):
 			s.conflict = true
-			a.notify("磁盘上的文件已被外部修改，暂未保存")
+			a.notifyWarn("磁盘上的文件已被外部修改，暂未保存")
 		default:
 			s.saveErr = docWriteError(werr)
-			a.notify("保存失败：" + s.saveErr)
+			a.notifyError("保存失败：" + s.saveErr)
 		}
 	})
 }
@@ -268,13 +268,13 @@ func (a *App) overwriteDoc(projectID string) {
 		s.saving = false
 		if s.selected != rel {
 			if werr != nil {
-				a.notify("「" + rel + "」的覆盖未完成：" + docWriteError(werr))
+				a.notifyError("「" + rel + "」的覆盖未完成：" + docWriteError(werr))
 			}
 			return
 		}
 		if werr != nil {
 			s.saveErr = docWriteError(werr)
-			a.notify("覆盖失败：" + s.saveErr)
+			a.notifyError("覆盖失败：" + s.saveErr)
 			return
 		}
 		s.file.Stamp = stamp

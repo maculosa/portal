@@ -97,7 +97,7 @@ func (a *App) startTask(projectID, taskID string) {
 		return
 	}
 	if strings.TrimSpace(task.Command) == "" {
-		a.notify("任务命令为空，先编辑任务再运行")
+		a.notifyError("任务命令为空，先编辑任务再运行")
 		return
 	}
 	s := a.taskStateOf(projectID)
@@ -106,7 +106,7 @@ func (a *App) startTask(projectID, taskID string) {
 		return // 已在运行
 	}
 	if s.runningCount() >= taskMaxConcurrent {
-		a.notify(fmt.Sprintf("同时运行的任务已达上限 %d", taskMaxConcurrent))
+		a.notifyError(fmt.Sprintf("同时运行的任务已达上限 %d", taskMaxConcurrent))
 		return
 	}
 
@@ -118,7 +118,7 @@ func (a *App) startTask(projectID, taskID string) {
 		return a.runner.Start(dir, task.Command, task.Env, onLine, onExit)
 	})
 	if err != nil {
-		a.notify("启动任务失败：" + err.Error())
+		a.notifyError("启动任务失败：" + err.Error())
 		return
 	}
 	s.selected = taskID
@@ -173,7 +173,7 @@ func (a *App) importSuggestion(projectID string, sg core.Suggestion) {
 		return
 	}
 	if a.hasTaskCommand(projectID, sg.Command) {
-		a.notify("已有命令相同的任务：" + sg.Command)
+		a.notifyError("已有命令相同的任务：" + sg.Command)
 		return
 	}
 	task := store.Task{ID: store.NewID(), Name: sg.Name, Command: sg.Command}
@@ -182,7 +182,7 @@ func (a *App) importSuggestion(projectID string, sg core.Suggestion) {
 	}
 	a.persist()
 	a.taskStateOf(projectID).selected = task.ID
-	a.notify("已导入任务：" + task.Name)
+	a.notifySuccess("已导入任务：" + task.Name)
 }
 
 // hasTaskCommand 报告项目里是否已有同样命令的任务。
@@ -239,7 +239,7 @@ func (a *App) saveTask(projectID string) {
 	draft.Dir = strings.TrimSpace(draft.Dir)
 	draft.Env = parseEnvLines(s.envDraft)
 	if draft.Command == "" {
-		a.notify("命令不能为空")
+		a.notifyError("命令不能为空")
 		return
 	}
 	if draft.Name == "" {
@@ -260,7 +260,7 @@ func (a *App) saveTask(projectID string) {
 	}
 	a.persist()
 	s.selected, s.edit, s.envDraft = draft.ID, nil, ""
-	a.notify("已保存任务：" + draft.Name)
+	a.notifySuccess("已保存任务：" + draft.Name)
 }
 
 // askDeleteTask 二次确认后删除任务。
@@ -300,7 +300,7 @@ func (a *App) deleteTask(projectID, taskID string) {
 		s.edit = nil
 	}
 	a.persist()
-	a.notify("已删除任务")
+	a.notifySuccess("已删除任务")
 }
 
 // parseEnvLines 把「每行一条 KEY=VALUE」的输入解析成环境变量列表，忽略空行。

@@ -125,7 +125,7 @@ func (a *App) runRemote(projectID, serverID string) {
 		return // 未引用、服务器已删除或目标为空
 	}
 	if s.runningCount() >= remoteMaxConcurrent {
-		a.notify(fmt.Sprintf("同时执行的远端命令已达上限 %d", remoteMaxConcurrent))
+		a.notifyError(fmt.Sprintf("同时执行的远端命令已达上限 %d", remoteMaxConcurrent))
 		return
 	}
 	if isDangerousCommand(command) {
@@ -187,7 +187,7 @@ func (a *App) askRunRemote(projectID, serverID, command string) {
 	}, func(err error) {
 		switch {
 		case err != nil:
-			a.notify("无法显示确认对话框：" + err.Error())
+			a.notifyError("无法显示确认对话框：" + err.Error())
 		case confirmed:
 			a.startRemoteRun(projectID, serverID, command)
 		}
@@ -206,13 +206,13 @@ func (a *App) startRemoteRun(projectID, serverID, command string) {
 		return a.remote.Start(target, command, onLine, func(code int, stopped bool) {
 			// ssh 自己失败（无密钥、主机不可达等）时退出码是 255，给出可读提示。
 			if code == 255 && !stopped {
-				a.notify("连接失败：确认 ssh 免密可用，或用「在终端中打开」输密码")
+				a.notifyError("连接失败：确认 ssh 免密可用，或用「在终端中打开」输密码")
 			}
 			onExit(code, stopped)
 		})
 	})
 	if err != nil {
-		a.notify("启动远端命令失败：" + err.Error())
+		a.notifyError("启动远端命令失败：" + err.Error())
 		return
 	}
 	s.selected = serverID
@@ -261,7 +261,7 @@ func (a *App) removeRemoteRef(projectID, serverID string) {
 	if s.selected == serverID {
 		s.selected = ""
 	}
-	a.notify("已移除引用")
+	a.notifySuccess("已移除引用")
 }
 
 // addRemoteRef 把一台服务器加入项目的引用并选中它。
@@ -279,7 +279,7 @@ func (a *App) addRemoteRef(projectID, serverID string) {
 	a.persist()
 	s := a.remoteStateOf(projectID)
 	s.adding, s.selected = false, serverID
-	a.notify("已引用服务器：" + name)
+	a.notifySuccess("已引用服务器：" + name)
 }
 
 // unreferencedServers 返回全局库里还没有被项目引用的服务器。
@@ -319,7 +319,7 @@ func (a *App) cleanDanglingRefs(projectID string) {
 	if _, ok := a.store.ServerByID(s.selected); !ok {
 		s.selected = ""
 	}
-	a.notify("已清理已移除服务器的引用")
+	a.notifySuccess("已清理已移除服务器的引用")
 }
 
 // remoteStatusMarker 返回远端执行的状态标记：ssh 连接失败（退出码 255）用 !。
@@ -348,7 +348,7 @@ func (a *App) stopRemote(projectID, serverID string) {
 	s := a.remoteStateOf(projectID)
 	if run := s.runs[serverID]; run != nil && run.session != nil {
 		run.session.Stop()
-		a.notify("已断开连接，远端进程可能仍在运行")
+		a.notifyWarn("已断开连接，远端进程可能仍在运行")
 	}
 }
 
@@ -369,7 +369,7 @@ func (a *App) copyRemoteOutput(c *ui.Context, projectID, serverID string) {
 		return
 	}
 	c.WriteClipboard(text)
-	a.notify("已复制输出到剪贴板")
+	a.notifySuccess("已复制输出到剪贴板")
 }
 
 // pushRemoteHistory 记录一条执行过的命令：去重后置顶，最多保留 remoteHistoryLimit 条。
@@ -428,10 +428,10 @@ func (a *App) testConnection(serverID string) {
 		}
 		a.remoteTests[serverID] = &remoteTest{at: time.Now(), elapsed: elapsed, err: fail}
 		if fail == "" {
-			a.notify("连接正常 · " + elapsedText(elapsed))
+			a.notifySuccess("连接正常 · " + elapsedText(elapsed))
 			return
 		}
-		a.notify("连接失败：" + fail + "。确认 ssh 免密可用，或用「在终端中打开」输密码")
+		a.notifyError("连接失败：" + fail + "。确认 ssh 免密可用，或用「在终端中打开」输密码")
 	})
 }
 
@@ -442,7 +442,7 @@ func (a *App) openServerTerminal(serverID string) {
 		return
 	}
 	if err := a.sshTerminal.OpenSSH(remoteTargetOf(srv, "")); err != nil {
-		a.notify("打开终端失败：" + err.Error())
+		a.notifyError("打开终端失败：" + err.Error())
 	}
 }
 

@@ -113,11 +113,13 @@ type App struct {
 	editorApps      []core.AppChoice         // 探测到的编辑器候选
 	remoteTests     map[string]*remoteTest   // 服务器 ID → 最近一次连接测试（只在内存里）
 	pending         string                   // 待显示的一次性提示，下一帧作为 toast 显示
+	pendingKind     toastKind                // 提示的类型：决定色标与停留时长
 	pendingAction   string                   // 提示里的行动按钮文案；空为纯文本提示
 	pendingRun      func()                   // 按钮动作（主线程执行）
 	// 设置窗口里的提示单独一套：两个窗口同时渲染，共用一条会被先渲染的那个抢走，
 	// 导致另一个窗口看不到自己操作的反馈。
 	settingsPending       string
+	settingsPendingKind   toastKind
 	settingsPendingAction string
 	settingsPendingRun    func()
 	windowTitle           string                // 最近一次设置到窗口标题栏的文案（相同值不重复设置）
@@ -464,29 +466,144 @@ func (a *App) setPageTitle(r *ui.Route, title string) {
 	}
 }
 
-// notify 记录一条提示，在下一帧以 toast 显示；菜单回调等没有 Context 的地方也能调用。
+// toastKind 是提示的语义类型：成功、警告、错误各有一种色标，普通信息不画色标。
+// 类型同时写进 ui.Toast.Type，外观与测试都按它区分。
+type toastKind int
+
+const (
+	toastInfo    toastKind = iota // 普通信息：状态播报、轻量确认
+	toastSuccess                  // 成功：保存、复制、删除等操作已完成
+	toastWarning                  // 警告：已完成但伴随风险，或只有部分生效
+	toastError                    // 错误：操作失败，需要用户处理
+)
+
+// toastTypeName 返回写进 ui.Toast.Type 的名字；普通信息返回空串。
+func (k toastKind) typeName() string {
+	switch k {
+	case toastSuccess:
+		return "success"
+	case toastWarning:
+		return "warning"
+	case toastError:
+		return "error"
+	default:
+		return ""
+	}
+}
+
+// toastTypeLabel 返回类型的中文名，用作色标的无障碍名。
+func toastTypeLabel(typ string) string {
+	switch typ {
+	case "success":
+		return "成功"
+	case "warning":
+		return "警告"
+	case "error":
+		return "错误"
+	default:
+		return "提示"
+	}
+}
+
+// toastActionTimeout 是带按钮提示的停留时长：用户需要时间够到按钮。
+const toastActionTimeout = 8 * time.Second
+
+// toastDwellTimeout 是警告与错误的默认停留时长：比普通提示久一点，留出阅读时间。
+const toastDwellTimeout = 6 * time.Second
+
+// showToast 把一条提示交给 MyGo 的 toast 队列：带按钮的停留更久，
+// 警告与错误也比普通提示久；类型写进 Type，供 glassToastViewport 画色标。
+//
+// 参数：
+//   - c：当前帧上下文；
+//   - msg：提示正文；
+//   - label / run：可选的动作按钮文案与回调（都非空才出现按钮）；
+//   - kind：提示类型。
+func showToast(c *ui.Context, msg, label string, run func(), kind toastKind) {
+	timeout := time.Duration(0)
+	switch {
+	case label != "" && run != nil:
+		timeout = toastActionTimeout
+	case kind == toastWarning || kind == toastError:
+		timeout = toastDwellTimeout
+	}
+	c.AddToast(ui.Toast{
+		ID:       msg,
+		Title:    msg,
+		Type:     kind.typeName(),
+		Timeout:  timeout,
+		Action:   label,
+		OnAction: run,
+	})
+}
+
+// notify 记录一条普通提示，在下一帧以 toast 显示；菜单回调等没有 Context 的地方也能调用。
 func (a *App) notify(msg string) {
-	a.pending = msg
+	a.notifyKind(toastInfo, msg)
+}
+
+// notifySuccess 记录一条成功提示（保存、复制、删除等已完成）。
+func (a *App) notifySuccess(msg string) {
+	a.notifyKind(toastSuccess, msg)
+}
+
+// notifyWarn 记录一条警告提示（已完成但伴随风险，或只有部分生效）。
+func (a *App) notifyWarn(msg string) {
+	a.notifyKind(toastWarning, msg)
+}
+
+// notifyError 记录一条错误提示（操作失败，需要用户处理）。
+func (a *App) notifyError(msg string) {
+	a.notifyKind(toastError, msg)
+}
+
+// notifyKind 按类型记录一条不带按钮的提示。
+func (a *App) notifyKind(kind toastKind, msg string) {
+	a.pending, a.pendingKind = msg, kind
+	a.pendingAction, a.pendingRun = "", nil
 	a.invalidate()
 }
 
 // notifyAction 记录一条带行动按钮的提示（如「打开所在文件夹」）：
 // 按钮在主线程执行 run 后关闭提示；显示时间比普通 toast 更长。
 func (a *App) notifyAction(msg, label string, run func()) {
-	a.pending, a.pendingAction, a.pendingRun = msg, label, run
+	a.pending, a.pendingKind = msg, toastSuccess
+	a.pendingAction, a.pendingRun = label, run
 	a.invalidate()
 }
 
 // notifyInSettings 记录一条在设置窗口里显示的提示：设置窗口与主窗口各自渲染，
 // 共用一条提示会被先渲染的那个窗口抢走，所以设置里的动作走这条通道。
 func (a *App) notifyInSettings(msg string) {
-	a.settingsPending, a.settingsPendingAction, a.settingsPendingRun = msg, "", nil
+	a.notifyInSettingsKind(toastInfo, msg)
+}
+
+// notifySettingsSuccess 记录设置窗口里的成功提示。
+func (a *App) notifySettingsSuccess(msg string) {
+	a.notifyInSettingsKind(toastSuccess, msg)
+}
+
+// notifySettingsWarn 记录设置窗口里的警告提示。
+func (a *App) notifySettingsWarn(msg string) {
+	a.notifyInSettingsKind(toastWarning, msg)
+}
+
+// notifySettingsError 记录设置窗口里的错误提示。
+func (a *App) notifySettingsError(msg string) {
+	a.notifyInSettingsKind(toastError, msg)
+}
+
+// notifyInSettingsKind 按类型记录一条设置窗口里的提示。
+func (a *App) notifyInSettingsKind(kind toastKind, msg string) {
+	a.settingsPending, a.settingsPendingKind = msg, kind
+	a.settingsPendingAction, a.settingsPendingRun = "", nil
 	a.invalidate()
 }
 
 // notifySettingsAction 记录设置窗口里带行动按钮的提示（如导出后的「打开所在文件夹」）。
 func (a *App) notifySettingsAction(msg, label string, run func()) {
-	a.settingsPending, a.settingsPendingAction, a.settingsPendingRun = msg, label, run
+	a.settingsPending, a.settingsPendingKind = msg, toastSuccess
+	a.settingsPendingAction, a.settingsPendingRun = label, run
 	a.invalidate()
 }
 
@@ -534,18 +651,14 @@ func (a *App) postMain(fn func()) {
 	a.win.Update(fn)
 }
 
-// flushPending 把待显示提示作为 toast 显示（每帧最多一条）；带按钮的走 ToastAction。
+// flushPending 把待显示提示作为 toast 显示（每帧最多一条）；带按钮的留更久。
 func (a *App) flushPending(c *ui.Context) {
 	if a.pending == "" {
 		return
 	}
-	msg, label, run := a.pending, a.pendingAction, a.pendingRun
-	a.pending, a.pendingAction, a.pendingRun = "", "", nil
-	if label != "" && run != nil {
-		c.ToastAction(msg, label, run)
-		return
-	}
-	c.Toast(msg)
+	msg, label, run, kind := a.pending, a.pendingAction, a.pendingRun, a.pendingKind
+	a.pending, a.pendingAction, a.pendingRun, a.pendingKind = "", "", nil, toastInfo
+	showToast(c, msg, label, run, kind)
 }
 
 // flushSettingsPending 在设置窗口里显示待显示提示（每帧最多一条）；
@@ -554,11 +667,8 @@ func (a *App) flushSettingsPending(c *ui.Context) {
 	if a.settingsPending == "" {
 		return
 	}
-	msg, label, run := a.settingsPending, a.settingsPendingAction, a.settingsPendingRun
+	msg, label, run, kind := a.settingsPending, a.settingsPendingAction, a.settingsPendingRun, a.settingsPendingKind
 	a.settingsPending, a.settingsPendingAction, a.settingsPendingRun = "", "", nil
-	if label != "" && run != nil {
-		c.ToastAction(msg, label, run)
-		return
-	}
-	c.Toast(msg)
+	a.settingsPendingKind = toastInfo
+	showToast(c, msg, label, run, kind)
 }
