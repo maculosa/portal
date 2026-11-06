@@ -251,7 +251,10 @@ func TestAccountRemoveRef(t *testing.T) {
 	app, pid := accountsTestApp(t, store.Account{ID: store.NewID(), Name: "前台"})
 	tt := accountView(t, app)
 
-	if err := tt.Click("移除引用"); err != nil {
+	if err := tt.Click("更多账号操作"); err != nil {
+		t.Fatalf("打开账号操作菜单：%v", err)
+	}
+	if err := tt.ChooseMenuItem("移除引用"); err != nil {
 		t.Fatalf("点击移除引用：%v", err)
 	}
 	p, _ := app.store.ByID(pid)
@@ -277,11 +280,14 @@ func TestAccountRemoveRefConfirm(t *testing.T) {
 	app.confirm = func(string, string) bool { return confirmed }
 	tt := accountView(t, app)
 
-	if !tt.HasText("移除引用") {
-		t.Fatalf("带子目录时文案应带省略号：%q", tt.Texts())
+	if !tt.HasText("更多账号操作") {
+		t.Fatalf("详情动作行应提供 ⋯ 菜单：%q", tt.Texts())
 	}
 	// 取消确认：引用保留
-	if err := tt.Click("移除引用"); err != nil {
+	if err := tt.Click("更多账号操作"); err != nil {
+		t.Fatalf("打开账号操作菜单：%v", err)
+	}
+	if err := tt.ChooseMenuItem("移除引用"); err != nil {
 		t.Fatalf("点击移除引用：%v", err)
 	}
 	p, _ := app.store.ByID(pid)
@@ -290,7 +296,10 @@ func TestAccountRemoveRefConfirm(t *testing.T) {
 	}
 	// 确认后移除
 	confirmed = true
-	if err := tt.Click("移除引用"); err != nil {
+	if err := tt.Click("更多账号操作"); err != nil {
+		t.Fatalf("再次打开账号操作菜单：%v", err)
+	}
+	if err := tt.ChooseMenuItem("移除引用"); err != nil {
 		t.Fatalf("再次点击移除引用：%v", err)
 	}
 	if p, _ = app.store.ByID(pid); len(p.Accounts) != 0 {
@@ -357,7 +366,10 @@ func TestAccountRefMissing(t *testing.T) {
 	if !tt.HasText("这个引用指向的账号已不存在") {
 		t.Fatalf("详情应提示账号不存在：%q", tt.Texts())
 	}
-	if err := tt.Click("移除引用"); err != nil {
+	if err := tt.Click("更多失效引用操作"); err != nil {
+		t.Fatalf("打开失效引用菜单：%v", err)
+	}
+	if err := tt.ChooseMenuItem("移除引用"); err != nil {
 		t.Fatalf("点击移除引用：%v", err)
 	}
 	if p, _ = app.store.ByID(p.ID); len(p.Accounts) != 0 {
@@ -664,8 +676,12 @@ func TestAccountAddAndRemoveCredential(t *testing.T) {
 	}
 	tt.Type("ops")
 
-	// 移除第一条：草稿剩 ops，且保存按钮仍可点击
-	if err := tt.Click("移除凭据 1"); err != nil {
+	// 移除第一条：草稿剩 ops，且保存按钮仍可点击（移除前先确认）
+	app.confirm = func(string, string) bool { return true }
+	if err := tt.Click("更多凭据操作 1"); err != nil {
+		t.Fatalf("打开凭据 1 的菜单：%v", err)
+	}
+	if err := tt.ChooseMenuItem("移除凭据 1"); err != nil {
 		t.Fatalf("移除凭据 1：%v", err)
 	}
 	creds := app.accountStateOf(pid).edit.Credentials
@@ -756,7 +772,11 @@ func TestAccountRemovedCredentialCleansKeychain(t *testing.T) {
 	if err := tt.Click("编辑"); err != nil {
 		t.Fatalf("点击编辑：%v", err)
 	}
-	if err := tt.Click("移除凭据 2"); err != nil {
+	app.confirm = func(string, string) bool { return true }
+	if err := tt.Click("更多凭据操作 2"); err != nil {
+		t.Fatalf("打开凭据 2 的菜单：%v", err)
+	}
+	if err := tt.ChooseMenuItem("移除凭据 2"); err != nil {
 		t.Fatalf("移除凭据 2：%v", err)
 	}
 	if err := tt.Click("保存"); err != nil {

@@ -261,12 +261,17 @@ func (a *App) accountDetailPane(c *ui.Context, p *store.Project, s *accountState
 		acc, ref, ok := a.projectAccount(p, s.selected)
 		if !ok {
 			if ref, hasRef := projectAccountRef(p, s.selected); hasRef {
-				// 账号已被删除（手改文件等）：给出移除失效引用的入口。
+				// 账号已被删除（手改文件等）：给出移除失效引用的入口（收在行尾 ⋯ 里）。
 				ui.Text(c, "这个引用指向的账号已不存在").FontSize(13).TextColor(t.Danger)
 				ui.Text(c, "移除引用即可清掉这条失效条目，账号本身在「账号管理」里维护").FontSize(11).TextColor(t.TextMuted)
-				if ui.Button(c, "移除引用").Clicked() {
-					a.removeAccountRef(p.ID, ref.AccountID, "已移除的账号")
-				}
+				ui.Row(c).Children(func() {
+					overflowMenu(c, "更多失效引用操作", "更多失效引用操作", func(m *ui.Menu) {
+						if m.Item("移除引用").Chosen() {
+							a.removeAccountRef(p.ID, ref.AccountID, "已移除的账号")
+						}
+					})
+					ui.Spacer(c)
+				})
 				return
 			}
 			if len(p.Accounts) == 0 {
@@ -305,7 +310,8 @@ func projectAccountRef(p *store.Project, accountID string) (store.ProjectAccount
 }
 
 // projectAccountDetail 构建项目里的账号详情：名称、定义式清单（含本项目的子目录）、
-// 凭据清单与动作行；动作是「编辑」与「移除引用」，删除账号只在账号管理页。
+// 凭据清单与动作行；动作是「打开域名」「编辑」，移除引用收进行尾 ⋯，
+// 删除账号只在账号管理页。
 func (a *App) projectAccountDetail(c *ui.Context, p *store.Project, acc store.Account, ref store.ProjectAccount) {
 	ui.Column(c).Gap(10).Children(func() {
 		ui.Text(c, acc.Name).FontSize(15).Bold().SingleLine()
@@ -315,16 +321,19 @@ func (a *App) projectAccountDetail(c *ui.Context, p *store.Project, acc store.Ac
 			a.accountRefDirRow(c, p.ID, acc.ID)
 		})
 		a.accountCredentialsBlock(c, acc)
-		ui.Row(c).Gap(8).Children(func() {
+		ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
 			if ui.Button(c, "打开域名").Disabled(strings.TrimSpace(acc.URL) == "").Clicked() {
 				a.openIn(core.KindURL, normalizeAddr(acc.URL))
 			}
 			if ui.Button(c, a.withKey(actAccountEdit, "编辑")).Label("编辑").Clicked() {
 				a.beginEditAccount(p.ID, acc.ID)
 			}
-			if ui.Button(c, "移除引用").Label("移除引用").Clicked() {
-				a.askRemoveAccountRef(p.ID, acc, ref)
-			}
+			ui.Spacer(c)
+			overflowMenu(c, "更多账号操作", "更多账号操作", func(m *ui.Menu) {
+				if m.Item("移除引用").Chosen() {
+					a.askRemoveAccountRef(p.ID, acc, ref)
+				}
+			})
 		})
 	})
 }
@@ -507,11 +516,11 @@ func (a *App) accountFormFields(c *ui.Context, d *accountDraft, editing bool) {
 	)
 }
 
-// accountCredentialsEditor 构建「凭据」编辑器：每条凭据两行——「账号 + 密码 + 移除」
+// accountCredentialsEditor 构建「凭据」编辑器：每条凭据两行——「账号 + 密码 + ⋯」
 // 与「备注」；底部是「＋ 添加凭据」。移除只改草稿，「保存」后生效。
 func (a *App) accountCredentialsEditor(c *ui.Context, d *accountDraft, editing bool) {
-	remove := -1
 	multi := len(d.Credentials) > 1 // 多条凭据时显示序号，区分「备注行」与下一条的「账号行」
+	remove := -1
 	ui.Column(c).Gap(6).Children(func() {
 		for i := range d.Credentials {
 			cred := &d.Credentials[i]
@@ -529,9 +538,11 @@ func (a *App) accountCredentialsEditor(c *ui.Context, d *accountDraft, editing b
 						ref = store.Credential{ID: cred.ID, SecretRef: cred.SecretRef}.SecretRefName()
 					}
 					a.passwordRow(c, &cred.Password, ref, accountCredentialWhat(d.Name, cred.Account, index))
-					if ui.Button(c, "移除").Label(fmt.Sprintf("移除凭据 %d", index+1)).Clicked() {
-						remove = index
-					}
+					overflowMenu(c, fmt.Sprintf("更多凭据操作 %d", index+1), "更多凭据操作", func(m *ui.Menu) {
+						if m.Item(fmt.Sprintf("移除凭据 %d", index+1)).Chosen() {
+							remove = index // 遍历结束后再确认与删除，避免遍历中途改切片
+						}
+					})
 				})
 				ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
 					ui.TextInput(c, &cred.Notes).Placeholder("备注，如「仅后台使用」，可空").
@@ -539,15 +550,29 @@ func (a *App) accountCredentialsEditor(c *ui.Context, d *accountDraft, editing b
 				})
 			})
 		}
-		if remove >= 0 {
-			d.Credentials = slices.Delete(d.Credentials, remove, remove+1)
-			a.notify("已从表单移除，保存后生效")
-		}
 		ui.Row(c).Children(func() {
 			if ui.Button(c, "＋ 添加凭据").Clicked() {
 				d.Credentials = append(d.Credentials, credentialDraft{ID: store.NewID()})
 			}
 		})
+	})
+	if remove >= 0 {
+		a.askRemoveCredential(d, remove)
+	}
+}
+
+// askRemoveCredential 从表单移除一条凭据前二次确认；保存后才真正生效。
+//
+// 参数：
+//   - d：当前账号草稿；
+//   - index：要移除的凭据下标。
+func (a *App) askRemoveCredential(d *accountDraft, index int) {
+	a.askConfirm("移除凭据", fmt.Sprintf("确定从表单移除凭据 %d 吗？保存后生效。", index+1), "移除", func() {
+		if index < 0 || index >= len(d.Credentials) {
+			return
+		}
+		d.Credentials = slices.Delete(d.Credentials, index, index+1)
+		a.notify("已从表单移除，保存后生效")
 	})
 }
 

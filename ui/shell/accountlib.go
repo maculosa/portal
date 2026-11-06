@@ -47,11 +47,29 @@ func (a *App) accountLibPage(c *ui.Context, r *ui.Route, id string) {
 		a.accountLib.draft = nil // 切到别的账号：丢弃过期草稿
 	}
 	ui.Scroll(c).Grow(1).Padding(20, 28, 24).Gap(16).Children(func() {
+		a.accountLibHeader(c, *acc)
 		if a.accountLib.draft != nil {
 			a.accountLibForm(c, true, id)
 			return
 		}
 		a.accountLibDetail(c, *acc)
+	})
+}
+
+// accountLibHeader 构建账号模块的标题行：账号名与 ⋯ 溢出菜单。
+// 删除账号是该模块唯一的破坏性动作，固定放在 ⋯ 里的最后一段。
+//
+// 参数：
+//   - c：当前帧上下文；
+//   - acc：当前账号。
+func (a *App) accountLibHeader(c *ui.Context, acc store.Account) {
+	ui.Row(c).FillWidth().AlignItems(ui.Center).Children(func() {
+		ui.Text(c, acc.Name).FontSize(20).Bold().SingleLine().Grow(1)
+		overflowMenu(c, "更多账号操作", "更多账号操作", func(m *ui.Menu) {
+			if m.Item("删除账号").Chosen() {
+				a.askDeleteLibAccount(acc.ID)
+			}
+		})
 	})
 }
 
@@ -232,11 +250,10 @@ func (a *App) toggleAccountPin(id string) {
 	}
 }
 
-// accountLibDetail 构建账号详情：名称、定义式清单、关联项目、凭据清单与动作行。
+// accountLibDetail 构建账号详情：定义式清单、关联项目、凭据清单与动作行。
+// 账号名与删除入口在页头（见 accountLibHeader），这里不再重复。
 func (a *App) accountLibDetail(c *ui.Context, acc store.Account) {
-	t := c.Theme()
 	ui.Column(c).Gap(10).Children(func() {
-		ui.Text(c, acc.Name).FontSize(15).Bold().SingleLine()
 		ui.Column(c).Gap(6).Children(func() {
 			accountField(c, "域名", acc.URL, "未填域名")
 			a.accountServerRow(c, acc)
@@ -249,9 +266,6 @@ func (a *App) accountLibDetail(c *ui.Context, acc store.Account) {
 			}
 			if ui.Button(c, a.withKey(actAccountEdit, "编辑")).Label("编辑").Clicked() {
 				a.beginEditLibAccount(acc.ID)
-			}
-			if ui.Button(c, "删除账号").TextColor(t.Danger).Clicked() {
-				a.askDeleteLibAccount(acc.ID)
 			}
 		})
 	})
@@ -286,9 +300,12 @@ func (a *App) accountRefsBlock(c *ui.Context, acc store.Account) {
 				if input.Changed() {
 					a.persist()
 				}
-				if ui.Button(c, "移除引用").Label("移除关联 " + v.project.Name).Clicked() {
-					a.askRemoveAccountRef(v.project.ID, acc, v.ref)
-				}
+				ui.Spacer(c)
+				overflowMenu(c, "更多关联操作 "+v.project.Name, "更多关联操作", func(m *ui.Menu) {
+					if m.Item("移除关联").Chosen() {
+						a.askRemoveAccountRef(v.project.ID, acc, v.ref)
+					}
+				})
 			})
 		}
 		// 按钮包在 Row 里：Column 的按钮会被拉成整宽，这里保持自然宽度、左对齐。
@@ -351,9 +368,9 @@ func (a *App) projectsWithoutRef(accountID string) []store.Project {
 	return out
 }
 
-// accountLibForm 构建全局页的编辑/新建表单：共用字段 + 保存 / 删除 / 取消。
+// accountLibForm 构建全局页的编辑/新建表单：共用字段 + 保存 / 取消。
+// 删除账号收进页头 ⋯，编辑态不再出现删除，避免同一动作在两处。
 func (a *App) accountLibForm(c *ui.Context, editing bool, id string) {
-	t := c.Theme()
 	draft := a.accountLib.draft
 	if draft == nil {
 		return
@@ -367,14 +384,11 @@ func (a *App) accountLibForm(c *ui.Context, editing bool, id string) {
 		ui.Divider(c)
 		a.accountFormFields(c, draft, editing)
 		ui.Row(c).Gap(8).Children(func() {
-			// 动作行加固定 Key：条件按钮（删除）与邻帧布局变化不应让点击身份漂移。
-			// 与项目页签一致：只有存在未保存改动时才出现「保存」，取消与删除始终可点。
+			// 动作行加固定 Key：条件按钮（保存）与邻帧布局变化不应让点击身份漂移。
+			// 与项目页签一致：只有存在未保存改动时才出现「保存」，取消始终可点。
 			if a.accountDraftDirty(draft) &&
 				ui.PrimaryButton(c, a.withKey(actAccountSave, "保存")).Label("保存").Key("lib-save").Clicked() {
 				a.saveLibAccount(id)
-			}
-			if editing && ui.Button(c, "删除账号").Key("lib-delete").TextColor(t.Danger).Clicked() {
-				a.askDeleteLibAccount(draft.ID)
 			}
 			if ui.Button(c, "取消 Esc").Label("取消").Key("lib-cancel").Clicked() {
 				a.cancelLibEdit(id)
