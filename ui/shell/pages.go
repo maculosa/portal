@@ -233,13 +233,7 @@ func (a *App) pageHeader(c *ui.Context, p *store.Project, tab string) {
 //   - c：当前帧上下文；
 //   - p：当前项目。
 func (a *App) pageActions(c *ui.Context, p *store.Project) {
-	t := c.Theme()
-	more := ui.ButtonBase(c).Label("更多项目操作").Tooltip("更多项目操作").
-		Padding(spaceXS, spaceSM).Radius(radiusMD)
-	more.Children(func() {
-		ui.Text(c, "⋯").FontSize(fontTitle).TextColor(t.TextMuted)
-	})
-	more.Menu(func(m *ui.Menu) {
+	overflowMenu(c, "更多项目操作", "更多项目操作", func(m *ui.Menu) {
 		if m.Item("复制项目路径").Chosen() {
 			c.WriteClipboard(p.Path)
 			a.notify("路径已复制到剪贴板")
@@ -251,7 +245,30 @@ func (a *App) pageActions(c *ui.Context, p *store.Project) {
 				a.openIn(action.kind, p.Path)
 			}
 		}
+		// 破坏性动作固定放在最后一段：平台菜单没有颜色，只用分隔线区隔。
+		m.Separator()
+		if m.Item("从清单中移除").Chosen() {
+			a.askRemove(p)
+		}
 	})
+}
+
+// overflowMenu 构建一处统一的「⋯」溢出菜单按钮：外观与项目页头的 ⋯ 一致，
+// 条目由 build 填入（危险动作放在最后，并用 Separator 与普通条目隔开）。
+//
+// 参数：
+//   - c：当前帧上下文；
+//   - label：无障碍名（菜单按钮必须有可朗读的名字，测试也按它定位）；
+//   - tooltip：悬浮提示；
+//   - build：向菜单里添加条目。
+func overflowMenu(c *ui.Context, label, tooltip string, build func(m *ui.Menu)) {
+	t := c.Theme()
+	more := ui.ButtonBase(c).Label(label).Tooltip(tooltip).
+		Padding(spaceXS, spaceSM).Radius(radiusMD)
+	more.Children(func() {
+		ui.Text(c, "⋯").FontSize(fontTitle).TextColor(t.TextMuted)
+	})
+	more.Menu(build)
 }
 
 // welcome 构建欢迎页：空库时展示引导介绍与功能卡片，已有项目时提示从左侧选择。

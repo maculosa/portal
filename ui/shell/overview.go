@@ -25,8 +25,9 @@ var openActions = []struct {
 	{core.KindEditor, "用编辑器打开"},
 }
 
-// overview 构建项目概览页：状态摘要、项目信息与备注两栏、底部移除入口。
-// 项目名与页签已上移到 pageHeader，这里不再重复标题，避免同一名字在一屏出现两次。
+// overview 构建项目概览页：状态摘要、项目信息与备注两栏。
+// 项目名与页签已上移到 pageHeader，这里不再重复标题，避免同一名字在一屏出现两次；
+// 「从清单中移除」收进页头的 ⋯ 菜单，页底不再常驻破坏性按钮。
 func (a *App) overview(c *ui.Context, p *store.Project) {
 	if _, found, probing := a.probeState(p.ID); !found && !probing {
 		a.startProbe(p.ID) // 首次进入该项目时自动探测
@@ -43,7 +44,6 @@ func (a *App) overview(c *ui.Context, p *store.Project) {
 			ui.Column(c).Grow(1).MinWidth(0).Children(func() { a.projectInfoCard(c, p) })
 			ui.Column(c).Grow(1).MinWidth(0).Children(func() { a.notesCard(c, p) })
 		})
-		a.removeAction(c, p)
 	})
 }
 
@@ -117,30 +117,14 @@ func formatDay(t time.Time) string {
 	return t.Format("2006-01-02")
 }
 
-// removeAction 构建页面底部的「从清单中移除」入口，移除前二次确认。
-func (a *App) removeAction(c *ui.Context, p *store.Project) {
-	t := c.Theme()
-	ui.Divider(c)
-	ui.Row(c).Gap(12).AlignItems(ui.Center).Children(func() {
-		ui.Column(c).Shrink(1).Children(func() {
-			ui.Text(c, "从 Portal 的清单移除，不会删除磁盘上的文件").FontSize(11).TextColor(t.TextMuted)
-		})
-		ui.Spacer(c)
-		if ui.Button(c, "从清单中移除").TextColor(t.Danger).Clicked() {
-			a.askRemove(p)
-		}
-	})
-}
-
-// missingBanner 构建路径失效的警示条，并提供从清单中移除的入口。
+// missingBanner 构建路径失效的警示条：只交代原因与移除入口在页头 ⋯ 里，
+// 不再在横幅内重复放按钮（同一动作不在两处出现）。
 func (a *App) missingBanner(c *ui.Context, p *store.Project) {
 	t := c.Theme()
 	glassTile(ui.Row(c).Gap(12).AlignItems(ui.Center).Padding(10), t, glassCardRadius).
 		Border(1, t.Danger).Children(func() {
-		ui.Text(c, "目录不存在，可能已被移动或删除").TextColor(t.Danger).Grow(1)
-		if ui.Button(c, "从清单中移除").TextColor(t.Danger).Clicked() {
-			a.askRemove(p)
-		}
+		ui.Text(c, "目录不存在，可能已被移动或删除；可在右上角 ⋯ 里从清单中移除").
+			TextColor(t.Danger).Grow(1)
 	})
 }
 
