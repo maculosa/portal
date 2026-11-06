@@ -19,10 +19,12 @@ const settingsNavWidth = 190
 
 // settingsSub 是分类里的一个小节：可选的小标题 + 说明 + 控件。
 // 单小节的分类（个人偏好、资产归属）不给小标题，避免与分类名重复。
+// action 挂在小标题右侧，承载该小节里常驻会碍事的破坏性动作（如删除密码库）。
 type settingsSub struct {
-	title string            // 小节标题；空则不占一行
-	hint  string            // 小节说明
-	body  func(*ui.Context) // 小节的控件
+	title  string            // 小节标题；空则不占一行
+	hint   string            // 小节说明
+	body   func(*ui.Context) // 小节的控件
+	action func(*ui.Context) // 小标题右侧的动作（可选）
 }
 
 // settingsSection 是设置窗口里的一个分类：左侧列表项 + 右侧内容（若干小节）。
@@ -59,7 +61,7 @@ func (a *App) settingsSections() []settingsSection {
 				{title: "状态", body: a.vaultStatusBody},
 				{title: "主密码", body: a.vaultMasterBody},
 				{title: "闲置自动锁定", body: a.vaultAutoLockBody},
-				{title: "危险动作", body: a.vaultDangerBody},
+				{title: "危险动作", body: a.vaultDangerBody, action: a.vaultDangerAction},
 			},
 		},
 		{
@@ -77,7 +79,8 @@ func (a *App) settingsSections() []settingsSection {
 					hint: "账号填坚果云注册邮箱；密码填在坚果云" +
 						"「账户信息 → 安全选项 → 第三方应用管理」里生成的应用密码（不是登录密码）。" +
 						"备份由元数据与加密密码库两个文件组成，云端无法读取密码。",
-					body: a.nutstoreSettingBody,
+					body:   a.nutstoreSettingBody,
+					action: a.nutstorePasswordAction,
 				},
 			},
 		},
@@ -209,7 +212,13 @@ func (a *App) settingsSectionBody(c *ui.Context) {
 		for _, sub := range sec.subs {
 			ui.Column(c).Gap(12).Children(func() {
 				if sub.title != "" {
-					ui.Text(c, sub.title).FontSize(13).Bold()
+					ui.Row(c).AlignItems(ui.Center).Children(func() {
+						ui.Text(c, sub.title).FontSize(13).Bold()
+						ui.Spacer(c)
+						if sub.action != nil {
+							sub.action(c)
+						}
+					})
 				}
 				if sub.hint != "" {
 					ui.Text(c, sub.hint).FontSize(12).TextColor(t.TextMuted)
@@ -355,7 +364,22 @@ func (a *App) nutstoreSettingRows(c *ui.Context) {
 	a.backupListRows(c)
 }
 
-// nutstorePasswordRow 构建应用密码的输入框与保存 / 复制 / 清除三个动作。
+// nutstorePasswordAction 构建「坚果云备份」小节标题右侧的 ⋯：清除应用密码收在这里，
+// 没有已保存的密码时不出现按钮（清除前仍会二次确认）。
+func (a *App) nutstorePasswordAction(c *ui.Context) {
+	if !a.secrets.Available() || !a.hasNutstorePassword() {
+		return
+	}
+	overflowMenu(c, "更多坚果云操作", "更多坚果云操作", func(m *ui.Menu) {
+		if m.Item("清除坚果云应用密码").Chosen() {
+			a.askConfirm("清除密码", "确定清除坚果云应用密码吗？清除后需重新保存才能恢复。", "清除", func() {
+				a.clearNutstorePassword()
+			})
+		}
+	})
+}
+
+// nutstorePasswordRow 构建应用密码的输入框与保存 / 复制两个动作（清除收在小节标题的 ⋯ 里）。
 // 与服务器密码同一套语义（草稿只在内存，点「保存密码」才进钥匙串），
 // 但提示留在设置窗口里；label 由外层的栅格字段提供。
 func (a *App) nutstorePasswordRow(c *ui.Context) {
@@ -373,12 +397,6 @@ func (a *App) nutstorePasswordRow(c *ui.Context) {
 			if ui.Button(c, "复制密码").Label("复制坚果云应用密码").
 				Disabled(!available || !has).Clicked() {
 				a.copyNutstorePassword(c)
-			}
-			if ui.Button(c, "清除密码").Label("清除坚果云应用密码").
-				Disabled(!available || !has).Clicked() {
-				a.askConfirm("清除密码", "确定清除坚果云应用密码吗？清除后需重新保存才能恢复。", "清除", func() {
-					a.clearNutstorePassword()
-				})
 			}
 		})
 		if !available {

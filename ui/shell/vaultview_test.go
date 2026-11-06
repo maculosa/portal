@@ -105,7 +105,7 @@ func TestVaultSettingsCategory(t *testing.T) {
 
 	for _, want := range []string{
 		"密码库尚未创建", "主密码", "确认密码", "创建密码库",
-		"闲置自动锁定", "5 分钟", "危险动作", "创建密码库后才可在此删除",
+		"闲置自动锁定", "5 分钟", "危险动作", "创建密码库后，删除入口会出现在小节标题右侧的 ⋯ 里。",
 	} {
 		if !tt.HasText(want) {
 			t.Errorf("未创建时应有 %q：%q", want, tt.Texts())
@@ -114,7 +114,7 @@ func TestVaultSettingsCategory(t *testing.T) {
 	if tt.HasText("密码库已锁定") || tt.HasText("密码库已解锁") {
 		t.Errorf("未创建时不应显示已锁定 / 已解锁：%q", tt.Texts())
 	}
-	if _, ok := tt.Find("删除密码库"); ok {
+	if _, ok := tt.Find("更多密码库操作"); ok {
 		t.Errorf("未创建时不应有删除按钮：%q", tt.Texts())
 	}
 }
@@ -191,7 +191,7 @@ func TestVaultSettingsStates(t *testing.T) {
 		if !tt.HasText("请从「备份与导出」恢复") {
 			t.Errorf("损坏态应引导恢复：%q", tt.Texts())
 		}
-		if _, ok := tt.Find("删除密码库"); !ok {
+		if _, ok := tt.Find("更多密码库操作"); !ok {
 			t.Errorf("损坏态应提供删除入口：%q", tt.Texts())
 		}
 		if tt.HasText("密码库主密码") || tt.HasText("创建密码库") {
@@ -672,7 +672,10 @@ func TestVaultDeleteBroken(t *testing.T) {
 		},
 	})
 
-	if err := tt.Click("删除密码库"); err != nil {
+	if err := tt.Click("更多密码库操作"); err != nil {
+		t.Fatalf("打开密码库操作菜单：%v", err)
+	}
+	if err := tt.ChooseMenuItem("删除密码库"); err != nil {
 		t.Fatalf("点击删除密码库：%v", err)
 	}
 	if _, err := os.Stat(path); err != nil {
@@ -683,7 +686,10 @@ func TestVaultDeleteBroken(t *testing.T) {
 		t.Errorf("确认框文案不完整：%v", prompts)
 	}
 
-	if err := tt.Click("删除密码库"); err != nil {
+	if err := tt.Click("更多密码库操作"); err != nil {
+		t.Fatalf("再次打开密码库操作菜单：%v", err)
+	}
+	if err := tt.ChooseMenuItem("删除密码库"); err != nil {
 		t.Fatalf("再次点击删除密码库：%v", err)
 	}
 	if _, err := os.Stat(path); !errors.Is(err, os.ErrNotExist) {

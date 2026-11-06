@@ -450,21 +450,29 @@ func (a *App) saveVaultAutoLock(value string) {
 	a.notifyInSettings(fmt.Sprintf("闲置超过 %d 分钟后将自动锁定密码库", minutes))
 }
 
-// vaultDangerBody 构建「危险动作」小节：删除密码库。
+// vaultDangerAction 构建「危险动作」小节标题右侧的 ⋯：删除密码库收在这里，
+// 没有密码库时不出现按钮。
+func (a *App) vaultDangerAction(c *ui.Context) {
+	if a.vault == nil && a.vaultBroken == nil {
+		return
+	}
+	overflowMenu(c, "更多密码库操作", "更多密码库操作", func(m *ui.Menu) {
+		if m.Item("删除密码库").Chosen() {
+			a.askDeleteVault()
+		}
+	})
+}
+
+// vaultDangerBody 构建「危险动作」小节的说明：删除密码库的入口在小节标题右侧的 ⋯ 里。
 func (a *App) vaultDangerBody(c *ui.Context) {
 	t := c.Theme()
 	if a.vault == nil && a.vaultBroken == nil {
-		ui.Text(c, "创建密码库后才可在此删除。").FontSize(12).TextColor(t.TextMuted)
+		ui.Text(c, "创建密码库后，删除入口会出现在小节标题右侧的 ⋯ 里。").
+			FontSize(12).TextColor(t.TextMuted)
 		return
 	}
-	ui.Text(c, "删除后所有密码将永久丢失；项目、服务器等元数据保留。").
+	ui.Text(c, "删除后所有密码将永久丢失；项目、服务器等元数据保留。删除入口在小节标题右侧的 ⋯ 里。").
 		FontSize(12).TextColor(t.TextMuted)
-	ui.Row(c).Children(func() {
-		if ui.Button(c, "删除密码库").TextColor(t.Danger).Clicked() {
-			a.askDeleteVault()
-		}
-		ui.Spacer(c)
-	})
 }
 
 // askDeleteVault 删除密码库前二次确认（默认按钮落在「取消」）。
