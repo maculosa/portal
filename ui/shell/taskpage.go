@@ -89,7 +89,14 @@ func (a *App) taskRow(c *ui.Context, task store.Task, run *execRun) {
 			ui.Text(c, marker).FontSize(12).TextColor(color).Width(14)
 			ui.Text(c, task.Name).SingleLine().Grow(1)
 		})
-		if meta := listStatusText(run); meta != "" {
+		meta := listStatusText(run)
+		if sched := scheduleSummary(task); sched != "" {
+			if meta != "" {
+				meta += " · "
+			}
+			meta += sched
+		}
+		if meta != "" {
 			ui.Text(c, meta).FontSize(11).TextColor(t.TextMuted).SingleLine()
 		}
 	})
@@ -226,6 +233,24 @@ func (a *App) taskEditForm(c *ui.Context, p *store.Project, s *tasksState) {
 			})
 			ui.Field(c, "工作目录", func() {
 				ui.TextInput(c, &draft.Dir).Placeholder("相对项目根，留空为项目根").Width(360)
+			})
+			ui.Field(c, "定时运行", func() {
+				ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
+					label := scheduleModeLabel(draft.ScheduleMode)
+					if ui.Select(c, &label, taskScheduleOptions).Width(150).Changed() {
+						draft.ScheduleMode = scheduleModeValue(label)
+						if draft.ScheduleMode == store.ScheduleInterval && strings.TrimSpace(s.everyDraft) == "" {
+							s.everyDraft = "30"
+						}
+					}
+					switch draft.ScheduleMode {
+					case store.ScheduleInterval:
+						ui.TextInput(c, &s.everyDraft).Placeholder("分钟，如 30").Width(130)
+					case store.ScheduleDaily:
+						ui.TextInput(c, &draft.ScheduleDailyAt).Placeholder("HH:MM，如 09:30").Width(130)
+					}
+				})
+				ui.Text(c, "仅应用运行期间生效，任务正在运行时会跳过本次").FontSize(12).TextColor(c.Theme().TextMuted)
 			})
 			ui.Field(c, "环境变量", func() {
 				ui.TextArea(c, &s.envDraft).Placeholder("每行一条 KEY=VALUE").Font("monospace").Width(420).Height(90)

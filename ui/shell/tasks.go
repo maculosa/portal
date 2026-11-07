@@ -3,6 +3,7 @@ package shell
 import (
 	"fmt"
 	"path/filepath"
+	"strconv"
 	"strings"
 
 	"github.com/egoist/mygo/ui"
@@ -23,6 +24,7 @@ type tasksState struct {
 	selected   string              // 当前查看的任务
 	edit       *store.Task         // 编辑草稿；nil 表示不在编辑态
 	envDraft   string              // 环境变量输入框草稿（每行一条 KEY=VALUE）
+	everyDraft string              // 定时间隔（分钟）输入框草稿
 	sugg       []core.Suggestion   // 探测到的建议
 	suggErr    string              // 建议探测的失败说明（文件损坏等）
 	suggLoaded bool                // 建议是否已探测过
@@ -222,6 +224,7 @@ func (a *App) beginCreateTask(projectID string) {
 	s := a.taskStateOf(projectID)
 	s.edit = &store.Task{ID: store.NewID()}
 	s.envDraft = ""
+	s.everyDraft = ""
 }
 
 // beginEditTask 进入已有任务的编辑态。
@@ -237,6 +240,10 @@ func (a *App) beginEditTask(projectID, taskID string) {
 	s := a.taskStateOf(projectID)
 	s.edit = &task // 副本：取消即丢弃
 	s.envDraft = strings.Join(task.Env, "\n")
+	s.everyDraft = ""
+	if task.ScheduleEvery > 0 {
+		s.everyDraft = strconv.Itoa(task.ScheduleEvery)
+	}
 }
 
 // cancelTaskEdit 退出编辑态，丢弃草稿。
@@ -262,6 +269,9 @@ func (a *App) saveTask(projectID string) {
 	}
 	if draft.Name == "" {
 		draft.Name = draft.Command
+	}
+	if !a.normalizeTaskSchedule(&draft, s.everyDraft) {
+		return
 	}
 
 	saved := a.store.Update(projectID, func(p *store.Project) {

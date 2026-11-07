@@ -201,7 +201,21 @@ type Task struct {
 	Dir string `json:"dir,omitempty"`
 	// Env 是追加在系统环境之后的环境变量，每项形如 KEY=VALUE。
 	Env []string `json:"env,omitempty"`
+	// ScheduleMode 是定时运行方式：空表示不定时，可选 "interval" 与 "daily"。
+	ScheduleMode string `json:"scheduleMode,omitempty"`
+	// ScheduleEvery 是 interval 模式的间隔分钟数（1–10080）。
+	ScheduleEvery int `json:"scheduleEvery,omitempty"`
+	// ScheduleDailyAt 是 daily 模式的运行时刻，形如 "09:30"。
+	ScheduleDailyAt string `json:"scheduleDailyAt,omitempty"`
 }
+
+// 任务定时运行方式（Task.ScheduleMode 的取值）。
+const (
+	// ScheduleInterval 表示按固定间隔运行，间隔见 Task.ScheduleEvery。
+	ScheduleInterval = "interval"
+	// ScheduleDaily 表示每天固定时刻运行，时刻见 Task.ScheduleDailyAt。
+	ScheduleDaily = "daily"
+)
 
 // Settings 是应用级设置。
 type Settings struct {

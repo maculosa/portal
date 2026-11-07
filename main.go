@@ -54,6 +54,8 @@ func main() {
 		app.StartAutoBackup()
 		// 密码库闲置自动锁定的检查循环（未创建密码库时每次检查都会跳过）。
 		app.StartVaultAutoLock()
+		// 任务定时运行的检查循环（未配置定时计划的任务每次检查都会跳过）。
+		app.StartTaskScheduler()
 		// 把 Finder 里的文件夹拖进窗口即添加为项目。
 		win.OnFileDrop(app.OnFileDrop)
 		mygo.App.SetMenu(app.Menu())

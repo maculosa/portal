@@ -79,9 +79,10 @@ type App struct {
 	settingsWin *mygo.Window // 设置窗口引用；nil 表示未打开（关闭后清空）
 	onboardWin  *mygo.Window // 首次使用引导窗口引用；nil 表示未打开或已完成
 
-	openSettings windowOpener // 打开设置窗口：生产创建真实窗口，测试注入替换
-	updateCheck  func()       // 「检查更新」入口：main 传入 mygo 内置更新；nil 表示未接入
-	notifySystem notifyFunc   // 系统通知：生产用 osascript，测试注入记录器
+	openSettings windowOpener  // 打开设置窗口：生产创建真实窗口，测试注入替换
+	updateCheck  func()        // 「检查更新」入口：main 传入 mygo 内置更新；nil 表示未接入
+	notifySystem notifyFunc    // 系统通知：生产用 osascript，测试注入记录器
+	sched        taskScheduler // 任务定时运行：检查循环与每任务上次运行基准
 
 	palette            paletteState // 命令面板（⌘K）的会话状态
 	sidebarSearchFocus bool         // 下一帧把焦点交给侧栏过滤框（⌘F）
@@ -335,11 +336,12 @@ func (a *App) Flush() {
 	a.stopVaultAutoLock() // 先停闲置检查，避免退出过程中再锁一次
 	a.lockVault("")       // 锁定密码库并清掉本次复制的剪贴板内容
 	a.flushNotes()
-	a.stopAllTasks()       // 不留残留的 dev server
-	a.stopAllRemotes()     // 不留残留的 ssh 连接
-	a.stopAllDeploys()     // 中断进行中的部署
-	a.stopAutoBackupLoop() // 停掉自动备份的检查循环
-	a.flushDocsNow()       // 未保存的文档草稿在退出前落盘
+	a.stopAllTasks()          // 不留残留的 dev server
+	a.stopTaskSchedulerLoop() // 先停定时检查，避免退出过程中再拉起任务
+	a.stopAllRemotes()        // 不留残留的 ssh 连接
+	a.stopAllDeploys()        // 中断进行中的部署
+	a.stopAutoBackupLoop()    // 停掉自动备份的检查循环
+	a.flushDocsNow()          // 未保存的文档草稿在退出前落盘
 	a.store.SetGitBranchWidth(a.gitPaneW)
 	a.store.SetTaskPaneWidth(a.taskPaneW)
 	a.store.SetDocPaneWidth(a.docPaneW)
