@@ -1,4 +1,8 @@
 /build/
+/bin/
+/release/
 /.mygo/
 mygo_windows_*.syso
+coverage.out
+coverage.html
 .DS_Store
