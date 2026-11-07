@@ -82,6 +82,20 @@ func (a *App) taskListPane(c *ui.Context, p *store.Project, s *tasksState) {
 			})
 		}
 		a.taskList(c, p, s)
+		if !s.batchMode && len(p.Tasks) > 1 {
+			if task, ok := taskByID(p, s.selected); ok {
+				hasPrev, hasNext := taskGroupNeighbors(p.Tasks, task.ID)
+				ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
+					if ui.Button(c, "上移").Label("上移").Disabled(!hasPrev).Clicked() {
+						a.moveTask(p.ID, task.ID, -1)
+					}
+					if ui.Button(c, "下移").Label("下移").Disabled(!hasNext).Clicked() {
+						a.moveTask(p.ID, task.ID, 1)
+					}
+					ui.Text(c, "调整组内顺序").FontSize(11).TextColor(t.TextMuted).SingleLine()
+				})
+			}
+		}
 		ui.Row(c).Children(func() {
 			if ui.Button(c, a.withKey(actTaskNew, "＋ 新建任务")).Label("＋ 新建任务").Clicked() {
 				a.beginCreateTask(p.ID)
@@ -93,18 +107,39 @@ func (a *App) taskListPane(c *ui.Context, p *store.Project, s *tasksState) {
 	})
 }
 
-// taskList 构建任务列表：状态标记 + 任务名，点选查看，双击即运行。
+// taskList 构建任务列表：按分组分段显示（标题行可折叠），任务行是状态标记 + 任务名，
+// 点选查看，双击即运行。
 func (a *App) taskList(c *ui.Context, p *store.Project, s *tasksState) {
 	t := c.Theme()
-	s.listRow = taskRowIndex(p.Tasks, s.selected)
+	entries := taskGroupEntries(p.Tasks, s.collapsed)
+	s.listRow = taskEntryIndex(entries, s.selected)
 	s.list.Selected = &s.listRow
-	s.list.Key = func(i int) any { return p.Tasks[i].ID }
-	s.list.Label = func(i int) string { return p.Tasks[i].Name }
+	s.list.Header = func(i int) bool { return entries[i].header }
+	s.list.Key = func(i int) any {
+		if entries[i].header {
+			return "group:" + entries[i].group
+		}
+		return entries[i].taskID
+	}
+	s.list.Label = func(i int) string {
+		if entries[i].header {
+			return entries[i].title
+		}
+		return entries[i].taskName
+	}
 
 	var list *ui.Element
 	withNeutralSelection(c, func() {
-		list = ui.List(c, &s.list, len(p.Tasks), func(i int) {
-			a.taskRow(c, p.Tasks[i], s.runs[p.Tasks[i].ID], s)
+		list = ui.List(c, &s.list, len(entries), func(i int) {
+			if entries[i].header {
+				taskGroupHeader(c, s, entries[i])
+				return
+			}
+			task, ok := taskByID(p, entries[i].taskID)
+			if !ok {
+				return
+			}
+			a.taskRow(c, task, s.runs[task.ID], s)
 		})
 	})
 	list.Grow(1).Label("任务列表")
@@ -113,14 +148,37 @@ func (a *App) taskList(c *ui.Context, p *store.Project, s *tasksState) {
 			ui.Text(c, "还没有任务，点「＋ 新建任务」添加").FontSize(12).TextColor(t.TextMuted).Padding(10)
 		}
 	})
-	if list.Changed() && s.listRow >= 0 && s.listRow < len(p.Tasks) {
-		s.selected = p.Tasks[s.listRow].ID
+	if list.Changed() && s.listRow >= 0 && s.listRow < len(entries) && !entries[s.listRow].header {
+		s.selected = entries[s.listRow].taskID
 		if s.batchMode {
 			s.toggleBatchSel(s.selected) // 勾选模式下点行即勾选，当前查看项同步跟随
 		}
 	}
-	if list.Submitted() && !s.batchMode && s.listRow >= 0 && s.listRow < len(p.Tasks) {
-		a.startTask(p.ID, p.Tasks[s.listRow].ID)
+	if list.Submitted() && !s.batchMode && s.listRow >= 0 && s.listRow < len(entries) &&
+		!entries[s.listRow].header {
+		a.startTask(p.ID, entries[s.listRow].taskID)
+	}
+}
+
+// taskGroupHeader 构建任务列表的分组标题行：折叠箭头、分组名与任务数，
+// 点击切换折叠状态（状态只存在内存里，不写入 portal.json）。
+func taskGroupHeader(c *ui.Context, s *tasksState, entry taskListEntry) {
+	t := c.Theme()
+	arrow := "▼"
+	if s.collapsed[entry.group] {
+		arrow = "▶"
+	}
+	item := ui.ButtonBase(c).FillWidth().Justify(ui.Start).AlignItems(ui.Center).
+		Padding(4, 8).Label("折叠或展开" + entry.title)
+	glassBar(item, t)
+	item.Children(func() {
+		ui.Row(c).Gap(6).AlignItems(ui.Center).Children(func() {
+			ui.Text(c, arrow+" "+entry.title).FontSize(11).TextColor(t.TextMuted).Grow(1)
+			ui.Text(c, fmt.Sprintf("%d", entry.count)).FontSize(11).TextColor(t.TextMuted)
+		})
+	})
+	if item.Clicked() {
+		s.toggleGroup(entry.group)
 	}
 }
 
@@ -278,6 +336,11 @@ func (a *App) taskEditForm(c *ui.Context, p *store.Project, s *tasksState) {
 		ui.Form(c, func() {
 			ui.Field(c, "名称", func() {
 				ui.TextInput(c, &draft.Name).Placeholder("留空时用命令作为名称").Width(360)
+			})
+			ui.Field(c, "分组", func() {
+				ui.TextInput(c, &draft.Group).Placeholder("如：开发，留空为未分组").Width(360)
+				ui.Text(c, "列表按分组名排序，组内顺序用右侧「上移 / 下移」调整").
+					FontSize(12).TextColor(c.Theme().TextMuted)
 			})
 			ui.Field(c, "命令", func() {
 				ui.TextInput(c, &draft.Command).Placeholder("如 npm run dev").Font("monospace").Width(420)
@@ -549,17 +612,4 @@ func attemptText(rec store.RunRecord) string {
 // historyRowText 返回历史列表行的无障碍标签（时间与结果）。
 func historyRowText(rec store.RunRecord) string {
 	return rec.StartedAt.Local().Format("01-02 15:04:05") + " " + historyOutcomeText(rec)
-}
-
-// taskRowIndex 返回选中任务在列表中的行号；不在列表里时返回 -1。
-func taskRowIndex(tasks []store.Task, id string) int {
-	if id == "" {
-		return -1
-	}
-	for i, task := range tasks {
-		if task.ID == id {
-			return i
-		}
-	}
-	return -1
 }

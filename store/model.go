@@ -199,6 +199,9 @@ type Task struct {
 	Command string `json:"command"`
 	// Dir 是相对项目根的工作目录，空表示项目根。
 	Dir string `json:"dir,omitempty"`
+	// Group 是任务在列表中的分组名（自由文本）；空表示未分组，列表里排在最末。
+	// 列表按分组名升序分段展示，组内保持 p.Tasks 中的保存顺序。
+	Group string `json:"group,omitempty"`
 	// Env 是追加在系统环境之后的环境变量，每项形如 KEY=VALUE。
 	Env []string `json:"env,omitempty"`
 	// ScheduleMode 是定时运行方式：空表示不定时，可选 "interval" 与 "daily"。

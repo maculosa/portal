@@ -58,7 +58,7 @@ func batchProgressText(p *store.Project, s *tasksState) string {
 	return ""
 }
 
-// startBatch 按列表顺序依次运行勾选的任务。
+// startBatch 按任务列表的展示顺序（分组排序后的段内顺序）依次运行勾选的任务。
 // 空命令、正在运行或已删除的任务会被跳过；没有任何可运行项时给出提示。
 //
 // 参数：
@@ -73,8 +73,12 @@ func (a *App) startBatch(projectID string) {
 		return
 	}
 	queue := make([]string, 0, len(s.batchSel))
-	for _, task := range p.Tasks {
-		if !s.batchSel[task.ID] {
+	for _, entry := range taskGroupEntries(p.Tasks, nil) {
+		if entry.header || !s.batchSel[entry.taskID] {
+			continue
+		}
+		task, ok := taskByID(p, entry.taskID)
+		if !ok {
 			continue
 		}
 		if strings.TrimSpace(task.Command) == "" {

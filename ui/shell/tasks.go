@@ -33,6 +33,7 @@ type tasksState struct {
 	suggLoaded bool                // 建议是否已探测过
 	list       ui.ListState        // 任务列表
 	listRow    int                 // 任务列表的选中行（每帧由 selected 推出）
+	collapsed  map[string]bool     // 分组折叠状态（按分组名记，只存在内存里）
 
 	histOpen  bool         // 右侧是否显示运行历史（false 时显示实时输出）
 	histRunID string       // 正在查看的历史记录 ID；空表示停在历史列表
@@ -340,6 +341,7 @@ func (a *App) saveTask(projectID string) {
 	draft.Name = strings.TrimSpace(draft.Name)
 	draft.Command = strings.TrimSpace(draft.Command)
 	draft.Dir = strings.TrimSpace(draft.Dir)
+	draft.Group = strings.TrimSpace(draft.Group)
 	draft.Env = parseEnvLines(s.envDraft)
 	if draft.Command == "" {
 		a.notifyError("命令不能为空")
