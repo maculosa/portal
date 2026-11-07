@@ -5,6 +5,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -183,6 +184,67 @@ func TestInspectBackup(t *testing.T) {
 	data, _ = json.Marshal(newerDoc)
 	if _, err := InspectBackup(data); !errors.Is(err, ErrBackupTooNew) {
 		t.Errorf("更高的数据结构版本应报 ErrBackupTooNew，得到 %v", err)
+	}
+}
+
+// TestCompareBackup 验证恢复前的差异计算：按 ID 判定条目是否存在，
+// 名称只用于展示（空名回退到 ID），两侧都有同 ID 条目时不算差异。
+func TestCompareBackup(t *testing.T) {
+	info := BackupInfo{
+		Projects: 2, Servers: 1, Accounts: 1,
+		ProjectRefs: []BackupEntryRef{{ID: "p1", Name: "共享项目"}, {ID: "p3", Name: ""}},
+		ServerRefs:  []BackupEntryRef{{ID: "s1", Name: "共享服务器"}},
+		AccountRefs: []BackupEntryRef{{ID: "a2", Name: "云端账号"}},
+	}
+	projects := []Project{{ID: "p1", Name: "共享项目"}, {ID: "p2", Name: "本地独有项目"}}
+	servers := []Server{{ID: "s1", Name: "共享服务器"}}
+	accounts := []Account{{ID: "a1", Name: "本地账号"}}
+
+	diff := CompareBackup(info, projects, servers, accounts)
+	if diff.LocalProjects != 2 || diff.BackupProjects != 2 || diff.LocalAccounts != 1 || diff.BackupAccounts != 1 {
+		t.Errorf("两侧数量应来自各自清单：%+v", diff)
+	}
+	if want := []string{"本地独有项目"}; !slices.Equal(diff.LostProjects, want) {
+		t.Errorf("消失的项目应为 %v，得到 %v", want, diff.LostProjects)
+	}
+	if want := []string{"p3"}; !slices.Equal(diff.GainedProjects, want) {
+		t.Errorf("空名应回退到 ID：期望 %v，得到 %v", want, diff.GainedProjects)
+	}
+	if diff.LostServers != nil || diff.GainedServers != nil {
+		t.Errorf("同 ID 服务器不应算差异：%+v", diff)
+	}
+	if want := []string{"本地账号"}; !slices.Equal(diff.LostAccounts, want) {
+		t.Errorf("消失的账号应为 %v，得到 %v", want, diff.LostAccounts)
+	}
+	if want := []string{"云端账号"}; !slices.Equal(diff.GainedAccounts, want) {
+		t.Errorf("新增的账号应为 %v，得到 %v", want, diff.GainedAccounts)
+	}
+	if diff.IsClean() {
+		t.Error("存在差异时 IsClean 应为 false")
+	}
+
+	clean := CompareBackup(info, []Project{{ID: "p1"}, {ID: "p3"}}, servers, []Account{{ID: "a2"}})
+	if !clean.IsClean() {
+		t.Errorf("两侧条目一致时 IsClean 应为 true：%+v", clean)
+	}
+}
+
+// TestInspectBackupRefs 验证预检会带出条目标识与名称，供恢复前对比差异。
+func TestInspectBackupRefs(t *testing.T) {
+	s, _ := backupStore(t)
+	fresh, err := s.Backup()
+	if err != nil {
+		t.Fatalf("Backup: %v", err)
+	}
+	info, err := InspectBackup(fresh.Data)
+	if err != nil {
+		t.Fatalf("InspectBackup: %v", err)
+	}
+	if len(info.ServerRefs) != info.Servers || len(info.AccountRefs) != info.Accounts {
+		t.Fatalf("条目引用数量应与条目数一致：%+v", info)
+	}
+	if info.ServerRefs[0].ID == "" || info.ServerRefs[0].Name == "" {
+		t.Errorf("服务器引用应带 ID 与名称：%+v", info.ServerRefs[0])
 	}
 }
 

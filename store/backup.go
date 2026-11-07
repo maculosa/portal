@@ -71,6 +71,106 @@ type BackupInfo struct {
 	HasPlaintextSecrets bool
 	// Projects、Servers、Accounts 是备份里的条目数。
 	Projects, Servers, Accounts int
+	// ProjectRefs、ServerRefs、AccountRefs 是备份里的条目标识与显示名，
+	// 供恢复前与本地数据对比差异；长度与上面的数量一致。
+	ProjectRefs, ServerRefs, AccountRefs []BackupEntryRef
+}
+
+// BackupEntryRef 是一个条目的标识与显示名，用于恢复前对比本地与备份。
+type BackupEntryRef struct {
+	// ID 是条目的稳定标识：两侧 ID 相同才算同一条目。
+	// 跨机器的备份 ID 必然不同，恢复后条目会被整体替换。
+	ID string
+	// Name 是显示名，仅用于确认文案；为空时展示回退到 ID。
+	Name string
+}
+
+// BackupDiff 是本地数据与一份备份之间的条目差异。
+//
+// 差异按 ID 判定：只在本地出现的条目恢复后会消失，只在备份里出现的会新增。
+// 名称只用于展示，不参与判定。
+type BackupDiff struct {
+	// LocalProjects、BackupProjects 等是两侧的条目数，用于确认文案的数量对比。
+	LocalProjects, BackupProjects int
+	LocalServers, BackupServers   int
+	LocalAccounts, BackupAccounts int
+
+	// Lost* 是恢复后会消失的条目名；Gained* 是恢复后会新增的条目名。
+	LostProjects, GainedProjects []string
+	LostServers, GainedServers   []string
+	LostAccounts, GainedAccounts []string
+}
+
+// IsClean 报告两侧条目集合是否完全一致（没有会消失或新增的条目）。
+func (d BackupDiff) IsClean() bool {
+	return len(d.LostProjects) == 0 && len(d.GainedProjects) == 0 &&
+		len(d.LostServers) == 0 && len(d.GainedServers) == 0 &&
+		len(d.LostAccounts) == 0 && len(d.GainedAccounts) == 0
+}
+
+// CompareBackup 计算本地数据与一份备份的条目差异，供恢复前的确认文案使用。
+// 纯函数，便于单测。
+//
+// 参数：info 来自 InspectBackup；projects / servers / accounts 是本地当前清单
+// （一般直接传 Store 的 Projects / Servers / Accounts）。
+// 返回：两侧数量与按 ID 判定出的消失 / 新增条目名。
+func CompareBackup(info BackupInfo, projects []Project, servers []Server, accounts []Account) BackupDiff {
+	diff := BackupDiff{
+		LocalProjects:  len(projects),
+		BackupProjects: info.Projects,
+		LocalServers:   len(servers),
+		BackupServers:  info.Servers,
+		LocalAccounts:  len(accounts),
+		BackupAccounts: info.Accounts,
+	}
+	localProjects := make([]BackupEntryRef, 0, len(projects))
+	for _, p := range projects {
+		localProjects = append(localProjects, BackupEntryRef{ID: p.ID, Name: p.Name})
+	}
+	localServers := make([]BackupEntryRef, 0, len(servers))
+	for _, s := range servers {
+		localServers = append(localServers, BackupEntryRef{ID: s.ID, Name: s.Name})
+	}
+	localAccounts := make([]BackupEntryRef, 0, len(accounts))
+	for _, ac := range accounts {
+		localAccounts = append(localAccounts, BackupEntryRef{ID: ac.ID, Name: ac.Name})
+	}
+	diff.LostProjects, diff.GainedProjects = diffRefs(localProjects, info.ProjectRefs)
+	diff.LostServers, diff.GainedServers = diffRefs(localServers, info.ServerRefs)
+	diff.LostAccounts, diff.GainedAccounts = diffRefs(localAccounts, info.AccountRefs)
+	return diff
+}
+
+// diffRefs 对比两组条目：lost 是只在 local 里的名称，gained 是只在 backup 里的名称。
+// 结果保持各自来源列表的顺序，便于与界面中的清单顺序一致。
+func diffRefs(local, backup []BackupEntryRef) (lost, gained []string) {
+	inBackup := make(map[string]bool, len(backup))
+	for _, r := range backup {
+		inBackup[r.ID] = true
+	}
+	inLocal := make(map[string]bool, len(local))
+	for _, r := range local {
+		inLocal[r.ID] = true
+	}
+	for _, r := range local {
+		if !inBackup[r.ID] {
+			lost = append(lost, refName(r))
+		}
+	}
+	for _, r := range backup {
+		if !inLocal[r.ID] {
+			gained = append(gained, refName(r))
+		}
+	}
+	return lost, gained
+}
+
+// refName 返回条目的展示名；名称为空时回退到 ID，避免确认文案里出现空项。
+func refName(r BackupEntryRef) string {
+	if name := strings.TrimSpace(r.Name); name != "" {
+		return name
+	}
+	return r.ID
 }
 
 // RestoreResult 是一次恢复的统计。
@@ -144,7 +244,37 @@ func InspectBackup(data []byte) (BackupInfo, error) {
 		Projects:            len(inner.Projects),
 		Servers:             len(inner.Servers),
 		Accounts:            len(inner.Accounts),
+		ProjectRefs:         backupProjectRefs(inner.Projects),
+		ServerRefs:          backupServerRefs(inner.Servers),
+		AccountRefs:         backupAccountRefs(inner.Accounts),
 	}, nil
+}
+
+// backupProjectRefs 提取备份里的项目条目（保持备份内顺序）。
+func backupProjectRefs(list []Project) []BackupEntryRef {
+	refs := make([]BackupEntryRef, 0, len(list))
+	for _, p := range list {
+		refs = append(refs, BackupEntryRef{ID: p.ID, Name: p.Name})
+	}
+	return refs
+}
+
+// backupServerRefs 提取备份里的服务器条目（保持备份内顺序）。
+func backupServerRefs(list []Server) []BackupEntryRef {
+	refs := make([]BackupEntryRef, 0, len(list))
+	for _, s := range list {
+		refs = append(refs, BackupEntryRef{ID: s.ID, Name: s.Name})
+	}
+	return refs
+}
+
+// backupAccountRefs 提取备份里的账号条目（保持备份内顺序）。
+func backupAccountRefs(list []Account) []BackupEntryRef {
+	refs := make([]BackupEntryRef, 0, len(list))
+	for _, ac := range list {
+		refs = append(refs, BackupEntryRef{ID: ac.ID, Name: ac.Name})
+	}
+	return refs
 }
 
 // stripNutstoreSettings 返回清掉坚果云本机配置的设置（供备份使用）。

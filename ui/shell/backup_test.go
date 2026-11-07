@@ -476,6 +476,19 @@ func TestBackupListAndRestore(t *testing.T) {
 	if !strings.Contains(message, "覆盖本地数据") || !strings.Contains(message, ".bak") {
 		t.Errorf("确认文案应说明覆盖与兜底：%q", message)
 	}
+	// 确认前应先预检备份，并给出本地与云端的两侧数量与条目差异。
+	if !strings.Contains(message, "当前本地：0 个项目 / 1 台服务器 / 0 个账号") ||
+		!strings.Contains(message, "该备份：  0 个项目 / 1 台服务器 / 1 个账号") {
+		t.Errorf("确认文案应给出两侧数量对比：%q", message)
+	}
+	for _, want := range []string{
+		"恢复后将消失", "服务器：本地旧服务器",
+		"恢复后将新增", "服务器：云端来的服务器", "账号：云端来的账号",
+	} {
+		if !strings.Contains(message, want) {
+			t.Errorf("确认文案应列出差异（缺 %q）：%q", want, message)
+		}
+	}
 	if got := s.Servers(); len(got) != 1 || got[0].Host != "backup-host" {
 		t.Errorf("应恢复成云端的数据：%+v", got)
 	}
@@ -713,7 +726,11 @@ func TestRestoreNoVaultConfirmMentionsLegacy(t *testing.T) {
 	app, _, tt, nut, _ := configuredBackupApp(t)
 	day := time.Date(2026, 10, 13, 10, 0, 0, 0, time.UTC)
 	name := backupFileName(day)
-	nut.files = map[string][]byte{nutstoreDir + "/" + name: []byte("{}")}
+	// 恢复前会先下载并预检备份，因此这里要给一份合法的旧版（v1，含明文密码）备份。
+	legacy := []byte(`{"format":"portal-backup","version":1,` +
+		`"createdAt":"2026-10-13T10:00:00Z","includeSecrets":true,` +
+		`"document":{"version":2,"settings":{},"projects":[]},"secrets":{"k":"v"}}`)
+	nut.files = map[string][]byte{nutstoreDir + "/" + name: legacy}
 	nut.modified = map[string]time.Time{nutstoreDir + "/" + name: day}
 	if err := tt.Click("查看云端备份"); err != nil {
 		t.Fatalf("点击查看云端备份：%v", err)
@@ -732,6 +749,37 @@ func TestRestoreNoVaultConfirmMentionsLegacy(t *testing.T) {
 	}
 	if !strings.Contains(message, "旧版备份") || !strings.Contains(message, "写回本机密码存储") {
 		t.Errorf("恢复确认应提醒旧版明文密码：%q", message)
+	}
+}
+
+// TestRestoreBrokenBackupNoConfirm 验证确认前先预检：云端内容不是合法备份时
+// 直接提示读取失败，不弹覆盖确认，本地数据保持原样。
+func TestRestoreBrokenBackupNoConfirm(t *testing.T) {
+	app, s, tt, nut, _ := configuredBackupApp(t)
+	day := time.Date(2026, 10, 13, 10, 0, 0, 0, time.UTC)
+	name := backupFileName(day)
+	nut.files = map[string][]byte{nutstoreDir + "/" + name: []byte("not a backup")}
+	nut.modified = map[string]time.Time{nutstoreDir + "/" + name: day}
+	if err := tt.Click("查看坚果云上的备份"); err != nil {
+		t.Fatalf("点击查看云端备份：%v", err)
+	}
+
+	confirmed := false
+	app.confirm = func(string, string) bool { confirmed = true; return true }
+	if err := tt.Click("从 " + name + " 恢复"); err != nil {
+		t.Fatalf("点击恢复：%v", err)
+	}
+	if confirmed {
+		t.Error("预检失败时不应弹覆盖确认")
+	}
+	if !tt.HasText("读取备份失败") {
+		t.Errorf("应提示读取失败：%q", tt.Texts())
+	}
+	if got := s.Servers(); len(got) != 0 {
+		t.Errorf("预检失败时本地数据不应变化：%+v", got)
+	}
+	if app.backup.restoring {
+		t.Error("失败后应退出恢复中状态")
 	}
 }
 

@@ -413,7 +413,13 @@ func (a *App) backupEntry(name string) (backupEntry, bool) {
 	return backupEntry{Document: core.RemoteFile{Name: name}}, false
 }
 
-// restoreBackup 从云端某一份备份恢复：锁定态先解锁，再二次确认（会覆盖本地数据）。
+// restoreBackup 从云端某一份备份恢复：锁定态先解锁，下载并预检备份，
+// 再二次确认（会覆盖本地数据）。
+//
+// 确认前先把备份本身下载下来做预检，是为了在弹窗里给出「本地 → 备份」的
+// 条目差异摘要：恢复是唯一会整体覆盖本地数据的操作，用户需要先看清会消失
+// 与新增哪些项目 / 服务器 / 账号。下载到的内容随后直接交给 runRestore，
+// 不会重复下载。
 func (a *App) restoreBackup(name string) {
 	if a.backup.restoring {
 		return
@@ -425,36 +431,121 @@ func (a *App) restoreBackup(name string) {
 			return
 		}
 		entry, _ := a.backupEntry(name)
-		msg := "确定用「" + name + "」覆盖本地数据吗？当前数据会先另存为 portal.json.pre-restore.bak，" +
-			"备份里没有的项目 / 服务器 / 账号会从清单里消失。" +
-			"若这是含明文密码的旧版备份，其中的密码会写回本机密码存储。"
-		if entry.Vault != nil {
-			msg = "确定用「" + name + "」覆盖本地数据吗？云端还有同日的加密密码库，会一并恢复；" +
-				"当前数据会先另存为 portal.json.pre-restore.bak，当前密码库会先另存为 " +
-				vaultFileName + ".pre-restore.bak。"
-		}
-		vaultFile := entry.Vault
-		a.askConfirm("从坚果云恢复", msg, "恢复", func() { a.runRestore(auth, name, vaultFile) })
+		a.backup.restoring = true
+		a.invalidate()
+		var meta []byte
+		var info store.BackupInfo
+		a.asyncRun(func() error {
+			var err error
+			meta, err = a.nutstore.Download(auth, nutstoreDir, name)
+			if err != nil {
+				return err
+			}
+			info, err = store.InspectBackup(meta)
+			return err
+		}, func(err error) {
+			a.backup.restoring = false
+			a.invalidate()
+			if err != nil {
+				a.notifySettingsError("读取备份失败：" + a.nutstoreErrText(err))
+				return
+			}
+			diff := store.CompareBackup(info, a.store.Projects(), a.store.Servers(), a.store.Accounts())
+			msg := restoreConfirmText(name, info, diff, entry.Vault != nil)
+			vaultFile := entry.Vault
+			a.askConfirm("从坚果云恢复", msg, "恢复", func() {
+				a.runRestore(auth, name, meta, vaultFile)
+			})
+		})
 	})
 }
 
-// runRestore 下载选定的备份（含同日密码库）并在主线程替换本地数据，
-// 随后重置会话状态并导航。
+// restoreConfirmText 构造恢复前的确认文案：本地与备份的条目数对比、
+// 恢复后会消失与新增的条目名，以及覆盖前的兜底与密码库说明。
+//
+// 参数：name 是备份文件名；info 是预检结果；diff 是本地与备份的差异；
+// withVault 表示云端还有同日的加密密码库，会一并恢复。
+func restoreConfirmText(name string, info store.BackupInfo, diff store.BackupDiff, withVault bool) string {
+	var b strings.Builder
+	b.WriteString("确定用「" + name + "」覆盖本地数据吗？\n\n")
+	fmt.Fprintf(&b, "当前本地：%d 个项目 / %d 台服务器 / %d 个账号\n",
+		diff.LocalProjects, diff.LocalServers, diff.LocalAccounts)
+	fmt.Fprintf(&b, "该备份：  %d 个项目 / %d 台服务器 / %d 个账号\n",
+		diff.BackupProjects, diff.BackupServers, diff.BackupAccounts)
+	if lines := restoreDiffLines(diff); len(lines) > 0 {
+		b.WriteString("\n")
+		b.WriteString(strings.Join(lines, "\n"))
+		b.WriteString("\n")
+	}
+	b.WriteString("\n当前数据会先另存为 portal.json.pre-restore.bak，" +
+		"备份里没有的项目 / 服务器 / 账号会从清单里消失。")
+	if withVault {
+		b.WriteString("云端还有同日的加密密码库，会一并恢复；当前密码库会先另存为 " +
+			vaultFileName + ".pre-restore.bak。")
+	}
+	if info.HasPlaintextSecrets {
+		b.WriteString("若这是含明文密码的旧版备份，其中的密码会写回本机密码存储。")
+	}
+	return b.String()
+}
+
+// restoreDiffLines 把差异压成若干行：先列恢复后会消失的，再列会新增的，
+// 空类别不输出；两侧完全一致时给一句说明。每类最多列 diffNameLimit 个名称。
+func restoreDiffLines(diff store.BackupDiff) []string {
+	var lines []string
+	lost := diffLinesOf("项目", diff.LostProjects)
+	lost = append(lost, diffLinesOf("服务器", diff.LostServers)...)
+	lost = append(lost, diffLinesOf("账号", diff.LostAccounts)...)
+	if len(lost) > 0 {
+		lines = append(lines, "恢复后将消失（备份里没有）：")
+		lines = append(lines, lost...)
+	}
+	gained := diffLinesOf("项目", diff.GainedProjects)
+	gained = append(gained, diffLinesOf("服务器", diff.GainedServers)...)
+	gained = append(gained, diffLinesOf("账号", diff.GainedAccounts)...)
+	if len(gained) > 0 {
+		lines = append(lines, "恢复后将新增（备份里有）：")
+		lines = append(lines, gained...)
+	}
+	if diff.IsClean() {
+		lines = append(lines, "两侧条目一致，恢复只会更新条目内容。")
+	}
+	return lines
+}
+
+// diffNameLimit 是确认文案里每类差异最多列出的条目数，其余以「等 N 项」收尾。
+const diffNameLimit = 3
+
+// diffLinesOf 返回某一类条目的差异行（label 为类别名）；没有差异时返回 nil。
+func diffLinesOf(label string, names []string) []string {
+	if len(names) == 0 {
+		return nil
+	}
+	return []string{"  " + label + "：" + namesSummary(names, diffNameLimit)}
+}
+
+// namesSummary 把名称列表压成一行：最多 limit 个，其余以「等 N 项」收尾。
+func namesSummary(names []string, limit int) string {
+	if len(names) <= limit {
+		return strings.Join(names, "、")
+	}
+	return strings.Join(names[:limit], "、") + fmt.Sprintf(" 等 %d 项", len(names))
+}
+
+// runRestore 用已下载的元数据（含同日密码库）在主线程替换本地数据，
+// 随后重置会话状态并导航。meta 由 restoreBackup 在确认前下载并预检，
+// 因此这里不再重复下载元数据。
 // 替换数据放在主线程：它是整库写入，不能与界面读取并发；写入期间的短暂停顿可接受
 // （恢复是罕见的主动操作，期间卡片显示「恢复中…」）。
 // 密码库先预检主密码：不匹配时元数据与本地密码库都不动。
-func (a *App) runRestore(auth core.NutstoreAuth, name string, vaultFile *core.RemoteFile) {
+func (a *App) runRestore(auth core.NutstoreAuth, name string, meta []byte, vaultFile *core.RemoteFile) {
 	a.backup.restoring = true
 	a.invalidate()
 	master := string(a.vaultMaster)
-	var meta, vaultData []byte
+	var vaultData []byte
 	var info store.BackupInfo
 	a.asyncRun(func() error {
 		var err error
-		meta, err = a.nutstore.Download(auth, nutstoreDir, name)
-		if err != nil {
-			return err
-		}
 		info, err = store.InspectBackup(meta)
 		if err != nil {
 			return err
