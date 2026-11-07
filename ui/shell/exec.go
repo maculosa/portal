@@ -107,6 +107,8 @@ type execRun struct {
 	ended      time.Time    // 结束时刻；运行中为零值
 	runErr     string       // 启动失败的原因
 	showHidden bool         // 是否已展开被折叠的更早输出
+	retryNote  string       // 等待自动重试时的状态说明；空表示不在等待
+	retryTimer *time.Timer  // 待触发的重试定时器；nil 表示没有
 }
 
 // elapsed 返回运行耗时：运行中算到此刻，结束后算到结束时刻。
@@ -132,6 +134,13 @@ type runRecordMeta struct {
 	projectID string // 所属项目 ID
 	taskID    string // 所属任务 ID；为空时不写历史（如服务器页的远端命令）
 	taskName  string // 运行时的任务名快照
+	attempt   int    // 第几次尝试：0 或 1 表示首次，大于 1 表示失败后的重试
+}
+
+// execFinish 控制一次运行结束后的收尾方式。
+type execFinish struct {
+	notify bool                         // 本次结束是否发系统通知（重试中间态不打扰）
+	done   func(code int, stopped bool) // 主线程上的额外收尾（如安排重试）；可为 nil
 }
 
 // historyCapture 在运行期间收集要写入历史的输出行，只保留末尾 HistoryLineLimit 行。
@@ -172,10 +181,11 @@ func (h *historyCapture) snapshot() ([]string, int) {
 //   - run：本次运行的状态对象（会先清空输出、写入「$ 命令」回显）；
 //   - command：用于回显的命令原文；
 //   - meta：历史归属；taskID 为空表示不写历史；
+//   - finish：结束后的收尾方式（是否通知、额外回调）；
 //   - start：具体执行器的启动函数（本地 shell 或远端 ssh），入参为两个共用回调。
 //
 // 返回启动错误；此时 run 已标记为「启动失败」，调用方只需提示用户。
-func (a *App) startExecRun(run *execRun, command string, meta runRecordMeta,
+func (a *App) startExecRun(run *execRun, command string, meta runRecordMeta, finish execFinish,
 	start func(onLine func(line string), onExit func(code int, stopped bool)) (core.Session, error)) error {
 
 	run.out.reset()
@@ -216,7 +226,12 @@ func (a *App) startExecRun(run *execRun, command string, meta runRecordMeta,
 					lines, dropped := capture.snapshot()
 					a.recordTaskRun(meta, command, started, run.ended, code, stopped, lines, dropped)
 				}
-				a.notifyTaskRun(meta, run)
+				if finish.notify {
+					a.notifyTaskRun(meta, run)
+				}
+				if finish.done != nil {
+					finish.done(code, stopped)
+				}
 			})
 		})
 	if err != nil {
@@ -253,6 +268,7 @@ func (a *App) recordTaskRun(meta runRecordMeta, command string, started, ended t
 		EndedAt:   ended,
 		Status:    status,
 		Code:      code,
+		Attempt:   meta.attempt,
 		Lines:     lines,
 		Dropped:   dropped,
 	})
@@ -266,6 +282,8 @@ func statusMarker(t *ui.Theme, run *execRun) (string, ui.Color) {
 		return "○", t.TextMuted
 	}
 	switch {
+	case run.retryNote != "":
+		return "↻", t.Warning
 	case run.status == statusRunning:
 		return "●", t.Accent
 	case run.status == statusExited && run.code == 0:
@@ -291,6 +309,9 @@ func statusColor(t *ui.Theme, run *execRun) ui.Color {
 func statusText(run *execRun) string {
 	if run == nil {
 		return "未运行"
+	}
+	if run.retryNote != "" {
+		return run.retryNote
 	}
 	switch run.status {
 	case statusRunning:

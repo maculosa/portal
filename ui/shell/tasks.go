@@ -5,6 +5,7 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/egoist/mygo/ui"
 
@@ -25,6 +26,8 @@ type tasksState struct {
 	edit       *store.Task         // 编辑草稿；nil 表示不在编辑态
 	envDraft   string              // 环境变量输入框草稿（每行一条 KEY=VALUE）
 	everyDraft string              // 定时间隔（分钟）输入框草稿
+	retryDraft string              // 失败重试次数输入框草稿
+	delayDraft string              // 重试间隔秒数输入框草稿
 	sugg       []core.Suggestion   // 探测到的建议
 	suggErr    string              // 建议探测的失败说明（文件损坏等）
 	suggLoaded bool                // 建议是否已探测过
@@ -107,6 +110,20 @@ func (a *App) ensureTasksLoaded(id string) {
 
 // startTask 运行一个任务：输出实时进入该任务的缓冲，结束后状态与退出码回主线程。
 func (a *App) startTask(projectID, taskID string) {
+	a.runTaskAttempt(projectID, taskID, 1)
+}
+
+// runTaskAttempt 执行任务的第 attempt 次尝试：attempt 为 1 表示手动或首次运行，
+// 大于 1 表示失败后的自动重试。非零退出且还有重试额度时，按任务配置的间隔安排下一次；
+// 每次尝试都会独立写入运行历史，历史里带尝试序号。
+//
+// 参数：
+//   - projectID、taskID：目标任务；任务或项目已被删除时静默返回；
+//   - attempt：本次是第几次尝试（从 1 起）。
+func (a *App) runTaskAttempt(projectID, taskID string, attempt int) {
+	run := a.taskStateOf(projectID).runFor(taskID)
+	a.cancelTaskRetry(run) // 新一轮开始，作废可能挂着的等待重试
+
 	p, ok := a.store.ByID(projectID)
 	if !ok {
 		return
@@ -120,7 +137,6 @@ func (a *App) startTask(projectID, taskID string) {
 		return
 	}
 	s := a.taskStateOf(projectID)
-	run := s.runFor(taskID)
 	if run.status == statusRunning {
 		return // 已在运行
 	}
@@ -133,7 +149,22 @@ func (a *App) startTask(projectID, taskID string) {
 	if task.Dir != "" {
 		dir = filepath.Join(p.Path, task.Dir)
 	}
-	err := a.startExecRun(run, task.Command, runRecordMeta{projectID: projectID, taskID: taskID, taskName: task.Name},
+	retries := task.RetryCount
+	if retries < 0 {
+		retries = 0
+	}
+	last := attempt > retries // 重试额度用尽，本次即最终结果
+	err := a.startExecRun(run, task.Command,
+		runRecordMeta{projectID: projectID, taskID: taskID, taskName: task.Name, attempt: attempt},
+		execFinish{
+			notify: last, // 中间重试不打扰，只通知最终结果
+			done: func(code int, stopped bool) {
+				if stopped || code == 0 || attempt > retries {
+					return
+				}
+				a.scheduleTaskRetry(projectID, taskID, attempt+1, task.RetryDelay)
+			},
+		},
 		func(onLine func(string), onExit func(int, bool)) (core.Session, error) {
 			return a.runner.Start(dir, task.Command, task.Env, onLine, onExit)
 		})
@@ -144,10 +175,40 @@ func (a *App) startTask(projectID, taskID string) {
 	s.selected = taskID
 }
 
-// stopTask 请求终止任务；未在运行时是空操作。
+// scheduleTaskRetry 在 delay 秒后安排下一次尝试；delay 为 0 时立即重试。
+// 等待期间运行状态显示倒计时说明，停止任务或手动运行时会被取消。
+func (a *App) scheduleTaskRetry(projectID, taskID string, next, delay int) {
+	run := a.taskStateOf(projectID).runFor(taskID)
+	if delay <= 0 {
+		a.runTaskAttempt(projectID, taskID, next)
+		return
+	}
+	run.retryNote = fmt.Sprintf("第 %d 次失败，%d 秒后重试（第 %d 次）", next-1, delay, next)
+	a.invalidate()
+	run.retryTimer = time.AfterFunc(time.Duration(delay)*time.Second, func() {
+		a.postMain(func() { a.runTaskAttempt(projectID, taskID, next) })
+	})
+}
+
+// cancelTaskRetry 取消等待中的重试并清除状态说明。
+func (a *App) cancelTaskRetry(run *execRun) {
+	if run.retryTimer != nil {
+		run.retryTimer.Stop()
+		run.retryTimer = nil
+	}
+	run.retryNote = ""
+}
+
+// stopTask 请求终止任务；未在运行时是空操作。等待重试时仅取消重试。
 func (a *App) stopTask(projectID, taskID string) {
 	s := a.taskStateOf(projectID)
 	run := s.runFor(taskID)
+	if run.retryTimer != nil {
+		a.cancelTaskRetry(run)
+		run.status = statusStopped
+		a.invalidate()
+		return
+	}
 	if run.session == nil {
 		return
 	}
@@ -166,6 +227,7 @@ func (a *App) stopTasks(projectID string) {
 		return
 	}
 	for _, run := range s.runs {
+		a.cancelTaskRetry(run) // 项目停止时一并取消等待中的自动重试
 		if run.session != nil {
 			run.session.Stop()
 		}
@@ -225,6 +287,8 @@ func (a *App) beginCreateTask(projectID string) {
 	s.edit = &store.Task{ID: store.NewID()}
 	s.envDraft = ""
 	s.everyDraft = ""
+	s.retryDraft = ""
+	s.delayDraft = ""
 }
 
 // beginEditTask 进入已有任务的编辑态。
@@ -243,6 +307,13 @@ func (a *App) beginEditTask(projectID, taskID string) {
 	s.everyDraft = ""
 	if task.ScheduleEvery > 0 {
 		s.everyDraft = strconv.Itoa(task.ScheduleEvery)
+	}
+	s.retryDraft, s.delayDraft = "", ""
+	if task.RetryCount > 0 {
+		s.retryDraft = strconv.Itoa(task.RetryCount)
+	}
+	if task.RetryDelay > 0 {
+		s.delayDraft = strconv.Itoa(task.RetryDelay)
 	}
 }
 
@@ -273,6 +344,9 @@ func (a *App) saveTask(projectID string) {
 	if !a.normalizeTaskSchedule(&draft, s.everyDraft) {
 		return
 	}
+	if !a.normalizeTaskRetry(&draft, s) {
+		return
+	}
 
 	saved := a.store.Update(projectID, func(p *store.Project) {
 		for i := range p.Tasks {
@@ -289,6 +363,51 @@ func (a *App) saveTask(projectID string) {
 	a.persist()
 	s.selected, s.edit, s.envDraft = draft.ID, nil, ""
 	a.notifySuccess("已保存任务：" + draft.Name)
+}
+
+// taskRetryLimits 限制自动重试的配置范围，避免误输入导致长时间反复执行。
+const (
+	taskMaxRetry      = 10   // 最多自动重试次数
+	taskMaxRetryDelay = 3600 // 单次重试前最多等待的秒数
+)
+
+// normalizeTaskRetry 校验并写入草稿的重试配置；输入留空按 0 处理。
+// 校验失败会提示用户并返回 false，此时调用方应放弃保存。
+//
+// 参数：
+//   - draft：任务草稿（会就地写入 RetryCount / RetryDelay）；
+//   - s：任务页状态（读取两个输入框草稿）。
+//
+// 返回：配置合法时返回 true。
+func (a *App) normalizeTaskRetry(draft *store.Task, s *tasksState) bool {
+	count, err := parseOptionalDraftInt(s.retryDraft)
+	if err != nil || count < 0 || count > taskMaxRetry {
+		a.notifyError(fmt.Sprintf("重试次数需为 0–%d", taskMaxRetry))
+		return false
+	}
+	delay, err := parseOptionalDraftInt(s.delayDraft)
+	if err != nil || delay < 0 || delay > taskMaxRetryDelay {
+		a.notifyError(fmt.Sprintf("重试间隔需为 0–%d 秒", taskMaxRetryDelay))
+		return false
+	}
+	draft.RetryCount, draft.RetryDelay = count, delay
+	return true
+}
+
+// parseOptionalDraftInt 解析可留空的整数输入框。
+//
+// 参数：
+//   - text：输入框原始文本。
+//
+// 返回：
+//   - 解析后的整数，空串视为 0；
+//   - 解析失败时的错误。
+func parseOptionalDraftInt(text string) (int, error) {
+	text = strings.TrimSpace(text)
+	if text == "" {
+		return 0, nil
+	}
+	return strconv.Atoi(text)
 }
 
 // askDeleteTask 二次确认后删除任务。

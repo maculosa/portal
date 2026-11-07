@@ -207,6 +207,10 @@ type Task struct {
 	ScheduleEvery int `json:"scheduleEvery,omitempty"`
 	// ScheduleDailyAt 是 daily 模式的运行时刻，形如 "09:30"。
 	ScheduleDailyAt string `json:"scheduleDailyAt,omitempty"`
+	// RetryCount 是非零退出后自动重试的次数（0 表示不重试）。
+	RetryCount int `json:"retryCount,omitempty"`
+	// RetryDelay 是每次重试前的等待秒数（0 表示立即重试）。
+	RetryDelay int `json:"retryDelay,omitempty"`
 }
 
 // 任务定时运行方式（Task.ScheduleMode 的取值）。

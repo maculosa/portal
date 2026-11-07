@@ -252,6 +252,14 @@ func (a *App) taskEditForm(c *ui.Context, p *store.Project, s *tasksState) {
 				})
 				ui.Text(c, "仅应用运行期间生效，任务正在运行时会跳过本次").FontSize(12).TextColor(c.Theme().TextMuted)
 			})
+			ui.Field(c, "失败重试", func() {
+				ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
+					ui.TextInput(c, &s.retryDraft).Placeholder("次数，如 2").Width(110)
+					ui.TextInput(c, &s.delayDraft).Placeholder("间隔秒，如 30").Width(120)
+				})
+				ui.Text(c, "非零退出后按间隔自动重试，每次尝试都会写入历史；停止运行会取消后续重试").
+					FontSize(12).TextColor(c.Theme().TextMuted)
+			})
 			ui.Field(c, "环境变量", func() {
 				ui.TextArea(c, &s.envDraft).Placeholder("每行一条 KEY=VALUE").Font("monospace").Width(420).Height(90)
 			})
@@ -352,6 +360,9 @@ func (a *App) taskHistoryRow(c *ui.Context, rec store.RunRecord) {
 		ui.Row(c).Gap(6).AlignItems(ui.Center).Children(func() {
 			ui.Text(c, marker).FontSize(12).TextColor(color).Width(14)
 			ui.Text(c, rec.StartedAt.Local().Format("01-02 15:04:05")).Font("monospace").Grow(1).SingleLine()
+			if attempt := attemptText(rec); attempt != "" {
+				ui.Text(c, attempt).FontSize(11).TextColor(t.Warning).SingleLine()
+			}
 			ui.Text(c, historyOutcomeText(rec)).FontSize(11).TextColor(color).SingleLine()
 		})
 		meta := rec.Command
@@ -372,6 +383,9 @@ func (a *App) taskHistoryRun(c *ui.Context, rec store.RunRecord, s *tasksState) 
 			}
 			marker, color := historyMarker(t, rec)
 			ui.Text(c, marker+" "+historyOutcomeText(rec)).FontSize(12).TextColor(color)
+			if attempt := attemptText(rec); attempt != "" {
+				ui.Text(c, attempt).FontSize(11).TextColor(t.Warning)
+			}
 			ui.Spacer(c)
 			if ui.Button(c, "复制历史输出").Label("复制输出").Clicked() {
 				a.copyHistoryOutput(c, rec)
@@ -471,6 +485,14 @@ func historyOutcomeText(rec store.RunRecord) string {
 		text = "已停止"
 	}
 	return text + " · " + elapsedText(elapsedOf(rec.StartedAt, rec.EndedAt))
+}
+
+// attemptText 返回重试序号的显示文案；首次运行返回空串（不额外占位）。
+func attemptText(rec store.RunRecord) string {
+	if rec.Attempt <= 1 {
+		return ""
+	}
+	return fmt.Sprintf("第 %d 次尝试", rec.Attempt)
 }
 
 // historyRowText 返回历史列表行的无障碍标签（时间与结果）。

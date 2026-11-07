@@ -53,6 +53,8 @@ type RunRecord struct {
 	Status string `json:"status"`
 	// Code 是退出码；被停止时为 -1。
 	Code int `json:"code"`
+	// Attempt 是第几次尝试：1 表示首次运行，2 起为失败后的自动重试。
+	Attempt int `json:"attempt,omitempty"`
 	// Lines 是保留的输出行（只保留末尾 HistoryLineLimit 行）。
 	Lines []string `json:"lines,omitempty"`
 	// Dropped 是输出超过上限、未能保留的更早行数，界面据此显式提示。

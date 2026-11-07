@@ -59,7 +59,7 @@ type fakeSession struct{ stops *int }
 func (s fakeSession) Stop() { *s.stops++ }
 
 // tasksTestApp 构造带假 Runner 的应用，并添加一个项目，返回项目 ID。
-func tasksTestApp(t *testing.T, runner *fakeRunner) (*App, string) {
+func tasksTestApp(t *testing.T, runner core.Runner) (*App, string) {
 	t.Helper()
 	app, s := testApp(t, config{runner: runner})
 	app.AddProject(mkProject(t, "task-proj"))
