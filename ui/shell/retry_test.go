@@ -14,9 +14,10 @@ import (
 
 // scriptedRunner 按预置的退出码序列执行，用于模拟「失败后再重试」的过程。
 type scriptedRunner struct {
-	codes   []int // 每次启动依次使用的退出码；不足时重复最后一个
-	stopped bool  // 是否把退出标记为「被停止」
-	started int   // 已启动次数
+	codes    []int    // 每次启动依次使用的退出码；不足时重复最后一个
+	stopped  bool     // 是否把退出标记为「被停止」
+	started  int      // 已启动次数
+	commands []string // 已启动的命令，用于断言执行顺序
 }
 
 // Start 取出本次退出码并立即回调，返回一个不做任何事的会话。
@@ -34,6 +35,7 @@ func (r *scriptedRunner) Start(dir, command string, env []string,
 		index = len(r.codes) - 1
 	}
 	r.started++
+	r.commands = append(r.commands, command)
 	onExit(r.codes[index], r.stopped)
 	return retrySession{}, nil
 }

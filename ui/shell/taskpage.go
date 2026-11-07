@@ -39,7 +39,48 @@ func (a *App) taskPage(c *ui.Context, p *store.Project) {
 func (a *App) taskListPane(c *ui.Context, p *store.Project, s *tasksState) {
 	t := c.Theme()
 	ui.Column(c).Fill().Gap(8).Padding(4, 10).Children(func() {
-		ui.Text(c, "任务").FontSize(12).TextColor(t.TextMuted)
+		ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
+			ui.Text(c, "任务").FontSize(12).TextColor(t.TextMuted)
+			ui.Spacer(c)
+			switch {
+			case s.batchRunning:
+				ui.Text(c, batchProgressText(p, s)).FontSize(11).TextColor(t.TextMuted).SingleLine()
+				if ui.Button(c, "task.batch.stop").Label("停止批量").Clicked() {
+					a.stopBatch(p.ID)
+				}
+			case s.batchMode:
+				if ui.Button(c, "task.batch.all").Label("全选").Clicked() {
+					if s.batchSel == nil {
+						s.batchSel = map[string]bool{}
+					}
+					for _, task := range p.Tasks {
+						s.batchSel[task.ID] = true
+					}
+				}
+				if ui.Button(c, "task.batch.clear").Label("全不选").Clicked() {
+					s.batchSel = map[string]bool{}
+				}
+			default:
+				if ui.Button(c, "task.batch").Label("批量").Clicked() {
+					s.batchMode = true
+					s.batchSel = map[string]bool{}
+				}
+			}
+		})
+		if s.batchMode && !s.batchRunning {
+			ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
+				label := fmt.Sprintf("运行选中（%d）", s.batchSelectedCount())
+				if ui.PrimaryButton(c, "task.batch.run").Label(label).
+					Disabled(s.batchSelectedCount() == 0).Clicked() {
+					a.startBatch(p.ID)
+				}
+				if ui.Button(c, "task.batch.cancel").Label("取消").Clicked() {
+					s.batchMode = false
+					s.batchSel = map[string]bool{}
+				}
+				ui.Text(c, "点任务行勾选，按列表顺序依次运行").FontSize(11).TextColor(t.TextMuted)
+			})
+		}
 		a.taskList(c, p, s)
 		ui.Row(c).Children(func() {
 			if ui.Button(c, a.withKey(actTaskNew, "＋ 新建任务")).Label("＋ 新建任务").Clicked() {
@@ -63,7 +104,7 @@ func (a *App) taskList(c *ui.Context, p *store.Project, s *tasksState) {
 	var list *ui.Element
 	withNeutralSelection(c, func() {
 		list = ui.List(c, &s.list, len(p.Tasks), func(i int) {
-			a.taskRow(c, p.Tasks[i], s.runs[p.Tasks[i].ID])
+			a.taskRow(c, p.Tasks[i], s.runs[p.Tasks[i].ID], s)
 		})
 	})
 	list.Grow(1).Label("任务列表")
@@ -74,16 +115,26 @@ func (a *App) taskList(c *ui.Context, p *store.Project, s *tasksState) {
 	})
 	if list.Changed() && s.listRow >= 0 && s.listRow < len(p.Tasks) {
 		s.selected = p.Tasks[s.listRow].ID
+		if s.batchMode {
+			s.toggleBatchSel(s.selected) // 勾选模式下点行即勾选，当前查看项同步跟随
+		}
 	}
-	if list.Submitted() && s.listRow >= 0 && s.listRow < len(p.Tasks) {
+	if list.Submitted() && !s.batchMode && s.listRow >= 0 && s.listRow < len(p.Tasks) {
 		a.startTask(p.ID, p.Tasks[s.listRow].ID)
 	}
 }
 
 // taskRow 构建任务列表里的一行：状态标记与任务名，第二行是状态说明。
-func (a *App) taskRow(c *ui.Context, task store.Task, run *execRun) {
+// 勾选模式下左侧标记换成复选框字形，点行切换是否加入批量队列。
+func (a *App) taskRow(c *ui.Context, task store.Task, run *execRun, s *tasksState) {
 	t := c.Theme()
 	marker, color := statusMarker(t, run)
+	if s.batchMode {
+		marker, color = "☐", t.TextMuted
+		if s.batchSel[task.ID] {
+			marker, color = "☑", t.Accent
+		}
+	}
 	ui.Column(c).Gap(2).Padding(6, 8).Children(func() {
 		ui.Row(c).Gap(6).AlignItems(ui.Center).Children(func() {
 			ui.Text(c, marker).FontSize(12).TextColor(color).Width(14)

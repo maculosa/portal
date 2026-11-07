@@ -40,6 +40,12 @@ type tasksState struct {
 	histList  ui.ListState // 历史记录列表
 	histRow   int          // 历史列表的选中行
 	histOut   ui.ListState // 历史输出的滚动状态
+
+	batchMode    bool            // 是否处于批量勾选模式
+	batchSel     map[string]bool // 已勾选的任务 ID
+	batchQueue   []string        // 正在执行的批量队列（按列表顺序）
+	batchIndex   int             // 队列中当前运行项的下标 +1；0 表示未开始
+	batchRunning bool            // 批量是否正在执行
 }
 
 // runFor 返回任务的运行状态，必要时创建。
@@ -159,10 +165,11 @@ func (a *App) runTaskAttempt(projectID, taskID string, attempt int) {
 		execFinish{
 			notify: last, // 中间重试不打扰，只通知最终结果
 			done: func(code int, stopped bool) {
-				if stopped || code == 0 || attempt > retries {
+				if !stopped && code != 0 && attempt <= retries {
+					a.scheduleTaskRetry(projectID, taskID, attempt+1, task.RetryDelay)
 					return
 				}
-				a.scheduleTaskRetry(projectID, taskID, attempt+1, task.RetryDelay)
+				a.advanceBatch(projectID, taskID) // 最终结果出来后推进批量队列
 			},
 		},
 		func(onLine func(string), onExit func(int, bool)) (core.Session, error) {
