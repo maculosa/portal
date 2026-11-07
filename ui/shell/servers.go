@@ -23,6 +23,13 @@ const (
 	defaultRemotePaneWidth = 240              // 引用列表默认宽度，可拖拽调整
 )
 
+// 服务器页输出区分段控件的取值。
+const (
+	outViewCommand       = 0 // 命令输出
+	outViewDeploy        = 1 // 部署输出
+	outViewDeployHistory = 2 // 部署历史
+)
+
 // remoteTest 是一台服务器「测试连接」的最近一次结果（只在内存里，重启后清空）。
 type remoteTest struct {
 	running bool          // 正在测试
@@ -43,9 +50,14 @@ type remoteState struct {
 	showDeploy    bool                  // 是否展开部署参数区
 	excludesFor   string                // 排除规则草稿所属的服务器 ID（切换服务器时重载）
 	excludesDraft string                // 排除规则草稿（每行一条）
-	outView       int                   // 输出区显示：0 命令输出 / 1 部署输出
+	outView       int                   // 输出区显示：取 outView* 常量
 	list          ui.ListState          // 引用列表
 	listRow       int                   // 列表选中行（每帧由 selected 推出）
+
+	deployHistID   string       // 正在查看的部署记录 ID；空表示停在历史列表
+	deployHistRow  int          // 部署历史列表的选中行
+	deployHistList ui.ListState // 部署历史列表
+	deployHistOut  ui.ListState // 部署记录的输出列表
 }
 
 // runFor 返回某台服务器的运行状态，必要时创建。
@@ -78,6 +90,8 @@ func (a *App) remoteStateOf(id string) *remoteState {
 		history: map[string][]string{},
 		runs:    map[string]*execRun{},
 		deploys: map[string]*deployRun{},
+
+		deployHistRow: -1, // 历史列表初始不选中，点哪条看哪条
 	}
 	a.remoteStates[id] = s
 	return s
@@ -248,6 +262,9 @@ func (a *App) removeRemoteRef(projectID, serverID string) {
 	if run := a.remoteStateOf(projectID).runs[serverID]; run != nil && run.session != nil {
 		run.session.Stop()
 	}
+	if run := a.remoteStateOf(projectID).deploys[serverID]; run != nil && run.session != nil {
+		run.session.Stop() // 正在部署时一并中断，避免继续写远端
+	}
 	removed := a.store.Update(projectID, func(p *store.Project) {
 		p.Servers = slices.DeleteFunc(p.Servers, func(r store.ProjectServer) bool {
 			return r.ServerID == serverID
@@ -259,6 +276,11 @@ func (a *App) removeRemoteRef(projectID, serverID string) {
 	a.persist()
 	s := a.remoteStateOf(projectID)
 	delete(s.runs, serverID)
+	delete(s.deploys, serverID)
+	s.deployHistID = ""
+	if a.store.RemoveRefDeploys(projectID, serverID) > 0 {
+		a.saveDeployHistory() // 引用没了，历史也无法再从界面进入，一并清理
+	}
 	if s.selected == serverID {
 		s.selected = ""
 	}

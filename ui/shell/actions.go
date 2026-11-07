@@ -68,6 +68,9 @@ func (a *App) RemoveProject(id string) {
 	if a.store.RemoveProjectRuns(id) > 0 {
 		a.saveHistory() // 一并清理该项目的运行历史，避免留下孤儿记录
 	}
+	if a.store.RemoveProjectDeploys(id) > 0 {
+		a.saveDeployHistory() // 部署历史同样清理
+	}
 	delete(a.taskStates, id)
 	delete(a.docStates, id)    // 释放该项目的文档页状态
 	delete(a.gitStates, id)    // 释放该项目的 Git 页状态
@@ -191,5 +194,12 @@ func (a *App) persist() bool {
 func (a *App) saveHistory() {
 	if err := a.store.SaveHistory(); err != nil {
 		a.notifyError("保存任务历史失败：" + err.Error())
+	}
+}
+
+// saveDeployHistory 把部署历史写入磁盘，失败时提示用户。
+func (a *App) saveDeployHistory() {
+	if err := a.store.SaveDeployHistory(); err != nil {
+		a.notifyError("保存部署历史失败：" + err.Error())
 	}
 }

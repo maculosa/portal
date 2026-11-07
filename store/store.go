@@ -26,10 +26,11 @@ var ErrDuplicatePath = errors.New("store: duplicate project path")
 // Store 是 portal.json 与 history.json 的内存视图与持久化入口。
 // 变更方法只修改内存，调用方在合适的时机调用 Save / SaveHistory 落盘。
 type Store struct {
-	dir     string          // 数据目录，portal.json 与 history.json 所在位置
-	doc     Document        // 完整文档（设置 + 项目清单）
-	history historyDocument // 任务运行历史（独立文件，见 history.go）
-	warning string          // Load 时的非致命问题描述，供界面提示
+	dir           string                // 数据目录，portal.json 与历史文件所在位置
+	doc           Document              // 完整文档（设置 + 项目清单）
+	history       historyDocument       // 任务运行历史（独立文件，见 history.go）
+	deployHistory deployHistoryDocument // 部署历史（独立文件，见 deployhistory.go）
+	warning       string                // Load 时的非致命问题描述，供界面提示
 }
 
 // Load 从 dir 读取 portal.json 构建 Store。
@@ -39,7 +40,8 @@ type Store struct {
 // 只有读取失败（如权限不足）这类无法降级的情况才返回 error。
 func Load(dir string) (*Store, error) {
 	s := &Store{dir: dir, doc: newDocument()}
-	s.loadHistory(dir) // 历史文件损坏只记提示，不影响主数据
+	s.loadHistory(dir)       // 任务历史文件损坏只记提示，不影响主数据
+	s.loadDeployHistory(dir) // 部署历史同上
 	path := filepath.Join(dir, fileName)
 
 	data, err := os.ReadFile(path)

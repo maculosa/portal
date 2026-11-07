@@ -1087,6 +1087,9 @@ func (a *App) removeServer(id string) {
 	if !a.store.RemoveServer(id) {
 		return
 	}
+	if a.store.RemoveServerDeploys(id) > 0 {
+		a.saveDeployHistory() // 一并清理这台服务器的部署记录，避免留下孤儿数据
+	}
 	delete(a.remoteTests, id)
 	if a.serverDraft != nil && a.serverDraft.forID == id {
 		a.serverDraft = nil

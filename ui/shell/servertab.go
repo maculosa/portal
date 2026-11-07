@@ -178,7 +178,7 @@ func (a *App) remoteDetailPane(c *ui.Context, p *store.Project, s *remoteState) 
 		ui.Divider(c)
 		a.deployBlock(c, p, s, srv)
 		ui.Divider(c)
-		a.remoteOutputBlock(c, s, srv)
+		a.remoteOutputBlock(c, p, s, srv)
 	})
 }
 
@@ -203,8 +203,13 @@ func (a *App) deployBlock(c *ui.Context, p *store.Project, s *remoteState, srv *
 			if ui.Button(c, a.withKey(actServerDeploy, "停止")).Label("停止部署").Clicked() {
 				a.stopDeploy(p.ID, srv.ID)
 			}
-		} else if ui.PrimaryButton(c, a.withKey(actServerDeploy, "一键部署")).Label("一键部署").Clicked() {
-			a.startDeploy(p.ID, srv.ID)
+		} else {
+			if ui.PrimaryButton(c, a.withKey(actServerDeploy, "一键部署")).Label("一键部署").Clicked() {
+				a.startDeploy(p.ID, srv.ID)
+			}
+			if ui.Button(c, "回滚上一版").Label("回滚上一版").Clicked() {
+				a.askRollback(p.ID, srv.ID)
+			}
 		}
 		toggle := "参数 ▼"
 		if s.showDeploy {
@@ -215,25 +220,28 @@ func (a *App) deployBlock(c *ui.Context, p *store.Project, s *remoteState, srv *
 			s.showDeploy = !s.showDeploy
 		}
 		ui.Spacer(c)
-		fieldHint(c, "构建 → 上传 → 发布，可在参数里配置")
+		fieldHint(c, "构建 → 上传 → 切换 → 发布，可在参数里配置")
 	})
 	if s.showDeploy {
 		a.deployParams(c, p, s, srv)
 	}
 }
 
-// remoteOutputBlock 构建输出区：标题行放分段控件（命令输出 / 部署输出），
+// remoteOutputBlock 构建输出区：标题行放分段控件（命令输出 / 部署输出 / 部署历史），
 // 下方是共用输出面板；部署开始时自动切到部署输出（在启动部署处切换）。
-func (a *App) remoteOutputBlock(c *ui.Context, s *remoteState, srv *store.Server) {
+func (a *App) remoteOutputBlock(c *ui.Context, p *store.Project, s *remoteState, srv *store.Server) {
 	ui.Row(c).Gap(10).AlignItems(ui.Center).Children(func() {
 		ui.Text(c, "输出").FontSize(13).FontWeight(600).Shrink(0)
-		ui.Segmented(c, &s.outView, "命令输出", "部署输出").Label("输出内容")
+		ui.Segmented(c, &s.outView, "命令输出", "部署输出", "部署历史").Label("输出内容")
 	})
-	if s.outView == 1 {
+	switch s.outView {
+	case outViewDeployHistory:
+		a.deployHistoryBlock(c, p, s, srv)
+	case outViewDeploy:
 		deployOutputPanel(c, s.deploys[srv.ID])
-		return
+	default:
+		outputPanel(c, s.runs[srv.ID], "命令输出")
 	}
-	outputPanel(c, s.runs[srv.ID], "命令输出")
 }
 
 // deployParams 构建部署参数区：构建命令、上传内容、排除规则、删除开关与发布后命令。

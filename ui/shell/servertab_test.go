@@ -307,8 +307,9 @@ func TestServerTabDeployRunsFromUI(t *testing.T) {
 	if run == nil || run.status != statusExited || run.step != deployDone {
 		t.Fatalf("部署应完成：%+v", run)
 	}
-	if runner.started != 1 || len(sync.targets) != 1 || len(remote.cmds) != 2 {
-		t.Errorf("三个阶段都应执行：runner=%d sync=%d remote=%d", runner.started, len(sync.targets), len(remote.cmds))
+	if runner.started != 1 || len(sync.targets) != 1 || len(remote.cmds) != 3 {
+		t.Errorf("四个远端相关阶段都应执行：runner=%d sync=%d remote=%d",
+			runner.started, len(sync.targets), len(remote.cmds))
 	}
 	if got := app.remoteStateOf(pid).outView; got != 1 {
 		t.Errorf("部署应自动切到部署输出，得到 %d", got)

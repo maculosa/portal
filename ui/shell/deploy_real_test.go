@@ -106,7 +106,10 @@ func TestDeployRealPrepareFailure(t *testing.T) {
 			run.step, run.status, run.code, strings.Join(run.out.linesSnapshot(), "\n"))
 	}
 	lines := run.out.linesSnapshot()
-	if !slices.Contains(lines, "== 准备远端目录 ==") || !slices.Contains(lines, "$ mkdir -p '/tmp/portal-verify'") {
+	hasPrepareCmd := slices.ContainsFunc(lines, func(line string) bool {
+		return strings.HasPrefix(line, "$ mkdir -p '/tmp/portal-verify/releases/")
+	})
+	if !slices.Contains(lines, "== 准备远端目录 ==") || !hasPrepareCmd {
 		t.Errorf("输出应含准备阶段的标题与命令：%q", lines)
 	}
 	if slices.Contains(lines, "== 上传 ==") {

@@ -1,7 +1,9 @@
 package shell
 
 import (
+	"errors"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -40,7 +42,8 @@ func deployRunOf(app *App, pid, sid string) *deployRun {
 	return app.remoteStateOf(pid).deploys[sid]
 }
 
-// TestDeployPipelineOrder 验证四阶段顺序执行、输出带阶段标题、全部完成后标记成功。
+// TestDeployPipelineOrder 验证五阶段顺序执行（构建 → 准备 → 上传 → 切换 → 发布）、
+// 输出带阶段标题、全部完成后标记成功。
 func TestDeployPipelineOrder(t *testing.T) {
 	runner := &fakeRunner{lines: []string{"building…"}, code: 0}
 	remote := &fakeRemote{lines: []string{"ok"}}
@@ -65,13 +68,23 @@ func TestDeployPipelineOrder(t *testing.T) {
 	if len(runner.calls) != 1 || !strings.HasPrefix(runner.calls[0], p.Path+"|npm run build|") {
 		t.Errorf("构建调用不符：%q", runner.calls)
 	}
-	// 远端：先建目录（转义后的路径），再执行发布后命令
-	want := []string{"mkdir -p '/srv/app'", "systemctl --user restart portal"}
-	if !slices.Equal(remote.cmds, want) {
-		t.Errorf("远端命令为 %q，期望 %q", remote.cmds, want)
+	// 远端：建版本目录、切 current 软链（都在 /srv/app 下），最后执行发布后命令
+	if len(remote.cmds) != 3 {
+		t.Fatalf("远端应执行 3 条命令（准备 / 切换 / 发布），得到 %q", remote.cmds)
 	}
-	// 上传目标与本地内容
-	if len(sync.targets) != 1 || sync.targets[0].Dir != "/srv/app" || sync.targets[0].Host != "dev-box" {
+	if !strings.HasPrefix(remote.cmds[0], "mkdir -p '/srv/app/releases/") {
+		t.Errorf("准备阶段应建版本目录：%q", remote.cmds[0])
+	}
+	if !strings.HasPrefix(remote.cmds[1], "ln -sfn '/srv/app/releases/") ||
+		!strings.HasSuffix(remote.cmds[1], "'/srv/app/current'") {
+		t.Errorf("切换阶段应把 current 指向本次版本：%q", remote.cmds[1])
+	}
+	if remote.cmds[2] != "systemctl --user restart portal" {
+		t.Errorf("发布阶段命令不符：%q", remote.cmds[2])
+	}
+	// 上传目标是本次版本目录（不是基目录），本地上传内容不变
+	if len(sync.targets) != 1 || !strings.HasPrefix(sync.targets[0].Dir, "/srv/app/releases/") ||
+		sync.targets[0].Host != "dev-box" {
 		t.Errorf("上传目标不符：%+v", sync.targets)
 	}
 	if len(sync.locals) != 1 || sync.locals[0] != filepath.Join(p.Path, "dist") {
@@ -81,7 +94,8 @@ func TestDeployPipelineOrder(t *testing.T) {
 	// 输出：阶段标题按顺序出现，且含各阶段输出
 	lines := run.out.linesSnapshot()
 	order := []string{"== 构建 ==", "$ npm run build", "building…",
-		"== 准备远端目录 ==", "== 上传 ==", "== 发布 ==", "$ systemctl --user restart portal"}
+		"== 准备远端目录 ==", "== 上传 ==", "== 切换版本 ==", "== 发布 ==",
+		"$ systemctl --user restart portal"}
 	at := 0
 	for _, want := range order {
 		i := slices.Index(lines, want)
@@ -115,8 +129,10 @@ func TestDeploySkipsEmptySteps(t *testing.T) {
 	if runner.started != 0 {
 		t.Errorf("没有构建命令不应执行构建，得到 %d 次", runner.started)
 	}
-	if want := []string{"mkdir -p '/srv/app'"}; !slices.Equal(remote.cmds, want) {
-		t.Errorf("远端只应建目录，得到 %q", remote.cmds)
+	if len(remote.cmds) != 2 ||
+		!strings.HasPrefix(remote.cmds[0], "mkdir -p '/srv/app/releases/") ||
+		!strings.HasPrefix(remote.cmds[1], "ln -sfn '/srv/app/releases/") {
+		t.Errorf("远端只应建目录并切换版本，得到 %q", remote.cmds)
 	}
 	lines := run.out.linesSnapshot()
 	for _, gone := range []string{"== 构建 ==", "== 发布 =="} {
@@ -163,8 +179,8 @@ func TestDeploySyncFailureStops(t *testing.T) {
 	if run.status != statusFailed || run.step != deploySync || run.code != 23 {
 		t.Fatalf("应停在上传失败：%+v", run)
 	}
-	if want := []string{"mkdir -p '/srv/app'"}; !slices.Equal(remote.cmds, want) {
-		t.Errorf("上传失败后不应执行发布后命令：%q", remote.cmds)
+	if len(remote.cmds) != 1 || !strings.HasPrefix(remote.cmds[0], "mkdir -p '/srv/app/releases/") {
+		t.Errorf("上传失败后不应切换版本或执行发布后命令：%q", remote.cmds)
 	}
 	if !strings.Contains(app.pending, "部署失败：上传（退出码 23）") {
 		t.Errorf("应提示失败阶段：%q", app.pending)
@@ -269,7 +285,7 @@ func TestDeployPrepareFailureStops(t *testing.T) {
 // TestDeployPostFailure 验证发布阶段失败：上传已完成，状态停在发布。
 func TestDeployPostFailure(t *testing.T) {
 	runner, sync := &fakeRunner{}, &fakeSync{}
-	remote := &fakeRemote{codes: []int{0, 1}} // 建目录成功、发布失败
+	remote := &fakeRemote{codes: []int{0, 0, 1}} // 建目录、切版本成功，发布失败
 	app, pid, sid := deployTestApp(t, runner, remote, sync, config{})
 	app.store.Update(pid, func(p *store.Project) { p.Servers[0].Build = "" })
 
@@ -340,6 +356,87 @@ func TestFlushStopsDeploys(t *testing.T) {
 	app.Flush()
 	if sync.stops != 1 {
 		t.Errorf("退出应中断部署，得到 %d 次停止", sync.stops)
+	}
+}
+
+// TestRollbackSwitchesRelease 验证回滚只切 current 并重跑发布后命令：
+// 不构建、不上传，并写入一条阶段为 rollback / post 的成功历史。
+func TestRollbackSwitchesRelease(t *testing.T) {
+	runner, sync := &fakeRunner{}, &fakeSync{}
+	remote := &fakeRemote{}
+	app, pid, sid := deployTestApp(t, runner, remote, sync,
+		config{confirm: func(string, string) bool { return true }})
+
+	app.askRollback(pid, sid)
+
+	run := deployRunOf(app, pid, sid)
+	if run == nil || run.status != statusExited || run.step != deployDone {
+		t.Fatalf("回滚应成功：%+v", run)
+	}
+	if runner.started != 0 || sync.started != 0 {
+		t.Errorf("回滚不应构建或上传：runner=%d sync=%d", runner.started, sync.started)
+	}
+	if len(remote.cmds) != 2 {
+		t.Fatalf("回滚应执行切换与发布后命令，得到 %q", remote.cmds)
+	}
+	if !strings.Contains(remote.cmds[0], "readlink current") ||
+		!strings.Contains(remote.cmds[0], "已回滚到") {
+		t.Errorf("回滚脚本不符：%q", remote.cmds[0])
+	}
+	if remote.cmds[1] != "systemctl --user restart portal" {
+		t.Errorf("回滚后应执行发布后命令：%q", remote.cmds[1])
+	}
+
+	runs := app.store.DeployRuns(pid, sid)
+	if len(runs) != 1 {
+		t.Fatalf("回滚应写入 1 条历史，得到 %d", len(runs))
+	}
+	if runs[0].Status != store.DeployStatusSucceeded || runs[0].Release != "" {
+		t.Errorf("回滚记录应为成功且不带版本号：%+v", runs[0])
+	}
+	if want := []string{"rollback", "post"}; !slices.Equal(deploySteps(runs[0]), want) {
+		t.Errorf("阶段应为 %q，得到 %q", want, deploySteps(runs[0]))
+	}
+}
+
+// TestDeployRollbackScript 在本地用 sh 执行回滚脚本，验证切换到更早的最新版本，
+// 以及没有更早版本时以退出码 3 失败且不改变 current。
+func TestDeployRollbackScript(t *testing.T) {
+	base := t.TempDir()
+	for _, id := range []string{"20260101-000000", "20260202-000000"} {
+		if err := os.MkdirAll(filepath.Join(base, "releases", id), 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	current := filepath.Join(base, "current")
+	if err := os.Symlink(filepath.Join(base, "releases", "20260202-000000"), current); err != nil {
+		t.Fatal(err)
+	}
+	script := deployRollbackScript(base)
+
+	out, err := exec.Command("sh", "-c", script).CombinedOutput()
+	if err != nil {
+		t.Fatalf("回滚脚本应成功：%v\n%s", err, out)
+	}
+	if !strings.Contains(string(out), "已回滚到 20260101-000000") {
+		t.Errorf("应输出回滚到的版本：%q", out)
+	}
+	target, err := os.Readlink(current)
+	if err != nil {
+		t.Fatalf("current 应仍是软链：%v", err)
+	}
+	if filepath.Base(target) != "20260101-000000" {
+		t.Errorf("current 应指向上一版本，得到 %q", target)
+	}
+
+	// 再回滚一次：已经没有更早的版本，应以退出码 3 失败并保持 current 不变
+	err = exec.Command("sh", "-c", script).Run()
+	var exitErr *exec.ExitError
+	if !errors.As(err, &exitErr) || exitErr.ExitCode() != 3 {
+		t.Fatalf("没有更早版本时应以退出码 3 结束，得到 %v", err)
+	}
+	if again, _ := os.Readlink(current); again != target {
+		t.Errorf("失败时不应改动 current：%q", again)
 	}
 }
 

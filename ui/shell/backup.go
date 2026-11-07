@@ -323,9 +323,6 @@ func (a *App) runBackup(auto bool) {
 		}
 		msg := fmt.Sprintf("已备份 %d 个项目 / %d 台服务器 / %d 个账号",
 			res.Projects, res.Servers, res.Accounts)
-		if res.History > 0 {
-			msg += fmt.Sprintf(" / %d 条运行历史", res.History)
-		}
 		msg += " → " + name
 		if vaultIncluded {
 			msg += "（含加密密码库）"
@@ -455,7 +452,7 @@ func (a *App) restoreBackup(name string) {
 				return
 			}
 			diff := store.CompareBackup(info, a.store.Projects(), a.store.Servers(), a.store.Accounts())
-			msg := restoreConfirmText(name, info, diff, entry.Vault != nil, a.store.HistoryRunCount())
+			msg := restoreConfirmText(name, info, diff, entry.Vault != nil)
 			vaultFile := entry.Vault
 			a.askConfirm("从坚果云恢复", msg, "恢复", func() {
 				a.runRestore(auth, name, meta, vaultFile)
@@ -465,24 +462,17 @@ func (a *App) restoreBackup(name string) {
 }
 
 // restoreConfirmText 构造恢复前的确认文案：本地与备份的条目数对比、
-// 恢复后会消失与新增的条目名，以及覆盖前的兜底、密码库与历史说明。
+// 恢复后会消失与新增的条目名，以及覆盖前的兜底与密码库说明。
 //
 // 参数：name 是备份文件名；info 是预检结果；diff 是本地与备份的差异；
-// withVault 表示云端还有同日的加密密码库，会一并恢复；
-// localHistory 是本机当前的运行历史条数。
-func restoreConfirmText(name string, info store.BackupInfo, diff store.BackupDiff, withVault bool,
-	localHistory int) string {
+// withVault 表示云端还有同日的加密密码库，会一并恢复。
+func restoreConfirmText(name string, info store.BackupInfo, diff store.BackupDiff, withVault bool) string {
 	var b strings.Builder
 	b.WriteString("确定用「" + name + "」覆盖本地数据吗？\n\n")
 	fmt.Fprintf(&b, "当前本地：%d 个项目 / %d 台服务器 / %d 个账号\n",
 		diff.LocalProjects, diff.LocalServers, diff.LocalAccounts)
 	fmt.Fprintf(&b, "该备份：  %d 个项目 / %d 台服务器 / %d 个账号\n",
 		diff.BackupProjects, diff.BackupServers, diff.BackupAccounts)
-	if info.HistoryRuns > 0 {
-		fmt.Fprintf(&b, "运行历史：本机 %d 条 → 备份 %d 条\n", localHistory, info.HistoryRuns)
-	} else {
-		b.WriteString("运行历史：备份里没有，本机历史保持现状\n")
-	}
 	if lines := restoreDiffLines(diff); len(lines) > 0 {
 		b.WriteString("\n")
 		b.WriteString(strings.Join(lines, "\n"))
@@ -490,9 +480,6 @@ func restoreConfirmText(name string, info store.BackupInfo, diff store.BackupDif
 	}
 	b.WriteString("\n当前数据会先另存为 portal.json.pre-restore.bak，" +
 		"备份里没有的项目 / 服务器 / 账号会从清单里消失。")
-	if info.HistoryRuns > 0 {
-		b.WriteString("本机历史会先另存为 history.json.pre-restore.bak，再替换为备份里的历史。")
-	}
 	if withVault {
 		b.WriteString("云端还有同日的加密密码库，会一并恢复；当前密码库会先另存为 " +
 			vaultFileName + ".pre-restore.bak。")
@@ -615,12 +602,6 @@ func (a *App) runRestore(auth core.NutstoreAuth, name string, meta []byte, vault
 		}
 		if res.FailedSecrets > 0 {
 			msg += fmt.Sprintf("；%d 个密码未能写回，可在对应页面重新保存", res.FailedSecrets)
-		}
-		switch {
-		case res.HistoryRuns > 0:
-			msg += fmt.Sprintf("；已一并恢复 %d 条运行历史", res.HistoryRuns)
-		case info.HistoryRuns == 0:
-			msg += "；这份备份不含运行历史，本机历史保持现状"
 		}
 		msg += note
 		// 恢复已完成；有密码没写回或旧备份含明文密码时降级为警告。

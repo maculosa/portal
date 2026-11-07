@@ -19,17 +19,14 @@ const (
 	BackupFormat = "portal-backup"
 	// BackupVersion 是当前备份格式版本。
 	// v2 起备份只含元数据；密码由独立的加密密码库文件承载（见 ui/shell 的备份流程）。
-	// v3 起在同一份备份文件里附带任务运行历史（history 字段）。
-	BackupVersion = 3
+	// v4 起只备份配置（项目、服务器、账号、项目配置参数），不再附带任务运行历史；
+	// 读取到旧备份里的 history 字段时直接忽略，本机历史保持原样。
+	BackupVersion = 4
 )
 
 // preRestoreName 是恢复前的本地兜底文件名：恢复会覆盖 portal.json，
 // 覆盖前先把当前内容另存一份（固定名，只保留最近一次）。
 const preRestoreName = "portal.json.pre-restore.bak"
-
-// historyPreRestoreName 是恢复历史前的兜底文件名：备份带历史时，
-// 覆盖 history.json 前先把当前历史另存一份（固定名，只保留最近一次）。
-const historyPreRestoreName = "history.json.pre-restore.bak"
 
 var (
 	// ErrNotBackupFile 表示文件不是 Portal 的坚果云备份（格式或内容不符）。
@@ -53,8 +50,6 @@ type BackupDoc struct {
 	IncludeSecrets bool `json:"includeSecrets"`
 	// Document 是 portal.json 的完整内容（原样嵌入，恢复时按当前结构解析并迁移）。
 	Document json.RawMessage `json:"document"`
-	// History 是 history.json 的完整内容（v3 起附带）；旧备份或没有历史时省略。
-	History json.RawMessage `json:"history,omitempty"`
 	// Secrets 只在读取 v1 旧备份时出现：明文密码，键为钥匙串引用名；
 	// v2 起不再写入（密码在独立的加密库文件里）。
 	Secrets map[string]string `json:"secrets,omitempty"`
@@ -66,13 +61,11 @@ type BackupResult struct {
 	Data []byte
 	// Projects、Servers、Accounts 是备份到的条目数。
 	Projects, Servers, Accounts int
-	// History 是附带进备份的运行历史条数（0 表示没有历史）。
-	History int
 }
 
 // BackupInfo 是恢复前的预检结果：版本、时间、是否含旧格式的明文密码与条目数。
 type BackupInfo struct {
-	// Version 是备份格式版本（1 / 2 / 3）。
+	// Version 是备份格式版本（1 / 2 / 3 / 4）。
 	Version int
 	// CreatedAt 是备份生成时间。
 	CreatedAt time.Time
@@ -80,8 +73,6 @@ type BackupInfo struct {
 	HasPlaintextSecrets bool
 	// Projects、Servers、Accounts 是备份里的条目数。
 	Projects, Servers, Accounts int
-	// HistoryRuns 是备份附带的运行历史条数；0 表示这份备份不含历史。
-	HistoryRuns int
 	// ProjectRefs、ServerRefs、AccountRefs 是备份里的条目标识与显示名，
 	// 供恢复前与本地数据对比差异；长度与上面的数量一致。
 	ProjectRefs, ServerRefs, AccountRefs []BackupEntryRef
@@ -194,17 +185,15 @@ type RestoreResult struct {
 	IncludeSecrets bool
 	// SecretCount、FailedSecrets 是写回钥匙串的成功条数与失败条数。
 	SecretCount, FailedSecrets int
-	// HistoryRuns 是随备份恢复的运行历史条数；0 表示备份不含历史，本机历史保持原样。
-	HistoryRuns int
 }
 
-// Backup 构建备份文档：整库元数据 + 任务运行历史，不含任何密码。
+// Backup 构建备份文档：只含配置（项目、服务器、账号与项目配置参数），不含任何密码。
 //
 // 坚果云自身的配置（账号、自动备份开关、上次备份记录）是本机配置而非数据，
 // 在备份里置零：否则恢复一份旧备份会把账号配置抹掉、备份功能随之失效（见 Restore）。
 // 应用密码本身也不进备份文件（它是上传这份文件所用的凭据）。
 // 密码由调用方另行上传加密后的密码库文件（密文，云端无法读取）。
-// 历史独立于 portal.json 存放，这里原样嵌入 history 字段，恢复时一并写回。
+// 任务运行历史属于本机运行产物，不进备份（部署历史同样不进）。
 func (s *Store) Backup() (BackupResult, error) {
 	doc := s.doc
 	doc.Settings = stripNutstoreSettings(doc.Settings)
@@ -212,27 +201,16 @@ func (s *Store) Backup() (BackupResult, error) {
 	if err != nil {
 		return BackupResult{}, err
 	}
-	// 没有历史时不写 history 字段：恢复端把「没有该字段」视为本机历史保持现状，
-	// 免得一份空历史把另一台机器上已有的历史清掉。
-	var historyRaw json.RawMessage
-	if len(s.history.Runs) > 0 {
-		historyRaw, err = json.Marshal(s.history)
-		if err != nil {
-			return BackupResult{}, err
-		}
-	}
 	res := BackupResult{
 		Projects: len(doc.Projects),
 		Servers:  len(doc.Servers),
 		Accounts: len(doc.Accounts),
-		History:  len(s.history.Runs),
 	}
 	out := BackupDoc{
 		Format:    BackupFormat,
 		Version:   BackupVersion,
 		CreatedAt: time.Now(),
 		Document:  raw,
-		History:   historyRaw,
 	}
 	data, err := json.MarshalIndent(out, "", "  ")
 	if err != nil {
@@ -262,10 +240,6 @@ func InspectBackup(data []byte) (BackupInfo, error) {
 	if inner.Version > Version {
 		return BackupInfo{}, ErrBackupTooNew
 	}
-	historyRuns, err := inspectBackupHistory(doc.History)
-	if err != nil {
-		return BackupInfo{}, err
-	}
 	return BackupInfo{
 		Version:             doc.Version,
 		CreatedAt:           doc.CreatedAt,
@@ -273,29 +247,10 @@ func InspectBackup(data []byte) (BackupInfo, error) {
 		Projects:            len(inner.Projects),
 		Servers:             len(inner.Servers),
 		Accounts:            len(inner.Accounts),
-		HistoryRuns:         historyRuns,
 		ProjectRefs:         backupProjectRefs(inner.Projects),
 		ServerRefs:          backupServerRefs(inner.Servers),
 		AccountRefs:         backupAccountRefs(inner.Accounts),
 	}, nil
-}
-
-// inspectBackupHistory 校验备份附带的历史并返回记录条数。
-//
-// 参数：raw 是备份的 history 字段，旧备份（v2 及以前）为空。
-// 返回：历史条数；解析失败或历史数据版本更高时返回对应的备份错误。
-func inspectBackupHistory(raw json.RawMessage) (int, error) {
-	if len(raw) == 0 {
-		return 0, nil
-	}
-	var hist historyDocument
-	if err := json.Unmarshal(raw, &hist); err != nil {
-		return 0, fmt.Errorf("%w：备份里的历史数据无法解析", ErrNotBackupFile)
-	}
-	if hist.Version > HistoryVersion {
-		return 0, ErrBackupTooNew
-	}
-	return len(hist.Runs), nil
 }
 
 // backupProjectRefs 提取备份里的项目条目（保持备份内顺序）。
@@ -336,13 +291,12 @@ func stripNutstoreSettings(s Settings) Settings {
 
 // Restore 用备份文件的内容替换本地数据。
 //
-// 顺序：校验格式与版本（含备份附带的历史）→ 把当前 portal.json 另存为
-// portal.json.pre-restore.bak（固定名，只留最近一次；这一步失败就中止，不覆盖现有数据）
-// → 按与 Load 相同的路径解析文档结构并迁移 → 写盘 →（备份带历史时）把当前历史另存为
-// history.json.pre-restore.bak 后写回历史 →（仅 v1 旧备份）逐条把明文密码写回密码存储。
+// 顺序：校验格式与版本 → 把当前 portal.json 另存为 portal.json.pre-restore.bak
+// （固定名，只留最近一次；这一步失败就中止，不覆盖现有数据）→ 按与 Load 相同的
+// 路径解析文档结构并迁移 → 写盘 →（仅 v1 旧备份）逐条把明文密码写回密码存储。
 //
 // 坚果云自身的配置不被覆盖：备份里是零值，这里保留本机现值。
-// 备份不含历史时本机历史保持原样（与密码库缺失时的处理一致）。
+// 备份只含配置：任务运行历史与部署历史都不受影响，恢复后保持本机原样。
 // 写密码失败只计数、不阻断：数据已经恢复，失败条数由调用方提示用户。
 func (s *Store) Restore(data []byte, write SecretWriter) (RestoreResult, error) {
 	var doc BackupDoc
@@ -365,23 +319,6 @@ func (s *Store) Restore(data []byte, write SecretWriter) (RestoreResult, error) 
 	if err := checkRefIDs(restored); err != nil {
 		return RestoreResult{}, err
 	}
-	var restoredHistory *historyDocument
-	if len(doc.History) > 0 {
-		hist := historyDocument{}
-		if err := json.Unmarshal(doc.History, &hist); err != nil {
-			return RestoreResult{}, fmt.Errorf("%w：备份里的历史数据无法解析", ErrNotBackupFile)
-		}
-		if hist.Version > HistoryVersion {
-			return RestoreResult{}, ErrBackupTooNew
-		}
-		if hist.Version <= 0 {
-			hist.Version = HistoryVersion
-		}
-		// 空历史与「备份里没有历史」同等对待：不覆盖本机已有历史。
-		if len(hist.Runs) > 0 {
-			restoredHistory = &hist
-		}
-	}
 
 	if err := s.savePreRestore(); err != nil {
 		return RestoreResult{}, err
@@ -398,18 +335,6 @@ func (s *Store) Restore(data []byte, write SecretWriter) (RestoreResult, error) 
 	if err := s.Save(); err != nil {
 		return RestoreResult{}, fmt.Errorf("写入恢复数据失败：%w", err)
 	}
-	historyRuns := 0
-	if restoredHistory != nil {
-		if err := s.savePreRestoreHistory(); err != nil {
-			return RestoreResult{}, err
-		}
-		s.history = *restoredHistory
-		s.trimRuns() // 防御备份被手工改过：恢复时仍遵守当前保留上限
-		if err := s.SaveHistory(); err != nil {
-			return RestoreResult{}, fmt.Errorf("写入恢复历史失败：%w", err)
-		}
-		historyRuns = len(s.history.Runs)
-	}
 
 	res := RestoreResult{
 		Projects:       len(s.doc.Projects),
@@ -417,7 +342,6 @@ func (s *Store) Restore(data []byte, write SecretWriter) (RestoreResult, error) 
 		Accounts:       len(s.doc.Accounts),
 		BackupAt:       doc.CreatedAt,
 		IncludeSecrets: doc.IncludeSecrets,
-		HistoryRuns:    historyRuns,
 	}
 	// v2 起密码在独立的加密库文件里，备份信封不再收密码；
 	// 只有 v1 旧备份才需要把明文密码写回。
@@ -452,22 +376,6 @@ func (s *Store) savePreRestore() error {
 	}
 	if err := os.WriteFile(filepath.Join(s.dir, preRestoreName), cur, 0o600); err != nil {
 		return fmt.Errorf("另存当前数据失败：%w", err)
-	}
-	return nil
-}
-
-// savePreRestoreHistory 把当前 history.json 另存为恢复前的兜底文件。
-// 历史文件还不存在（从未运行过任务）时无需兜底，直接返回。
-func (s *Store) savePreRestoreHistory() error {
-	cur, err := os.ReadFile(filepath.Join(s.dir, historyFileName))
-	switch {
-	case errors.Is(err, fs.ErrNotExist):
-		return nil
-	case err != nil:
-		return fmt.Errorf("读取当前历史失败：%w", err)
-	}
-	if err := os.WriteFile(filepath.Join(s.dir, historyPreRestoreName), cur, 0o600); err != nil {
-		return fmt.Errorf("另存当前历史失败：%w", err)
 	}
 	return nil
 }

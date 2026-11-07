@@ -239,7 +239,7 @@ func TestNutstoreAccountAndPasswordSaved(t *testing.T) {
 	}
 }
 
-// TestBackupNowUploads 验证「立即备份」：上传到约定路径、内容是可解析的 v3 备份（含运行历史）、
+// TestBackupNowUploads 验证「立即备份」：上传到约定路径、内容是可解析的 v4 备份（只含配置）、
 // 凭据正确、状态与提示更新。
 func TestBackupNowUploads(t *testing.T) {
 	app, s, tt, nut, _ := configuredBackupApp(t)
@@ -265,8 +265,9 @@ func TestBackupNowUploads(t *testing.T) {
 		t.Errorf("应带配置的凭据：%+v", nut.auths)
 	}
 
+	uploaded := string(nut.files[nutstoreDir+"/"+want])
 	var doc store.BackupDoc
-	if err := json.Unmarshal(nut.files[nutstoreDir+"/"+want], &doc); err != nil {
+	if err := json.Unmarshal([]byte(uploaded), &doc); err != nil {
 		t.Fatalf("上传内容应是备份 JSON：%v", err)
 	}
 	if doc.Format != store.BackupFormat || doc.Version != store.BackupVersion || doc.IncludeSecrets {
@@ -279,19 +280,16 @@ func TestBackupNowUploads(t *testing.T) {
 	if len(inner.Servers) != 1 || len(inner.Accounts) != 1 {
 		t.Errorf("备份应带整库数据：%+v", inner)
 	}
-	var hist store.HistoryExport
-	if err := json.Unmarshal(doc.History, &hist); err != nil {
-		t.Fatalf("history 解析失败：%v", err)
-	}
-	if len(hist.Runs) != 1 || hist.Runs[0].Command != "make build" {
-		t.Errorf("备份应附带运行历史：%+v", hist.Runs)
+	// 本机有历史，但备份只含配置：文件里不应出现 history 字段。
+	if strings.Contains(uploaded, `"history"`) {
+		t.Error("备份只含配置，不应附带运行历史")
 	}
 
 	st := app.store.Settings()
 	if st.LastBackupAt.IsZero() || !st.LastBackupOK {
 		t.Errorf("应记录成功状态：%+v", st)
 	}
-	if !tt.HasText("已备份 0 个项目 / 1 台服务器 / 1 个账号 / 1 条运行历史 → " + want) {
+	if !tt.HasText("已备份 0 个项目 / 1 台服务器 / 1 个账号 → " + want) {
 		t.Errorf("应有成功提示：%q", tt.Texts())
 	}
 	if !tt.HasText("上次备份：") || !tt.HasText("（成功）") {
@@ -500,9 +498,9 @@ func TestBackupListAndRestore(t *testing.T) {
 	if !strings.Contains(message, "覆盖本地数据") || !strings.Contains(message, ".bak") {
 		t.Errorf("确认文案应说明覆盖与兜底：%q", message)
 	}
-	// 这份备份没有历史：不应声称会覆盖本机历史。
-	if !strings.Contains(message, "运行历史：备份里没有，本机历史保持现状") {
-		t.Errorf("确认文案应说明历史保持现状：%q", message)
+	// 备份只含配置：确认文案不再讨论运行历史。
+	if strings.Contains(message, "运行历史") || strings.Contains(message, "history.json") {
+		t.Errorf("确认文案不应再提运行历史：%q", message)
 	}
 	// 确认前应先预检备份，并给出本地与云端的两侧数量与条目差异。
 	if !strings.Contains(message, "当前本地：0 个项目 / 1 台服务器 / 0 个账号") ||
@@ -540,9 +538,9 @@ func TestBackupListAndRestore(t *testing.T) {
 	}
 }
 
-// TestRestoreTaskHistory 验证恢复带历史的备份：确认文案给出两侧条数，
-// 恢复后历史被替换，本机旧历史先另存为 history.json.pre-restore.bak。
-func TestRestoreTaskHistory(t *testing.T) {
+// TestRestoreKeepsTaskHistory 验证恢复不影响运行历史：确认文案与恢复提示都不再提历史，
+// 本机历史保持原样且不产生 history.json.pre-restore.bak。
+func TestRestoreKeepsTaskHistory(t *testing.T) {
 	src, err := store.Load(t.TempDir())
 	if err != nil {
 		t.Fatal(err)
@@ -589,24 +587,20 @@ func TestRestoreTaskHistory(t *testing.T) {
 	if err := tt.Click("从 " + name + " 恢复"); err != nil {
 		t.Fatalf("点击恢复：%v", err)
 	}
-	for _, want := range []string{"运行历史：本机 1 条 → 备份 1 条", "history.json.pre-restore.bak"} {
-		if !strings.Contains(message, want) {
-			t.Errorf("确认文案应说明历史覆盖与兜底（缺 %q）：%q", want, message)
-		}
+	if strings.Contains(message, "运行历史") || strings.Contains(message, "history.json") {
+		t.Errorf("确认文案不应再提运行历史：%q", message)
 	}
 	runs := app.store.TaskRuns("p1", "t1")
-	if len(runs) != 1 || runs[0].Command != "make cloud" {
-		t.Errorf("恢复后历史应来自备份：%+v", runs)
+	if len(runs) != 1 || runs[0].Command != "make local" {
+		t.Errorf("恢复不应改动本机历史：%+v", runs)
 	}
-	if !tt.HasText("已一并恢复 1 条运行历史") {
-		t.Errorf("恢复提示应说明历史条数：%q", tt.Texts())
+	for _, text := range tt.Texts() {
+		if strings.Contains(text, "运行历史") {
+			t.Errorf("恢复提示不应再提运行历史：%q", text)
+		}
 	}
-	oldHistory, err := os.ReadFile(filepath.Join(dir, "history.json.pre-restore.bak"))
-	if err != nil {
-		t.Fatalf("应有恢复前历史兜底文件：%v", err)
-	}
-	if !strings.Contains(string(oldHistory), "make local") {
-		t.Error("兜底文件应是恢复前的本地历史")
+	if _, err := os.Stat(filepath.Join(dir, "history.json.pre-restore.bak")); !os.IsNotExist(err) {
+		t.Errorf("恢复不改写历史，不应产生历史兜底文件：%v", err)
 	}
 }
 
