@@ -115,6 +115,9 @@ func (a *App) paletteCandidates() []paletteCandidate {
 			})
 		}
 	}
+	if searching {
+		out = append(out, a.paletteDocCandidates(a.palette.query)...)
+	}
 	for _, srv := range a.store.Servers() {
 		out = append(out, paletteCandidate{
 			ID:       "server:" + srv.ID,
@@ -376,6 +379,14 @@ func (a *App) runPaletteHit(hit paletteHit, keepOpen bool) {
 		a.closePalette()
 	}
 	switch {
+	case strings.HasPrefix(id, "doc:"):
+		rest := strings.TrimPrefix(id, "doc:")
+		if pid, rel, ok := strings.Cut(rest, ":"); ok && pid != "" && rel != "" {
+			a.ensureDocsLoaded(pid)
+			a.router.Push(projectRoute(pid, tabNames[3]))
+			a.openDoc(pid, rel)
+			a.invalidate()
+		}
 	case strings.HasPrefix(id, "task:"):
 		rest := strings.TrimPrefix(id, "task:")
 		if pid, _, ok := strings.Cut(rest, ":"); ok && pid != "" {

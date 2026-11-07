@@ -237,6 +237,7 @@ func (a *App) flushDocDraft(projectID string) {
 		case werr == nil:
 			s.file.Content, s.file.Stamp = text, stamp
 			s.dirty, s.saveErr = false, ""
+			a.invalidateDocSearch() // 正文变了，下次搜索重建索引
 		case errors.Is(werr, core.ErrDocChanged):
 			s.conflict = true
 			a.notifyWarn("磁盘上的文件已被外部修改，暂未保存")
@@ -279,6 +280,7 @@ func (a *App) overwriteDoc(projectID string) {
 		}
 		s.file.Stamp = stamp
 		s.conflict, s.dirty, s.saveErr = false, false, ""
+		a.invalidateDocSearch() // 正文变了，下次搜索重建索引
 	})
 }
 

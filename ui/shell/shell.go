@@ -107,6 +107,7 @@ type App struct {
 	gitSeq          map[string]int           // 项目 ID → Git 加载代号，用于丢弃过期结果
 	taskStates      map[string]*tasksState   // 项目 ID → 任务页状态
 	docStates       map[string]*docsState    // 项目 ID → 文档页状态
+	docSearch       docSearchState           // 文档正文搜索索引（进程内缓存）
 	remoteStates    map[string]*remoteState  // 项目 ID → 服务器页状态
 	accountStates   map[string]*accountState // 项目 ID → 账号页状态
 	termApps        []core.AppChoice         // 探测到的终端候选（设置页与默认解析共用）
