@@ -47,8 +47,10 @@ func (a *App) pageShortcuts(c *ui.Context, p *store.Project, tab string) {
 
 // projectShortcuts 注册项目模块（任一页签）的列表快捷键，作用于当前项目
 // （置顶 / 复制路径 / 在访达 / 终端 / 编辑器中打开 / 从清单中移除，键位见 keymap.go）。
+// 「从清单中移除」只在概览页签生效：其它页签的焦点在任务、提交、引用列表上，
+// 此时按 ⌘⌫ 多半是想删列表里的条目，不该弹出删项目的确认框。
 // 与项目项的右键菜单一一对应；每帧无条件注册（既有教训）。
-func (a *App) projectShortcuts(c *ui.Context, p *store.Project) {
+func (a *App) projectShortcuts(c *ui.Context, p *store.Project, tab string) {
 	pin := a.shortcut(c, actProjectPin)
 	copyPath := a.shortcut(c, actProjectCopyPath)
 	finder := a.shortcut(c, actProjectFinder)
@@ -66,8 +68,10 @@ func (a *App) projectShortcuts(c *ui.Context, p *store.Project) {
 		a.openIn(core.KindTerminal, p.Path)
 	case editor:
 		a.openIn(core.KindEditor, p.Path)
-	case remove:
+	case remove && tab == tabNames[0]:
 		a.askRemove(p)
+	case remove:
+		a.notify("在「" + tabLabel(tabNames[0]) + "」页签可按 ⌘⌫ 移除项目")
 	}
 }
 

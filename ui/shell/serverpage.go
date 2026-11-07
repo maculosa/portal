@@ -315,7 +315,7 @@ func (a *App) serverHeader(c *ui.Context, d *serverDraft, creating bool) {
 			a.openServerTerminal(d.forID)
 		}
 		overflowMenu(c, "更多服务器操作", "更多服务器操作："+a.removeServerHint(d.forID), func(m *ui.Menu) {
-			if m.Item("删除服务器").Chosen() {
+			if m.Item("删除服务器").Shortcut(a.menuShortcut(actServerRemove)).Chosen() {
 				a.askRemoveServer(d.forID)
 			}
 		})

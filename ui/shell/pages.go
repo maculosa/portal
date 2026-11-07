@@ -177,7 +177,7 @@ func (a *App) projectPage(c *ui.Context, r *ui.Route, id, tab string) {
 	}
 	a.setPageTitle(r, p.Name+" · "+tabLabel(tab))
 	a.pageShortcuts(c, p, tab)
-	a.projectShortcuts(c, p)
+	a.projectShortcuts(c, p, tab)
 	a.pageHeader(c, p, tab)
 	switch tab {
 	case tabNames[1]:
@@ -257,9 +257,10 @@ func (a *App) pageActions(c *ui.Context, p *store.Project) {
 				a.openIn(action.kind, p.Path)
 			}
 		}
-		// 破坏性动作固定放在最后一段：平台菜单没有颜色，只用分隔线区隔。
+		// 破坏性动作固定放在最后一段：平台菜单没有颜色，只用分隔线区隔；
+		// 标出快捷键，让页头里唯一看不到的入口（⌘⌫）在菜单上可见。
 		m.Separator()
-		if m.Item("从清单中移除").Chosen() {
+		if m.Item("从清单中移除").Shortcut(a.menuShortcut(actProjectRemove)).Chosen() {
 			a.askRemove(p)
 		}
 	})

@@ -66,7 +66,7 @@ func (a *App) accountLibHeader(c *ui.Context, acc store.Account) {
 	ui.Row(c).FillWidth().AlignItems(ui.Center).Children(func() {
 		ui.Text(c, acc.Name).FontSize(20).Bold().SingleLine().Grow(1)
 		overflowMenu(c, "更多账号操作", "更多账号操作", func(m *ui.Menu) {
-			if m.Item("删除账号").Chosen() {
+			if m.Item("删除账号").Shortcut(a.menuShortcut(actAccountRemove)).Chosen() {
 				a.askDeleteLibAccount(acc.ID)
 			}
 		})

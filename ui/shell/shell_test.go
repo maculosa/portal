@@ -1107,6 +1107,20 @@ func TestProjectListShortcuts(t *testing.T) {
 		}
 	}
 
+	// ⌘⌫ 只在概览页签移除项目：其它页签的焦点在页内列表，容易误删项目。
+	if err := tt.Click("任务"); err != nil {
+		t.Fatalf("切到任务页签：%v", err)
+	}
+	tt.Key(ui.Cmd, ui.KeyBackspace)
+	if len(s.Projects()) != 1 {
+		t.Fatalf("任务页签下 ⌘⌫ 不应移除项目：%+v", s.Projects())
+	}
+	if !tt.HasText("在「概览」页签可按 ⌘⌫ 移除项目") {
+		t.Errorf("应提示快捷键的生效页签：%q", tt.Texts())
+	}
+	if err := tt.Click("概览"); err != nil {
+		t.Fatalf("切回概览页签：%v", err)
+	}
 	tt.Key(ui.Cmd, ui.KeyBackspace)
 	if len(s.Projects()) != 0 {
 		t.Errorf("⌘⌫ 应移除当前项目：%+v", s.Projects())
