@@ -65,6 +65,9 @@ func (a *App) RemoveProject(id string) {
 	a.stopTasks(id)   // 不留该项目运行中的任务
 	a.stopRemotes(id) // 断开该项目运行中的远端连接
 	a.stopDeploys(id) // 中断该项目进行中的部署
+	if a.store.RemoveProjectRuns(id) > 0 {
+		a.saveHistory() // 一并清理该项目的运行历史，避免留下孤儿记录
+	}
 	delete(a.taskStates, id)
 	delete(a.docStates, id)    // 释放该项目的文档页状态
 	delete(a.gitStates, id)    // 释放该项目的 Git 页状态
@@ -182,4 +185,11 @@ func (a *App) persist() bool {
 		return false
 	}
 	return true
+}
+
+// saveHistory 把任务运行历史写入磁盘，失败时提示用户。
+func (a *App) saveHistory() {
+	if err := a.store.SaveHistory(); err != nil {
+		a.notifyError("保存任务历史失败：" + err.Error())
+	}
 }

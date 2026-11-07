@@ -153,14 +153,19 @@ func (a *App) taskDetailPane(c *ui.Context, p *store.Project, s *tasksState) {
 			}
 			return
 		}
-		a.taskToolbar(c, p, task, s.runs[task.ID])
+		a.taskToolbar(c, p, task, s)
+		if s.histOpen {
+			a.taskHistoryPane(c, p, task, s)
+			return
+		}
 		outputPanel(c, s.runs[task.ID], "任务输出")
 	})
 }
 
-// taskToolbar 构建工具行：任务名、状态与耗时，以及运行/停止/清空/复制。
-func (a *App) taskToolbar(c *ui.Context, p *store.Project, task store.Task, run *execRun) {
+// taskToolbar 构建工具行：任务名、状态与耗时，以及运行/停止/清空/复制/历史。
+func (a *App) taskToolbar(c *ui.Context, p *store.Project, task store.Task, s *tasksState) {
 	t := c.Theme()
+	run := s.runs[task.ID]
 	running := run != nil && run.status == statusRunning
 	ui.Row(c).Gap(10).AlignItems(ui.Center).Children(func() {
 		ui.Text(c, task.Name).FontSize(15).Bold().SingleLine()
@@ -175,7 +180,14 @@ func (a *App) taskToolbar(c *ui.Context, p *store.Project, task store.Task, run 
 		if ui.Button(c, a.withKey(actTaskClear, "清空")).Label("清空").Clicked() {
 			a.clearTaskOutput(p.ID, task.ID)
 		}
-		if ui.Button(c, "复制").Clicked() {
+		histLabel := "历史"
+		if s.histOpen {
+			histLabel = "实时输出"
+		}
+		if ui.Button(c, histLabel).Label(histLabel).Clicked() {
+			s.toggleHistory()
+		}
+		if ui.Button(c, "复制").Label("复制").Clicked() {
 			a.copyTaskOutput(c, run)
 		}
 		if ui.Button(c, a.withKey(actTaskEdit, "编辑")).Label("编辑").Clicked() {
@@ -242,6 +254,136 @@ func (a *App) copyTaskOutput(c *ui.Context, run *execRun) {
 	}
 	c.WriteClipboard(text)
 	a.notifySuccess("已复制输出到剪贴板")
+}
+
+// taskHistoryPane 渲染运行历史：正在查看某条记录时显示它的输出，否则显示记录列表。
+// 记录被清理（如任务删除）后自动退回列表。
+func (a *App) taskHistoryPane(c *ui.Context, p *store.Project, task store.Task, s *tasksState) {
+	if s.histRunID != "" {
+		if rec, ok := a.store.RunByID(p.ID, task.ID, s.histRunID); ok {
+			a.taskHistoryRun(c, rec, s)
+			return
+		}
+		s.histRunID = ""
+	}
+	a.taskHistoryList(c, p, task, s)
+}
+
+// taskHistoryList 构建历史列表：按开始时间倒序，点选一条即查看它的输出。
+func (a *App) taskHistoryList(c *ui.Context, p *store.Project, task store.Task, s *tasksState) {
+	t := c.Theme()
+	records := a.store.TaskRuns(p.ID, task.ID)
+	glassCard(ui.Column(c).Grow(1).Gap(6).Padding(10), t).Children(func() {
+		ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
+			ui.Text(c, "运行历史").FontSize(12).FontWeight(600)
+			ui.Spacer(c)
+			ui.Text(c, fmt.Sprintf("共 %d 条，保留最近 %d 次", len(records), store.TaskHistoryLimit)).
+				FontSize(11).TextColor(t.TextMuted)
+		})
+		if len(records) == 0 {
+			ui.Text(c, "还没有运行记录，运行一次就会保留在这里").FontSize(12).TextColor(t.TextMuted)
+			return
+		}
+		if s.histRow >= len(records) {
+			s.histRow = -1 // 记录被清理后回到未选中，等待用户重新点选
+		}
+		s.histList.Selected = &s.histRow
+		s.histList.Key = func(i int) any { return records[i].ID }
+		s.histList.Label = func(i int) string { return historyRowText(records[i]) }
+		var list *ui.Element
+		withNeutralSelection(c, func() {
+			list = ui.List(c, &s.histList, len(records), func(i int) {
+				a.taskHistoryRow(c, records[i])
+			})
+		})
+		list.Grow(1).Label("运行历史列表")
+		if list.Changed() && s.histRow >= 0 && s.histRow < len(records) {
+			s.histRunID = records[s.histRow].ID
+		}
+	})
+}
+
+// taskHistoryRow 构建历史列表的一行：状态标记、开始时间与结果，第二行是命令与行数。
+func (a *App) taskHistoryRow(c *ui.Context, rec store.RunRecord) {
+	t := c.Theme()
+	marker, color := historyMarker(t, rec)
+	ui.Column(c).Gap(2).Padding(6, 8).Children(func() {
+		ui.Row(c).Gap(6).AlignItems(ui.Center).Children(func() {
+			ui.Text(c, marker).FontSize(12).TextColor(color).Width(14)
+			ui.Text(c, rec.StartedAt.Local().Format("01-02 15:04:05")).Font("monospace").Grow(1).SingleLine()
+			ui.Text(c, historyOutcomeText(rec)).FontSize(11).TextColor(color).SingleLine()
+		})
+		meta := rec.Command
+		if rec.Dropped > 0 {
+			meta = fmt.Sprintf("%s · 已省略更早 %d 行", meta, rec.Dropped)
+		}
+		ui.Text(c, meta).FontSize(11).TextColor(t.TextMuted).SingleLine()
+	})
+}
+
+// taskHistoryRun 渲染一条历史记录的完整输出：返回历史、状态、复制与逐行输出。
+func (a *App) taskHistoryRun(c *ui.Context, rec store.RunRecord, s *tasksState) {
+	t := c.Theme()
+	glassCard(ui.Column(c).Grow(1).Gap(6).Padding(10), t).Children(func() {
+		ui.Row(c).Gap(10).AlignItems(ui.Center).Children(func() {
+			if ui.Button(c, "返回历史").Label("返回历史").Clicked() {
+				s.histRunID = ""
+			}
+			marker, color := historyMarker(t, rec)
+			ui.Text(c, marker+" "+historyOutcomeText(rec)).FontSize(12).TextColor(color)
+			ui.Spacer(c)
+			if ui.Button(c, "复制历史输出").Label("复制输出").Clicked() {
+				a.copyHistoryOutput(c, rec)
+			}
+		})
+		if rec.Dropped > 0 {
+			ui.Textf(c, "输出过长，已省略更早 %d 行", rec.Dropped).FontSize(11).TextColor(t.Warning)
+		}
+		if len(rec.Lines) == 0 {
+			ui.Text(c, "这条记录没有输出").FontSize(12).TextColor(t.TextMuted)
+			return
+		}
+		ui.List(c, &s.histOut, len(rec.Lines), func(i int) {
+			ui.Text(c, rec.Lines[i]).Font("monospace").FontSize(12).SingleLine().Padding(1, 6)
+		}).Grow(1).Label("历史输出")
+	})
+}
+
+// copyHistoryOutput 把一条历史记录的输出复制到剪贴板；没有输出时提示。
+func (a *App) copyHistoryOutput(c *ui.Context, rec store.RunRecord) {
+	text := strings.Join(rec.Lines, "\n")
+	if text == "" {
+		a.notify("这条记录没有可复制的输出")
+		return
+	}
+	c.WriteClipboard(text)
+	a.notifySuccess("已复制历史输出到剪贴板")
+}
+
+// historyMarker 返回历史记录的状态标记与颜色：✓ 成功、✗ 非零退出、■ 已停止。
+func historyMarker(t *ui.Theme, rec store.RunRecord) (string, ui.Color) {
+	switch {
+	case rec.Status == store.RunStatusStopped:
+		return "■", t.Warning
+	case rec.Code == 0:
+		return "✓", t.Success
+	default:
+		return "✗", t.Danger
+	}
+}
+
+// historyOutcomeText 返回历史记录的结束文案：退出码（或已停止）加耗时。
+func historyOutcomeText(rec store.RunRecord) string {
+	text := fmt.Sprintf("退出 %d", rec.Code)
+	if rec.Status == store.RunStatusStopped {
+		text = "已停止"
+	}
+	return text + " · " + elapsedText(elapsedOf(rec.StartedAt, rec.EndedAt))
+}
+
+// historyRowText 返回历史列表行的无障碍标签（时间与结果）。
+func historyRowText(rec store.RunRecord) string {
+	return rec.StartedAt.Local().Format("01-02 15:04:05") + " " + historyOutcomeText(rec)
 }
 
 // taskRowIndex 返回选中任务在列表中的行号；不在列表里时返回 -1。

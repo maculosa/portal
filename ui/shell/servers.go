@@ -202,7 +202,7 @@ func (a *App) startRemoteRun(projectID, serverID, command string) {
 	}
 	s := a.remoteStateOf(projectID)
 	run := s.runFor(serverID)
-	err := a.startExecRun(run, command, func(onLine func(string), onExit func(int, bool)) (core.Session, error) {
+	err := a.startExecRun(run, command, runRecordMeta{}, func(onLine func(string), onExit func(int, bool)) (core.Session, error) {
 		return a.remote.Start(target, command, onLine, func(code int, stopped bool) {
 			// ssh 自己失败（无密钥、主机不可达等）时退出码是 255，给出可读提示。
 			if code == 255 && !stopped {

@@ -1,0 +1,175 @@
+// 文件：ui/shell/taskhistory_test.go
+// 功能：任务运行历史在界面上的记录、查看、重启还原与清理测试。
+// 作者：Portal
+// 日期：2026-11-07
+
+package shell
+
+import (
+	"strings"
+	"testing"
+	"time"
+
+	"portal/store"
+)
+
+// TestTaskHistoryRecordedAndViewed 验证任务结束后写入历史，并能在历史面板查看与复制。
+func TestTaskHistoryRecordedAndViewed(t *testing.T) {
+	runner := &fakeRunner{lines: []string{"building…", "done"}, code: 0}
+	app, pid := tasksTestApp(t, runner)
+	taskID := addTask(t, app, pid, "构建", "make build")
+	tt := taskView(t, app, pid)
+
+	if err := tt.Click("运行"); err != nil {
+		t.Fatalf("点击运行：%v", err)
+	}
+	runs := app.store.TaskRuns(pid, taskID)
+	if len(runs) != 1 {
+		t.Fatalf("运行结束应写入 1 条历史，得到 %d", len(runs))
+	}
+	rec := runs[0]
+	if rec.TaskName != "构建" || rec.Command != "make build" || rec.Status != store.RunStatusExited || rec.Code != 0 {
+		t.Errorf("历史记录字段异常：%+v", rec)
+	}
+	if got := strings.Join(rec.Lines, ","); got != "building…,done" {
+		t.Errorf("历史应保留本次输出，得到 %q", got)
+	}
+
+	if err := tt.Click("历史"); err != nil {
+		t.Fatalf("打开历史：%v", err)
+	}
+	if !tt.HasText("运行历史") || !tt.HasText("共 1 条") {
+		t.Fatalf("应显示历史列表与条数：%q", tt.Texts())
+	}
+	if err := tt.Click("make build"); err != nil {
+		t.Fatalf("点选历史记录：%v（当前文本：%q）", err, tt.Texts())
+	}
+	tt.Frame()
+	if !tt.HasText("building…") || !tt.HasText("done") {
+		t.Errorf("应显示该次运行的完整输出：%q", tt.Texts())
+	}
+
+	if err := tt.Click("复制输出"); err != nil {
+		t.Fatalf("复制历史输出：%v", err)
+	}
+	if copied := tt.Clipboard(); !strings.Contains(copied, "building…") {
+		t.Errorf("剪贴板应含历史输出，得到 %q", copied)
+	}
+	if !tt.HasText("已复制历史输出到剪贴板") {
+		t.Errorf("复制后应有提示：%q", tt.Texts())
+	}
+
+	if err := tt.Click("返回历史"); err != nil {
+		t.Fatalf("返回历史列表：%v", err)
+	}
+	if !tt.HasText("运行历史") {
+		t.Errorf("应回到历史列表：%q", tt.Texts())
+	}
+}
+
+// TestTaskHistorySurvivesRestart 验证历史落盘：重启后仍能查看上一次运行的输出。
+func TestTaskHistorySurvivesRestart(t *testing.T) {
+	dataDir := t.TempDir()
+	projectDir := mkProject(t, "history-proj")
+	app := startApp(t, dataDir, &fakeRunner{lines: []string{"hello from last run"}, code: 0})
+	app.AddProject(projectDir)
+	pid := app.store.Projects()[0].ID
+	addTask(t, app, pid, "构建", "make build")
+	app.persist() // 任务定义手动落盘，模拟一次正常使用
+
+	tt := taskView(t, app, pid)
+	if err := tt.Click("运行"); err != nil {
+		t.Fatalf("点击运行：%v", err)
+	}
+
+	// 重启：重新加载同一数据目录，历史应从 history.json 还原。
+	restarted := startApp(t, dataDir, &fakeRunner{})
+	tt2 := taskView(t, restarted, pid)
+	if err := tt2.Click("历史"); err != nil {
+		t.Fatalf("重启后打开历史：%v", err)
+	}
+	if !tt2.HasText("共 1 条") {
+		t.Fatalf("重启后应保留 1 条历史：%q", tt2.Texts())
+	}
+	if err := tt2.Click("make build"); err != nil {
+		t.Fatalf("点选历史记录：%v（当前文本：%q）", err, tt2.Texts())
+	}
+	tt2.Frame()
+	if !tt2.HasText("hello from last run") {
+		t.Errorf("重启后应能查看历史输出：%q", tt2.Texts())
+	}
+}
+
+// TestTaskHistoryShowsTruncationHint 验证输出被裁剪时界面显式提示省略的行数。
+func TestTaskHistoryShowsTruncationHint(t *testing.T) {
+	app, pid := tasksTestApp(t, &fakeRunner{})
+	taskID := addTask(t, app, pid, "构建", "make build")
+	now := time.Now()
+	app.store.AppendRun(store.RunRecord{
+		ProjectID: pid,
+		TaskID:    taskID,
+		TaskName:  "构建",
+		Command:   "make build",
+		StartedAt: now,
+		EndedAt:   now.Add(2 * time.Second),
+		Status:    store.RunStatusExited,
+		Lines:     []string{"tail line"},
+		Dropped:   12,
+	})
+	tt := taskView(t, app, pid)
+
+	if err := tt.Click("历史"); err != nil {
+		t.Fatalf("打开历史：%v", err)
+	}
+	if !tt.HasText("已省略更早 12 行") {
+		t.Errorf("列表行应提示被省略的行数：%q", tt.Texts())
+	}
+	if err := tt.Click("make build · 已省略更早 12 行"); err != nil {
+		t.Fatalf("点选历史记录：%v（当前文本：%q）", err, tt.Texts())
+	}
+	tt.Frame()
+	if !tt.HasText("输出过长，已省略更早 12 行") {
+		t.Errorf("输出面板应显式提示截断：%q", tt.Texts())
+	}
+	if !tt.HasText("tail line") {
+		t.Errorf("应显示保留的末尾输出：%q", tt.Texts())
+	}
+}
+
+// TestTaskHistoryClearedWithTask 验证删除任务时一并清理它的历史。
+func TestTaskHistoryClearedWithTask(t *testing.T) {
+	app, pid := tasksTestApp(t, &fakeRunner{lines: []string{"ok"}, code: 0})
+	taskID := addTask(t, app, pid, "构建", "make build")
+	tt := taskView(t, app, pid)
+	if err := tt.Click("运行"); err != nil {
+		t.Fatalf("点击运行：%v", err)
+	}
+	if got := len(app.store.TaskRuns(pid, taskID)); got != 1 {
+		t.Fatalf("运行后应有 1 条历史，得到 %d", got)
+	}
+
+	app.deleteTask(pid, taskID)
+	if got := len(app.store.TaskRuns(pid, taskID)); got != 0 {
+		t.Errorf("删除任务后历史应清空，得到 %d 条", got)
+	}
+}
+
+// TestTaskHistoryEmptyState 验证没有运行记录时的空态提示。
+func TestTaskHistoryEmptyState(t *testing.T) {
+	app, pid := tasksTestApp(t, &fakeRunner{})
+	addTask(t, app, pid, "构建", "make build")
+	tt := taskView(t, app, pid)
+
+	if err := tt.Click("历史"); err != nil {
+		t.Fatalf("打开历史：%v", err)
+	}
+	if !tt.HasText("还没有运行记录，运行一次就会保留在这里") {
+		t.Errorf("应显示历史空态：%q", tt.Texts())
+	}
+	if err := tt.Click("实时输出"); err != nil {
+		t.Fatalf("切回实时输出：%v", err)
+	}
+	if !tt.HasText("还没有运行过，点「运行」开始") {
+		t.Errorf("切回后应显示实时输出空态：%q", tt.Texts())
+	}
+}

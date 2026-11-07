@@ -28,6 +28,12 @@ type tasksState struct {
 	suggLoaded bool                // 建议是否已探测过
 	list       ui.ListState        // 任务列表
 	listRow    int                 // 任务列表的选中行（每帧由 selected 推出）
+
+	histOpen  bool         // 右侧是否显示运行历史（false 时显示实时输出）
+	histRunID string       // 正在查看的历史记录 ID；空表示停在历史列表
+	histList  ui.ListState // 历史记录列表
+	histRow   int          // 历史列表的选中行
+	histOut   ui.ListState // 历史输出的滚动状态
 }
 
 // runFor 返回任务的运行状态，必要时创建。
@@ -49,6 +55,14 @@ func (s *tasksState) runningCount() int {
 		}
 	}
 	return n
+}
+
+// toggleHistory 在实时输出与运行历史之间切换；切换时回到历史列表顶部。
+// histRow 置 -1 表示不预选，避免只有一条记录时首次点击不产生选中变化。
+func (s *tasksState) toggleHistory() {
+	s.histOpen = !s.histOpen
+	s.histRunID = ""
+	s.histRow = -1
 }
 
 // taskStateOf 返回项目的任务页状态，必要时创建。
@@ -114,9 +128,10 @@ func (a *App) startTask(projectID, taskID string) {
 	if task.Dir != "" {
 		dir = filepath.Join(p.Path, task.Dir)
 	}
-	err := a.startExecRun(run, task.Command, func(onLine func(string), onExit func(int, bool)) (core.Session, error) {
-		return a.runner.Start(dir, task.Command, task.Env, onLine, onExit)
-	})
+	err := a.startExecRun(run, task.Command, runRecordMeta{projectID: projectID, taskID: taskID, taskName: task.Name},
+		func(onLine func(string), onExit func(int, bool)) (core.Session, error) {
+			return a.runner.Start(dir, task.Command, task.Env, onLine, onExit)
+		})
 	if err != nil {
 		a.notifyError("启动任务失败：" + err.Error())
 		return
@@ -298,6 +313,9 @@ func (a *App) deleteTask(projectID, taskID string) {
 	}
 	if s.edit != nil && s.edit.ID == taskID {
 		s.edit = nil
+	}
+	if a.store.RemoveTaskRuns(projectID, taskID) > 0 {
+		a.saveHistory() // 任务没了，历史也不该继续占着
 	}
 	a.persist()
 	a.notifySuccess("已删除任务")
