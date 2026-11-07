@@ -173,3 +173,135 @@ func TestTaskHistoryEmptyState(t *testing.T) {
 		t.Errorf("切回后应显示实时输出空态：%q", tt.Texts())
 	}
 }
+
+// TestTaskHistoryFilter 验证按命令或输出过滤历史列表，并给出匹配条数与空结果提示。
+func TestTaskHistoryFilter(t *testing.T) {
+	app, pid := tasksTestApp(t, &fakeRunner{})
+	taskID := addTask(t, app, pid, "构建", "make a")
+	now := time.Now()
+	app.store.AppendRun(store.RunRecord{
+		ProjectID: pid, TaskID: taskID, TaskName: "构建", Command: "make a",
+		StartedAt: now, EndedAt: now, Status: store.RunStatusExited, Lines: []string{"all good"},
+	})
+	app.store.AppendRun(store.RunRecord{
+		ProjectID: pid, TaskID: taskID, TaskName: "构建", Command: "make b",
+		StartedAt: now.Add(time.Second), EndedAt: now.Add(time.Second), Status: store.RunStatusExited,
+		Lines: []string{"compile failed"},
+	})
+	tt := taskView(t, app, pid)
+
+	if err := tt.Click("历史"); err != nil {
+		t.Fatalf("打开历史：%v", err)
+	}
+	if !tt.HasText("共 2 条") {
+		t.Fatalf("过滤前应显示全部条数：%q", tt.Texts())
+	}
+	if err := tt.Click("过滤历史"); err != nil {
+		t.Fatalf("聚焦过滤框：%v", err)
+	}
+	tt.Type("failed") // 只命中第二条记录的输出行
+	if !tt.HasText("匹配 1 / 共 2 条") {
+		t.Errorf("应显示匹配条数：%q", tt.Texts())
+	}
+	if _, ok := tt.Find("make a"); ok {
+		t.Errorf("未命中的记录不应显示：%q", tt.Texts())
+	}
+	if _, ok := tt.Find("make b"); !ok {
+		t.Errorf("命中的记录应保留：%q", tt.Texts())
+	}
+
+	tt.Type("zzz") // 关键词变成 failedzzz，无命中
+	if !tt.HasText("没有匹配的运行记录") {
+		t.Errorf("无命中时应给出空结果提示：%q", tt.Texts())
+	}
+}
+
+// TestTaskHistoryDeleteRun 验证删除单条记录：列表回到空态，且删除结果已落盘。
+func TestTaskHistoryDeleteRun(t *testing.T) {
+	dir := t.TempDir()
+	app, _ := testAppDir(t, dir, config{
+		runner:  &fakeRunner{lines: []string{"done"}, code: 0},
+		confirm: func(string, string) bool { return true },
+	})
+	app.AddProject(mkProject(t, "task-proj"))
+	pid := app.store.Projects()[0].ID
+	taskID := addTask(t, app, pid, "构建", "make build")
+	tt := taskView(t, app, pid)
+
+	if err := tt.Click("运行"); err != nil {
+		t.Fatalf("点击运行：%v", err)
+	}
+	if err := tt.Click("历史"); err != nil {
+		t.Fatalf("打开历史：%v", err)
+	}
+	if err := tt.Click("make build"); err != nil {
+		t.Fatalf("打开历史记录：%v（当前文本：%q）", err, tt.Texts())
+	}
+	tt.Frame()
+	if err := tt.Click("删除这条"); err != nil {
+		t.Fatalf("删除记录：%v（当前文本：%q）", err, tt.Texts())
+	}
+	if got := len(app.store.TaskRuns(pid, taskID)); got != 0 {
+		t.Fatalf("删除后应没有历史，得到 %d 条", got)
+	}
+	if !tt.HasText("已删除运行记录") {
+		t.Errorf("删除后应有提示：%q", tt.Texts())
+	}
+	tt.Frame()
+	if !tt.HasText("还没有运行记录，运行一次就会保留在这里") {
+		t.Errorf("应回到历史空态：%q", tt.Texts())
+	}
+
+	reloaded, err := store.Load(dir)
+	if err != nil {
+		t.Fatalf("重新加载：%v", err)
+	}
+	if got := len(reloaded.TaskRuns(pid, taskID)); got != 0 {
+		t.Errorf("删除结果应已落盘，得到 %d 条", got)
+	}
+}
+
+// TestTaskHistoryClearAll 验证一键清空该任务的全部历史，并确认清空结果已落盘。
+func TestTaskHistoryClearAll(t *testing.T) {
+	dir := t.TempDir()
+	app, _ := testAppDir(t, dir, config{
+		runner:  &fakeRunner{lines: []string{"ok"}, code: 0},
+		confirm: func(string, string) bool { return true },
+	})
+	app.AddProject(mkProject(t, "task-proj"))
+	pid := app.store.Projects()[0].ID
+	taskID := addTask(t, app, pid, "构建", "make build")
+	tt := taskView(t, app, pid)
+
+	for i := 0; i < 2; i++ {
+		if err := tt.Click("运行"); err != nil {
+			t.Fatalf("第 %d 次运行：%v", i+1, err)
+		}
+	}
+	if got := len(app.store.TaskRuns(pid, taskID)); got != 2 {
+		t.Fatalf("应有 2 条历史，得到 %d", got)
+	}
+	if err := tt.Click("历史"); err != nil {
+		t.Fatalf("打开历史：%v", err)
+	}
+	if !tt.HasText("共 2 条") {
+		t.Fatalf("应显示 2 条历史：%q", tt.Texts())
+	}
+	if err := tt.Click("清空全部"); err != nil {
+		t.Fatalf("清空历史：%v（当前文本：%q）", err, tt.Texts())
+	}
+	if got := len(app.store.TaskRuns(pid, taskID)); got != 0 {
+		t.Fatalf("清空后应没有历史，得到 %d 条", got)
+	}
+	if !tt.HasText("已清空 2 条运行记录") {
+		t.Errorf("清空后应有提示：%q", tt.Texts())
+	}
+
+	reloaded, err := store.Load(dir)
+	if err != nil {
+		t.Fatalf("重新加载：%v", err)
+	}
+	if got := len(reloaded.TaskRuns(pid, taskID)); got != 0 {
+		t.Errorf("清空结果应已落盘，得到 %d 条", got)
+	}
+}

@@ -31,6 +31,7 @@ type tasksState struct {
 
 	histOpen  bool         // 右侧是否显示运行历史（false 时显示实时输出）
 	histRunID string       // 正在查看的历史记录 ID；空表示停在历史列表
+	histQuery string       // 历史列表的过滤关键词（匹配命令与输出）
 	histList  ui.ListState // 历史记录列表
 	histRow   int          // 历史列表的选中行
 	histOut   ui.ListState // 历史输出的滚动状态
@@ -57,11 +58,13 @@ func (s *tasksState) runningCount() int {
 	return n
 }
 
-// toggleHistory 在实时输出与运行历史之间切换；切换时回到历史列表顶部。
-// histRow 置 -1 表示不预选，避免只有一条记录时首次点击不产生选中变化。
+// toggleHistory 在实时输出与运行历史之间切换；切换时回到历史列表顶部并清空过滤，
+// 避免上次的过滤条件把记录隐藏起来。histRow 置 -1 表示不预选，
+// 避免只有一条记录时首次点击不产生选中变化。
 func (s *tasksState) toggleHistory() {
 	s.histOpen = !s.histOpen
 	s.histRunID = ""
+	s.histQuery = ""
 	s.histRow = -1
 }
 
@@ -319,6 +322,42 @@ func (a *App) deleteTask(projectID, taskID string) {
 	}
 	a.persist()
 	a.notifySuccess("已删除任务")
+}
+
+// askDeleteRun 二次确认后删除一条运行历史；删除后回到历史列表。
+func (a *App) askDeleteRun(projectID, taskID, runID string) {
+	a.askConfirm("删除运行记录", "确定删除这条运行记录吗？删除后无法恢复。", "删除", func() {
+		if !a.store.DeleteRun(projectID, taskID, runID) {
+			return
+		}
+		a.saveHistory()
+		s := a.taskStateOf(projectID)
+		s.histRunID = ""
+		s.histRow = -1
+		a.notifySuccess("已删除运行记录")
+	})
+}
+
+// askClearTaskHistory 二次确认后清空某任务的全部运行历史。
+//
+// 参数：
+//   - projectID：任务所属项目 ID
+//   - taskID：任务 ID
+//   - taskName：任务名，用于确认文案
+//   - count：当前保留的记录条数，用于确认文案
+func (a *App) askClearTaskHistory(projectID, taskID, taskName string, count int) {
+	message := fmt.Sprintf("确定清空任务「%s」的全部 %d 条运行记录吗？此操作无法恢复。", taskName, count)
+	a.askConfirm("清空运行历史", message, "清空", func() {
+		removed := a.store.RemoveTaskRuns(projectID, taskID)
+		if removed == 0 {
+			return
+		}
+		a.saveHistory()
+		s := a.taskStateOf(projectID)
+		s.histRunID = ""
+		s.histRow = -1
+		a.notifySuccess(fmt.Sprintf("已清空 %d 条运行记录", removed))
+	})
 }
 
 // parseEnvLines 把「每行一条 KEY=VALUE」的输入解析成环境变量列表，忽略空行。

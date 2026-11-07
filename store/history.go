@@ -189,6 +189,26 @@ func (s *Store) RunByID(projectID, taskID, runID string) (RunRecord, bool) {
 	return RunRecord{}, false
 }
 
+// DeleteRun 删除某任务的一条历史记录。
+//
+// 参数：
+//   - projectID：记录所属项目 ID
+//   - taskID：记录所属任务 ID
+//   - runID：要删除的记录 ID
+//
+// 返回：找到并删除该记录时为 true；记录不存在时为 false。
+// 调用方在删除成功后调用 SaveHistory 落盘。
+func (s *Store) DeleteRun(projectID, taskID, runID string) bool {
+	for i := range s.history.Runs {
+		r := s.history.Runs[i]
+		if r.ProjectID == projectID && r.TaskID == taskID && r.ID == runID {
+			s.history.Runs = slices.Delete(s.history.Runs, i, i+1)
+			return true
+		}
+	}
+	return false
+}
+
 // RemoveTaskRuns 删除某任务的全部历史，返回删除的条数；任务被删除时调用。
 func (s *Store) RemoveTaskRuns(projectID, taskID string) int {
 	before := len(s.history.Runs)

@@ -269,19 +269,35 @@ func (a *App) taskHistoryPane(c *ui.Context, p *store.Project, task store.Task, 
 	a.taskHistoryList(c, p, task, s)
 }
 
-// taskHistoryList 构建历史列表：按开始时间倒序，点选一条即查看它的输出。
+// taskHistoryList 构建历史列表：按开始时间倒序，可过滤命令与输出，
+// 点选一条即查看它的输出；也提供清空该任务全部历史的入口。
 func (a *App) taskHistoryList(c *ui.Context, p *store.Project, task store.Task, s *tasksState) {
 	t := c.Theme()
-	records := a.store.TaskRuns(p.ID, task.ID)
+	all := a.store.TaskRuns(p.ID, task.ID)
+	records := filterRunRecords(all, s.histQuery)
 	glassCard(ui.Column(c).Grow(1).Gap(6).Padding(10), t).Children(func() {
 		ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
 			ui.Text(c, "运行历史").FontSize(12).FontWeight(600)
 			ui.Spacer(c)
-			ui.Text(c, fmt.Sprintf("共 %d 条，保留最近 %d 次", len(records), store.TaskHistoryLimit)).
+			ui.Text(c, historyCountText(len(all), len(records), s.histQuery)).
 				FontSize(11).TextColor(t.TextMuted)
 		})
-		if len(records) == 0 {
+		if len(all) == 0 {
 			ui.Text(c, "还没有运行记录，运行一次就会保留在这里").FontSize(12).TextColor(t.TextMuted)
+			return
+		}
+		ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
+			input := ui.TextInput(c, &s.histQuery).Placeholder("按命令或输出过滤").
+				Label("过滤历史").Grow(1)
+			if input.Changed() {
+				s.histRow = -1 // 结果集变了，旧的选中行不再有意义
+			}
+			if ui.Button(c, "清空全部").Label("清空全部").Clicked() {
+				a.askClearTaskHistory(p.ID, task.ID, task.Name, len(all))
+			}
+		})
+		if len(records) == 0 {
+			ui.Text(c, "没有匹配的运行记录").FontSize(12).TextColor(t.TextMuted)
 			return
 		}
 		if s.histRow >= len(records) {
@@ -335,6 +351,9 @@ func (a *App) taskHistoryRun(c *ui.Context, rec store.RunRecord, s *tasksState) 
 			if ui.Button(c, "复制历史输出").Label("复制输出").Clicked() {
 				a.copyHistoryOutput(c, rec)
 			}
+			if ui.Button(c, "删除这条").Label("删除这条").Clicked() {
+				a.askDeleteRun(rec.ProjectID, rec.TaskID, rec.ID)
+			}
 		})
 		if rec.Dropped > 0 {
 			ui.Textf(c, "输出过长，已省略更早 %d 行", rec.Dropped).FontSize(11).TextColor(t.Warning)
@@ -358,6 +377,54 @@ func (a *App) copyHistoryOutput(c *ui.Context, rec store.RunRecord) {
 	}
 	c.WriteClipboard(text)
 	a.notifySuccess("已复制历史输出到剪贴板")
+}
+
+// historyCountText 返回历史列表的条数说明；有过滤时同时给出匹配数与总数。
+//
+// 参数：
+//   - total：该任务的历史记录总数
+//   - matched：过滤后命中的记录数
+//   - query：过滤关键词
+func historyCountText(total, matched int, query string) string {
+	if strings.TrimSpace(query) == "" {
+		return fmt.Sprintf("共 %d 条，保留最近 %d 次", total, store.TaskHistoryLimit)
+	}
+	return fmt.Sprintf("匹配 %d / 共 %d 条", matched, total)
+}
+
+// filterRunRecords 按关键词过滤历史记录，忽略大小写匹配任务名、命令或任一输出行。
+//
+// 参数：
+//   - records：待过滤的记录（最新在前）
+//   - query：过滤关键词；为空时原样返回
+//
+// 返回：命中的记录，保持原有顺序。
+func filterRunRecords(records []store.RunRecord, query string) []store.RunRecord {
+	q := strings.ToLower(strings.TrimSpace(query))
+	if q == "" {
+		return records
+	}
+	out := make([]store.RunRecord, 0, len(records))
+	for _, rec := range records {
+		if runMatchesQuery(rec, q) {
+			out = append(out, rec)
+		}
+	}
+	return out
+}
+
+// runMatchesQuery 报告一条历史记录是否命中关键词；query 需已转为小写。
+func runMatchesQuery(rec store.RunRecord, query string) bool {
+	if strings.Contains(strings.ToLower(rec.TaskName), query) ||
+		strings.Contains(strings.ToLower(rec.Command), query) {
+		return true
+	}
+	for _, line := range rec.Lines {
+		if strings.Contains(strings.ToLower(line), query) {
+			return true
+		}
+	}
+	return false
 }
 
 // historyMarker 返回历史记录的状态标记与颜色：✓ 成功、✗ 非零退出、■ 已停止。

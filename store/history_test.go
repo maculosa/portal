@@ -153,6 +153,37 @@ func TestRemoveTaskAndProjectRuns(t *testing.T) {
 	}
 }
 
+// TestDeleteRun 验证按 ID 删除单条记录，且不影响同任务的其他记录。
+func TestDeleteRun(t *testing.T) {
+	s, err := Load(t.TempDir())
+	if err != nil {
+		t.Fatalf("加载空库：%v", err)
+	}
+	first := s.AppendRun(historyRecord("p1", "t1"))
+	second := s.AppendRun(historyRecord("p1", "t1"))
+	s.AppendRun(historyRecord("p1", "t2"))
+
+	if !s.DeleteRun("p1", "t1", first.ID) {
+		t.Fatal("应删除存在的记录")
+	}
+	runs := s.TaskRuns("p1", "t1")
+	if len(runs) != 1 || runs[0].ID != second.ID {
+		t.Errorf("应只保留另一条记录，得到 %+v", runs)
+	}
+	if _, ok := s.RunByID("p1", "t1", first.ID); ok {
+		t.Error("被删除的记录不应再能取回")
+	}
+	if s.DeleteRun("p1", "t1", first.ID) {
+		t.Error("重复删除同一条记录应返回 false")
+	}
+	if s.DeleteRun("p1", "t1", "missing") {
+		t.Error("不存在的记录应返回 false")
+	}
+	if got := len(s.TaskRuns("p1", "t2")); got != 1 {
+		t.Errorf("其他任务的记录不应受影响，得到 %d", got)
+	}
+}
+
 // TestHistoryCorruptFile 验证历史文件损坏时备份为 .bak，并记入启动提示。
 func TestHistoryCorruptFile(t *testing.T) {
 	dir := t.TempDir()
