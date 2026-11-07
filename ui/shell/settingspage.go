@@ -247,8 +247,9 @@ func (a *App) ownerSettingBody(c *ui.Context) {
 func (a *App) exportSettingBody(c *ui.Context) {
 	kinds := a.exportKinds()
 	ui.Column(c).Gap(12).Children(func() {
-		a.exportSettingRow(c, kinds[0], &a.exportServersSecrets)
-		a.exportSettingRow(c, kinds[1], &a.exportAccountsSecrets)
+		for _, kind := range kinds {
+			a.exportSettingRow(c, kind)
+		}
 	})
 }
 
@@ -616,14 +617,18 @@ func (a *App) removeOwner(name string) {
 }
 
 // exportSettingRow 构建一项导出设置：标签（左）、包含密码开关与导出按钮（右）与条目数小字。
-// 条目数为 0 时按钮禁用并改显示空库提示。secrets 是这一行的会话级开关。
-func (a *App) exportSettingRow(c *ui.Context, kind exportKind, secrets *bool) {
+// 条目数为 0 时按钮禁用并改显示空库提示。kind.toggle 非空的行才有会话级「包含密码」开关。
+func (a *App) exportSettingRow(c *ui.Context, kind exportKind) {
 	t := c.Theme()
 	ui.Row(c).Gap(10).AlignItems(ui.Center).Children(func() {
 		ui.Text(c, kind.rowLabel).Width(settingsRowLabelWidth).Shrink(0)
-		ui.Checkbox(c, secrets, "包含密码").Label(kind.title + "包含密码")
+		includeSecrets := false
+		if kind.toggle != nil {
+			ui.Checkbox(c, kind.toggle, "包含密码").Label(kind.title + "包含密码")
+			includeSecrets = *kind.toggle
+		}
 		if ui.Button(c, "导出").Label(kind.title).Disabled(kind.total == 0).Clicked() {
-			a.exportLibrary(kind, *secrets)
+			a.exportLibrary(kind, includeSecrets)
 		}
 		if kind.total == 0 {
 			fieldHint(c, kind.emptyMsg)

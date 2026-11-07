@@ -94,12 +94,21 @@ func (f *fakeNutstore) uploads() []string {
 	return out
 }
 
+// newSettingsTester 构造设置窗口的测试器。
+// 导出区新增「任务历史」一行后，云端备份列表里的「恢复」会落到默认窗口高度之下，
+// 因此测试窗口略高一些，保证目标按钮的点击中心可见（真实窗口里滚动即可看到）。
+func newSettingsTester(app *App) *ui.Tester {
+	tt := ui.NewTester(app.settingsView, settingsWindowWidth, settingsWindowHeight)
+	tt.SetSize(settingsWindowWidth, settingsWindowHeight+180)
+	return tt
+}
+
 // backupApp 构造带注入的坚果云实现与钥匙串、并驱动「设置窗口 · 备份与导出分类」的应用。
 func backupApp(t *testing.T, nut *fakeNutstore, sec *fakeSecrets) (*App, *store.Store, *ui.Tester) {
 	t.Helper()
 	app, s := testApp(t, config{nutstore: nut, secrets: sec})
 	app.termApps, app.editorApps = appCandidates()
-	tt := ui.NewTester(app.settingsView, settingsWindowWidth, settingsWindowHeight)
+	tt := newSettingsTester(app)
 	openSettingsSection(t, tt, "备份与导出")
 	return app, s, tt
 }
@@ -138,7 +147,7 @@ func vaultBackupApp(t *testing.T, entries map[string]string, cfg config) (*App, 
 		t.Fatalf("Unlock: %v", err)
 	}
 	app.rememberVaultMaster(shellVaultMaster)
-	tt := ui.NewTester(app.settingsView, settingsWindowWidth, settingsWindowHeight)
+	tt := newSettingsTester(app)
 	openSettingsSection(t, tt, "备份与导出")
 	return app, s, tt, nut, dir
 }
@@ -230,12 +239,20 @@ func TestNutstoreAccountAndPasswordSaved(t *testing.T) {
 	}
 }
 
-// TestBackupNowUploads 验证「立即备份」：上传到约定路径、内容是可解析的 v2 备份、
+// TestBackupNowUploads 验证「立即备份」：上传到约定路径、内容是可解析的 v3 备份（含运行历史）、
 // 凭据正确、状态与提示更新。
 func TestBackupNowUploads(t *testing.T) {
 	app, s, tt, nut, _ := configuredBackupApp(t)
 	s.AddServer(store.Server{ID: store.NewID(), Name: "生产", Host: "prod"})
 	s.AddAccount(store.Account{ID: store.NewID(), Name: "前台"})
+	s.AppendRun(store.RunRecord{
+		ProjectID: "p1", TaskID: "t1", TaskName: "构建", Command: "make build",
+		StartedAt: time.Now(), EndedAt: time.Now(), Status: store.RunStatusExited,
+		Lines: []string{"ok"},
+	})
+	if err := s.SaveHistory(); err != nil {
+		t.Fatal(err)
+	}
 
 	if err := tt.Click("立即备份到坚果云"); err != nil {
 		t.Fatalf("点击立即备份：%v", err)
@@ -262,12 +279,19 @@ func TestBackupNowUploads(t *testing.T) {
 	if len(inner.Servers) != 1 || len(inner.Accounts) != 1 {
 		t.Errorf("备份应带整库数据：%+v", inner)
 	}
+	var hist store.HistoryExport
+	if err := json.Unmarshal(doc.History, &hist); err != nil {
+		t.Fatalf("history 解析失败：%v", err)
+	}
+	if len(hist.Runs) != 1 || hist.Runs[0].Command != "make build" {
+		t.Errorf("备份应附带运行历史：%+v", hist.Runs)
+	}
 
 	st := app.store.Settings()
 	if st.LastBackupAt.IsZero() || !st.LastBackupOK {
 		t.Errorf("应记录成功状态：%+v", st)
 	}
-	if !tt.HasText("已备份 0 个项目 / 1 台服务器 / 1 个账号 → " + want) {
+	if !tt.HasText("已备份 0 个项目 / 1 台服务器 / 1 个账号 / 1 条运行历史 → " + want) {
 		t.Errorf("应有成功提示：%q", tt.Texts())
 	}
 	if !tt.HasText("上次备份：") || !tt.HasText("（成功）") {
@@ -391,7 +415,7 @@ func TestAutoBackupPausedWhenLocked(t *testing.T) {
 	if !app.vaultUI.unlockOpen || app.vaultUI.origin != vaultOriginSettings {
 		t.Fatalf("手动备份应先弹设置窗口的解锁弹层：%+v", app.vaultUI)
 	}
-	tt := ui.NewTester(app.settingsView, settingsWindowWidth, settingsWindowHeight)
+	tt := newSettingsTester(app)
 	submitUnlockModal(t, tt, shellVaultMaster)
 	if got := nut.uploads(); len(got) != 2 {
 		t.Fatalf("解锁后应上传元数据与密码库：%v", got)
@@ -458,7 +482,7 @@ func TestBackupListAndRestore(t *testing.T) {
 	if err := s.Save(); err != nil {
 		t.Fatal(err)
 	}
-	tt := ui.NewTester(app.settingsView, settingsWindowWidth, settingsWindowHeight)
+	tt := newSettingsTester(app)
 	openSettingsSection(t, tt, "备份与导出")
 
 	if err := tt.Click("查看坚果云上的备份"); err != nil {
@@ -475,6 +499,10 @@ func TestBackupListAndRestore(t *testing.T) {
 	}
 	if !strings.Contains(message, "覆盖本地数据") || !strings.Contains(message, ".bak") {
 		t.Errorf("确认文案应说明覆盖与兜底：%q", message)
+	}
+	// 这份备份没有历史：不应声称会覆盖本机历史。
+	if !strings.Contains(message, "运行历史：备份里没有，本机历史保持现状") {
+		t.Errorf("确认文案应说明历史保持现状：%q", message)
 	}
 	// 确认前应先预检备份，并给出本地与云端的两侧数量与条目差异。
 	if !strings.Contains(message, "当前本地：0 个项目 / 1 台服务器 / 0 个账号") ||
@@ -509,6 +537,76 @@ func TestBackupListAndRestore(t *testing.T) {
 	}
 	if !tt.HasText("已从「" + name + "」恢复 0 个项目 / 1 台服务器 / 1 个账号") {
 		t.Errorf("应有恢复提示：%q", tt.Texts())
+	}
+}
+
+// TestRestoreTaskHistory 验证恢复带历史的备份：确认文案给出两侧条数，
+// 恢复后历史被替换，本机旧历史先另存为 history.json.pre-restore.bak。
+func TestRestoreTaskHistory(t *testing.T) {
+	src, err := store.Load(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	src.AppendRun(store.RunRecord{
+		ProjectID: "p1", TaskID: "t1", TaskName: "构建", Command: "make cloud",
+		StartedAt: time.Now(), EndedAt: time.Now(), Status: store.RunStatusExited,
+	})
+	if err := src.SaveHistory(); err != nil {
+		t.Fatal(err)
+	}
+	backup, err := src.Backup()
+	if err != nil {
+		t.Fatal(err)
+	}
+	name := "portal-backup-2026-10-13.json"
+
+	nut := &fakeNutstore{
+		files:    map[string][]byte{nutstoreDir + "/" + name: backup.Data},
+		modified: map[string]time.Time{nutstoreDir + "/" + name: time.Date(2026, 10, 13, 10, 0, 0, 0, time.UTC)},
+	}
+	dir := t.TempDir()
+	app, s := testAppDir(t, dir, config{nutstore: nut, secrets: &fakeSecrets{}})
+	app.nutstoreAccount = "me@example.com"
+	app.saveNutstoreAccount()
+	if err := app.secrets.Set(store.NutstoreSecretRef, "app-pwd"); err != nil {
+		t.Fatal(err)
+	}
+	s.AppendRun(store.RunRecord{
+		ProjectID: "p1", TaskID: "t1", TaskName: "构建", Command: "make local",
+		StartedAt: time.Now(), EndedAt: time.Now(), Status: store.RunStatusExited,
+	})
+	if err := s.SaveHistory(); err != nil {
+		t.Fatal(err)
+	}
+	tt := newSettingsTester(app)
+	openSettingsSection(t, tt, "备份与导出")
+	if err := tt.Click("查看坚果云上的备份"); err != nil {
+		t.Fatalf("点击查看云端备份：%v", err)
+	}
+
+	var message string
+	app.confirm = func(_, msg string) bool { message = msg; return true }
+	if err := tt.Click("从 " + name + " 恢复"); err != nil {
+		t.Fatalf("点击恢复：%v", err)
+	}
+	for _, want := range []string{"运行历史：本机 1 条 → 备份 1 条", "history.json.pre-restore.bak"} {
+		if !strings.Contains(message, want) {
+			t.Errorf("确认文案应说明历史覆盖与兜底（缺 %q）：%q", want, message)
+		}
+	}
+	runs := app.store.TaskRuns("p1", "t1")
+	if len(runs) != 1 || runs[0].Command != "make cloud" {
+		t.Errorf("恢复后历史应来自备份：%+v", runs)
+	}
+	if !tt.HasText("已一并恢复 1 条运行历史") {
+		t.Errorf("恢复提示应说明历史条数：%q", tt.Texts())
+	}
+	oldHistory, err := os.ReadFile(filepath.Join(dir, "history.json.pre-restore.bak"))
+	if err != nil {
+		t.Fatalf("应有恢复前历史兜底文件：%v", err)
+	}
+	if !strings.Contains(string(oldHistory), "make local") {
+		t.Error("兜底文件应是恢复前的本地历史")
 	}
 }
 

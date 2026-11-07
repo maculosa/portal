@@ -10,8 +10,8 @@ import (
 	"portal/store"
 )
 
-// exportKind 描述设置页的一个导出入口（服务器 / 账号）：静态文案、当前条目数
-// 与构建函数；两行共用同一套渲染与导出流程。
+// exportKind 描述设置页的一个导出入口（服务器 / 账号 / 任务历史）：静态文案、
+// 当前条目数与构建函数；各行共用同一套渲染与导出流程。
 type exportKind struct {
 	rowLabel   string // 行首标签，如「服务器」
 	title      string // 对话框标题与提示里的类别名，如「导出服务器」
@@ -21,10 +21,12 @@ type exportKind struct {
 	emptyMsg   string // 条目数为 0 时的提示（按钮禁用时的兜底）
 	secretWhat string // 含密码确认里对密码的称呼，如「服务器 SSH / 面板密码」
 	total      int    // 当前可导出的条目数（设置页行尾小字）
-	build      func(includeSecrets bool, lookup store.SecretLookup) (store.ExportResult, error)
+	// toggle 是这一行的会话级「包含密码」开关；历史没有密码，为 nil 时不显示开关。
+	toggle *bool
+	build  func(includeSecrets bool, lookup store.SecretLookup) (store.ExportResult, error)
 }
 
-// exportKinds 返回设置页两个导出入口（顺序即行序）。
+// exportKinds 返回设置页的导出入口（顺序即行序）。
 func (a *App) exportKinds() []exportKind {
 	return []exportKind{
 		{
@@ -32,6 +34,7 @@ func (a *App) exportKinds() []exportKind {
 			unit: "台服务器", countUnit: "台", emptyMsg: "还没有服务器可导出",
 			secretWhat: "服务器 SSH / 面板密码",
 			total:      len(a.store.Servers()),
+			toggle:     &a.exportServersSecrets,
 			build:      a.store.ExportServers,
 		},
 		{
@@ -39,7 +42,16 @@ func (a *App) exportKinds() []exportKind {
 			unit: "个账号", countUnit: "个", emptyMsg: "还没有账号可导出",
 			secretWhat: "账号凭据密码",
 			total:      len(a.store.Accounts()),
+			toggle:     &a.exportAccountsSecrets,
 			build:      a.store.ExportAccounts,
+		},
+		{
+			rowLabel: "任务历史", title: "导出任务历史", filePrefix: "portal-history",
+			unit: "条运行记录", countUnit: "条", emptyMsg: "还没有运行历史可导出",
+			total: a.store.HistoryRunCount(),
+			build: func(bool, store.SecretLookup) (store.ExportResult, error) {
+				return a.store.ExportHistory()
+			},
 		},
 	}
 }

@@ -8,6 +8,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/egoist/mygo/ui"
 
@@ -40,7 +41,7 @@ func exportSettingsApp(t *testing.T, saver fileSaver, secrets *fakeSecrets) (*Ap
 }
 
 // TestSettingsExportSection 验证设置页「导出」分区的渲染：
-// 两行（服务器 / 账号）、包含密码开关、导出按钮与条目数小字。
+// 三行（服务器 / 账号 / 任务历史）、包含密码开关（仅前两行）、导出按钮与条目数小字。
 func TestSettingsExportSection(t *testing.T) {
 	saver := &fakeFileSaver{}
 	_, s, tt := exportSettingsApp(t, saver, &fakeSecrets{})
@@ -48,7 +49,7 @@ func TestSettingsExportSection(t *testing.T) {
 	s.AddAccount(store.Account{ID: store.NewID(), Name: "前台"})
 	tt.Frame() // 数据在测试器首帧之后写入，重绘一帧再断言
 
-	for _, want := range []string{"导出", "包含密码", "共 1 台", "共 1 个"} {
+	for _, want := range []string{"导出", "包含密码", "共 1 台", "共 1 个", "还没有运行历史可导出"} {
 		if !tt.HasText(want) {
 			t.Errorf("设置页应显示 %q：%q", want, tt.Texts())
 		}
@@ -58,6 +59,13 @@ func TestSettingsExportSection(t *testing.T) {
 	}
 	if _, ok := tt.Find("导出账号"); !ok {
 		t.Errorf("导出账号按钮缺失：%q", tt.Texts())
+	}
+	if _, ok := tt.Find("导出任务历史"); !ok {
+		t.Errorf("导出任务历史按钮缺失：%q", tt.Texts())
+	}
+	// 历史没有密码，不应出现「包含密码」开关。
+	if tt.HasText("导出任务历史包含密码") {
+		t.Errorf("历史导出不应有包含密码开关：%q", tt.Texts())
 	}
 	// 按钮文案不带省略符（验收后去掉）。
 	if tt.HasText("导出…") {
@@ -235,19 +243,23 @@ func TestExportSaveDialogError(t *testing.T) {
 	}
 }
 
-// TestExportEmptyLibrary 验证空库：两行按钮禁用（点击不产生动作）并显示空库提示。
+// TestExportEmptyLibrary 验证空库：各行按钮禁用（点击不产生动作）并显示空库提示。
 func TestExportEmptyLibrary(t *testing.T) {
 	saver := &fakeFileSaver{path: filepath.Join(t.TempDir(), "out.json")}
 	app, _, tt := exportSettingsApp(t, saver, &fakeSecrets{})
 
-	if !tt.HasText("还没有服务器可导出") || !tt.HasText("还没有账号可导出") {
-		t.Errorf("空库应显示两行提示：%q", tt.Texts())
+	if !tt.HasText("还没有服务器可导出") || !tt.HasText("还没有账号可导出") ||
+		!tt.HasText("还没有运行历史可导出") {
+		t.Errorf("空库应显示各行提示：%q", tt.Texts())
 	}
 	if err := tt.Click("导出服务器"); err != nil {
 		t.Fatalf("点击导出服务器：%v", err)
 	}
 	if err := tt.Click("导出账号"); err != nil {
 		t.Fatalf("点击导出账号：%v", err)
+	}
+	if err := tt.Click("导出任务历史"); err != nil {
+		t.Fatalf("点击导出任务历史：%v", err)
 	}
 	if len(saver.titles) != 0 {
 		t.Errorf("禁用时点击不应打开另存为：%q", saver.titles)
@@ -257,5 +269,53 @@ func TestExportEmptyLibrary(t *testing.T) {
 	app.exportLibrary(app.exportKinds()[0], false)
 	if len(saver.titles) != 0 {
 		t.Errorf("空库兜底不应打开另存为：%q", saver.titles)
+	}
+}
+
+// TestExportTaskHistory 验证导出任务历史：无密码不二次确认、文件名与内容正确、
+// 提示里有条数与「打开所在文件夹」。
+func TestExportTaskHistory(t *testing.T) {
+	out := filepath.Join(t.TempDir(), "portal-history.json")
+	saver := &fakeFileSaver{path: out}
+	app, s, tt := exportSettingsApp(t, saver, &fakeSecrets{})
+	s.AppendRun(store.RunRecord{
+		ProjectID: "p1", TaskID: "t1", TaskName: "构建", Command: "make build",
+		StartedAt: time.Now(), EndedAt: time.Now(), Status: store.RunStatusExited,
+		Lines: []string{"step 1", "step 2"},
+	})
+	confirmed := false
+	app.confirm = func(string, string) bool { confirmed = true; return false }
+	tt.Frame() // 记录在首帧之后写入，重绘后再断言与点击
+
+	if err := tt.Click("导出任务历史"); err != nil {
+		t.Fatalf("点击导出任务历史：%v", err)
+	}
+	if confirmed {
+		t.Error("历史不含密码，不应二次确认")
+	}
+	if len(saver.titles) != 1 || saver.titles[0] != "导出任务历史" {
+		t.Fatalf("应打开一次「导出任务历史」对话框：%q", saver.titles)
+	}
+	if name := saver.names[0]; !strings.HasPrefix(name, "portal-history-") || !strings.HasSuffix(name, ".json") {
+		t.Errorf("默认文件名应为 portal-history-<日期>.json：%q", name)
+	}
+
+	data, err := os.ReadFile(out)
+	if err != nil {
+		t.Fatalf("导出文件应已写出：%v", err)
+	}
+	var doc store.HistoryExport
+	if err := json.Unmarshal(data, &doc); err != nil {
+		t.Fatalf("导出 JSON 解析失败：%v", err)
+	}
+	if doc.Format != store.ExportFormatHistory || len(doc.Runs) != 1 ||
+		doc.Runs[0].Command != "make build" {
+		t.Errorf("导出内容不符：%+v", doc)
+	}
+	if !tt.HasText("已导出 1 条运行记录 → portal-history.json") {
+		t.Errorf("应有成功提示：%q", tt.Texts())
+	}
+	if !tt.HasText("打开所在文件夹") {
+		t.Errorf("成功提示应带「打开所在文件夹」按钮：%q", tt.Texts())
 	}
 }

@@ -93,18 +93,19 @@ func TestRestoreRejectsUnsafeIDs(t *testing.T) {
 	}
 }
 
-// TestBackupMetadataOnly 验证 v2 备份：只写元数据、不含明文密码、坚果云配置被置零。
+// TestBackupMetadataOnly 验证 v3 备份：写元数据与运行历史、不含明文密码、坚果云配置被置零。
 func TestBackupMetadataOnly(t *testing.T) {
 	s, _ := backupStore(t)
 	s.SetNutstoreAccount("me@example.com")
 	s.SetNutstoreAutoBackup(true)
 	s.MarkBackupAttempt(time.Now(), true)
+	s.AppendRun(historyRecord("p1", "t1"))
 
 	res, err := s.Backup()
 	if err != nil {
 		t.Fatalf("Backup: %v", err)
 	}
-	if res.Projects != 0 || res.Servers != 1 || res.Accounts != 1 {
+	if res.Projects != 0 || res.Servers != 1 || res.Accounts != 1 || res.History != 1 {
 		t.Errorf("计数不符：%+v", res)
 	}
 	if !strings.HasSuffix(string(res.Data), "\n") {
@@ -115,7 +116,7 @@ func TestBackupMetadataOnly(t *testing.T) {
 	if err := json.Unmarshal(res.Data, &doc); err != nil {
 		t.Fatalf("备份 JSON 解析失败：%v", err)
 	}
-	if doc.Format != BackupFormat || doc.Version != 2 || doc.IncludeSecrets {
+	if doc.Format != BackupFormat || doc.Version != BackupVersion || doc.IncludeSecrets {
 		t.Errorf("信封字段不符：%+v", doc)
 	}
 	if strings.Contains(string(res.Data), "ssh-pwd") || strings.Contains(string(res.Data), "cred-pwd") {
@@ -126,6 +127,13 @@ func TestBackupMetadataOnly(t *testing.T) {
 	}
 	if len(doc.Secrets) != 0 {
 		t.Errorf("备份不应有 secrets：%v", doc.Secrets)
+	}
+	var history historyDocument
+	if err := json.Unmarshal(doc.History, &history); err != nil {
+		t.Fatalf("history 解析失败：%v", err)
+	}
+	if len(history.Runs) != 1 || history.Runs[0].Command != "make build" {
+		t.Errorf("备份应附带运行历史：%+v", history.Runs)
 	}
 
 	var inner Document
@@ -145,6 +153,7 @@ func TestBackupMetadataOnly(t *testing.T) {
 // TestInspectBackup 验证恢复前预检：版本、时间、是否含旧明文密码与各类错误。
 func TestInspectBackup(t *testing.T) {
 	s, _ := backupStore(t)
+	s.AppendRun(historyRecord("p1", "t1"))
 	fresh, err := s.Backup()
 	if err != nil {
 		t.Fatalf("Backup: %v", err)
@@ -153,11 +162,14 @@ func TestInspectBackup(t *testing.T) {
 	if err != nil {
 		t.Fatalf("InspectBackup: %v", err)
 	}
-	if info.Version != 2 || info.HasPlaintextSecrets {
+	if info.Version != BackupVersion || info.HasPlaintextSecrets {
 		t.Errorf("新备份预检不符：%+v", info)
 	}
 	if info.CreatedAt.IsZero() || info.Servers != 1 || info.Accounts != 1 {
 		t.Errorf("预检应带时间与条目数：%+v", info)
+	}
+	if info.HistoryRuns != 1 {
+		t.Errorf("预检应给出历史条数：%+v", info)
 	}
 
 	legacy := v1Backup(t, s, map[string]string{SSHSecretRef("s1"): "ssh-pwd"})
@@ -248,20 +260,28 @@ func TestInspectBackupRefs(t *testing.T) {
 	}
 }
 
-// TestRestoreReplacesData 验证恢复：数据被替换并落盘、当前数据先另存为 .bak。
+// TestRestoreReplacesData 验证恢复：数据与运行历史被替换并落盘、当前数据先另存为 .bak。
 func TestRestoreReplacesData(t *testing.T) {
 	src, _ := backupStore(t)
+	src.AppendRun(historyRecord("p1", "t1"))
 	backup, err := src.Backup()
 	if err != nil {
 		t.Fatalf("Backup: %v", err)
 	}
 
-	// 目标库：另一个目录，先有一份不同的数据（恢复后应被替换）。
+	// 目标库：另一个目录，先有一份不同的数据与历史（恢复后应被替换）。
 	dst, dir := backupStore(t)
 	dst.RemoveServer("s1")
 	dst.AddServer(Server{ID: "old", Name: "旧服务器", Host: "old"})
 	if err := dst.Save(); err != nil {
 		t.Fatalf("Save: %v", err)
+	}
+	dst.AppendRun(RunRecord{
+		ProjectID: "p9", TaskID: "t9", TaskName: "旧任务", Command: "make old",
+		StartedAt: time.Now(), EndedAt: time.Now(), Status: RunStatusExited,
+	})
+	if err := dst.SaveHistory(); err != nil {
+		t.Fatalf("SaveHistory: %v", err)
 	}
 
 	res, err := dst.Restore(backup.Data, nil)
@@ -270,6 +290,9 @@ func TestRestoreReplacesData(t *testing.T) {
 	}
 	if res.Servers != 1 || res.Accounts != 1 || res.SecretCount != 0 || res.FailedSecrets != 0 {
 		t.Errorf("恢复统计不符：%+v", res)
+	}
+	if res.HistoryRuns != 1 {
+		t.Errorf("应恢复 1 条运行历史：%+v", res)
 	}
 	if res.BackupAt.IsZero() || res.IncludeSecrets {
 		t.Errorf("应带备份时间且不含明文：%+v", res)
@@ -284,8 +307,14 @@ func TestRestoreReplacesData(t *testing.T) {
 	if len(servers) != 1 || servers[0].Host != "prod-web-1" {
 		t.Errorf("恢复后应有备份里的服务器：%+v", servers)
 	}
+	if runs := reloaded.TaskRuns("p1", "t1"); len(runs) != 1 || runs[0].Command != "make build" {
+		t.Errorf("恢复后应有备份里的运行历史：%+v", runs)
+	}
+	if runs := reloaded.TaskRuns("p9", "t9"); len(runs) != 0 {
+		t.Errorf("恢复前的本地历史应被替换：%+v", runs)
+	}
 
-	// 兜底文件是恢复前的旧数据。
+	// 兜底文件是恢复前的旧数据与旧历史。
 	bak, err := os.ReadFile(filepath.Join(dir, preRestoreName))
 	if err != nil {
 		t.Fatalf("应有恢复前兜底文件：%v", err)
@@ -296,6 +325,98 @@ func TestRestoreReplacesData(t *testing.T) {
 	}
 	if len(old.Servers) != 1 || old.Servers[0].Host != "old" {
 		t.Errorf("兜底文件应是恢复前的旧数据：%+v", old.Servers)
+	}
+	oldHistory, err := os.ReadFile(filepath.Join(dir, historyPreRestoreName))
+	if err != nil {
+		t.Fatalf("应有恢复前的历史兜底文件：%v", err)
+	}
+	var hist historyDocument
+	if err := json.Unmarshal(oldHistory, &hist); err != nil {
+		t.Fatalf("历史兜底文件解析失败：%v", err)
+	}
+	if len(hist.Runs) != 1 || hist.Runs[0].Command != "make old" {
+		t.Errorf("历史兜底文件应是恢复前的旧历史：%+v", hist.Runs)
+	}
+}
+
+// TestBackupOmitsEmptyHistory 验证没有历史时不写 history 字段；
+// 这类备份恢复到有历史的机器上不会清空本机历史。
+func TestBackupOmitsEmptyHistory(t *testing.T) {
+	src, _ := backupStore(t)
+	res, err := src.Backup()
+	if err != nil {
+		t.Fatalf("Backup: %v", err)
+	}
+	if res.History != 0 {
+		t.Errorf("空历史计数应为 0：%+v", res)
+	}
+	var doc BackupDoc
+	if err := json.Unmarshal(res.Data, &doc); err != nil {
+		t.Fatalf("备份 JSON 解析失败：%v", err)
+	}
+	if len(doc.History) != 0 {
+		t.Errorf("没有历史时不应写 history 字段：%s", doc.History)
+	}
+
+	dst, dir := backupStore(t)
+	dst.AppendRun(historyRecord("p1", "t1"))
+	if err := dst.SaveHistory(); err != nil {
+		t.Fatalf("SaveHistory: %v", err)
+	}
+	restored, err := dst.Restore(res.Data, nil)
+	if err != nil {
+		t.Fatalf("Restore: %v", err)
+	}
+	if restored.HistoryRuns != 0 {
+		t.Errorf("空历史备份不应恢复历史：%+v", restored)
+	}
+	reloaded, err := Load(dir)
+	if err != nil {
+		t.Fatalf("重新 Load: %v", err)
+	}
+	if runs := reloaded.TaskRuns("p1", "t1"); len(runs) != 1 {
+		t.Errorf("本机历史应保持原样：%+v", runs)
+	}
+}
+
+// TestRestoreV2KeepsLocalHistory 验证不含历史的旧备份（v2）恢复后，本机历史保持原样。
+func TestRestoreV2KeepsLocalHistory(t *testing.T) {
+	src, _ := backupStore(t)
+	doc := src.doc
+	doc.Settings = stripNutstoreSettings(doc.Settings)
+	raw, err := json.Marshal(doc)
+	if err != nil {
+		t.Fatalf("Marshal document: %v", err)
+	}
+	legacy, err := json.Marshal(BackupDoc{
+		Format: BackupFormat, Version: 2, CreatedAt: time.Now(), Document: raw,
+	})
+	if err != nil {
+		t.Fatalf("Marshal backup: %v", err)
+	}
+
+	dst, dir := backupStore(t)
+	dst.AppendRun(historyRecord("p1", "t1"))
+	if err := dst.SaveHistory(); err != nil {
+		t.Fatalf("SaveHistory: %v", err)
+	}
+
+	res, err := dst.Restore(legacy, nil)
+	if err != nil {
+		t.Fatalf("Restore: %v", err)
+	}
+	if res.HistoryRuns != 0 {
+		t.Errorf("旧备份不应恢复历史：%+v", res)
+	}
+	reloaded, err := Load(dir)
+	if err != nil {
+		t.Fatalf("重新 Load: %v", err)
+	}
+	if runs := reloaded.TaskRuns("p1", "t1"); len(runs) != 1 {
+		t.Errorf("本机历史应保持原样：%+v", runs)
+	}
+	if _, err := os.Stat(filepath.Join(dir, historyPreRestoreName)); !errors.Is(err, os.ErrNotExist) {
+		t.Errorf("未覆盖历史时不应产生历史兜底文件：%v", err)
 	}
 }
 

@@ -218,6 +218,39 @@ func (s *Store) RemoveTaskRuns(projectID, taskID string) int {
 	return before - len(s.history.Runs)
 }
 
+// HistoryRunCount 返回全部任务合计的历史记录条数。
+func (s *Store) HistoryRunCount() int {
+	return len(s.history.Runs)
+}
+
+// HistoryExport 是任务运行历史导出文件的根结构（format = portal-history）。
+type HistoryExport struct {
+	// Format 固定为 ExportFormatHistory，供消费方识别文件类型。
+	Format string `json:"format"`
+	// Version 是历史数据结构版本（HistoryVersion）。
+	Version int `json:"version"`
+	// ExportedAt 是导出时间。
+	ExportedAt time.Time `json:"exportedAt"`
+	// Runs 是全部运行记录，按开始先后排列（末尾最新）。
+	Runs []RunRecord `json:"runs"`
+}
+
+// ExportHistory 把全部运行历史打包成可读 JSON，供设置页导出到本地文件。
+// 历史里没有密码等敏感字段，因此不需要 includeSecrets 之类的开关。
+//
+// 返回：Data 为两空格缩进 + 末尾换行的 JSON；Count 为导出的记录条数。
+func (s *Store) ExportHistory() (ExportResult, error) {
+	runs := make([]RunRecord, len(s.history.Runs))
+	copy(runs, s.history.Runs)
+	doc := HistoryExport{
+		Format:     ExportFormatHistory,
+		Version:    HistoryVersion,
+		ExportedAt: time.Now(),
+		Runs:       runs,
+	}
+	return finishExport(doc, ExportResult{Count: len(runs)})
+}
+
 // RemoveProjectRuns 删除某项目的全部历史，返回删除的条数；项目被移除时调用。
 func (s *Store) RemoveProjectRuns(projectID string) int {
 	before := len(s.history.Runs)

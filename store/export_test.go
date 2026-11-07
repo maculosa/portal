@@ -272,4 +272,45 @@ func TestExportEmptyLibraries(t *testing.T) {
 	if accounts.Count != 0 || !strings.Contains(string(accounts.Data), "\"accounts\": []") {
 		t.Errorf("空账号导出不符：%s", accounts.Data)
 	}
+	history, err := s.ExportHistory()
+	if err != nil {
+		t.Fatalf("ExportHistory: %v", err)
+	}
+	if history.Count != 0 || !strings.Contains(string(history.Data), "\"runs\": []") {
+		t.Errorf("空历史导出不符：%s", history.Data)
+	}
+}
+
+// TestExportHistory 验证历史导出：信封字段、记录内容与条数，且不含密码相关字段。
+func TestExportHistory(t *testing.T) {
+	s, err := Load(t.TempDir())
+	if err != nil {
+		t.Fatalf("Load: %v", err)
+	}
+	s.AppendRun(historyRecord("p1", "t1"))
+	s.AppendRun(historyRecord("p2", "t2"))
+
+	res, err := s.ExportHistory()
+	if err != nil {
+		t.Fatalf("ExportHistory: %v", err)
+	}
+	if res.Count != 2 || res.MissingSecrets != 0 {
+		t.Errorf("导出统计不符：%+v", res)
+	}
+	if !strings.HasSuffix(string(res.Data), "\n") {
+		t.Error("导出文本应以换行结尾")
+	}
+	var doc HistoryExport
+	if err := json.Unmarshal(res.Data, &doc); err != nil {
+		t.Fatalf("导出 JSON 解析失败：%v", err)
+	}
+	if doc.Format != ExportFormatHistory || doc.Version != HistoryVersion || doc.ExportedAt.IsZero() {
+		t.Errorf("信封字段不符：%+v", doc)
+	}
+	if len(doc.Runs) != 2 || doc.Runs[0].TaskID != "t1" || doc.Runs[1].TaskID != "t2" {
+		t.Errorf("导出记录不符：%+v", doc.Runs)
+	}
+	if strings.Contains(string(res.Data), "password") || strings.Contains(string(res.Data), "secret") {
+		t.Error("历史导出不应包含密码相关字段")
+	}
 }

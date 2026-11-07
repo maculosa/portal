@@ -12,6 +12,8 @@ const (
 	ExportFormatServers = "portal-servers"
 	// ExportFormatAccounts 是账号导出文件的 format 值。
 	ExportFormatAccounts = "portal-accounts"
+	// ExportFormatHistory 是任务运行历史导出文件的 format 值。
+	ExportFormatHistory = "portal-history"
 	// ExportVersion 是当前导出格式版本。
 	ExportVersion = 1
 )
