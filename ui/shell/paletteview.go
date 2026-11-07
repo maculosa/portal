@@ -81,19 +81,39 @@ func (a *App) movePaletteCursor(delta, count int) {
 	a.palette.reveal = true
 }
 
-// paletteCandidates 汇总当前可搜索的内容：动作 + 全部项目 / 服务器 / 账号。
+// paletteCandidates 汇总当前可搜索的内容：动作 + 全部项目 / 服务器 / 账号；
+// 输入查询词后，项目下的任务也作为候选参与内容搜索。
 //
 // 返回：未排序的候选集合。
 func (a *App) paletteCandidates() []paletteCandidate {
 	out := a.paletteActionCandidates()
+	// 任务只在输入查询词后参与：空查询是「最近使用」视图，
+	// 让项目本体排在前面，不被人手一个任务挤占名额。
+	searching := normalizePaletteText(a.palette.query) != ""
 	for _, p := range a.store.Projects() {
 		out = append(out, paletteCandidate{
 			ID:       "project:" + p.ID,
 			Category: paletteGroupProject,
 			Title:    p.Name,
 			Detail:   p.Path,
+			Body:     paletteProjectBody(p),
 			UsedAt:   p.LastOpenedAt,
 		})
+		if !searching {
+			continue
+		}
+		// 任务并入「项目」分组：标题带项目前缀，说明显示命令，
+		// 这样按命令内容也能搜到，且不改变既有的分组顺序。
+		for _, task := range p.Tasks {
+			out = append(out, paletteCandidate{
+				ID:       "task:" + p.ID + ":" + task.ID,
+				Category: paletteGroupProject,
+				Title:    p.Name + " · " + task.Name,
+				Detail:   task.Command,
+				Body:     paletteTaskBody(task),
+				UsedAt:   p.LastOpenedAt,
+			})
+		}
 	}
 	for _, srv := range a.store.Servers() {
 		out = append(out, paletteCandidate{
@@ -101,6 +121,7 @@ func (a *App) paletteCandidates() []paletteCandidate {
 			Category: paletteGroupServer,
 			Title:    srv.Name,
 			Detail:   paletteServerDetail(srv),
+			Body:     paletteServerBody(srv),
 			UsedAt:   srv.PinnedAt,
 		})
 	}
@@ -110,10 +131,71 @@ func (a *App) paletteCandidates() []paletteCandidate {
 			Category: paletteGroupAccount,
 			Title:    acc.Name,
 			Detail:   acc.URL,
+			Body:     paletteAccountBody(acc),
 			UsedAt:   acc.PinnedAt,
 		})
 	}
 	return out
+}
+
+// paletteProjectBody 汇总项目里可被内容搜索命中的文本：描述、标签与备注。
+//
+// 参数：
+//   - p：项目。
+//
+// 返回：以换行连接的正文；全部为空时返回空串。
+func paletteProjectBody(p store.Project) string {
+	return strings.TrimSpace(strings.Join([]string{
+		p.Description, strings.Join(p.Tags, " "), p.Notes,
+	}, "\n"))
+}
+
+// paletteTaskBody 汇总任务里可被内容搜索命中的文本：工作目录与环境变量。
+// 命令本身放在 Detail 里，档位更高，这里不重复。
+//
+// 参数：
+//   - task：任务。
+//
+// 返回：以空格连接的正文；全部为空时返回空串。
+func paletteTaskBody(task store.Task) string {
+	return strings.TrimSpace(strings.Join([]string{task.Dir, strings.Join(task.Env, " ")}, " "))
+}
+
+// paletteServerBody 汇总服务器里可被内容搜索命中的文本：登录信息、备注、
+// 资产字段与面板名称。
+//
+// 参数：
+//   - srv：服务器。
+//
+// 返回：以换行连接的正文；全部为空时返回空串。
+func paletteServerBody(srv store.Server) string {
+	panels := make([]string, 0, len(srv.Panels))
+	for _, panel := range srv.Panels {
+		panels = append(panels, panel.Label, panel.URL, panel.Account)
+	}
+	return strings.TrimSpace(strings.Join([]string{
+		srv.User, srv.Dir, srv.Notes, srv.Vendor, srv.Region, srv.Company,
+		strings.Join(srv.Tags, " "), strings.Join(panels, " "),
+	}, "\n"))
+}
+
+// paletteAccountBody 汇总账号里可被内容搜索命中的文本：凭据的登录账号与备注。
+//
+// 参数：
+//   - acc：账号。
+//
+// 返回：以换行连接的正文；全部为空时返回空串。
+func paletteAccountBody(acc store.Account) string {
+	var lines []string
+	for _, cred := range acc.Credentials {
+		if cred.Account != "" {
+			lines = append(lines, cred.Account)
+		}
+		if cred.Notes != "" {
+			lines = append(lines, cred.Notes)
+		}
+	}
+	return strings.TrimSpace(strings.Join(lines, "\n"))
 }
 
 // paletteServerDetail 返回服务器结果行右侧的说明：登录目标，有归属公司时一并带上。
@@ -294,6 +376,12 @@ func (a *App) runPaletteHit(hit paletteHit, keepOpen bool) {
 		a.closePalette()
 	}
 	switch {
+	case strings.HasPrefix(id, "task:"):
+		rest := strings.TrimPrefix(id, "task:")
+		if pid, _, ok := strings.Cut(rest, ":"); ok && pid != "" {
+			a.router.Push(projectRoute(pid, tabNames[1]))
+			a.invalidate()
+		}
 	case strings.HasPrefix(id, "project:"):
 		a.openProject(strings.TrimPrefix(id, "project:"))
 	case strings.HasPrefix(id, "server:"):
@@ -495,8 +583,13 @@ func (a *App) paletteRow(c *ui.Context, hit paletteHit, index int) {
 	row.Children(func() {
 		ui.Text(c, hit.Candidate.Title).FontSize(fontBody).Grow(1).
 			SingleLine().Ellipsis("…")
-		if hit.Candidate.Detail != "" {
-			ui.Text(c, hit.Candidate.Detail).FontSize(fontCaption).TextColor(t.TextMuted).
+		// 正文命中时优先展示片段：用户需要看到是备注 / 命令里的哪一句命中的。
+		detail := hit.Candidate.Detail
+		if hit.Snippet != "" {
+			detail = hit.Snippet
+		}
+		if detail != "" {
+			ui.Text(c, detail).FontSize(fontCaption).TextColor(t.TextMuted).
 				Shrink(0).MaxWidth(paletteDetailWidth).SingleLine().Ellipsis("…")
 		}
 	})

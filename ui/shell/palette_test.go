@@ -34,13 +34,14 @@ func paletteCandidateAt(id, category, title string, minutes int) paletteCandidat
 	}
 }
 
-// TestPaletteMatchScore 覆盖匹配档位：完全、前缀、包含、仅说明命中与未命中。
+// TestPaletteMatchScore 覆盖匹配档位：完全、前缀、包含、仅说明命中、仅正文命中与未命中。
 func TestPaletteMatchScore(t *testing.T) {
 	cases := []struct {
 		name   string
 		query  string
 		title  string
 		detail string
+		body   string
 		want   int
 		wantOK bool
 	}{
@@ -48,14 +49,16 @@ func TestPaletteMatchScore(t *testing.T) {
 		{name: "前缀匹配", query: "部署", title: "部署到生产", want: 1, wantOK: true},
 		{name: "包含匹配", query: "生产", title: "部署到生产", want: 2, wantOK: true},
 		{name: "说明命中", query: "10.0.0.1", title: "生产 web", detail: "root@10.0.0.1", want: 3, wantOK: true},
+		{name: "正文命中", query: "只读", title: "宝塔", body: "仅后台使用\n只读", want: 4, wantOK: true},
+		{name: "说明优先于正文", query: "git", title: "项目", detail: "git@host", body: "git 备注", want: 3, wantOK: true},
 		{name: "大小写不敏感", query: "GIT", title: "git 提交", want: 1, wantOK: true},
 		{name: "查询与标题都去空白", query: "  git  ", title: " git 提交", want: 1, wantOK: true},
-		{name: "未命中", query: "不存在", title: "生产 web", detail: "root@10.0.0.1", wantOK: false},
+		{name: "未命中", query: "不存在", title: "生产 web", detail: "root@10.0.0.1", body: "只读", wantOK: false},
 		{name: "空查询不过滤", query: "", title: "任意", want: 0, wantOK: true},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			score, ok := paletteMatchScore(normalizePaletteText(tc.query), tc.title, tc.detail)
+			score, ok := paletteMatchScore(normalizePaletteText(tc.query), tc.title, tc.detail, tc.body)
 			if ok != tc.wantOK {
 				t.Fatalf("命中 = %v，期望 %v", ok, tc.wantOK)
 			}
@@ -381,6 +384,71 @@ func TestCommandPaletteGeometry(t *testing.T) {
 	wantTop := 640 * paletteTopRatio
 	if r.Y < wantTop-2 || r.Y > wantTop+2 {
 		t.Errorf("面板顶边 = %.0f，期望约 %.0f", r.Y, wantTop)
+	}
+}
+
+// TestRankPaletteBodyHitSnippet 验证正文命中的档位与片段：标题与说明都没命中时，
+// 按正文匹配并截出命中词附近的片段。
+func TestRankPaletteBodyHitSnippet(t *testing.T) {
+	candidates := []paletteCandidate{{
+		ID:       "project:1",
+		Category: paletteGroupProject,
+		Title:    "门户",
+		Body:     "部署说明\n只读账号用于监控，不要用于发布",
+	}}
+	groups := rankPalette("只读", candidates, paletteLimit)
+	if len(groups) != 1 || len(groups[0].Hits) != 1 {
+		t.Fatalf("应按正文命中 1 条：%+v", groups)
+	}
+	hit := groups[0].Hits[0]
+	if hit.Score != paletteScoreBody {
+		t.Errorf("档位 = %d，期望正文档 %d", hit.Score, paletteScoreBody)
+	}
+	if !strings.Contains(hit.Snippet, "只读") {
+		t.Errorf("片段应包含命中词：%q", hit.Snippet)
+	}
+	if strings.Contains(hit.Snippet, "\n") {
+		t.Errorf("片段里的换行应被压平：%q", hit.Snippet)
+	}
+}
+
+// TestCommandPaletteSearchesTaskBody 验证按任务的环境变量等正文内容搜索：
+// 命中后回车跳转到该项目的任务页。
+func TestCommandPaletteSearchesTaskBody(t *testing.T) {
+	app, pid := tasksTestApp(t, &fakeRunner{})
+	tt := taskView(t, app, pid)
+	if err := tt.Click("＋ 新建任务"); err != nil {
+		t.Fatalf("点击新建任务：%v", err)
+	}
+	if err := tt.Click("名称"); err != nil {
+		t.Fatalf("聚焦名称：%v", err)
+	}
+	tt.Type("开发服务")
+	if err := tt.Click("命令"); err != nil {
+		t.Fatalf("聚焦命令：%v", err)
+	}
+	tt.Type("npm run dev")
+	app.taskStateOf(pid).envDraft = "PORT=3900"
+	if err := tt.Click("保存"); err != nil {
+		t.Fatalf("点击保存：%v", err)
+	}
+
+	tt.Key(ui.Cmd, ui.KeyK)
+	tt.Type("PORT=3900")
+	flat := app.paletteFlatHits()
+	if len(flat) == 0 || !strings.HasPrefix(flat[0].Candidate.ID, "task:") {
+		t.Fatalf("应命中任务候选：%+v", flat)
+	}
+	if title := flat[0].Candidate.Title; !strings.HasSuffix(title, " · 开发服务") {
+		t.Errorf("任务标题应带项目前缀：%q", title)
+	}
+	if flat[0].Snippet == "" {
+		t.Error("正文命中应带片段")
+	}
+
+	tt.Key(0, ui.KeyEnter)
+	if got, want := app.router.Path(), projectRoute(pid, tabNames[1]); got != want {
+		t.Errorf("回车后路由 = %q，期望任务页 %q", got, want)
 	}
 }
 

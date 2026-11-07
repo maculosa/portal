@@ -31,18 +31,32 @@ const paletteLimit = 5
 
 // paletteCandidate 是一条候选：动作或实体。
 type paletteCandidate struct {
-	ID       string    // 稳定标识：动作 ID，或 "project:<id>" / "server:<id>" / "account:<id>"
+	ID       string    // 稳定标识：动作 ID，或 "project:<id>" / "server:<id>" / "account:<id>" / "task:<项目ID>:<任务ID>"
 	Category string    // 分组标题，取值见 paletteGroup* 常量
 	Title    string    // 主文本（排序与展示都以它为准）
 	Detail   string    // 次要说明；主文本不命中时按包含匹配兜底
+	Body     string    // 内容正文（备注、标签、命令等）；标题与说明都不命中时按包含匹配兜底
 	UsedAt   time.Time // 最近使用时间：同档时新的排在前面
 }
 
 // paletteHit 是一条命中结果。
 type paletteHit struct {
 	Candidate paletteCandidate // 命中的候选
-	Score     int              // 匹配档位：越小越靠前（0 完全、1 前缀、2 包含、3 仅说明命中）
+	Score     int              // 匹配档位：越小越靠前（0 完全、1 前缀、2 包含、3 仅说明命中、4 仅正文命中）
+	Snippet   string           // 正文命中时的片段；其他档位为空
 }
+
+// 匹配档位：数值越小越靠前。
+const (
+	paletteScoreExact    = 0 // 标题完全匹配
+	paletteScorePrefix   = 1 // 标题前缀匹配
+	paletteScoreContains = 2 // 标题包含
+	paletteScoreDetail   = 3 // 仅在说明里命中
+	paletteScoreBody     = 4 // 仅在内容正文里命中
+)
+
+// paletteSnippetRadius 是正文命中片段在命中词前后各保留的字符数（按 rune 计）。
+const paletteSnippetRadius = 24
 
 // paletteGroup 是一组结果。
 type paletteGroup struct {
@@ -68,26 +82,69 @@ func normalizePaletteText(s string) string {
 //   - query：已归一化的查询词；空串表示不过滤。
 //   - title：候选主文本。
 //   - detail：候选次要说明。
+//   - body：候选内容正文（备注、标签、命令等）。
 //
 // 返回：
-//   - score：0 完全匹配、1 前缀匹配、2 包含匹配、3 仅在说明里命中；
+//   - score：0 完全匹配、1 前缀匹配、2 包含匹配、3 仅在说明里命中、4 仅在正文里命中；
 //   - ok：是否命中。
-func paletteMatchScore(query, title, detail string) (int, bool) {
+func paletteMatchScore(query, title, detail, body string) (int, bool) {
 	if query == "" {
-		return 0, true
+		return paletteScoreExact, true
 	}
 	t := normalizePaletteText(title)
 	switch {
 	case t == query:
-		return 0, true
+		return paletteScoreExact, true
 	case strings.HasPrefix(t, query):
-		return 1, true
+		return paletteScorePrefix, true
 	case strings.Contains(t, query):
-		return 2, true
+		return paletteScoreContains, true
 	case strings.Contains(normalizePaletteText(detail), query):
-		return 3, true
+		return paletteScoreDetail, true
+	case strings.Contains(normalizePaletteText(body), query):
+		return paletteScoreBody, true
 	}
 	return 0, false
+}
+
+// paletteSnippet 从正文里截出命中词附近的一小段，供结果行展示。
+// 换行与连续空白压成单个空格，两端按需补省略号。
+//
+// 参数：
+//   - body：候选正文。
+//   - query：已归一化的查询词；空串或未命中时返回空串。
+//
+// 返回：命中片段；未命中返回空串。
+func paletteSnippet(body, query string) string {
+	if query == "" {
+		return ""
+	}
+	runes := []rune(body)
+	lower := []rune(normalizePaletteText(body))
+	q := []rune(query)
+	if len(q) == 0 || len(q) > len(lower) {
+		return ""
+	}
+	index := -1
+	for i := 0; i+len(q) <= len(lower); i++ {
+		if string(lower[i:i+len(q)]) == string(q) {
+			index = i
+			break
+		}
+	}
+	if index < 0 {
+		return ""
+	}
+	start := max(0, index-paletteSnippetRadius)
+	end := min(len(runes), index+len(q)+paletteSnippetRadius)
+	snippet := strings.Join(strings.Fields(string(runes[start:end])), " ")
+	if start > 0 {
+		snippet = "…" + snippet
+	}
+	if end < len(runes) {
+		snippet += "…"
+	}
+	return snippet
 }
 
 // paletteLess 定义命中结果的排序：先按匹配档位，再按最近使用时间倒序，
@@ -122,11 +179,15 @@ func rankPalette(query string, candidates []paletteCandidate, limit int) []palet
 	q := normalizePaletteText(query)
 	var hits []paletteHit
 	for _, cand := range candidates {
-		score, ok := paletteMatchScore(q, cand.Title, cand.Detail)
+		score, ok := paletteMatchScore(q, cand.Title, cand.Detail, cand.Body)
 		if !ok {
 			continue
 		}
-		hits = append(hits, paletteHit{Candidate: cand, Score: score})
+		hit := paletteHit{Candidate: cand, Score: score}
+		if score == paletteScoreBody {
+			hit.Snippet = paletteSnippet(cand.Body, q)
+		}
+		hits = append(hits, hit)
 	}
 	sort.SliceStable(hits, func(i, j int) bool { return paletteLess(hits[i], hits[j]) })
 
