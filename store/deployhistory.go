@@ -48,11 +48,17 @@ type DeployConfig struct {
 	Excludes []string `json:"excludes,omitempty"`
 	// Delete 表示上传时删除远端多余文件。
 	Delete bool `json:"delete,omitempty"`
+	// Health 是部署后的健康检查命令；空表示未配置。
+	Health string `json:"health,omitempty"`
+	// AutoRollback 表示健康检查失败时是否自动回滚。
+	AutoRollback bool `json:"autoRollback,omitempty"`
+	// KeepReleases 是远端保留的版本目录数；0 表示不清理。
+	KeepReleases int `json:"keepReleases,omitempty"`
 }
 
 // DeployStageRecord 是一次部署里某个阶段的耗时与退出码。
 type DeployStageRecord struct {
-	// Step 是阶段标识：build / prepare / sync / post。
+	// Step 是阶段标识：build / prepare / sync / switch / post / health / prune / rollback。
 	Step string `json:"step"`
 	// DurationMS 是该阶段的耗时（毫秒）。
 	DurationMS int64 `json:"durationMs"`
@@ -86,6 +92,10 @@ type DeployRecord struct {
 	Stages []DeployStageRecord `json:"stages,omitempty"`
 	// Release 是本次发布的版本号（远端 releases 下的目录名）；回滚记录为空。
 	Release string `json:"release,omitempty"`
+	// Commit 是部署时本地 HEAD 的短哈希；不是 git 仓库时为空。
+	Commit string `json:"commit,omitempty"`
+	// CommitSubject 是 HEAD 提交的标题，供历史里直接看出发布了什么。
+	CommitSubject string `json:"commitSubject,omitempty"`
 	// Config 是本次部署使用的参数快照。
 	Config DeployConfig `json:"config"`
 	// Lines 是保留的部署输出（只保留末尾 DeployHistoryLineLimit 行）。

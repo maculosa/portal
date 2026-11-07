@@ -9,6 +9,7 @@ import (
 	"strings"
 	"testing"
 
+	"portal/core"
 	"portal/store"
 )
 
@@ -456,5 +457,176 @@ func TestDeployStageStartError(t *testing.T) {
 	}
 	if !strings.Contains(deployStatusText(run), "部署失败：启动失败：") {
 		t.Errorf("状态文案应含启动失败：%q", deployStatusText(run))
+	}
+}
+
+// TestDeployHealthFailureAutoRollback 验证健康检查失败且开启自动回滚时：
+// 先执行检查，失败后执行回滚脚本，本次部署仍记为失败且阶段为 health。
+func TestDeployHealthFailureAutoRollback(t *testing.T) {
+	runner := &fakeRunner{}
+	// prepare / switch / post 成功，健康检查失败，回滚成功
+	remote := &fakeRemote{codes: []int{0, 0, 0, 1, 0}}
+	app, pid, sid := deployTestApp(t, runner, remote, &fakeSync{}, config{})
+	app.store.Update(pid, func(p *store.Project) {
+		p.Servers[0].Health = "curl -fsS http://127.0.0.1:8080/health"
+		p.Servers[0].AutoRollback = true
+	})
+
+	app.startDeploy(pid, sid)
+
+	run := deployRunOf(app, pid, sid)
+	if run == nil || run.status != statusFailed || run.step != deployHealth || run.code != 1 {
+		t.Fatalf("应停在健康检查失败：%+v", run)
+	}
+	if !strings.Contains(run.runErr, "已自动回滚到上一版本") {
+		t.Errorf("失败原因应说明已自动回滚：%q", run.runErr)
+	}
+	if len(remote.cmds) != 5 {
+		t.Fatalf("应依次执行准备 / 切换 / 发布 / 检查 / 回滚，得到 %d 条：%q", len(remote.cmds), remote.cmds)
+	}
+	if remote.cmds[3] != "curl -fsS http://127.0.0.1:8080/health" {
+		t.Errorf("健康检查命令不符：%q", remote.cmds[3])
+	}
+	if !strings.Contains(remote.cmds[4], "readlink current") {
+		t.Errorf("失败后应执行回滚脚本：%q", remote.cmds[4])
+	}
+
+	runs := app.store.DeployRuns(pid, sid)
+	if len(runs) != 1 || runs[0].Status != store.DeployStatusFailed ||
+		runs[0].Stage != "health" || runs[0].Code != 1 {
+		t.Fatalf("历史应记录健康检查失败：%+v", runs)
+	}
+	want := []string{"build", "prepare", "sync", "switch", "post", "health", "rollback"}
+	if !slices.Equal(deploySteps(runs[0]), want) {
+		t.Errorf("阶段应为 %q，得到 %q", want, deploySteps(runs[0]))
+	}
+}
+
+// TestDeployHealthFailureNoRollback 验证未开启自动回滚时健康检查失败直接结束，
+// 不再执行回滚；失败阶段为 health 且没有额外原因。
+func TestDeployHealthFailureNoRollback(t *testing.T) {
+	runner := &fakeRunner{}
+	remote := &fakeRemote{codes: []int{0, 0, 0, 1}}
+	app, pid, sid := deployTestApp(t, runner, remote, &fakeSync{}, config{})
+	app.store.Update(pid, func(p *store.Project) {
+		p.Servers[0].Health = "curl -fsS http://127.0.0.1:8080/health"
+	})
+
+	app.startDeploy(pid, sid)
+
+	run := deployRunOf(app, pid, sid)
+	if run == nil || run.status != statusFailed || run.step != deployHealth {
+		t.Fatalf("应停在健康检查失败：%+v", run)
+	}
+	if run.runErr != "" {
+		t.Errorf("未自动回滚时不应写原因：%q", run.runErr)
+	}
+	if len(remote.cmds) != 4 {
+		t.Errorf("不应执行回滚，得到 %d 条命令：%q", len(remote.cmds), remote.cmds)
+	}
+}
+
+// TestDeployPruneRunsAfterSuccess 验证配置了保留版本数时，部署成功后执行清理阶段。
+func TestDeployPruneRunsAfterSuccess(t *testing.T) {
+	runner := &fakeRunner{}
+	remote := &fakeRemote{codes: []int{0, 0, 0, 0}}
+	app, pid, sid := deployTestApp(t, runner, remote, &fakeSync{}, config{})
+	app.store.Update(pid, func(p *store.Project) { p.Servers[0].KeepReleases = 3 })
+
+	app.startDeploy(pid, sid)
+
+	run := deployRunOf(app, pid, sid)
+	if run == nil || run.status != statusExited {
+		t.Fatalf("清理成功时部署应成功：%+v", run)
+	}
+	if len(remote.cmds) != 4 {
+		t.Fatalf("应依次执行准备 / 切换 / 发布 / 清理，得到 %q", remote.cmds)
+	}
+	if !strings.Contains(remote.cmds[3], "keep=3") || !strings.Contains(remote.cmds[3], "rm -rf") {
+		t.Errorf("清理脚本应带保留数与删除动作：%q", remote.cmds[3])
+	}
+	runs := app.store.DeployRuns(pid, sid)
+	if want := "prune"; len(runs) != 1 || !slices.Contains(deploySteps(runs[0]), want) {
+		t.Errorf("历史阶段应包含 %s：%+v", want, runs)
+	}
+}
+
+// TestDeployPruneFailureKeepsSuccess 验证清理旧版本失败只提示警告，不改变部署结果。
+func TestDeployPruneFailureKeepsSuccess(t *testing.T) {
+	runner := &fakeRunner{}
+	remote := &fakeRemote{codes: []int{0, 0, 0, 1}}
+	app, pid, sid := deployTestApp(t, runner, remote, &fakeSync{}, config{})
+	app.store.Update(pid, func(p *store.Project) { p.Servers[0].KeepReleases = 2 })
+
+	app.startDeploy(pid, sid)
+
+	run := deployRunOf(app, pid, sid)
+	if run == nil || run.status != statusExited {
+		t.Fatalf("清理失败不应改变部署结果：%+v", run)
+	}
+	lines := run.out.fullSnapshot()
+	if !slices.Contains(lines, "警告：清理旧版本失败（退出码 1），线上版本不受影响") {
+		t.Errorf("输出应给出清理失败警告：%q", lines)
+	}
+	runs := app.store.DeployRuns(pid, sid)
+	if len(runs) != 1 || runs[0].Status != store.DeployStatusSucceeded {
+		t.Errorf("历史应仍为成功：%+v", runs)
+	}
+}
+
+// TestDeployRecordsCommit 验证部署记录关联本地 HEAD 的提交号与标题。
+func TestDeployRecordsCommit(t *testing.T) {
+	git := &fakeGit{commits: []core.Commit{{Short: "abc1234", Subject: "feat: 上线新首页"}}}
+	app, pid, sid := deployTestApp(t, &fakeRunner{}, &fakeRemote{}, &fakeSync{}, config{gitReader: git})
+
+	app.startDeploy(pid, sid)
+
+	runs := app.store.DeployRuns(pid, sid)
+	if len(runs) != 1 {
+		t.Fatalf("应写入 1 条历史，得到 %d", len(runs))
+	}
+	if runs[0].Commit != "abc1234" || runs[0].CommitSubject != "feat: 上线新首页" {
+		t.Errorf("历史应关联 HEAD 提交：%+v", runs[0])
+	}
+	if text := deployCommitText(runs[0]); !strings.Contains(text, "abc1234") ||
+		!strings.Contains(text, "feat: 上线新首页") {
+		t.Errorf("详情文案应展示提交信息：%q", text)
+	}
+}
+
+// TestDeployPruneScript 在本地用 sh 执行清理脚本：保留最近 keep 个版本，
+// 且不删除 current 与它的上一个版本（回滚目标）。
+func TestDeployPruneScript(t *testing.T) {
+	base := t.TempDir()
+	versions := []string{"20260101-000000", "20260202-000000", "20260303-000000", "20260404-000000"}
+	for _, id := range versions {
+		if err := os.MkdirAll(filepath.Join(base, "releases", id), 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	// current 指向第三个版本：最近的 04 与它自己 03 在保留数内，
+	// 上一版本 02 为回滚目标必须保留，只有最早的 01 会被删除。
+	current := filepath.Join(base, "current")
+	if err := os.Symlink(filepath.Join(base, "releases", "20260303-000000"), current); err != nil {
+		t.Fatal(err)
+	}
+
+	out, err := exec.Command("sh", "-c", deployPruneScript(base, 2)).CombinedOutput()
+	if err != nil {
+		t.Fatalf("清理脚本应成功：%v\n%s", err, out)
+	}
+	if !strings.Contains(string(out), "已清理旧版本 20260101-000000") {
+		t.Errorf("应输出被清理的版本：%q", out)
+	}
+	for _, id := range versions[1:] {
+		if _, err := os.Stat(filepath.Join(base, "releases", id)); err != nil {
+			t.Errorf("版本 %s 应保留：%v", id, err)
+		}
+	}
+	if _, err := os.Stat(filepath.Join(base, "releases", versions[0])); !os.IsNotExist(err) {
+		t.Errorf("最早的版本应被删除，得到 %v", err)
+	}
+	if target, err := os.Readlink(current); err != nil || filepath.Base(target) != "20260303-000000" {
+		t.Errorf("current 不应被改动：%q %v", target, err)
 	}
 }

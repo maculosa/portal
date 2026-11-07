@@ -102,6 +102,9 @@ func (a *App) deployHistoryRecord(c *ui.Context, rec store.DeployRecord, s *remo
 			ui.Textf(c, "发布版本 %s · %s", rec.Release, rec.Config.Dir).
 				FontSize(11).TextColor(t.TextMuted).SingleLine()
 		}
+		if line := deployCommitText(rec); line != "" {
+			ui.Text(c, line).FontSize(11).TextColor(t.TextMuted).SingleLine()
+		}
 		ui.Text(c, deployStagesText(rec)).FontSize(11).TextColor(t.TextMuted).SingleLine()
 		if rec.Dropped > 0 {
 			ui.Textf(c, "输出过长，已省略更早 %d 行", rec.Dropped).FontSize(11).TextColor(t.Warning)
@@ -152,7 +155,10 @@ func (a *App) retryDeploy(projectID, serverID, recordID string) {
 		local: filepath.Join(p.Path, strings.TrimSpace(rec.Config.Source)), target: target,
 		build: rec.Config.Build, excludes: rec.Config.Excludes,
 		delete: rec.Config.Delete, post: rec.Config.Post,
+		health: rec.Config.Health, autoRoll: rec.Config.AutoRollback,
+		keep: rec.Config.KeepReleases,
 	}
+	plan.commit, plan.commitMsg = a.deployHeadCommit(p.Path)
 	if plan.delete {
 		a.askDeploy(plan) // 删除远端多余文件不可逆，先确认
 		return
@@ -250,9 +256,24 @@ func deployStepLabel(key string) string {
 		return deployStepName(deploySwitch)
 	case "post":
 		return deployStepName(deployPost)
+	case "health":
+		return deployStepName(deployHealth)
+	case "prune":
+		return deployStepName(deployPrune)
 	case "rollback":
 		return deployStepName(deployRollback)
 	default:
 		return key
 	}
+}
+
+// deployCommitText 返回历史记录关联的提交说明；没有关联提交时为空串。
+func deployCommitText(rec store.DeployRecord) string {
+	if rec.Commit == "" {
+		return ""
+	}
+	if rec.CommitSubject == "" {
+		return "提交 " + rec.Commit
+	}
+	return "提交 " + rec.Commit + " · " + rec.CommitSubject
 }

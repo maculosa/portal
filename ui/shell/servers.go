@@ -50,6 +50,8 @@ type remoteState struct {
 	showDeploy    bool                  // 是否展开部署参数区
 	excludesFor   string                // 排除规则草稿所属的服务器 ID（切换服务器时重载）
 	excludesDraft string                // 排除规则草稿（每行一条）
+	keepFor       string                // 保留版本数草稿所属的服务器 ID（切换服务器时重载）
+	keepDraft     float64               // 保留版本数草稿（数字输入框用浮点）
 	outView       int                   // 输出区显示：取 outView* 常量
 	list          ui.ListState          // 引用列表
 	listRow       int                   // 列表选中行（每帧由 selected 推出）

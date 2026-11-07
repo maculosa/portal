@@ -148,6 +148,14 @@ type ProjectServer struct {
 	DeleteExtraneous bool `json:"deleteExtraneous,omitempty"`
 	// Post 是远端发布后命令（在远端目录内执行），空表示跳过发布。
 	Post string `json:"post,omitempty"`
+	// Health 是部署后的健康检查命令（在 current 目录内执行），空表示跳过检查。
+	// 命令非 0 退出即视为部署失败，需要自行处理超时（如 curl --max-time 5）。
+	Health string `json:"health,omitempty"`
+	// AutoRollback 为真时，健康检查失败会自动把 current 切回上一个发布版本。
+	AutoRollback bool `json:"autoRollback,omitempty"`
+	// KeepReleases 是远端 releases 下保留的版本目录数（含当前版本）；
+	// 0 表示不清理。当前版本与它的上一个版本始终保留，保证回滚可用。
+	KeepReleases int `json:"keepReleases,omitempty"`
 }
 
 // Account 是全局账号库里的一个账号：服务名、域名、凭据列表与关联服务器。

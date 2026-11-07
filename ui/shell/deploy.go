@@ -26,6 +26,8 @@ const (
 	deploySync                      // rsync 上传到发布目录
 	deploySwitch                    // 把 current 软链切到本次发布
 	deployPost                      // 远端发布后命令（命令为空则跳过）
+	deployHealth                    // 远端健康检查（命令为空则跳过）
+	deployPrune                     // 清理远端旧版本目录（未配置保留数则跳过）
 	deployDone                      // 全部阶段完成
 
 	deployRollback // 单独的回滚：把 current 切回上一个发布版本
@@ -44,6 +46,10 @@ func deployStepName(step deployStep) string {
 		return "切换版本"
 	case deployPost:
 		return "发布"
+	case deployHealth:
+		return "健康检查"
+	case deployPrune:
+		return "清理旧版本"
 	case deployRollback:
 		return "回滚"
 	default:
@@ -100,6 +106,11 @@ type deployPlan struct {
 	excludes   []string          // 上传排除规则
 	delete     bool              // 上传时删除远端多余文件
 	post       string            // 远端发布后命令（可空）
+	health     string            // 远端健康检查命令（可空）
+	autoRoll   bool              // 健康检查失败时是否自动回滚
+	keep       int               // 远端保留的发布版本数；0 表示不清理
+	commit     string            // 部署时本地 HEAD 的短哈希（非 git 仓库为空）
+	commitMsg  string            // 部署时 HEAD 提交的标题
 	releaseID  string            // 本次发布的版本号（releases 下的目录名；回滚为空）
 	releaseDir string            // 远端发布目录：<基目录>/releases/<版本号>
 	currentDir string            // 远端 current 软链：<基目录>/current
@@ -223,6 +234,7 @@ func (a *App) deployPlan(projectID, serverID string) (*deployPlan, error) {
 	// 上传失败时线上仍是旧版本，回滚只需把软链切回去。
 	base := strings.TrimRight(target.Dir, "/")
 	releaseID := time.Now().Format("20060102-150405")
+	commit, commitMsg := a.deployHeadCommit(p.Path)
 	// 本地内容的检查放在上传之前（见 advanceDeploy）：构建命令常见的作用就是生成它。
 	return &deployPlan{
 		projectID: projectID, serverID: serverID, serverName: srv.Name,
@@ -230,9 +242,22 @@ func (a *App) deployPlan(projectID, serverID string) (*deployPlan, error) {
 		local: filepath.Join(p.Path, strings.TrimSpace(ref.Source)), target: target,
 		build: strings.TrimSpace(ref.Build), excludes: ref.Excludes,
 		delete: ref.DeleteExtraneous, post: strings.TrimSpace(ref.Post),
+		health: strings.TrimSpace(ref.Health), autoRoll: ref.AutoRollback,
+		keep:   ref.KeepReleases,
+		commit: commit, commitMsg: commitMsg,
 		releaseID: releaseID, releaseDir: base + "/releases/" + releaseID,
 		currentDir: base + "/current",
 	}, nil
+}
+
+// deployHeadCommit 返回项目当前 HEAD 的短哈希与提交标题，供部署历史关联发布内容。
+// 目录不是 git 仓库、没有提交或读取失败时返回空串，部署照常进行。
+func (a *App) deployHeadCommit(dir string) (hash, subject string) {
+	commits, err := a.git.Log(dir, "", 0, 1)
+	if err != nil || len(commits) == 0 {
+		return "", ""
+	}
+	return commits[0].Short, commits[0].Subject
 }
 
 // checkDeploySource 在上传前检查本地内容目录（构建阶段可能才把它生成出来）。
@@ -314,7 +339,11 @@ func (a *App) advanceDeploy(plan *deployPlan, run *deployRun, step deployStep) {
 		case step == deployBuild && plan.build == "":
 			step = deployPrepare // 没有构建命令，跳过
 		case step == deployPost && plan.post == "":
-			step = deployDone // 没有发布后命令，跳过
+			step = deployHealth // 没有发布后命令，跳过
+		case step == deployHealth && plan.health == "":
+			step = deployPrune // 没有健康检查命令，跳过
+		case step == deployPrune && plan.keep <= 0:
+			step = deployDone // 未配置保留数，不清理旧版本
 		case step == deployDone:
 			run.step, run.status, run.code, run.ended = deployDone, statusExited, 0, time.Now()
 			a.recordDeploy(plan, run)
@@ -335,6 +364,12 @@ func (a *App) advanceDeploy(plan *deployPlan, run *deployRun, step deployStep) {
 			return
 		case step == deploySwitch:
 			a.runDeploySwitch(plan, run)
+			return
+		case step == deployHealth:
+			a.runDeployHealth(plan, run)
+			return
+		case step == deployPrune:
+			a.runDeployPrune(plan, run)
 			return
 		case step == deployRollback:
 			a.runDeployRollback(plan, run)
@@ -387,10 +422,106 @@ func (a *App) runDeploySwitch(plan *deployPlan, run *deployRun) {
 func (a *App) runDeployPost(plan *deployPlan, run *deployRun) {
 	target := plan.target
 	target.Dir = plan.currentDir
-	a.deployStage(plan, run, deployPost, plan.post, deployDone,
+	a.deployStage(plan, run, deployPost, plan.post, deployHealth,
 		func(onLine func(string), onExit func(int, bool)) (core.Session, error) {
 			return a.remote.Start(target, plan.post, onLine, onExit)
 		})
+}
+
+// runDeployHealth 在 current 目录执行健康检查；失败时按配置自动回滚到上一版本。
+func (a *App) runDeployHealth(plan *deployPlan, run *deployRun) {
+	target := plan.target
+	target.Dir = plan.currentDir
+	a.runDeployStage(plan, run, deployHealth, plan.health,
+		func(onLine func(string), onExit func(int, bool)) (core.Session, error) {
+			return a.remote.Start(target, plan.health, onLine, onExit)
+		},
+		func(code int, stopped bool) {
+			switch {
+			case stopped:
+				run.status, run.ended = statusStopped, time.Now()
+				a.recordDeploy(plan, run)
+			case code == 0:
+				a.advanceDeploy(plan, run, deployPrune)
+			case plan.autoRoll && plan.releaseID != "":
+				a.rollbackAfterHealth(plan, run, code)
+			default:
+				run.status, run.code, run.ended = statusFailed, code, time.Now()
+				a.recordDeploy(plan, run)
+				a.notifyError("部署失败：健康检查（退出码 " + strconv.Itoa(code) + "）")
+			}
+		})
+}
+
+// rollbackAfterHealth 在健康检查失败后自动把 current 切回上一版本，
+// 本次部署仍记为失败，原因里说明自动回滚是否成功。
+func (a *App) rollbackAfterHealth(plan *deployPlan, run *deployRun, code int) {
+	script := deployRollbackScript(plan.target.Dir)
+	target := plan.target
+	target.Dir = "" // 基目录由脚本自己 cd，避免前置 cd 让 set -e 失效
+	reason := fmt.Sprintf("健康检查失败（退出码 %d），已自动回滚到上一版本", code)
+	a.runDeployStage(plan, run, deployRollback, "自动回滚：切换 current 到上一个发布版本",
+		func(onLine func(string), onExit func(int, bool)) (core.Session, error) {
+			return a.remote.Start(target, script, onLine, onExit)
+		},
+		func(rollbackCode int, stopped bool) {
+			if stopped || rollbackCode != 0 {
+				reason = fmt.Sprintf("健康检查失败（退出码 %d），自动回滚也失败（退出码 %d）", code, rollbackCode)
+			}
+			run.step = deployHealth // 失败阶段记为健康检查，回滚只作为补救措施
+			run.status, run.code, run.ended = statusFailed, code, time.Now()
+			run.runErr = reason
+			a.recordDeploy(plan, run)
+			a.notifyError("部署失败：" + reason)
+		})
+}
+
+// runDeployPrune 清理远端旧版本目录：保留最近 keep 个版本，失败只提示、不影响部署结果。
+func (a *App) runDeployPrune(plan *deployPlan, run *deployRun) {
+	command := deployPruneScript(plan.target.Dir, plan.keep)
+	a.runDeployStage(plan, run, deployPrune, command,
+		func(onLine func(string), onExit func(int, bool)) (core.Session, error) {
+			return a.remote.Start(plan.target, command, onLine, onExit)
+		},
+		func(code int, stopped bool) {
+			switch {
+			case stopped:
+				run.status, run.ended = statusStopped, time.Now()
+				a.recordDeploy(plan, run)
+			case code != 0:
+				// 部署本身已经成功，清理失败只是磁盘占用问题，不改变结果。
+				run.out.append(fmt.Sprintf("警告：清理旧版本失败（退出码 %d），线上版本不受影响", code))
+				a.advanceDeploy(plan, run, deployDone)
+			default:
+				a.advanceDeploy(plan, run, deployDone)
+			}
+		})
+}
+
+// deployPruneScript 返回清理旧版本的脚本：按版本号倒序保留最近 keep 个目录，
+// 且永不删除 current 指向的版本与它的上一个版本（回滚目标）。
+//
+// 参数：
+//   - base：远端基目录，其下有 releases/<版本号> 与 current 软链；
+//   - keep：要保留的版本目录数（调用方保证大于 0）。
+//
+// 返回：可直接交给远端 shell 执行的多行脚本；删除动作逐条回显。
+func deployPruneScript(base string, keep int) string {
+	return strings.Join([]string{
+		"set -e",
+		"cd " + core.QuoteRemotePath(base),
+		`cur=$(basename "$(readlink current 2>/dev/null || true)")`,
+		`prev=$(ls -1 releases 2>/dev/null | sort | awk -v c="$cur" '$0 < c' | tail -n 1)`,
+		fmt.Sprintf("keep=%d", keep),
+		`count=0`,
+		`for v in $(ls -1 releases 2>/dev/null | sort -r); do`,
+		`  count=$((count + 1))`,
+		`  if [ "$count" -le "$keep" ]; then continue; fi`,
+		`  if [ "$v" = "$cur" ] || [ "$v" = "$prev" ]; then continue; fi`,
+		`  rm -rf "releases/$v"`,
+		`  echo "已清理旧版本 $v"`,
+		`done`,
+	}, "\n")
 }
 
 // deployEcho 返回上传阶段回显用的命令摘要（真正执行的 argv 在 core 里构造）。
@@ -409,10 +540,33 @@ func deployEcho(plan *deployPlan) string {
 	return echo
 }
 
-// deployStage 启动一个阶段的执行：写阶段标题与命令回显、接线输出与退出回调，
-// 结束后回主线程推进到 next 阶段；退出码非 0 或启动失败即停并记下失败阶段。
+// deployStage 启动一个阶段的执行，结束后按退出码决定：成功则推进到 next 阶段，
+// 非 0 或启动失败即停并记下失败阶段，被停止则记为已停止。
 func (a *App) deployStage(plan *deployPlan, run *deployRun, step deployStep, command string, next deployStep,
-	start func(onLine func(line string), onExit func(code int, stopped bool)) (core.Session, error)) {
+	start deployStart) {
+
+	a.runDeployStage(plan, run, step, command, start, func(code int, stopped bool) {
+		switch {
+		case stopped:
+			run.status, run.ended = statusStopped, time.Now()
+			a.recordDeploy(plan, run)
+		case code != 0:
+			run.status, run.code, run.ended = statusFailed, code, time.Now()
+			a.recordDeploy(plan, run)
+			a.notifyError("部署失败：" + deployStepName(step) + "（退出码 " + strconv.Itoa(code) + "）")
+		default:
+			a.advanceDeploy(plan, run, next)
+		}
+	})
+}
+
+// deployStart 是阶段启动函数：接线输出与退出回调，返回可停止的会话。
+type deployStart func(onLine func(line string), onExit func(code int, stopped bool)) (core.Session, error)
+
+// runDeployStage 是阶段执行的公共外壳：写阶段标题与命令回显、计时、接线输出，
+// 结束后回主线程调用 done（参数为退出码与是否被用户停止）。
+func (a *App) runDeployStage(plan *deployPlan, run *deployRun, step deployStep, command string,
+	start deployStart, done func(code int, stopped bool)) {
 
 	run.step = step
 	run.out.append("== " + deployStepName(step) + " ==")
@@ -431,17 +585,7 @@ func (a *App) deployStage(plan *deployPlan, run *deployRun, step deployStep, com
 			a.postMain(func() {
 				run.session = nil
 				run.finishStage(code)
-				switch {
-				case stopped:
-					run.status, run.ended = statusStopped, time.Now()
-					a.recordDeploy(plan, run)
-				case code != 0:
-					run.status, run.code, run.ended = statusFailed, code, time.Now()
-					a.recordDeploy(plan, run)
-					a.notifyError("部署失败：" + deployStepName(step) + "（退出码 " + strconv.Itoa(code) + "）")
-				default:
-					a.advanceDeploy(plan, run, next)
-				}
+				done(code, stopped)
 			})
 		})
 	if err != nil {
@@ -478,6 +622,8 @@ func (a *App) startRollback(projectID, serverID string) {
 		return // 部署或回滚进行中
 	}
 	plan.releaseID, plan.releaseDir = "", "" // 回滚不产生新版本
+	plan.commit, plan.commitMsg = "", ""     // 回滚不是一次新的发布
+	plan.autoRoll = false                    // 回滚后健康检查再失败时不自动回滚，避免来回切
 	a.beginDeployAt(plan, deployRollback)
 }
 
@@ -522,6 +668,10 @@ func deployStepKey(step deployStep) string {
 		return "switch"
 	case deployPost:
 		return "post"
+	case deployHealth:
+		return "health"
+	case deployPrune:
+		return "prune"
 	case deployRollback:
 		return "rollback"
 	default:
@@ -566,9 +716,11 @@ func (a *App) recordDeploy(plan *deployPlan, run *deployRun) {
 		StartedAt:  run.started, EndedAt: run.ended,
 		Status: status, Stage: stage, Code: run.code, Message: run.runErr,
 		Release: plan.releaseID, Stages: stages,
+		Commit: plan.commit, CommitSubject: plan.commitMsg,
 		Config: store.DeployConfig{
 			Dir: plan.target.Dir, Source: plan.source, Build: plan.build,
 			Post: plan.post, Excludes: slices.Clone(plan.excludes), Delete: plan.delete,
+			Health: plan.health, AutoRollback: plan.autoRoll, KeepReleases: plan.keep,
 		},
 		Lines: run.out.fullSnapshot(),
 	})

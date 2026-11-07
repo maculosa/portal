@@ -220,7 +220,7 @@ func (a *App) deployBlock(c *ui.Context, p *store.Project, s *remoteState, srv *
 			s.showDeploy = !s.showDeploy
 		}
 		ui.Spacer(c)
-		fieldHint(c, "构建 → 上传 → 切换 → 发布，可在参数里配置")
+		fieldHint(c, "构建 → 上传 → 切换 → 发布 → 健康检查，可在参数里配置")
 	})
 	if s.showDeploy {
 		a.deployParams(c, p, s, srv)
@@ -288,6 +288,27 @@ func (a *App) deployParams(c *ui.Context, p *store.Project, s *remoteState, srv 
 					a.persist()
 				}
 			})
+			ui.Field(c, "健康检查命令", func() {
+				if ui.TextInput(c, &ref.Health).
+					Placeholder("在 current 内执行，非 0 退出即失败；留空跳过，建议自带超时").
+					Font("monospace").FillWidth().Changed() {
+					a.persist()
+				}
+			})
+			ui.Field(c, "健康检查失败自动回滚", func() {
+				if ui.Checkbox(c, &ref.AutoRollback, "失败时把 current 切回上一个发布版本").
+					Changed() {
+					a.persist()
+				}
+			})
+			ui.Field(c, "保留版本数", func() {
+				s.syncKeepDraft(srv.ID, ref)
+				if ui.NumberInput(c, &s.keepDraft, 0, 100, 1).Changed() {
+					ref.KeepReleases = int(s.keepDraft)
+					a.persist()
+				}
+				fieldHint(c, "0 表示不清理；当前版本与上一个版本始终保留")
+			})
 		})
 	})
 }
@@ -299,6 +320,15 @@ func (s *remoteState) syncExcludesDraft(serverID string, ref *store.ProjectServe
 	}
 	s.excludesFor = serverID
 	s.excludesDraft = strings.Join(ref.Excludes, "\n")
+}
+
+// syncKeepDraft 把保留版本数草稿与当前服务器的引用同步（切换服务器时重载）。
+func (s *remoteState) syncKeepDraft(serverID string, ref *store.ProjectServer) {
+	if s.keepFor == serverID {
+		return
+	}
+	s.keepFor = serverID
+	s.keepDraft = float64(ref.KeepReleases)
 }
 
 // removedRefPane 构建服务器已被删除时的占位内容：说明并一键清理引用。
