@@ -193,6 +193,12 @@ func (s *Store) SetNutstoreAutoBackup(on bool) {
 	s.doc.Settings.NutstoreAutoBackup = on
 }
 
+// SetTaskNotify 开关「任务结束发系统通知」。
+// 入参 on 为真表示开启，内部以反向字段 TaskNotifyOff 保存，保证默认开启。
+func (s *Store) SetTaskNotify(on bool) {
+	s.doc.Settings.TaskNotifyOff = !on
+}
+
 // MarkBackupAttempt 记录一次备份尝试的结果：时间无论成败都写，
 // 供「每天一次」的判断（见 ui/shell 的 needAutoBackup）与界面展示。
 func (s *Store) MarkBackupAttempt(at time.Time, ok bool) {

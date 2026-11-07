@@ -249,6 +249,9 @@ type Settings struct {
 	// VaultKeychainCustody 为真时把主密码交给系统钥匙串保管，启动可自动解锁。
 	// 默认关闭；开启后本机无需输入主密码即可解锁，安全性取决于系统登录与钥匙串。
 	VaultKeychainCustody bool `json:"vaultKeychainCustody,omitempty"`
+	// TaskNotifyOff 为真时关闭「任务结束发系统通知」。
+	// 用反向字段是为了让默认值（字段缺失）等于开启，无需迁移旧数据。
+	TaskNotifyOff bool `json:"taskNotifyOff,omitempty"`
 }
 
 // Document 是 portal.json 的根结构。

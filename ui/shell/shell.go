@@ -81,6 +81,7 @@ type App struct {
 
 	openSettings windowOpener // 打开设置窗口：生产创建真实窗口，测试注入替换
 	updateCheck  func()       // 「检查更新」入口：main 传入 mygo 内置更新；nil 表示未接入
+	notifySystem notifyFunc   // 系统通知：生产用 osascript，测试注入记录器
 
 	palette            paletteState // 命令面板（⌘K）的会话状态
 	sidebarSearchFocus bool         // 下一帧把焦点交给侧栏过滤框（⌘F）
@@ -175,6 +176,7 @@ type config struct {
 	terms       []core.AppChoice     // 终端候选；测试注入固定列表，缺省时真实探测
 	editors     []core.AppChoice     // 编辑器候选；同上
 	clipboard   clipboardAPI         // 剪贴板；缺省用系统实现，测试注入内存实现
+	notify      notifyFunc           // 系统通知；缺省用 osascript，测试注入记录器
 	vaultParams core.KDFParams       // 创建密码库的 Argon2id 参数；零值用生产默认
 }
 
@@ -288,6 +290,10 @@ func newApp(s *store.Store, cfg config) *App {
 	a.clipboard = cfg.clipboard
 	a.clip = newClipboardGuard(cfg.clipboard)
 	a.clip.post = a.postMain // 到期清理由主线程执行（与复制串行）
+	if cfg.notify == nil {
+		cfg.notify = systemNotify // 生产：osascript；测试注入记录器
+	}
+	a.notifySystem = cfg.notify
 	a.vaultParams = cfg.vaultParams
 	if a.vaultParams == (core.KDFParams{}) {
 		a.vaultParams = core.DefaultKDFParams // 生产参数：64 MiB / 3 次 / 4 线程

@@ -42,12 +42,20 @@ func (a *App) settingsSections() []settingsSection {
 	return []settingsSection{
 		{
 			id: "prefs", label: "个人偏好", icon: prefsIcon,
-			hint: "本机使用习惯：打开项目目录时用哪个外部应用。",
-			subs: []settingsSub{{
-				title: "默认应用",
-				hint:  "「在终端中打开」与「在编辑器中打开」使用的应用；候选来自本机自动识别，默认按优先级自动选择。",
-				body:  a.appSettingBody,
-			}},
+			hint: "本机使用习惯：打开项目目录时用哪个外部应用，以及任务结束是否发系统通知。",
+			subs: []settingsSub{
+				{
+					title: "默认应用",
+					hint:  "「在终端中打开」与「在编辑器中打开」使用的应用；候选来自本机自动识别，默认按优先级自动选择。",
+					body:  a.appSettingBody,
+				},
+				{
+					title: "任务通知",
+					hint: "任务运行结束时发系统通知，内容含任务名、耗时与退出码；" +
+						"正看着该任务的输出且窗口在前台时不打扰。",
+					body: a.notifySettingBody,
+				},
+			},
 		},
 		{
 			id: "owners", label: "资产归属", icon: ownersIcon,
@@ -236,6 +244,14 @@ func (a *App) settingsSectionBody(c *ui.Context) {
 // appSettingBody 构建「个人偏好 · 默认应用」的控件：终端与编辑器各占半行。
 func (a *App) appSettingBody(c *ui.Context) {
 	formGrid(c, a.appSettingField(c, core.AppTerminal), a.appSettingField(c, core.AppEditor))
+}
+
+// notifySettingBody 构建「个人偏好 · 任务通知」的开关：默认开启，改动即时落盘。
+func (a *App) notifySettingBody(c *ui.Context) {
+	on := !a.store.Settings().TaskNotifyOff
+	if ui.Checkbox(c, &on, "任务结束时发送系统通知").Label("任务结束时发送系统通知").Changed() {
+		a.setTaskNotify(on)
+	}
 }
 
 // ownerSettingBody 构建「资产归属」的控件。

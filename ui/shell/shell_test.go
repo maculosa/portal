@@ -281,6 +281,9 @@ func testAppDir(t *testing.T, dir string, cfg config) (*App, *store.Store) {
 	if cfg.clipboard == nil {
 		cfg.clipboard = &fakeClipboard{} // 单元测试里不碰系统剪贴板
 	}
+	if cfg.notify == nil {
+		cfg.notify = func(string, string) error { return nil } // 单元测试里不发真实通知
+	}
 	if cfg.vaultParams == (core.KDFParams{}) {
 		cfg.vaultParams = shellVaultParams // 测试用低成本 Argon2 参数
 	}

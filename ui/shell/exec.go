@@ -216,6 +216,7 @@ func (a *App) startExecRun(run *execRun, command string, meta runRecordMeta,
 					lines, dropped := capture.snapshot()
 					a.recordTaskRun(meta, command, started, run.ended, code, stopped, lines, dropped)
 				}
+				a.notifyTaskRun(meta, run)
 			})
 		})
 	if err != nil {
