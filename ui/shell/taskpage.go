@@ -45,11 +45,11 @@ func (a *App) taskListPane(c *ui.Context, p *store.Project, s *tasksState) {
 			switch {
 			case s.batchRunning:
 				ui.Text(c, batchProgressText(p, s)).FontSize(11).TextColor(t.TextMuted).SingleLine()
-				if ui.Button(c, "task.batch.stop").Label("停止批量").Clicked() {
+				if ui.Button(c, "停止批量").Label("停止批量").Clicked() {
 					a.stopBatch(p.ID)
 				}
 			case s.batchMode:
-				if ui.Button(c, "task.batch.all").Label("全选").Clicked() {
+				if ui.Button(c, "全选").Label("全选").Clicked() {
 					if s.batchSel == nil {
 						s.batchSel = map[string]bool{}
 					}
@@ -57,11 +57,11 @@ func (a *App) taskListPane(c *ui.Context, p *store.Project, s *tasksState) {
 						s.batchSel[task.ID] = true
 					}
 				}
-				if ui.Button(c, "task.batch.clear").Label("全不选").Clicked() {
+				if ui.Button(c, "全不选").Label("全不选").Clicked() {
 					s.batchSel = map[string]bool{}
 				}
 			default:
-				if ui.Button(c, "task.batch").Label("批量").Clicked() {
+				if ui.Button(c, "批量").Label("批量").Clicked() {
 					s.batchMode = true
 					s.batchSel = map[string]bool{}
 				}
@@ -70,15 +70,16 @@ func (a *App) taskListPane(c *ui.Context, p *store.Project, s *tasksState) {
 		if s.batchMode && !s.batchRunning {
 			ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
 				label := fmt.Sprintf("运行选中（%d）", s.batchSelectedCount())
-				if ui.PrimaryButton(c, "task.batch.run").Label(label).
+				if ui.PrimaryButton(c, label).Label(label).
 					Disabled(s.batchSelectedCount() == 0).Clicked() {
 					a.startBatch(p.ID)
 				}
-				if ui.Button(c, "task.batch.cancel").Label("取消").Clicked() {
+				if ui.Button(c, "取消").Label("取消").Clicked() {
 					s.batchMode = false
 					s.batchSel = map[string]bool{}
 				}
-				ui.Text(c, "点任务行勾选，按列表顺序依次运行").FontSize(11).TextColor(t.TextMuted)
+				ui.Text(c, "点任务行勾选，按列表顺序依次运行").FontSize(11).TextColor(t.TextMuted).
+					Grow(1).SingleLine()
 			})
 		}
 		a.taskList(c, p, s)

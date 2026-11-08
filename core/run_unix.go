@@ -87,17 +87,107 @@ func execTool(argv []string, onLine func(line string), onExit func(code int, sto
 	return execArgv(argv, "", nil, onLine, onExit)
 }
 
-// loginPATH 返回登录 shell 的 PATH（只解析一次）。
+// loginPATH 返回用户登录 shell 的 PATH（只解析一次）。
 // 从 Finder/Dock 启动的应用，其环境里的 PATH 往往缺少 Homebrew、版本管理等目录，
 // 而任务应当跑在用户的开发环境里。
 func (r *shellRunner) loginPATH() string {
 	r.pathOnce.Do(func() {
-		out, err := exec.Command("/bin/sh", "-lc", `printf %s "$PATH"`).Output()
-		if err == nil {
-			r.path = strings.TrimSpace(string(out))
-		}
+		r.path = resolveLoginPATH()
 	})
 	return r.path
+}
+
+// pathProbeTimeout 是解析 PATH 的等待上限：交互式 shell 会执行 .zshrc 里的插件与
+// 版本管理脚本，个别环境较慢；超时就换下一个候选 shell，避免启动卡住。
+const pathProbeTimeout = 8 * time.Second
+
+// 标记包住 PATH 输出，避免 profile 打印的横幅或错误混进结果。
+const (
+	pathMarkBegin = "__PORTAL_PATH_BEGIN__"
+	pathMarkEnd   = "__PORTAL_PATH_END__"
+)
+
+// loginShells 返回解析 PATH 时依次尝试的 shell：用户默认 shell 优先，
+// 其次常见 shell，最后 /bin/sh。
+//
+// 说明：pnpm setup、fnm、nvm 等通常把 PATH 追加到 .zshrc，只有交互式 shell 才会读到，
+// 因此不能只用 `/bin/sh -lc`（它读的是 /etc/profile 与 ~/.profile）。
+func loginShells() []string {
+	seen := make(map[string]bool)
+	var out []string
+	add := func(path string) {
+		if path == "" || seen[path] {
+			return
+		}
+		seen[path] = true
+		if info, err := os.Stat(path); err != nil || info.IsDir() {
+			return
+		}
+		out = append(out, path)
+	}
+	add(os.Getenv("SHELL"))
+	for _, path := range []string{"/bin/zsh", "/bin/bash", "/bin/sh"} {
+		add(path)
+	}
+	return out
+}
+
+// resolveLoginPATH 依次用候选 shell 解析 PATH，返回第一个成功的结果；
+// 全部失败时返回空串（调用方保持原环境）。
+func resolveLoginPATH() string {
+	for _, shell := range loginShells() {
+		if path := shellPATH(shell); path != "" {
+			return path
+		}
+	}
+	return ""
+}
+
+// shellPATH 以交互式登录模式启动 shell 读取 PATH。
+//
+// 参数：
+//   - shell：shell 可执行文件路径。
+//
+// 返回：PATH 的值；启动失败、超时或输出里没有标记时返回空串。
+func shellPATH(shell string) string {
+	script := `printf '%s%s%s' "` + pathMarkBegin + `" "$PATH" "` + pathMarkEnd + `"`
+	cmd := exec.Command(shell, "-ilc", script)
+	cmd.Stderr = io.Discard
+	out, err := cmd.StdoutPipe()
+	if err != nil {
+		return ""
+	}
+	if err := cmd.Start(); err != nil {
+		return ""
+	}
+	done := make(chan []byte, 1)
+	go func() {
+		data, _ := io.ReadAll(out)
+		done <- data
+	}()
+	select {
+	case data := <-done:
+		_ = cmd.Wait()
+		return pathBetween(string(data))
+	case <-time.After(pathProbeTimeout):
+		_ = cmd.Process.Kill()
+		go func() { _ = cmd.Wait() }() // 回收进程，避免僵尸
+		return ""
+	}
+}
+
+// pathBetween 取标记之间的内容并去掉首尾空白。
+func pathBetween(text string) string {
+	i := strings.Index(text, pathMarkBegin)
+	if i < 0 {
+		return ""
+	}
+	text = text[i+len(pathMarkBegin):]
+	j := strings.Index(text, pathMarkEnd)
+	if j < 0 {
+		return ""
+	}
+	return strings.TrimSpace(text[:j])
 }
 
 // withLoginPATH 用登录 shell 的 PATH 覆盖环境里的 PATH（path 为空时原样返回）。

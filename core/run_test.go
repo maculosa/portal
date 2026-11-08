@@ -41,10 +41,18 @@ type taskResult struct {
 // startTask 启动一条命令，返回会话与「等待结果」的函数。
 func startTask(t *testing.T, dir, command string, env []string) (Session, func(timeout time.Duration) (taskResult, bool)) {
 	t.Helper()
+	return startTaskWith(t, NewRunner(), dir, command, env)
+}
+
+// startTaskWith 用指定的 Runner 启动一条命令；注入同一个 Runner 便于断言
+// 它解析出的 PATH 等环境细节。
+func startTaskWith(t *testing.T, runner Runner, dir, command string,
+	env []string) (Session, func(timeout time.Duration) (taskResult, bool)) {
+	t.Helper()
 	var mu sync.Mutex
 	var res taskResult
 	done := make(chan struct{})
-	session, err := NewRunner().Start(dir, command, env,
+	session, err := runner.Start(dir, command, env,
 		func(line string) {
 			mu.Lock()
 			res.lines = append(res.lines, line)
@@ -109,24 +117,37 @@ func TestRunnerWorkDirAndEnv(t *testing.T) {
 	}
 }
 
-// TestRunnerUsesLoginPATH 验证任务用的是登录 shell 的 PATH（而非应用自身）。
+// TestRunnerUsesLoginPATH 验证任务用的是登录 shell 的 PATH（而非应用自身），
+// 且该 PATH 来自用户默认 shell 的交互式配置（.zshrc 里追加的 pnpm 等目录也能被带上）。
 func TestRunnerUsesLoginPATH(t *testing.T) {
-	out, err := exec.Command("/bin/sh", "-lc", `printf %s "$PATH"`).Output()
-	if err != nil {
-		t.Skipf("无法解析登录 PATH：%v", err)
-	}
-	want := strings.TrimSpace(string(out))
+	runner := NewRunner()
+	want := runner.(*shellRunner).loginPATH()
 	if want == "" {
-		t.Skip("登录 PATH 为空")
+		t.Skip("无法解析登录 PATH")
 	}
 
-	_, wait := startTask(t, t.TempDir(), "echo $PATH", nil)
+	_, wait := startTaskWith(t, runner, t.TempDir(), "echo $PATH", nil)
 	res, ok := wait(10 * time.Second)
 	if !ok {
 		t.Fatal("命令未在 10 秒内结束")
 	}
 	if len(res.lines) != 1 || res.lines[0] != want {
 		t.Errorf("任务的 PATH 与登录 PATH 不一致：%q vs %q", res.lines, want)
+	}
+}
+
+// TestPathBetween 验证只取标记之间的 PATH，profile 打印的横幅不会混入。
+func TestPathBetween(t *testing.T) {
+	cases := []struct{ in, want string }{
+		{"banner\n" + pathMarkBegin + "/usr/bin:/bin" + pathMarkEnd + "\n", "/usr/bin:/bin"},
+		{pathMarkBegin + " /opt/homebrew/bin " + pathMarkEnd, "/opt/homebrew/bin"},
+		{"no marker", ""},
+		{pathMarkBegin + "/usr/bin", ""},
+	}
+	for _, tc := range cases {
+		if got := pathBetween(tc.in); got != tc.want {
+			t.Errorf("pathBetween(%q) = %q，期望 %q", tc.in, got, tc.want)
+		}
 	}
 }
 
