@@ -60,6 +60,9 @@ type remoteState struct {
 	deployHistRow  int          // 部署历史列表的选中行
 	deployHistList ui.ListState // 部署历史列表
 	deployHistOut  ui.ListState // 部署记录的输出列表
+
+	batch         *deployBatch // 批量部署批次状态；nil 表示这个项目还没开始过批量（会话级）
+	batchContinue bool         // 批量部署遇到失败后继续下一台（默认关闭即失败即停）
 }
 
 // runFor 返回某台服务器的运行状态，必要时创建。

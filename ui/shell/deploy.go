@@ -114,6 +114,23 @@ type deployPlan struct {
 	releaseID  string            // 本次发布的版本号（releases 下的目录名；回滚为空）
 	releaseDir string            // 远端发布目录：<基目录>/releases/<版本号>
 	currentDir string            // 远端 current 软链：<基目录>/current
+	batch      string            // 批量部署的批次号；单独部署为空
+	batchIndex int               // 本台在批次里的台号（1 起始）；0 表示不在批次里
+	batchTotal int               // 批次的目标服务器数；0 表示不在批次里
+}
+
+// setReleaseAt 按给定时刻生成本次发布的版本号与相关远端目录。
+//
+// 参数：at 是发布时刻，格式化成精确到秒的版本号。
+// 返回：无。就地更新 releaseID、releaseDir 与 currentDir。
+//
+// 每个版本一个独立目录，current 软链只在切换阶段更新：上传失败时线上仍是旧版本，
+// 回滚只需把软链切回去。批量部署在每台开始时重新调用，让每台用自己的发布时刻。
+func (p *deployPlan) setReleaseAt(at time.Time) {
+	base := strings.TrimRight(p.target.Dir, "/")
+	p.releaseID = at.Format("20060102-150405")
+	p.releaseDir = base + "/releases/" + p.releaseID
+	p.currentDir = base + "/current"
 }
 
 // deployRunFor 返回某台服务器的部署状态，必要时创建。
@@ -191,8 +208,12 @@ func deployOutputHint(run *deployRun) string {
 }
 
 // startDeploy 启动一次部署：先校验参数，需要时二次确认，然后进入第一阶段。
-// 同一「项目 × 服务器」已在部署时忽略。
+// 同一「项目 × 服务器」已在部署、或项目正在批量部署时忽略。
 func (a *App) startDeploy(projectID, serverID string) {
+	if a.batchRunning(projectID) {
+		a.notifyError("批量部署进行中，先停止批量再单独部署")
+		return
+	}
 	s := a.remoteStateOf(projectID)
 	if run := s.deploys[serverID]; run != nil && run.status == statusRunning {
 		return // 已在部署
@@ -230,13 +251,9 @@ func (a *App) deployPlan(projectID, serverID string) (*deployPlan, error) {
 	if target.Dir == "" {
 		return nil, fmt.Errorf("先在「远端目录」里设置部署目标目录")
 	}
-	// 每个版本一个独立目录，current 软链只在切换阶段更新：
-	// 上传失败时线上仍是旧版本，回滚只需把软链切回去。
-	base := strings.TrimRight(target.Dir, "/")
-	releaseID := time.Now().Format("20060102-150405")
 	commit, commitMsg := a.deployHeadCommit(p.Path)
 	// 本地内容的检查放在上传之前（见 advanceDeploy）：构建命令常见的作用就是生成它。
-	return &deployPlan{
+	plan := &deployPlan{
 		projectID: projectID, serverID: serverID, serverName: srv.Name,
 		projectDir: p.Path, source: strings.TrimSpace(ref.Source),
 		local: filepath.Join(p.Path, strings.TrimSpace(ref.Source)), target: target,
@@ -245,9 +262,9 @@ func (a *App) deployPlan(projectID, serverID string) (*deployPlan, error) {
 		health: strings.TrimSpace(ref.Health), autoRoll: ref.AutoRollback,
 		keep:   ref.KeepReleases,
 		commit: commit, commitMsg: commitMsg,
-		releaseID: releaseID, releaseDir: base + "/releases/" + releaseID,
-		currentDir: base + "/current",
-	}, nil
+	}
+	plan.setReleaseAt(time.Now()) // 每个版本一个独立目录，current 软链只在切换阶段更新
+	return plan, nil
 }
 
 // deployHeadCommit 返回项目当前 HEAD 的短哈希与提交标题，供部署历史关联发布内容。
@@ -346,8 +363,10 @@ func (a *App) advanceDeploy(plan *deployPlan, run *deployRun, step deployStep) {
 			step = deployDone // 未配置保留数，不清理旧版本
 		case step == deployDone:
 			run.step, run.status, run.code, run.ended = deployDone, statusExited, 0, time.Now()
-			a.recordDeploy(plan, run)
+			// 先提示本台结果，再写历史：写历史会推进批量部署的下一台，
+			// 批次结束的汇总提示才能落在最后。
 			a.notifySuccess("部署完成：" + plan.serverName)
+			a.recordDeploy(plan, run)
 			return
 		case step == deployBuild:
 			a.runDeployBuild(plan, run)
@@ -613,6 +632,10 @@ func (a *App) askRollback(projectID, serverID string) {
 // startRollback 回滚到上一个发布版本：把 current 软链切回更早的最新版本，
 // 成功后执行发布后命令。没有更早的版本时由脚本失败并在输出里说明。
 func (a *App) startRollback(projectID, serverID string) {
+	if a.batchRunning(projectID) {
+		a.notifyError("批量部署进行中，先停止批量再回滚")
+		return
+	}
 	plan, err := a.deployPlan(projectID, serverID)
 	if err != nil {
 		a.notifyError(err.Error())
@@ -688,6 +711,8 @@ func (a *App) recordDeploy(plan *deployPlan, run *deployRun) {
 	if plan == nil || run == nil || run.recorded {
 		return
 	}
+	run.recorded = true
+	defer a.afterBatchRun(plan, run) // 批量部署：本台结束后推进下一台
 	// 项目或引用在部署期间被移除时不再写历史，避免留下无法再从界面进入的孤儿记录。
 	p, ok := a.store.ByID(plan.projectID)
 	if !ok {
@@ -696,7 +721,6 @@ func (a *App) recordDeploy(plan *deployPlan, run *deployRun) {
 	if _, ok := projectRefOf(p, plan.serverID); !ok {
 		return
 	}
-	run.recorded = true
 	status, stage := store.DeployStatusSucceeded, ""
 	switch run.status {
 	case statusStopped:
@@ -717,6 +741,7 @@ func (a *App) recordDeploy(plan *deployPlan, run *deployRun) {
 		Status: status, Stage: stage, Code: run.code, Message: run.runErr,
 		Release: plan.releaseID, Stages: stages,
 		Commit: plan.commit, CommitSubject: plan.commitMsg,
+		Batch: plan.batch, BatchIndex: plan.batchIndex, BatchTotal: plan.batchTotal,
 		Config: store.DeployConfig{
 			Dir: plan.target.Dir, Source: plan.source, Build: plan.build,
 			Post: plan.post, Excludes: slices.Clone(plan.excludes), Delete: plan.delete,

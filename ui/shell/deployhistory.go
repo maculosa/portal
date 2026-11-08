@@ -105,6 +105,9 @@ func (a *App) deployHistoryRecord(c *ui.Context, rec store.DeployRecord, s *remo
 		if line := deployCommitText(rec); line != "" {
 			ui.Text(c, line).FontSize(11).TextColor(t.TextMuted).SingleLine()
 		}
+		if line := deployBatchText(rec); line != "" {
+			ui.Text(c, line).FontSize(11).TextColor(t.TextMuted).SingleLine()
+		}
 		ui.Text(c, deployStagesText(rec)).FontSize(11).TextColor(t.TextMuted).SingleLine()
 		if rec.Dropped > 0 {
 			ui.Textf(c, "输出过长，已省略更早 %d 行", rec.Dropped).FontSize(11).TextColor(t.Warning)
@@ -122,6 +125,10 @@ func (a *App) deployHistoryRecord(c *ui.Context, rec store.DeployRecord, s *remo
 // retryDeploy 用一条历史记录里的参数快照重新部署：
 // 构建命令、上传内容与排除规则都取记录里的值，不取当前页面上的配置。
 func (a *App) retryDeploy(projectID, serverID, recordID string) {
+	if a.batchRunning(projectID) {
+		a.notifyError("批量部署进行中，先停止批量再重试")
+		return
+	}
 	p, ok := a.store.ByID(projectID)
 	if !ok {
 		a.notifyError("项目不存在")
@@ -159,6 +166,7 @@ func (a *App) retryDeploy(projectID, serverID, recordID string) {
 		keep: rec.Config.KeepReleases,
 	}
 	plan.commit, plan.commitMsg = a.deployHeadCommit(p.Path)
+	plan.setReleaseAt(time.Now()) // 重试同样生成新的发布版本目录
 	if plan.delete {
 		a.askDeploy(plan) // 删除远端多余文件不可逆，先确认
 		return
@@ -276,4 +284,15 @@ func deployCommitText(rec store.DeployRecord) string {
 		return "提交 " + rec.Commit
 	}
 	return "提交 " + rec.Commit + " · " + rec.CommitSubject
+}
+
+// deployBatchText 返回历史记录所属批次的说明；单独部署时为空串。
+func deployBatchText(rec store.DeployRecord) string {
+	if rec.Batch == "" {
+		return ""
+	}
+	if rec.BatchIndex <= 0 || rec.BatchTotal <= 0 {
+		return "批次 " + rec.Batch
+	}
+	return fmt.Sprintf("批次 %s · 第 %d 台（共 %d 台）", rec.Batch, rec.BatchIndex, rec.BatchTotal)
 }

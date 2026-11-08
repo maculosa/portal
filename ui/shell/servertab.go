@@ -70,6 +70,7 @@ func (a *App) remoteRefList(c *ui.Context, p *store.Project, s *remoteState) {
 		}
 	})
 	if list.Changed() && s.listRow >= 0 && s.listRow < len(p.Servers) {
+		a.followBatchSwitch(p.ID, p.Servers[s.listRow].ServerID) // 手动切服务器即停止批次跟随
 		s.selected = p.Servers[s.listRow].ServerID
 	}
 	if list.Submitted() && s.listRow >= 0 && s.listRow < len(p.Servers) {
@@ -222,6 +223,9 @@ func (a *App) deployBlock(c *ui.Context, p *store.Project, s *remoteState, srv *
 		ui.Spacer(c)
 		fieldHint(c, "构建 → 上传 → 切换 → 发布 → 健康检查，可在参数里配置")
 	})
+	if len(p.Servers) >= 2 || (s.batch != nil && !s.batch.done) {
+		a.deployBatchRow(c, p, s)
+	}
 	if s.showDeploy {
 		a.deployParams(c, p, s, srv)
 	}

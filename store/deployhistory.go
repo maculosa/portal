@@ -96,6 +96,12 @@ type DeployRecord struct {
 	Commit string `json:"commit,omitempty"`
 	// CommitSubject 是 HEAD 提交的标题，供历史里直接看出发布了什么。
 	CommitSubject string `json:"commitSubject,omitempty"`
+	// Batch 是批量部署的批次号（开始时刻的时间戳）；单独部署为空。
+	Batch string `json:"batch,omitempty"`
+	// BatchIndex 是本条记录在批次里的台号（1 起始）；不在批次里为 0。
+	BatchIndex int `json:"batchIndex,omitempty"`
+	// BatchTotal 是批次的目标服务器数；不在批次里为 0。
+	BatchTotal int `json:"batchTotal,omitempty"`
 	// Config 是本次部署使用的参数快照。
 	Config DeployConfig `json:"config"`
 	// Lines 是保留的部署输出（只保留末尾 DeployHistoryLineLimit 行）。
