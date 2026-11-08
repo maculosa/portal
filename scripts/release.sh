@@ -142,6 +142,9 @@ insertChangelog() {
     local notes="$2"
     local block_file tmp
     local heading_re="^## \\[${UNRELEASED_HEADING}\\]"
+    # 供 awk 做字面前缀匹配：不用正则是因为 macOS awk 的 -v 会吃掉 `\[` 的反斜杠，
+    # 使 `^## \[未发布\]` 退化成字符类，插入会静默失效。
+    local heading_text="## [${UNRELEASED_HEADING}]"
 
     if ! grep -q "$heading_re" "$CHANGELOG_FILE"; then
         printf "%s 缺少 ## [%s] 小节\n" "$CHANGELOG_FILE" "$UNRELEASED_HEADING" >&2
@@ -157,14 +160,14 @@ insertChangelog() {
     } > "$block_file"
 
     tmp="$(mktemp)"
-    awk -v blockFile="$block_file" -v headingRe="$heading_re" '
+    awk -v blockFile="$block_file" -v headingText="$heading_text" '
         BEGIN {
             while ((getline line < blockFile) > 0) {
                 block = block line "\n"
             }
         }
         { print }
-        $0 ~ headingRe && !done {
+        index($0, headingText) == 1 && !done {
             print ""
             printf "%s", block
             done = 1
