@@ -15,8 +15,9 @@ func (a *App) aboutUpdateRows(c *ui.Context) {
 	ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
 		ui.Text(c, "Portal").FontSize(14).Bold()
 		ui.Text(c, "v"+appVersion()).FontSize(12).TextColor(t.TextMuted)
-		btn := ui.Button(c, "检查更新").Label("检查更新").Disabled(a.updateCheck == nil)
-		if btn.Clicked() && a.updateCheck != nil {
+		if a.iconButton(c, buttonSpec{
+			icon: refreshIcon, text: "检查更新", meaning: "检查是否有新版本",
+		}).Disabled(a.updateCheck == nil).Clicked() && a.updateCheck != nil {
 			a.updateCheck()
 		}
 	})

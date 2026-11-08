@@ -52,7 +52,7 @@ func TestTaskPageEmptyState(t *testing.T) {
 	app, pid := tasksTestApp(t, &fakeRunner{})
 	tt := taskView(t, app, pid)
 
-	if !tt.HasText("还没有任务，点「＋ 新建任务」添加") {
+	if !tt.HasText("还没有任务，点「新建任务」添加") {
 		t.Errorf("任务列表应显示空态提示：%q", tt.Texts())
 	}
 	if !tt.HasText("任务运行后，这里显示输出与退出码") {
@@ -197,7 +197,7 @@ func TestTaskPageCreateTaskForm(t *testing.T) {
 	app, pid := tasksTestApp(t, &fakeRunner{})
 	tt := taskView(t, app, pid)
 
-	if err := tt.Click("＋ 新建任务"); err != nil {
+	if err := tt.Click("新建任务"); err != nil {
 		t.Fatalf("点击新建任务：%v", err)
 	}
 	if !tt.HasText("新建任务") || !tt.HasText("保存") {
@@ -233,7 +233,7 @@ func TestTaskPageCreateTaskForm(t *testing.T) {
 	}
 
 	// 取消不落盘
-	if err := tt.Click("＋ 新建任务"); err != nil {
+	if err := tt.Click("新建任务"); err != nil {
 		t.Fatalf("再次点击新建任务：%v", err)
 	}
 	if err := tt.Click("取消"); err != nil {
@@ -358,7 +358,7 @@ func TestTasksSurviveRestart(t *testing.T) {
 	app.AddProject(projectDir)
 	pid := app.store.Projects()[0].ID
 	tt := taskView(t, app, pid)
-	if err := tt.Click("＋ 新建任务"); err != nil {
+	if err := tt.Click("新建任务"); err != nil {
 		t.Fatalf("点击新建任务：%v", err)
 	}
 	if err := tt.Click("名称"); err != nil {

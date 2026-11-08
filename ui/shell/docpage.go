@@ -120,7 +120,9 @@ func (a *App) docDetailPane(c *ui.Context, p *store.Project, s *docsState) {
 			ui.Row(c).Gap(10).AlignItems(ui.Center).Padding(8).Radius(t.Radius).Border(1, t.Warning).Children(func() {
 				ui.Text(c, "磁盘上的文件已被外部修改，暂未保存").
 					FontSize(12).TextColor(t.Warning).Grow(1)
-				if ui.Button(c, "覆盖").Clicked() {
+				if a.iconButton(c, buttonSpec{
+					icon: saveIcon, text: "覆盖", meaning: "用当前编辑内容覆盖磁盘上的文件",
+				}).Clicked() {
 					a.overwriteDoc(p.ID)
 				}
 			})
@@ -145,10 +147,10 @@ func (a *App) docToolbar(c *ui.Context, p *store.Project, s *docsState) {
 		ui.Text(c, s.selected).Font("monospace").SingleLine().Grow(1)
 		ui.Text(c, docStatusText(s)).FontSize(12).TextColor(docStatusColor(t, s)).SingleLine().Shrink(0)
 		ui.Segmented(c, &s.mode, "编辑", "预览")
-		if ui.Button(c, a.withKey(actDocReload, "重新加载")).Label("重新加载").Clicked() {
+		if a.iconOnlyButton(c, refreshIcon, actDocReload, "重新加载", "重新读取磁盘上的文档").Clicked() {
 			a.askReloadDocs(p.ID)
 		}
-		if ui.Button(c, "在编辑器中打开").Clicked() {
+		if a.iconOnlyButton(c, externalIcon, "", "在编辑器中打开", "用系统默认编辑器打开这份文档").Clicked() {
 			a.openDocInEditor(p, s)
 		}
 	})

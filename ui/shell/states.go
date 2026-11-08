@@ -10,8 +10,9 @@ import "github.com/egoist/mygo/ui"
 
 // stateAction 是状态页里的一个真实可点的动作（标签 + 回调）。
 type stateAction struct {
-	Label   string // 按钮文案；空字符串表示不显示按钮
-	OnClick func() // 点击回调
+	Label   string  // 按钮文案；空字符串表示不显示按钮
+	Icon    *ui.SVG // 左侧图标；为空时用调用场景的默认图标
+	OnClick func()  // 点击回调
 }
 
 // emptyStateOptions 描述一次空态渲染。
@@ -66,7 +67,11 @@ func emptyState(c *ui.Context, o emptyStateOptions) {
 			return
 		}
 		ui.Spacer(c).Height(spaceXS)
-		if ui.PrimaryButton(c, o.Primary.Label).Clicked() {
+		icon := o.Primary.Icon
+		if icon == nil {
+			icon = plusIcon
+		}
+		if plainIconButton(c, icon, o.Primary.Label, o.Primary.Label, true).Clicked() {
 			o.Primary.OnClick()
 		}
 	})
@@ -98,7 +103,11 @@ func errorState(c *ui.Context, o errorStateOptions) {
 				return
 			}
 			ui.Spacer(c).Height(spaceXXS)
-			if ui.Button(c, o.Retry.Label).Clicked() {
+			icon := o.Retry.Icon
+			if icon == nil {
+				icon = refreshIcon
+			}
+			if plainIconButton(c, icon, o.Retry.Label, o.Retry.Label, false).Clicked() {
 				o.Retry.OnClick()
 			}
 		})

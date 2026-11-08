@@ -92,7 +92,7 @@ func (a *App) deployBatchRow(c *ui.Context, p *store.Project, s *remoteState) {
 		case b != nil && !b.done:
 			ui.Text(c, batchStatusText(b)).FontSize(12).TextColor(batchStatusColor(t, b)).SingleLine()
 			ui.Spacer(c)
-			if ui.Button(c, "停止批量").Label("停止批量").Clicked() {
+			if a.iconOnlyButton(c, stopIcon, "", "停止批量", "停止批量部署").Clicked() {
 				a.stopDeployBatch(p.ID)
 			}
 			return
@@ -104,7 +104,9 @@ func (a *App) deployBatchRow(c *ui.Context, p *store.Project, s *remoteState) {
 			return // 有部署在运行时先不显示批量入口
 		}
 		ui.Checkbox(c, &s.batchContinue, "失败后继续下一台")
-		if ui.Button(c, "批量部署").Label("批量部署").Clicked() {
+		if a.iconButton(c, buttonSpec{
+			icon: rocketIcon, text: "批量部署", meaning: "按顺序部署到选中的服务器", primary: true,
+		}).Clicked() {
 			a.startDeployBatch(p.ID)
 		}
 		if b == nil {

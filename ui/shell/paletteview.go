@@ -592,6 +592,8 @@ func (a *App) paletteRow(c *ui.Context, hit paletteHit, index int) {
 		row.Background(t.Surface)
 	}
 	row.Children(func() {
+		ui.Icon(c, paletteCategoryIcon(hit.Candidate.Category)).FontSize(iconInline).
+			TextColor(t.TextMuted).Shrink(0)
 		ui.Text(c, hit.Candidate.Title).FontSize(fontBody).Grow(1).
 			SingleLine().Ellipsis("…")
 		// 正文命中时优先展示片段：用户需要看到是备注 / 命令里的哪一句命中的。

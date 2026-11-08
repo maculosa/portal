@@ -84,7 +84,9 @@ func (a *App) missingAccount(c *ui.Context, r *ui.Route) {
 	a.setPageTitle(r, "账号不存在")
 	ui.Column(c).Grow(1).Center().Gap(12).Children(func() {
 		ui.Text(c, "账号不存在或已被删除").FontSize(18).Bold()
-		if ui.Button(c, "返回账号管理").Clicked() {
+		if a.iconButton(c, buttonSpec{
+			icon: arrowLeftIcon, text: "返回账号管理", meaning: "回到账号管理列表",
+		}).Clicked() {
 			a.router.Replace(a.defaultModulePath(moduleAccounts))
 		}
 	})
@@ -261,10 +263,14 @@ func (a *App) accountLibDetail(c *ui.Context, acc store.Account) {
 		a.accountRefsBlock(c, acc)
 		a.accountCredentialsBlock(c, acc)
 		ui.Row(c).Gap(8).Children(func() {
-			if ui.Button(c, "打开域名").Disabled(strings.TrimSpace(acc.URL) == "").Clicked() {
+			if a.iconButton(c, buttonSpec{
+				icon: externalIcon, text: "打开域名", meaning: "在浏览器中打开账号对应的域名",
+			}).Disabled(strings.TrimSpace(acc.URL) == "").Clicked() {
 				a.openIn(core.KindURL, normalizeAddr(acc.URL))
 			}
-			if ui.Button(c, a.withKey(actAccountEdit, "编辑")).Label("编辑").Clicked() {
+			if a.iconButton(c, buttonSpec{
+				icon: editIcon, action: actAccountEdit, text: "编辑", meaning: "编辑这个账号",
+			}).Clicked() {
 				a.beginEditLibAccount(acc.ID)
 			}
 		})
@@ -310,7 +316,10 @@ func (a *App) accountRefsBlock(c *ui.Context, acc store.Account) {
 		}
 		// 按钮包在 Row 里：Column 的按钮会被拉成整宽，这里保持自然宽度、左对齐。
 		ui.Row(c).Children(func() {
-			if ui.Button(c, "＋ 关联项目").Clicked() {
+			if a.iconButton(c, buttonSpec{
+				icon: plusIcon, text: "关联项目", label: "添加关联项目",
+				meaning: "把账号关联到一个项目",
+			}).Clicked() {
 				a.accountLib.refAdding = !a.accountLib.refAdding
 			}
 		})
@@ -348,7 +357,10 @@ func (a *App) accountRefCandidates(c *ui.Context, acc store.Account) {
 		}
 		ui.Text(c, "选择要关联的项目").FontSize(12).TextColor(t.TextMuted)
 		for _, p := range cands {
-			if ui.Button(c, p.Name).Label("关联 " + p.Name).Clicked() {
+			if a.iconButton(c, buttonSpec{
+				icon: folderIcon, text: p.Name, label: "关联 " + p.Name,
+				meaning: "把账号关联到项目 " + p.Name,
+			}).Clicked() {
 				if a.addAccountRef(p.ID, acc.ID) != "" {
 					a.accountLib.refAdding = false
 				}
@@ -386,11 +398,12 @@ func (a *App) accountLibForm(c *ui.Context, editing bool, id string) {
 		ui.Row(c).Gap(8).Children(func() {
 			// 动作行加固定 Key：条件按钮（保存）与邻帧布局变化不应让点击身份漂移。
 			// 与项目页签一致：只有存在未保存改动时才出现「保存」，取消始终可点。
-			if a.accountDraftDirty(draft) &&
-				ui.PrimaryButton(c, a.withKey(actAccountSave, "保存")).Label("保存").Key("lib-save").Clicked() {
+			if a.accountDraftDirty(draft) && a.primaryIconOnlyButton(c, saveIcon, actAccountSave,
+				"保存", "保存这个账号的改动").Key("lib-save").Clicked() {
 				a.saveLibAccount(id)
 			}
-			if ui.Button(c, "取消 Esc").Label("取消").Key("lib-cancel").Clicked() {
+			if a.iconOnlyButton(c, closeIcon, "", "取消", "放弃修改并退出编辑（Esc）").
+				Key("lib-cancel").Clicked() {
 				a.cancelLibEdit(id)
 			}
 		})

@@ -300,7 +300,10 @@ func (a *App) aboutSettingBody(c *ui.Context) {
 		)
 		// 用 Row + Spacer 让按钮保持自然宽度（列布局里按钮会拉满整宽）。
 		ui.Row(c).Children(func() {
-			if ui.Button(c, "在访达中显示").Label("在访达中显示数据目录").Clicked() {
+			if a.iconButton(c, buttonSpec{
+				icon: folderOpenIcon, text: "在访达中显示", label: "在访达中显示数据目录",
+				meaning: "在访达中打开 Portal 的数据目录",
+			}).Clicked() {
 				if err := a.opener.Open(core.KindFinder, filepath.Dir(path)); err != nil {
 					a.notifySettingsError("打开失败：" + err.Error())
 				}
@@ -355,8 +358,10 @@ func (a *App) nutstoreSettingRows(c *ui.Context) {
 	)
 
 	ui.Row(c).Gap(10).AlignItems(ui.Center).Children(func() {
-		if ui.Button(c, "立即备份").Label("立即备份到坚果云").
-			Disabled(!a.nutstoreReady() || a.backup.running).Clicked() {
+		if a.iconButton(c, buttonSpec{
+			icon: archiveIcon, text: "立即备份", label: "立即备份到坚果云",
+			meaning: "现在把数据备份到坚果云",
+		}).Disabled(!a.nutstoreReady() || a.backup.running).Clicked() {
 			a.backupNow()
 		}
 		fieldHint(c, a.backupStatusText())
@@ -372,8 +377,10 @@ func (a *App) nutstoreSettingRows(c *ui.Context) {
 
 	// 用 Row + Spacer 让按钮保持自然宽度（列布局里按钮会拉满整宽）。
 	ui.Row(c).Children(func() {
-		if ui.Button(c, "查看云端备份").Label("查看坚果云上的备份").
-			Disabled(!a.nutstoreReady() || a.backup.listLoading).Clicked() {
+		if a.iconButton(c, buttonSpec{
+			icon: historyIcon, text: "查看云端备份", label: "查看坚果云上的备份",
+			meaning: "列出坚果云上的历史备份",
+		}).Disabled(!a.nutstoreReady() || a.backup.listLoading).Clicked() {
 			a.loadBackupList()
 		}
 		ui.Spacer(c)
@@ -407,12 +414,16 @@ func (a *App) nutstorePasswordRow(c *ui.Context) {
 			ui.TextInput(c, &a.backup.passwordDraft).Password().
 				Placeholder("输入后点「保存密码」").Label("输入坚果云应用密码").
 				Font("monospace").Grow(1).MinWidth(0).Disabled(!available)
-			if ui.Button(c, "保存密码").Label("保存坚果云应用密码").
-				Disabled(!available || a.backup.passwordDraft == "").Clicked() {
+			if a.iconButton(c, buttonSpec{
+				icon: saveIcon, text: "保存密码", label: "保存坚果云应用密码",
+				meaning: "保存坚果云应用密码到系统钥匙串",
+			}).Disabled(!available || a.backup.passwordDraft == "").Clicked() {
 				a.saveNutstorePassword()
 			}
-			if ui.Button(c, "复制密码").Label("复制坚果云应用密码").
-				Disabled(!available || !has).Clicked() {
+			if a.iconButton(c, buttonSpec{
+				icon: copyIcon, text: "复制密码", label: "复制坚果云应用密码",
+				meaning: "复制已保存的坚果云应用密码",
+			}).Disabled(!available || !has).Clicked() {
 				a.copyNutstorePassword(c)
 			}
 		})
@@ -453,8 +464,10 @@ func (a *App) backupListRows(c *ui.Context) {
 			ui.Text(c, f.Name).FontSize(12)
 			fieldHint(c, meta)
 			ui.Spacer(c)
-			if ui.Button(c, "恢复").Label("从 " + f.Name + " 恢复").
-				Disabled(a.backup.restoring).Clicked() {
+			if a.iconButton(c, buttonSpec{
+				icon: undoIcon, text: "恢复", label: "从 " + f.Name + " 恢复",
+				meaning: "用这份云端备份覆盖本地数据",
+			}).Disabled(a.backup.restoring).Clicked() {
 				a.restoreBackup(f.Name)
 			}
 		})
@@ -560,12 +573,10 @@ func (a *App) ownerSettingRows(c *ui.Context) {
 		for i, name := range owners {
 			ui.Row(c).Key(name).Gap(6).AlignItems(ui.Center).Padding(3, 10).Radius(999).Background(t.Surface).Children(func() {
 				ui.Text(c, name).FontSize(12)
-				// × 是自绘按钮：内边距与圆角让焦点环有可识别的形状，也放大点击区域。
-				if ui.ButtonBase(c).Label("移除归属 "+name).
+				// × 是自绘图标按钮：内边距与圆角让焦点环有可识别的形状，也放大点击区域。
+				if a.iconOnlyButton(c, closeIcon, "", "移除归属 "+name, "移除归属 "+name).
 					Padding(spaceXXS, spaceXS).MinWidth(18).MinHeight(18).
-					Radius(radiusSM).Children(func() {
-					ui.Text(c, "×").FontSize(fontSmall).TextColor(t.TextMuted)
-				}).Clicked() {
+					Radius(radiusSM).Clicked() {
 					remove = i
 				}
 			})
@@ -643,7 +654,9 @@ func (a *App) exportSettingRow(c *ui.Context, kind exportKind) {
 			ui.Checkbox(c, kind.toggle, "包含密码").Label(kind.title + "包含密码")
 			includeSecrets = *kind.toggle
 		}
-		if ui.Button(c, "导出").Label(kind.title).Disabled(kind.total == 0).Clicked() {
+		if a.iconButton(c, buttonSpec{
+			icon: downloadIcon, text: "导出", label: kind.title, meaning: kind.title,
+		}).Disabled(kind.total == 0).Clicked() {
 			a.exportLibrary(kind, includeSecrets)
 		}
 		if kind.total == 0 {

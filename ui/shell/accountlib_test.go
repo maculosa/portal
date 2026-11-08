@@ -24,7 +24,7 @@ func TestAccountLibEntry(t *testing.T) {
 		t.Errorf("应进入第一个账号 %q，得到 %q", want, got)
 	}
 	// 侧栏：搜索框、两行列表与新建入口；内容区是账号详情
-	for _, want := range []string{"搜索账号", "前台", "未填域名", "＋ 新建账号 ⌘N", "未被任何项目引用", "更多账号操作"} {
+	for _, want := range []string{"搜索账号", "前台", "未填域名", "新建账号 ⌘N", "未被任何项目引用", "更多账号操作"} {
 		if !tt.HasText(want) {
 			t.Errorf("账号管理页应显示 %q：%q", want, tt.Texts())
 		}
@@ -242,7 +242,7 @@ func TestAccountLibRefs(t *testing.T) {
 	}
 
 	// 添加关联
-	if err := tt.Click("＋ 关联项目"); err != nil {
+	if err := tt.Click("添加关联项目"); err != nil {
 		t.Fatalf("展开候选面板：%v", err)
 	}
 	if !tt.HasText("选择要关联的项目") || !tt.HasText("关联 一号") {
@@ -270,7 +270,7 @@ func TestAccountLibRefs(t *testing.T) {
 	}
 
 	// 再关联二号
-	if err := tt.Click("＋ 关联项目"); err != nil {
+	if err := tt.Click("添加关联项目"); err != nil {
 		t.Fatalf("再次展开候选面板：%v", err)
 	}
 	if err := tt.Click("关联 二号"); err != nil {
@@ -280,7 +280,7 @@ func TestAccountLibRefs(t *testing.T) {
 		t.Fatalf("二号应引用该账号：%+v", pp.Accounts)
 	}
 	// 添加成功后候选面板自动关闭；再展开时已无候选
-	if err := tt.Click("＋ 关联项目"); err != nil {
+	if err := tt.Click("添加关联项目"); err != nil {
 		t.Fatalf("再次展开候选面板：%v", err)
 	}
 	if !tt.HasText("所有项目都已关联") {

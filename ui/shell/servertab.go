@@ -34,10 +34,14 @@ func (a *App) remoteListPane(c *ui.Context, p *store.Project, s *remoteState) {
 		ui.Text(c, "本项目引用的服务器").FontSize(12).TextColor(t.TextMuted)
 		a.remoteRefList(c, p, s)
 		ui.Row(c).Gap(8).Children(func() {
-			if ui.Button(c, "＋ 引用服务器").Clicked() {
+			if a.iconButton(c, buttonSpec{
+				icon: plusIcon, text: "引用服务器", meaning: "从全局服务器库里引用一台服务器",
+			}).Clicked() {
 				s.adding = !s.adding
 			}
-			if a.hasDanglingRefs(p) && ui.Button(c, "清理已移除的引用").Clicked() {
+			if a.hasDanglingRefs(p) && a.iconButton(c, buttonSpec{
+				icon: unlinkIcon, text: "清理已移除的引用", meaning: "移除指向已删除服务器的引用",
+			}).Clicked() {
 				a.cleanDanglingRefs(p.ID)
 			}
 		})
@@ -66,7 +70,7 @@ func (a *App) remoteRefList(c *ui.Context, p *store.Project, s *remoteState) {
 	list.Grow(1).Label("服务器列表")
 	list.Children(func() {
 		if len(p.Servers) == 0 {
-			ui.Text(c, "还没有引用服务器，点「＋ 引用服务器」添加").FontSize(12).TextColor(t.TextMuted).Padding(10)
+			ui.Text(c, "还没有引用服务器，点「引用服务器」添加").FontSize(12).TextColor(t.TextMuted).Padding(10)
 		}
 	})
 	if list.Changed() && s.listRow >= 0 && s.listRow < len(p.Servers) {
@@ -139,14 +143,19 @@ func (a *App) remoteCandidates(c *ui.Context, p *store.Project, s *remoteState) 
 	glassCard(ui.Column(c).Gap(4).Padding(8), t).Children(func() {
 		if len(cands) == 0 {
 			ui.Text(c, "全局库里没有更多可引用的服务器").FontSize(12).TextColor(t.TextMuted)
-			if ui.Button(c, "去新建服务器").Clicked() {
+			if a.iconButton(c, buttonSpec{
+				icon: plusIcon, text: "去新建服务器", meaning: "到服务器模块新建一台服务器",
+			}).Clicked() {
 				a.router.Push(serverNewRoute)
 			}
 			return
 		}
 		ui.Text(c, "选择要引用的服务器").FontSize(12).TextColor(t.TextMuted)
 		for _, srv := range cands {
-			if ui.Button(c, srv.Name).Label("引用 " + srv.Name).Clicked() {
+			if a.iconButton(c, buttonSpec{
+				icon: serverIcon, text: srv.Name, label: "引用 " + srv.Name,
+				meaning: "把 " + srv.Name + " 引用到本项目",
+			}).Clicked() {
 				a.addRemoteRef(p.ID, srv.ID)
 			}
 		}
@@ -201,23 +210,26 @@ func (a *App) deployBlock(c *ui.Context, p *store.Project, s *remoteState, srv *
 	sectionHead(c, "部署", deployStatusText(run), deployStatusColor(c.Theme(), run))
 	ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
 		if running {
-			if ui.Button(c, a.withKey(actServerDeploy, "停止")).Label("停止部署").Clicked() {
+			if a.iconOnlyButton(c, stopIcon, actServerDeploy, "停止部署", "停止正在进行的部署").Clicked() {
 				a.stopDeploy(p.ID, srv.ID)
 			}
 		} else {
-			if ui.PrimaryButton(c, a.withKey(actServerDeploy, "一键部署")).Label("一键部署").Clicked() {
+			if a.primaryIconOnlyButton(c, rocketIcon, actServerDeploy, "一键部署",
+				"构建、上传、切换、发布并做健康检查").Clicked() {
 				a.startDeploy(p.ID, srv.ID)
 			}
-			if ui.Button(c, "回滚上一版").Label("回滚上一版").Clicked() {
+			if a.iconOnlyButton(c, undoIcon, "", "回滚上一版", "把线上版本回滚到上一个版本").Clicked() {
 				a.askRollback(p.ID, srv.ID)
 			}
 		}
-		toggle := "参数 ▼"
+		toggle := "部署参数"
+		toggleMeaning := "展开部署参数"
 		if s.showDeploy {
-			toggle = "参数 ▲"
+			toggleMeaning = "收起部署参数"
 		}
 		// 前一个按钮在运行 / 空闲之间切换，用 Key 固定参数按钮的身份，避免丢点击。
-		if ui.Button(c, toggle).Label("部署参数").Key("deploy-toggle").Clicked() {
+		if a.iconOnlyButton(c, slidersIcon, "", toggle, toggleMeaning).
+			Key("deploy-toggle").Clicked() {
 			s.showDeploy = !s.showDeploy
 		}
 		ui.Spacer(c)
@@ -341,7 +353,9 @@ func (a *App) removedRefPane(c *ui.Context, projectID string) {
 	ui.Column(c).Gap(10).Children(func() {
 		ui.Text(c, "这台服务器已被删除").FontSize(15).Bold()
 		ui.Text(c, "引用已失效，清理后列表不再显示它").FontSize(12).TextColor(t.TextMuted)
-		if ui.Button(c, "清理引用").Clicked() {
+		if a.iconButton(c, buttonSpec{
+			icon: unlinkIcon, text: "清理引用", meaning: "移除这条已失效的服务器引用",
+		}).Clicked() {
 			a.cleanDanglingRefs(projectID)
 		}
 	})
@@ -357,10 +371,10 @@ func (a *App) remoteToolbar(c *ui.Context, p *store.Project, srv *store.Server) 
 		ui.Text(c, remoteTargetText(srv)).FontSize(12).TextColor(t.TextMuted).SingleLine()
 		a.connectionBadge(c, srv.ID)
 		ui.Spacer(c)
-		if ui.Button(c, "测试连接").Clicked() {
+		if a.iconOnlyButton(c, plugIcon, "", "测试连接", "测试与这台服务器的 SSH 连接").Clicked() {
 			a.testConnection(srv.ID)
 		}
-		if ui.Button(c, "在终端中打开").Clicked() {
+		if a.iconOnlyButton(c, terminalIcon, "", "在终端中打开", "为这台服务器打开系统终端").Clicked() {
 			a.openServerTerminal(srv.ID)
 		}
 		overflowMenu(c, "更多远端操作", "更多远端操作", func(m *ui.Menu) {
@@ -397,17 +411,18 @@ func (a *App) remoteCommandRow(c *ui.Context, p *store.Project, s *remoteState, 
 				a.runRemote(p.ID, srv.ID)
 			}
 			if running {
-				if ui.Button(c, a.withKey(actServerRun, "停止")).Label("停止").Clicked() {
+				if a.iconOnlyButton(c, stopIcon, actServerRun, "停止", "停止远端命令").Clicked() {
 					a.stopRemote(p.ID, srv.ID)
 				}
-			} else if ui.Button(c, a.withKey(actServerRun, "运行")).Label("运行").Disabled(!ready).Clicked() {
+			} else if a.iconOnlyButton(c, playIcon, actServerRun, "运行", "在服务器上运行远端命令").
+				Disabled(!ready).Clicked() {
 				// 次要样式：页面的唯一主色按钮留给「一键部署」。
 				a.runRemote(p.ID, srv.ID)
 			}
-			if ui.Button(c, "清空").Clicked() {
+			if a.iconOnlyButton(c, eraserIcon, "", "清空", "清空远端命令输出").Clicked() {
 				a.clearRemoteOutput(p.ID, srv.ID)
 			}
-			if ui.Button(c, "复制").Clicked() {
+			if a.iconOnlyButton(c, copyIcon, "", "复制", "复制远端命令输出到剪贴板").Clicked() {
 				a.copyRemoteOutput(c, p.ID, srv.ID)
 			}
 		})

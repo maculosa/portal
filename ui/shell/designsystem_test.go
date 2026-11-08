@@ -408,3 +408,41 @@ func TestOwnerChipRemoveKeyboard(t *testing.T) {
 		t.Errorf("空格应移除该归属，得到 %v", got)
 	}
 }
+
+// newOutputTester 构建只渲染一行任务输出的测试视图，返回测试器与链接文案。
+func newOutputTester(t *testing.T, line string) *ui.Tester {
+	t.Helper()
+	buf := &outputBuffer{lines: []string{line}}
+	var list ui.ListState
+	var showHidden bool
+	return ui.NewTester(statesView(func(c *ui.Context) {
+		outputTextPanel(c, buf, &list, &showHidden, buf.linesSnapshot(), "任务输出")
+	}), 720, 480)
+}
+
+// TestOutputLinkDoubleClick 验证任务输出里的链接：双击用默认浏览器打开，单击不触发。
+func TestOutputLinkDoubleClick(t *testing.T) {
+	const url = "http://localhost:3000"
+
+	tt := newOutputTester(t, "  - Local: "+url)
+	r, ok := tt.Find(url)
+	if !ok {
+		t.Fatalf("输出里应单独渲染链接文本：%q", tt.Texts())
+	}
+	x, y := r.X+r.W/2, r.Y+r.H/2
+	tt.ClickAt(x, y)
+	tt.ClickAt(x, y)
+	if got := tt.OpenedURLs(); len(got) != 1 || got[0] != url {
+		t.Fatalf("双击应打开一次链接：%v", got)
+	}
+
+	single := newOutputTester(t, "  - Local: "+url)
+	r, ok = single.Find(url)
+	if !ok {
+		t.Fatalf("输出里应单独渲染链接文本：%q", single.Texts())
+	}
+	single.ClickAt(r.X+r.W/2, r.Y+r.H/2)
+	if got := single.OpenedURLs(); len(got) != 0 {
+		t.Errorf("单击不应打开链接：%v", got)
+	}
+}

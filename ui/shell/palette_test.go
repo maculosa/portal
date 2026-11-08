@@ -417,7 +417,7 @@ func TestRankPaletteBodyHitSnippet(t *testing.T) {
 func TestCommandPaletteSearchesTaskBody(t *testing.T) {
 	app, pid := tasksTestApp(t, &fakeRunner{})
 	tt := taskView(t, app, pid)
-	if err := tt.Click("＋ 新建任务"); err != nil {
+	if err := tt.Click("新建任务"); err != nil {
 		t.Fatalf("点击新建任务：%v", err)
 	}
 	if err := tt.Click("名称"); err != nil {

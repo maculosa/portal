@@ -118,16 +118,19 @@ func (a *App) gitBranches(c *ui.Context, id string, s *gitState) {
 // 行底色与列表背景一致，作为吸顶标题遮住滚动上来的分支行。
 func gitSectionHeader(c *ui.Context, s *gitState, title string) {
 	t := c.Theme()
-	arrow := "▼"
+	arrow := chevronDownIcon
 	if s.collapsedSections[title] {
-		arrow = "▶"
+		arrow = arrowRightIcon
 	}
 	// ButtonBase 默认内容居中，这里显式左对齐（标题靠左，纵向保持居中）。
 	item := ui.ButtonBase(c).FillWidth().Justify(ui.Start).AlignItems(ui.Center).
 		Padding(4, 8).Label("折叠或展开" + title)
 	glassBar(item, t)
 	item.Children(func() {
-		ui.Text(c, arrow+" "+title).FontSize(11).TextColor(t.TextMuted)
+		ui.Row(c).Gap(6).AlignItems(ui.Center).Children(func() {
+			ui.Icon(c, arrow).FontSize(fontMicro).TextColor(t.TextMuted).Shrink(0)
+			ui.Text(c, title).FontSize(11).TextColor(t.TextMuted)
+		})
 	})
 	if item.Clicked() {
 		s.toggleSection(title)
@@ -177,7 +180,7 @@ func (a *App) gitToolbar(c *ui.Context, id string, s *gitState) *ui.Element {
 		if len(s.commits) >= gitMaxCommits {
 			ui.Text(c, fmt.Sprintf("已加载 %d 条，达到上限", gitMaxCommits)).FontSize(12).TextColor(t.TextMuted)
 		}
-		if ui.Button(c, a.withKey(actGitRefresh, "刷新")).Label("刷新").Clicked() {
+		if a.iconOnlyButton(c, refreshIcon, actGitRefresh, "刷新", "重新读取 Git 状态与提交").Clicked() {
 			a.refreshGit(id)
 		}
 	})
@@ -260,7 +263,9 @@ func (a *App) gitDetailBody(c *ui.Context, d core.CommitDetail) {
 	t := c.Theme()
 	ui.Row(c).Gap(10).AlignItems(ui.Center).Children(func() {
 		ui.Text(c, d.Short).Font("monospace").Bold()
-		if ui.Button(c, "复制哈希").Clicked() {
+		if a.iconButton(c, buttonSpec{
+			icon: copyIcon, text: "复制哈希", meaning: "复制这条提交的完整哈希",
+		}).Clicked() {
 			c.WriteClipboard(d.Hash)
 			a.notifySuccess("已复制提交哈希：" + d.Short)
 		}

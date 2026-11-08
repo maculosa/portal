@@ -200,7 +200,9 @@ func (a *App) missingProject(c *ui.Context, r *ui.Route) {
 	a.setPageTitle(r, "项目不存在")
 	ui.Column(c).Grow(1).Center().Gap(12).Children(func() {
 		ui.Text(c, "项目不存在或已被移除").FontSize(18).Bold()
-		if ui.Button(c, "返回首页").Clicked() {
+		if a.iconButton(c, buttonSpec{
+			icon: arrowLeftIcon, text: "返回首页", meaning: "回到项目欢迎页",
+		}).Clicked() {
 			a.router.Replace(pathWelcome)
 		}
 	})
@@ -279,7 +281,7 @@ func overflowMenu(c *ui.Context, label, tooltip string, build func(m *ui.Menu)) 
 	more := ui.ButtonBase(c).Label(label).Tooltip(tooltip).
 		Padding(spaceXS, spaceSM).Radius(radiusMD)
 	more.Children(func() {
-		ui.Text(c, "⋯").FontSize(fontTitle).TextColor(t.TextMuted)
+		ui.Icon(c, ellipsisIcon).FontSize(fontTitle).TextColor(t.TextMuted)
 	})
 	more.Menu(build)
 }
@@ -317,7 +319,10 @@ func (a *App) welcomeEmpty(c *ui.Context, t *ui.Theme) {
 		})
 		// 底部：主 CTA + 次要提示。
 		ui.Column(c).Gap(8).Center().Children(func() {
-			if ui.PrimaryButton(c, "添加项目").Clicked() {
+			if a.iconButton(c, buttonSpec{
+				icon: folderOpenIcon, text: "添加项目", meaning: "选择一个本地文件夹作为项目",
+				primary: true,
+			}).Clicked() {
 				a.AddProjectByPicker()
 			}
 			ui.Text(c, "也可以把 Finder 里的文件夹直接拖进窗口").FontSize(12).TextColor(t.TextMuted)
@@ -355,8 +360,10 @@ func (a *App) recentProjects(c *ui.Context, t *ui.Theme) {
 		ui.Text(c, "最近打开").FontSize(12).TextColor(t.TextMuted)
 		ui.Column(c).Gap(6).Children(func() {
 			for _, p := range recent {
-				if ui.Button(c, p.Name).Label("打开项目 "+p.Name).
-					FillWidth().Padding(8, 12).Clicked() {
+				if a.iconButton(c, buttonSpec{
+					icon: folderIcon, text: p.Name, label: "打开项目 " + p.Name,
+					meaning: "打开项目 " + p.Name,
+				}).FillWidth().Padding(8, 12).Clicked() {
 					a.openProject(p.ID)
 				}
 			}

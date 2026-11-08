@@ -35,15 +35,21 @@ func (a *App) vaultUnlockModal(c *ui.Context, origin string) {
 			ui.Text(c, "正在解锁…").FontSize(12).TextColor(t.TextMuted)
 		}
 		ui.Row(c).Gap(8).Justify(ui.End).Children(func() {
-			if ui.Button(c, "取消").Clicked() {
+			if a.iconButton(c, buttonSpec{
+				icon: closeIcon, text: "取消", meaning: "关闭解锁窗口",
+			}).Clicked() {
 				cancel = true
 			}
 			if a.vaultKeychainMasterAvailable() {
-				if ui.Button(c, "用钥匙串解锁").Disabled(u.busy).Clicked() {
+				if a.iconButton(c, buttonSpec{
+					icon: keyIcon, text: "用钥匙串解锁", meaning: "用系统钥匙串里保存的主密码解锁",
+				}).Disabled(u.busy).Clicked() {
 					keychain = true
 				}
 			}
-			if ui.PrimaryButton(c, "解锁").Disabled(u.busy).Clicked() {
+			if a.iconButton(c, buttonSpec{
+				icon: lockOpenIcon, text: "解锁", meaning: "用输入的主密码解锁密码库", primary: true,
+			}).Disabled(u.busy).Clicked() {
 				submit = true
 			}
 		})

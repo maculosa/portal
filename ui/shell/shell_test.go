@@ -595,7 +595,7 @@ func TestTagChipRemovedByClick(t *testing.T) {
 	if err := tt.Click("编辑"); err != nil { // 标签的移除入口只在编辑态出现
 		t.Fatalf("进入项目信息编辑态：%v", err)
 	}
-	if err := tt.Click("×"); err != nil {
+	if err := tt.Click("移除标签 go"); err != nil {
 		t.Fatalf("点击标签移除按钮：%v", err)
 	}
 	if len(p.Tags) != 0 {
@@ -886,7 +886,7 @@ func TestSettingsOwnerAddRemove(t *testing.T) {
 	}
 
 	// 未被引用的条目：点击 × 直接移除
-	if err := tt.Click("×"); err != nil {
+	if err := tt.Click("移除归属 万利财务"); err != nil {
 		t.Fatalf("点击移除：%v", err)
 	}
 	if got := app.store.Owners(); len(got) != 0 {
@@ -912,7 +912,7 @@ func TestSettingsOwnerRemoveUsedConfirm(t *testing.T) {
 	tt := ui.NewTester(app.settingsView, settingsWindowWidth, settingsWindowHeight)
 	openSettingsSection(t, tt, "资产归属")
 
-	if err := tt.Click("×"); err != nil {
+	if err := tt.Click("移除归属 万利财务"); err != nil {
 		t.Fatalf("点击移除：%v", err)
 	}
 	if !strings.Contains(message, "1 个项目") {
@@ -923,7 +923,7 @@ func TestSettingsOwnerRemoveUsedConfirm(t *testing.T) {
 	}
 
 	confirmed = true
-	if err := tt.Click("×"); err != nil {
+	if err := tt.Click("移除归属 万利财务"); err != nil {
 		t.Fatalf("再次点击移除：%v", err)
 	}
 	if got := s.Owners(); len(got) != 0 {

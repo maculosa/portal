@@ -83,7 +83,9 @@ func (a *App) vaultStatusBody(c *ui.Context) {
 		ui.Text(c, "输入主密码解锁后才能复制或保存密码。").
 			FontSize(12).TextColor(t.TextMuted)
 		ui.Row(c).Children(func() {
-			if ui.PrimaryButton(c, "输入主密码解锁").Clicked() {
+			if a.iconButton(c, buttonSpec{
+				icon: lockOpenIcon, text: "输入主密码解锁", meaning: "输入主密码打开密码库", primary: true,
+			}).Clicked() {
 				a.withUnlocked(vaultOriginSettings, "查看密码库", nil)
 			}
 			ui.Spacer(c)
@@ -95,7 +97,9 @@ func (a *App) vaultStatusBody(c *ui.Context) {
 				FontSize(12).TextColor(t.TextMuted)
 		}
 		ui.Row(c).Children(func() {
-			if ui.Button(c, "立即锁定密码库").Clicked() {
+			if a.iconButton(c, buttonSpec{
+				icon: lockIcon, text: "立即锁定密码库", meaning: "立刻锁定密码库并清空内存中的主密码",
+			}).Clicked() {
 				a.lockVaultNow()
 			}
 			ui.Spacer(c)
@@ -146,7 +150,9 @@ func (a *App) vaultCreateForm(c *ui.Context) {
 			if f.busy {
 				label = "正在创建…"
 			}
-			if ui.Button(c, label).Label("创建密码库").Disabled(f.busy).Clicked() {
+			if a.iconButton(c, buttonSpec{
+				icon: keyIcon, text: label, label: "创建密码库", meaning: "用输入的主密码创建密码库",
+			}).Disabled(f.busy).Clicked() {
 				a.createVault()
 			}
 			ui.Spacer(c)
@@ -280,7 +286,9 @@ func (a *App) vaultRekeyForm(c *ui.Context) {
 				Placeholder("再输入一次").Label("确认新主密码").Width(220)
 		})
 		ui.Row(c).Children(func() {
-			if ui.Button(c, "修改主密码").Disabled(f.busy).Clicked() {
+			if a.iconButton(c, buttonSpec{
+				icon: keyIcon, text: "修改主密码", meaning: "用旧主密码换一个新的主密码",
+			}).Disabled(f.busy).Clicked() {
 				a.rekeyVault()
 			}
 			ui.Spacer(c)

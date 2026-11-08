@@ -17,9 +17,10 @@ const (
 
 // navModule 是图标栏里的一个模块项。
 type navModule struct {
-	id    string  // 模块标识
-	label string  // 图标下的小字标签，同时用于无障碍名（「切换到项目」）
-	icon  *ui.SVG // 图标（装饰，名称由标签承担）
+	id     string  // 模块标识
+	label  string  // 图标下的小字标签，同时用于无障碍名（「切换到项目」）
+	icon   *ui.SVG // 图标（装饰，名称由标签承担）
+	action string  // 对应的快捷键动作 ID，空表示没有快捷键
 }
 
 // navModules 是图标栏的模块表：新增模块在这里加一项，并配一个侧栏构建函数与路由分支。
@@ -27,7 +28,7 @@ var navModules = []navModule{
 	{id: moduleProjects, label: "项目", icon: folderIcon},
 	{id: moduleServers, label: "服务器", icon: serverIcon},
 	{id: moduleAccounts, label: "账号", icon: personIcon},
-	{id: moduleSettings, label: "设置", icon: gearIcon},
+	{id: moduleSettings, label: "设置", icon: gearIcon, action: actAppSettings},
 }
 
 // moduleOf 返回路由所属的模块；不属于任何模块（欢迎页、设置弹窗背后、未知路径）时返回空串。
@@ -151,7 +152,8 @@ func (a *App) moduleRailItem(c *ui.Context, m navModule, selected bool) {
 	t := c.Theme()
 	iconColor, textColor, weight := t.TextMuted, t.TextMuted, 400
 	item := ui.ButtonBase(c).Column().Center().Padding(3, 2).Gap(2).Radius(8).
-		Label("切换到" + m.label)
+		Label("切换到" + m.label).
+		Tooltip(a.buttonTip(m.action, "切换到"+m.label))
 	hovered := item.Hovered()
 	switch {
 	case selected:

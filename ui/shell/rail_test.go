@@ -269,7 +269,7 @@ func TestServerSidebarSearch(t *testing.T) {
 	}
 }
 
-// TestServerSidebarCreate 验证服务器侧栏底部「＋ 新建服务器」进入新建页。
+// TestServerSidebarCreate 验证服务器侧栏底部「新建服务器」进入新建页。
 func TestServerSidebarCreate(t *testing.T) {
 	app, s := testApp(t, config{})
 	s.AddServer(store.Server{Name: "生产 web 1", Host: "dev-box"})

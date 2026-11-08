@@ -105,7 +105,9 @@ func (a *App) projectSidebar(c *ui.Context) {
 			a.openSidebarPath(selected)
 		}
 
-		if ui.PrimaryButton(c, "添加项目").Clicked() {
+		if a.iconButton(c, buttonSpec{
+			icon: plusIcon, text: "添加项目", meaning: "选择一个本地文件夹作为项目", primary: true,
+		}).Clicked() {
 			a.AddProjectByPicker()
 		}
 	})
@@ -228,7 +230,10 @@ func (a *App) serverSidebar(c *ui.Context) {
 			a.openSidebarPath(selected)
 		}
 
-		if ui.PrimaryButton(c, a.withKey(actServerNew, "＋ 新建服务器")).Label("新建服务器").Clicked() {
+		if a.iconButton(c, buttonSpec{
+			icon: plusIcon, action: actServerNew, text: "新建服务器",
+			meaning: "新建一台服务器", primary: true,
+		}).Clicked() {
 			a.router.Push(serverNewRoute)
 			a.invalidate()
 		}
@@ -511,7 +516,10 @@ func (a *App) accountSidebar(c *ui.Context) {
 			a.openSidebarPath(selected)
 		}
 
-		if ui.PrimaryButton(c, a.withKey(actAccountNew, "＋ 新建账号")).Label("新建账号").Clicked() {
+		if a.iconButton(c, buttonSpec{
+			icon: plusIcon, action: actAccountNew, text: "新建账号",
+			meaning: "新建一个账号条目", primary: true,
+		}).Clicked() {
 			a.router.Push(accountNewRoute)
 			a.invalidate()
 		}

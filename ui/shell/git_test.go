@@ -419,8 +419,9 @@ func TestGitBranchFilterAndCollapse(t *testing.T) {
 	if _, ok := tt.Find("origin/feature-x"); ok {
 		t.Errorf("折叠后远程分支应隐藏：%q", tt.Texts())
 	}
-	if !tt.HasText("▶ 远程") {
-		t.Errorf("折叠后标题应带折叠指示：%q", tt.Texts())
+	// 折叠指示现在是 chevron 图标（不是文字字形），标题文案保持不变即可。
+	if _, ok := tt.Find("远程"); !ok {
+		t.Errorf("折叠后标题应仍在：%q", tt.Texts())
 	}
 
 	// 再点展开

@@ -286,10 +286,15 @@ func (a *App) missingServer(c *ui.Context, r *ui.Route) {
 	ui.Column(c).Grow(1).Center().Gap(12).Children(func() {
 		ui.Text(c, "服务器不存在或已被移除").FontSize(18).Bold()
 		ui.Row(c).Gap(8).Children(func() {
-			if ui.PrimaryButton(c, "新建服务器").Clicked() {
+			if a.iconButton(c, buttonSpec{
+				icon: plusIcon, action: actServerNew, text: "新建服务器",
+				meaning: "新建一台服务器", primary: true,
+			}).Clicked() {
 				a.router.Replace(serverNewRoute)
 			}
-			if ui.Button(c, "返回首页").Clicked() {
+			if a.iconButton(c, buttonSpec{
+				icon: arrowLeftIcon, text: "返回首页", meaning: "回到项目欢迎页",
+			}).Clicked() {
 				a.router.Replace(pathWelcome)
 			}
 		})
@@ -308,10 +313,12 @@ func (a *App) serverHeader(c *ui.Context, d *serverDraft, creating bool) {
 		if creating {
 			return
 		}
-		if ui.Button(c, a.withKey(actServerTest, "测试连接")).Label("测试连接").Clicked() {
+		if a.iconOnlyButton(c, plugIcon, actServerTest, "测试连接",
+			"测试与这台服务器的 SSH 连接").Clicked() {
 			a.testConnection(d.forID)
 		}
-		if ui.Button(c, a.withKey(actServerTerminal, "在终端中打开")).Label("在终端中打开").Clicked() {
+		if a.iconOnlyButton(c, terminalIcon, actServerTerminal, "在终端中打开",
+			"为这台服务器打开系统终端").Clicked() {
 			a.openServerTerminal(d.forID)
 		}
 		overflowMenu(c, "更多服务器操作", "更多服务器操作："+a.removeServerHint(d.forID), func(m *ui.Menu) {
@@ -334,7 +341,12 @@ func (a *App) serverForm(c *ui.Context, d *serverDraft) {
 	sectionHead(c, "连接", "这台机器怎么连", t.TextMuted)
 	formGrid(c,
 		gridField{Label: "名称", Span: 5, Input: true, Build: func() {
-			ui.TextInput(c, &d.Name).Placeholder("如「生产 web 1」").Label("服务器名称").FillWidth()
+			input := ui.TextInput(c, &d.Name).Placeholder("如「生产 web 1」").Label("服务器名称").FillWidth()
+			// 只有新建页（草稿 forID 为 new）在出现时抢焦点：
+			// 从侧边栏点开已有服务器时，焦点留在页面上，避免误改名称。
+			if d.forID == "new" {
+				input.AutoFocus()
+			}
 			fieldHint(c, "留空保存时以 IP 为名")
 		}},
 		gridField{Label: "IP", Span: 5, Input: true, Build: func() {
@@ -436,7 +448,9 @@ func (a *App) serverSpec(c *ui.Context, d *serverDraft) {
 func (a *App) serverPanels(c *ui.Context, d *serverDraft) {
 	head := sectionHead(c, "管理面板", "", c.Theme().TextMuted)
 	head.Children(func() {
-		if ui.Button(c, "＋ 添加面板").Clicked() {
+		if a.iconButton(c, buttonSpec{
+			icon: plusIcon, text: "添加面板", meaning: "添加一个管理面板入口",
+		}).Clicked() {
 			a.addPanelDraft(d)
 		}
 	})
@@ -496,7 +510,10 @@ func (a *App) passwordRow(c *ui.Context, draft *string, ref, what string) {
 		if !copyable {
 			return
 		}
-		if ui.Button(c, "复制密码").Label("复制 " + what).Clicked() {
+		if a.iconButton(c, buttonSpec{
+			icon: copyIcon, text: "复制密码", label: "复制 " + what,
+			meaning: "把" + secretQuoted(what) + "复制到剪贴板",
+		}).Clicked() {
 			a.copySecret(vaultOriginMain, ref, what)
 		}
 		overflowMenu(c, "更多密码操作 "+what, "更多密码操作", func(m *ui.Menu) {
@@ -597,12 +614,18 @@ func (a *App) panelSummary(c *ui.Context, d *serverDraft, p *panelDraft) {
 		ui.Spacer(c)
 		// 动作按钮只在能用时出现：缺地址 / 缺账号 / 钥匙串没密码时不收进一排失效按钮。
 		if strings.TrimSpace(p.URL) != "" {
-			if ui.Button(c, "打开面板").Label("打开面板 " + name).Clicked() {
+			if a.iconButton(c, buttonSpec{
+				icon: externalIcon, text: "打开面板", label: "打开面板 " + name,
+				meaning: "在浏览器中打开 " + name,
+			}).Clicked() {
 				a.openIn(core.KindURL, normalizeAddr(p.URL))
 			}
 		}
 		if strings.TrimSpace(p.Account) != "" {
-			if ui.Button(c, "复制账号").Label("复制账号 " + name).Clicked() {
+			if a.iconButton(c, buttonSpec{
+				icon: copyIcon, text: "复制账号", label: "复制账号 " + name,
+				meaning: "把 " + name + " 的账号复制到剪贴板",
+			}).Clicked() {
 				c.WriteClipboard(p.Account)
 				a.notifySuccess(name + "的账号已复制到剪贴板")
 			}
@@ -610,11 +633,21 @@ func (a *App) panelSummary(c *ui.Context, d *serverDraft, p *panelDraft) {
 		// 复制密码沿用密码行的可用性规则：密码功能可用、服务器已落盘；
 		// 锁定态也可点，点击后先解锁再判断条目是否存在。
 		if ref := a.panelRefFor(d, *p); a.secretCopyable(ref) {
-			if ui.Button(c, "复制密码").Label("复制密码 " + name).Clicked() {
+			if a.iconButton(c, buttonSpec{
+				icon: copyIcon, text: "复制密码", label: "复制密码 " + name,
+				meaning: "把 " + name + " 的密码复制到剪贴板",
+			}).Clicked() {
 				a.copySecret(vaultOriginMain, ref, panelSecretWhat(*p))
 			}
 		}
-		if ui.Button(c, toggle).Label(toggle + " " + name).Clicked() {
+		toggleIcon := chevronDownIcon
+		if p.expanded {
+			toggleIcon = chevronUpIcon
+		}
+		if a.iconButton(c, buttonSpec{
+			icon: toggleIcon, text: toggle, label: toggle + " " + name,
+			meaning: toggle + name + " 的字段",
+		}).Clicked() {
 			p.expanded = !p.expanded
 		}
 	})
@@ -725,14 +758,17 @@ func (a *App) refsBadge(c *ui.Context, d *serverDraft) {
 		return
 	}
 	text := fmt.Sprintf("被 %d 个项目引用", refs)
-	marker := "▶"
+	marker := arrowRightIcon
+	tip := "展开被引用的项目清单"
 	if d.showRefs {
-		marker = "▼"
+		marker = chevronDownIcon
+		tip = "收起被引用的项目清单"
 	}
 	b := badgeButton(c, text, func() {
-		ui.Text(c, marker).FontSize(10).TextColor(t.TextMuted)
+		ui.Icon(c, marker).FontSize(12).TextColor(t.TextMuted).Shrink(0)
 		ui.Text(c, text).FontSize(12).TextColor(t.Text).SingleLine()
 	})
+	b.Tooltip(tip)
 	if b.Clicked() {
 		d.showRefs = !d.showRefs
 	}
@@ -751,7 +787,10 @@ func (a *App) refsList(c *ui.Context, serverID string) {
 			if ref.Dir != "" {
 				label += "（" + ref.Dir + "）"
 			}
-			if ui.Button(c, label).Label("进入项目 " + p.Name).Clicked() {
+			if a.iconButton(c, buttonSpec{
+				icon: folderOpenIcon, text: label, label: "进入项目 " + p.Name,
+				meaning: "打开引用了这台服务器的项目",
+			}).Clicked() {
 				a.openProject(p.ID)
 			}
 		}
@@ -800,11 +839,13 @@ func (a *App) serverActions(c *ui.Context, d *serverDraft, creating bool) {
 			if !creating {
 				ui.Text(c, "● 有未保存的更改").FontSize(12).TextColor(t.Danger).Shrink(0)
 			}
-			if ui.PrimaryButton(c, a.withKey(actServerSave, "保存")).Label("保存").Key("server-save").Clicked() {
+			if a.primaryIconOnlyButton(c, saveIcon, actServerSave, "保存",
+				"保存这台服务器的配置").Key("server-save").Clicked() {
 				a.saveServer(d)
 			}
 		}
-		if ui.Button(c, "取消").Key("server-cancel").Clicked() {
+		if a.iconOnlyButton(c, closeIcon, "", "取消", "放弃修改并返回服务器列表").
+			Key("server-cancel").Clicked() {
 			a.cancelServerEdit(creating)
 		}
 	})

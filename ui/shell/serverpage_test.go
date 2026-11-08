@@ -40,7 +40,7 @@ func TestSidebarShowsServers(t *testing.T) {
 	if err := tt.Click("切换到服务器"); err != nil {
 		t.Fatalf("切换到服务器模块：%v", err)
 	}
-	for _, want := range []string{"服务器", "生产 web 1", "＋ 新建服务器"} {
+	for _, want := range []string{"服务器", "生产 web 1", "新建服务器"} {
 		if !tt.HasText(want) {
 			t.Errorf("服务器侧栏应显示 %q：%q", want, tt.Texts())
 		}
@@ -138,11 +138,11 @@ func TestServerPageSectionsAndHints(t *testing.T) {
 		}
 	}
 	// 管理面板已独立成页签：详情页只剩页签入口，卡片与添加按钮在面板页签里
-	if tt.HasText("＋ 添加面板") {
+	if tt.HasText("添加面板") {
 		t.Errorf("详情页签不应显示添加面板按钮：%q", tt.Texts())
 	}
 	tp := serverPanelsView(t, app, srv.ID)
-	for _, want := range []string{"管理面板", "＋ 添加面板"} {
+	for _, want := range []string{"管理面板", "添加面板"} {
 		if !tp.HasText(want) {
 			t.Errorf("管理面板页签应显示 %q：%q", want, tp.Texts())
 		}
@@ -168,7 +168,7 @@ func TestServerPageTabSwitch(t *testing.T) {
 	if got := app.serverTabFor(srv.ID); got != serverTabPanels {
 		t.Errorf("页签状态应为管理面板，得到 %q", got)
 	}
-	if !tt.HasText("＋ 添加面板") {
+	if !tt.HasText("添加面板") {
 		t.Fatalf("管理面板页签应显示添加面板按钮：%q", tt.Texts())
 	}
 	// 同一测试器里直接切回（不走路由过场，紧随的点击不会被吞）
@@ -178,7 +178,7 @@ func TestServerPageTabSwitch(t *testing.T) {
 	if got := app.serverTabFor(srv.ID); got != serverTabDetail {
 		t.Errorf("页签状态应落回详情，得到 %q", got)
 	}
-	if tt.HasText("＋ 添加面板") {
+	if tt.HasText("添加面板") {
 		t.Errorf("详情页签不应显示添加面板按钮：%q", tt.Texts())
 	}
 }
@@ -783,7 +783,7 @@ func TestServerPagePanelCard(t *testing.T) {
 	sid := srv.ID
 	tt := serverPanelsView(t, app, sid)
 
-	if err := tt.Click("＋ 添加面板"); err != nil {
+	if err := tt.Click("添加面板"); err != nil {
 		t.Fatalf("添加面板：%v", err)
 	}
 	d := app.serverDraftFor(sid)
@@ -888,7 +888,7 @@ func TestServerPagePanelExpandCollapse(t *testing.T) {
 		t.Errorf("收起后不应显示字段：%q", tt.Texts())
 	}
 
-	if err := tt.Click("＋ 添加面板"); err != nil {
+	if err := tt.Click("添加面板"); err != nil {
 		t.Fatalf("添加面板：%v", err)
 	}
 	if !tt.HasText("面板地址 宝塔面板") || !tt.HasText("收起 宝塔面板") {
@@ -961,7 +961,7 @@ func TestServerPagePanelCopyPasswordDisabledOnCreate(t *testing.T) {
 	app, _ := testApp(t, config{secrets: secrets})
 	tt := serverPanelsView(t, app, "new")
 
-	if err := tt.Click("＋ 添加面板"); err != nil {
+	if err := tt.Click("添加面板"); err != nil {
 		t.Fatalf("添加面板：%v", err)
 	}
 	// 尚未落盘没有钥匙串引用：复制密码收起，也不读写钥匙串

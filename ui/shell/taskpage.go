@@ -45,11 +45,11 @@ func (a *App) taskListPane(c *ui.Context, p *store.Project, s *tasksState) {
 			switch {
 			case s.batchRunning:
 				ui.Text(c, batchProgressText(p, s)).FontSize(11).TextColor(t.TextMuted).SingleLine()
-				if ui.Button(c, "停止批量").Label("停止批量").Clicked() {
+				if a.iconOnlyButton(c, stopIcon, "", "停止批量", "停止批量运行").Clicked() {
 					a.stopBatch(p.ID)
 				}
 			case s.batchMode:
-				if ui.Button(c, "全选").Label("全选").Clicked() {
+				if a.iconOnlyButton(c, squareCheckIcon, "", "全选", "全选任务").Clicked() {
 					if s.batchSel == nil {
 						s.batchSel = map[string]bool{}
 					}
@@ -57,11 +57,11 @@ func (a *App) taskListPane(c *ui.Context, p *store.Project, s *tasksState) {
 						s.batchSel[task.ID] = true
 					}
 				}
-				if ui.Button(c, "全不选").Label("全不选").Clicked() {
+				if a.iconOnlyButton(c, closeIcon, "", "全不选", "取消全部勾选").Clicked() {
 					s.batchSel = map[string]bool{}
 				}
 			default:
-				if ui.Button(c, "批量").Label("批量").Clicked() {
+				if a.iconOnlyButton(c, listChecksIcon, "", "批量", "进入批量运行模式").Clicked() {
 					s.batchMode = true
 					s.batchSel = map[string]bool{}
 				}
@@ -70,11 +70,11 @@ func (a *App) taskListPane(c *ui.Context, p *store.Project, s *tasksState) {
 		if s.batchMode && !s.batchRunning {
 			ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
 				label := fmt.Sprintf("运行选中（%d）", s.batchSelectedCount())
-				if ui.PrimaryButton(c, label).Label(label).
+				if a.primaryIconOnlyButton(c, playIcon, "", label, label).
 					Disabled(s.batchSelectedCount() == 0).Clicked() {
 					a.startBatch(p.ID)
 				}
-				if ui.Button(c, "取消").Label("取消").Clicked() {
+				if a.iconOnlyButton(c, closeIcon, "", "取消", "退出批量模式").Clicked() {
 					s.batchMode = false
 					s.batchSel = map[string]bool{}
 				}
@@ -87,10 +87,12 @@ func (a *App) taskListPane(c *ui.Context, p *store.Project, s *tasksState) {
 			if task, ok := taskByID(p, s.selected); ok {
 				hasPrev, hasNext := taskGroupNeighbors(p.Tasks, task.ID)
 				ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
-					if ui.Button(c, "上移").Label("上移").Disabled(!hasPrev).Clicked() {
+					if a.iconOnlyButton(c, arrowUpIcon, "", "上移", "在本组内上移一位").
+						Disabled(!hasPrev).Clicked() {
 						a.moveTask(p.ID, task.ID, -1)
 					}
-					if ui.Button(c, "下移").Label("下移").Disabled(!hasNext).Clicked() {
+					if a.iconOnlyButton(c, arrowDownIcon, "", "下移", "在本组内下移一位").
+						Disabled(!hasNext).Clicked() {
 						a.moveTask(p.ID, task.ID, 1)
 					}
 					ui.Text(c, "调整组内顺序").FontSize(11).TextColor(t.TextMuted).SingleLine()
@@ -98,7 +100,9 @@ func (a *App) taskListPane(c *ui.Context, p *store.Project, s *tasksState) {
 			}
 		}
 		ui.Row(c).Children(func() {
-			if ui.Button(c, a.withKey(actTaskNew, "＋ 新建任务")).Label("＋ 新建任务").Clicked() {
+			if a.iconButton(c, buttonSpec{
+				icon: plusIcon, action: actTaskNew, text: "新建任务", meaning: "新建一个任务",
+			}).Clicked() {
 				a.beginCreateTask(p.ID)
 			}
 		})
@@ -146,7 +150,7 @@ func (a *App) taskList(c *ui.Context, p *store.Project, s *tasksState) {
 	list.Grow(1).Label("任务列表")
 	list.Children(func() {
 		if len(p.Tasks) == 0 {
-			ui.Text(c, "还没有任务，点「＋ 新建任务」添加").FontSize(12).TextColor(t.TextMuted).Padding(10)
+			ui.Text(c, "还没有任务，点「新建任务」添加").FontSize(12).TextColor(t.TextMuted).Padding(10)
 		}
 	})
 	if list.Changed() && s.listRow >= 0 && s.listRow < len(entries) && !entries[s.listRow].header {
@@ -165,16 +169,17 @@ func (a *App) taskList(c *ui.Context, p *store.Project, s *tasksState) {
 // 点击切换折叠状态（状态只存在内存里，不写入 portal.json）。
 func taskGroupHeader(c *ui.Context, s *tasksState, entry taskListEntry) {
 	t := c.Theme()
-	arrow := "▼"
+	arrow := chevronDownIcon
 	if s.collapsed[entry.group] {
-		arrow = "▶"
+		arrow = arrowRightIcon
 	}
 	item := ui.ButtonBase(c).FillWidth().Justify(ui.Start).AlignItems(ui.Center).
 		Padding(4, 8).Label("折叠或展开" + entry.title)
 	glassBar(item, t)
 	item.Children(func() {
 		ui.Row(c).Gap(6).AlignItems(ui.Center).Children(func() {
-			ui.Text(c, arrow+" "+entry.title).FontSize(11).TextColor(t.TextMuted).Grow(1)
+			ui.Icon(c, arrow).FontSize(fontMicro).TextColor(t.TextMuted).Shrink(0)
+			ui.Text(c, entry.title).FontSize(11).TextColor(t.TextMuted).Grow(1)
 			ui.Text(c, fmt.Sprintf("%d", entry.count)).FontSize(11).TextColor(t.TextMuted)
 		})
 	})
@@ -233,7 +238,9 @@ func (a *App) suggestionCard(c *ui.Context, projectID string, s *tasksState) {
 				ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
 					ui.Text(c, sg.Command).Font("monospace").FontSize(12).TextColor(t.TextMuted).
 						Grow(1).SingleLine()
-					if ui.Button(c, "添加").Label("导入 " + sg.Name).Clicked() {
+					if a.iconButton(c, buttonSpec{
+						icon: plusIcon, text: "添加", label: "导入 " + sg.Name, meaning: "把这条命令加为任务",
+					}).Clicked() {
 						a.importSuggestion(projectID, sg)
 					}
 				})
@@ -288,26 +295,29 @@ func (a *App) taskToolbar(c *ui.Context, p *store.Project, task store.Task, s *t
 		ui.Text(c, task.Name).FontSize(15).Bold().SingleLine()
 		ui.Text(c, statusText(run)).FontSize(12).TextColor(statusColor(t, run)).Grow(1)
 		if running {
-			if ui.Button(c, a.withKey(actTaskRun, "停止")).Label("停止").Clicked() {
+			if a.iconOnlyButton(c, stopIcon, actTaskRun, "停止", "停止运行这个任务").Clicked() {
 				a.stopTask(p.ID, task.ID)
 			}
-		} else if ui.PrimaryButton(c, a.withKey(actTaskRun, "运行")).Label("运行").Disabled(strings.TrimSpace(task.Command) == "").Clicked() {
+		} else if a.primaryIconOnlyButton(c, playIcon, actTaskRun, "运行", "运行这个任务").
+			Disabled(strings.TrimSpace(task.Command) == "").Clicked() {
 			a.startTask(p.ID, task.ID)
 		}
-		if ui.Button(c, a.withKey(actTaskClear, "清空")).Label("清空").Clicked() {
+		if a.iconOnlyButton(c, eraserIcon, actTaskClear, "清空", "清空任务的输出").Clicked() {
 			a.clearTaskOutput(p.ID, task.ID)
 		}
 		histLabel := "历史"
+		histIcon := historyIcon
 		if s.histOpen {
 			histLabel = "实时输出"
+			histIcon = clockIcon
 		}
-		if ui.Button(c, histLabel).Label(histLabel).Clicked() {
+		if a.iconOnlyButton(c, histIcon, "", histLabel, "在实时输出与运行历史之间切换").Clicked() {
 			s.toggleHistory()
 		}
-		if ui.Button(c, "复制").Label("复制").Clicked() {
+		if a.iconOnlyButton(c, copyIcon, "", "复制", "复制当前输出到剪贴板").Clicked() {
 			a.copyTaskOutput(c, run)
 		}
-		if ui.Button(c, a.withKey(actTaskEdit, "编辑")).Label("编辑").Clicked() {
+		if a.iconOnlyButton(c, editIcon, actTaskEdit, "编辑", "编辑这个任务").Clicked() {
 			a.beginEditTask(p.ID, task.ID)
 		}
 	})
@@ -336,7 +346,9 @@ func (a *App) taskEditForm(c *ui.Context, p *store.Project, s *tasksState) {
 		})
 		ui.Form(c, func() {
 			ui.Field(c, "名称", func() {
-				ui.TextInput(c, &draft.Name).Placeholder("留空时用命令作为名称").Width(360)
+				// 新建 / 编辑按钮打开表单时把焦点交给名称，用户可直接输入。
+				ui.TextInput(c, &draft.Name).Placeholder("留空时用命令作为名称").
+					Label("任务名称").Width(360).AutoFocus()
 			})
 			ui.Field(c, "分组", func() {
 				ui.TextInput(c, &draft.Group).Placeholder("如：开发，留空为未分组").Width(360)
@@ -380,10 +392,14 @@ func (a *App) taskEditForm(c *ui.Context, p *store.Project, s *tasksState) {
 			})
 		})
 		ui.Row(c).Gap(8).Children(func() {
-			if ui.PrimaryButton(c, "保存").Clicked() {
+			if a.iconButton(c, buttonSpec{
+				icon: saveIcon, text: "保存", meaning: "保存这个任务", primary: true,
+			}).Clicked() {
 				a.saveTask(p.ID)
 			}
-			if ui.Button(c, "取消 Esc").Label("取消").Clicked() {
+			if a.iconButton(c, buttonSpec{
+				icon: closeIcon, text: "取消", meaning: "放弃修改并关闭表单（Esc）",
+			}).Clicked() {
 				a.cancelTaskEdit(p.ID)
 			}
 		})
@@ -440,7 +456,9 @@ func (a *App) taskHistoryList(c *ui.Context, p *store.Project, task store.Task, 
 			if input.Changed() {
 				s.histRow = -1 // 结果集变了，旧的选中行不再有意义
 			}
-			if ui.Button(c, "清空全部").Label("清空全部").Clicked() {
+			if a.iconButton(c, buttonSpec{
+				icon: eraserIcon, text: "清空全部", meaning: "清空这个任务的全部运行记录",
+			}).Clicked() {
 				a.askClearTaskHistory(p.ID, task.ID, task.Name, len(all))
 			}
 		})
@@ -493,7 +511,9 @@ func (a *App) taskHistoryRun(c *ui.Context, rec store.RunRecord, s *tasksState) 
 	t := c.Theme()
 	glassCard(ui.Column(c).Grow(1).Gap(6).Padding(10), t).Children(func() {
 		ui.Row(c).Gap(10).AlignItems(ui.Center).Children(func() {
-			if ui.Button(c, "返回历史").Label("返回历史").Clicked() {
+			if a.iconButton(c, buttonSpec{
+				icon: arrowLeftIcon, text: "返回历史", meaning: "回到运行记录列表",
+			}).Clicked() {
 				s.histRunID = ""
 			}
 			marker, color := historyMarker(t, rec)
@@ -502,10 +522,15 @@ func (a *App) taskHistoryRun(c *ui.Context, rec store.RunRecord, s *tasksState) 
 				ui.Text(c, attempt).FontSize(11).TextColor(t.Warning)
 			}
 			ui.Spacer(c)
-			if ui.Button(c, "复制历史输出").Label("复制输出").Clicked() {
+			if a.iconButton(c, buttonSpec{
+				icon: copyIcon, text: "复制历史输出", label: "复制输出",
+				meaning: "复制这次运行的完整输出",
+			}).Clicked() {
 				a.copyHistoryOutput(c, rec)
 			}
-			if ui.Button(c, "删除这条").Label("删除这条").Clicked() {
+			if a.iconButton(c, buttonSpec{
+				icon: trashIcon, text: "删除这条", meaning: "删除这条运行记录",
+			}).Clicked() {
 				a.askDeleteRun(rec.ProjectID, rec.TaskID, rec.ID)
 			}
 		})

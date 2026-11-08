@@ -83,8 +83,9 @@ func (a *App) shortcutRow(c *ui.Context, act shortcutAction) {
 		// 重置：有自定义时才显示，用圆形图标按钮替代文字「重置」。
 		if a.customShortcut(act.id) {
 			if ui.ButtonBase(c).Key("reset-" + act.id).Label("重置" + act.label + "的快捷键").
+				Tooltip("恢复" + act.label + "的默认快捷键").
 				Padding(spaceXS).Radius(radiusFull).Children(func() {
-				ui.Icon(c, resetIcon).FontSize(14).TextColor(t.TextMuted)
+				ui.Icon(c, resetIcon).FontSize(iconInline).TextColor(t.TextMuted)
 			}).Clicked() {
 				a.resetShortcut(act.id)
 			}
@@ -106,7 +107,10 @@ func (a *App) shortcutHead(c *ui.Context) {
 	if !a.hasCustomShortcuts() {
 		return
 	}
-	if ui.Button(c, "全部恢复默认").Label("全部恢复默认的快捷键").Clicked() {
+	if a.iconButton(c, buttonSpec{
+		icon: undoIcon, text: "全部恢复默认", label: "全部恢复默认的快捷键",
+		meaning: "把所有自定义快捷键恢复成默认键位",
+	}).Clicked() {
 		a.resetAllShortcuts()
 		a.notifySettingsSuccess("已恢复默认快捷键")
 	}

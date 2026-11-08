@@ -250,7 +250,9 @@ func (a *App) onboardNav(c *ui.Context, t *ui.Theme) {
 		BorderWidth(1, 0, 0, 0).BorderColor(t.Border).Children(func() {
 		// 左侧：跳过（仅非最后一步显示）。
 		if a.onboardStep < onboardSteps-1 {
-			if ui.Button(c, "跳过").Label("跳过引导").Clicked() {
+			if a.iconButton(c, buttonSpec{
+				icon: closeIcon, text: "跳过", label: "跳过引导", meaning: "跳过首次引导，直接进入应用",
+			}).Clicked() {
 				a.onboardSkip()
 			}
 		} else {
@@ -259,16 +261,22 @@ func (a *App) onboardNav(c *ui.Context, t *ui.Theme) {
 		ui.Spacer(c)
 		// 右侧：上一步 + 下一步/开始使用。
 		if a.onboardStep > 0 {
-			if ui.Button(c, "上一步").Clicked() {
+			if a.iconButton(c, buttonSpec{
+				icon: arrowLeftIcon, text: "上一步", meaning: "回到上一个引导步骤",
+			}).Clicked() {
 				a.onboardPrev()
 			}
 		}
 		if a.onboardStep == onboardSteps-1 {
-			if ui.PrimaryButton(c, "开始使用").Clicked() {
+			if a.iconButton(c, buttonSpec{
+				icon: checkIcon, text: "开始使用", meaning: "完成引导并进入应用", primary: true,
+			}).Clicked() {
 				a.finishOnboard()
 			}
 		} else {
-			if ui.PrimaryButton(c, "下一步").Clicked() {
+			if a.iconButton(c, buttonSpec{
+				icon: arrowRightIcon, text: "下一步", meaning: "继续下一个引导步骤", primary: true,
+			}).Clicked() {
 				a.onboardNext()
 			}
 		}

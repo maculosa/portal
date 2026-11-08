@@ -26,7 +26,7 @@ func serverTabApp(t *testing.T, remote *fakeRemote, cfg config) (*App, string, s
 	return app, pid, sid
 }
 
-// TestServerTabEmptyAndAddRef 验证空态、「＋ 引用服务器」候选清单与加入引用。
+// TestServerTabEmptyAndAddRef 验证空态、「引用服务器」候选清单与加入引用。
 func TestServerTabEmptyAndAddRef(t *testing.T) {
 	remote := &fakeRemote{}
 	app, s := testApp(t, config{remote: remote})
@@ -38,14 +38,14 @@ func TestServerTabEmptyAndAddRef(t *testing.T) {
 	if tt.HasText("即将实现") {
 		t.Errorf("服务器页签不应再有占位页：%q", tt.Texts())
 	}
-	if !tt.HasText("还没有引用服务器，点「＋ 引用服务器」添加") || !tt.HasText("引用服务器后，这里执行远端命令与部署") {
+	if !tt.HasText("还没有引用服务器，点「引用服务器」添加") || !tt.HasText("引用服务器后，这里执行远端命令与部署") {
 		t.Fatalf("空态提示缺失：%q", tt.Texts())
 	}
 	if tt.HasText("点左侧选择服务器") {
 		t.Errorf("一条引用都没有时，不应再让人去点左侧：%q", tt.Texts())
 	}
 
-	if err := tt.Click("＋ 引用服务器"); err != nil {
+	if err := tt.Click("引用服务器"); err != nil {
 		t.Fatalf("展开候选清单：%v", err)
 	}
 	if !tt.HasText("选择要引用的服务器") || !tt.HasText("生产 web 1") {

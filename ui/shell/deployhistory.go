@@ -82,19 +82,28 @@ func (a *App) deployHistoryRecord(c *ui.Context, rec store.DeployRecord, s *remo
 	t := c.Theme()
 	glassCard(ui.Column(c).Grow(1).Gap(6).Padding(10), t).Children(func() {
 		ui.Row(c).Gap(10).AlignItems(ui.Center).Children(func() {
-			if ui.Button(c, "返回历史").Label("返回历史").Clicked() {
+			if a.iconButton(c, buttonSpec{
+				icon: arrowLeftIcon, text: "返回历史", meaning: "回到部署历史列表",
+			}).Clicked() {
 				s.deployHistID = ""
 			}
 			marker, color := deployHistoryMarker(t, rec)
 			ui.Text(c, marker+" "+deployOutcomeText(rec)).FontSize(12).TextColor(color).SingleLine()
 			ui.Spacer(c)
-			if ui.Button(c, "重试本次部署").Label("重试本次部署").Clicked() {
+			if a.iconButton(c, buttonSpec{
+				icon: refreshIcon, text: "重试本次部署", meaning: "用同样的参数重新部署一次",
+			}).Clicked() {
 				a.retryDeploy(rec.ProjectID, rec.ServerID, rec.ID)
 			}
-			if ui.Button(c, "复制历史输出").Label("复制输出").Clicked() {
+			if a.iconButton(c, buttonSpec{
+				icon: copyIcon, text: "复制历史输出", label: "复制输出",
+				meaning: "复制这次部署的完整输出",
+			}).Clicked() {
 				a.copyDeployOutput(c, rec)
 			}
-			if ui.Button(c, "删除这条").Label("删除这条").Clicked() {
+			if a.iconButton(c, buttonSpec{
+				icon: trashIcon, text: "删除这条", meaning: "删除这条部署历史",
+			}).Clicked() {
 				a.askDeleteDeploy(rec)
 			}
 		})

@@ -76,7 +76,7 @@ func (a *App) overviewSummary(c *ui.Context, p *store.Project, info core.Info, f
 		metricPillf(c, "引用 %d 台服务器", len(p.Servers), false)
 		metricPillf(c, "引用 %d 个账号", len(p.Accounts), false)
 		ui.Spacer(c)
-		if ui.Button(c, "刷新").Clicked() {
+		if a.iconOnlyButton(c, refreshIcon, "", "刷新", "重新探测项目状态与服务器").Clicked() {
 			a.startProbe(p.ID)
 		}
 	})
@@ -156,7 +156,10 @@ func (a *App) quickActions(c *ui.Context, p *store.Project) {
 	ui.Row(c).Gap(12).AlignItems(ui.Center).Children(func() {
 		ui.Text(c, "快捷操作").FontSize(12).FontWeight(600).TextColor(t.TextMuted).Width(64)
 		for _, action := range openActions {
-			if ui.Button(c, action.label).Clicked() {
+			if a.iconButton(c, buttonSpec{
+				icon: openKindIcon(action.kind), text: action.label,
+				meaning: action.label + " " + p.Path,
+			}).Clicked() {
 				a.openIn(action.kind, p.Path)
 			}
 		}
@@ -197,12 +200,16 @@ func (a *App) projectInfoCard(c *ui.Context, p *store.Project) {
 			ui.Text(c, "项目信息").FontSize(fontSmall).FontWeight(600).TextColor(t.TextMuted)
 			ui.Spacer(c)
 			if editing {
-				if ui.PrimaryButton(c, "完成").Clicked() {
+				if a.iconButton(c, buttonSpec{
+					icon: checkIcon, text: "完成", meaning: "完成项目信息编辑", primary: true,
+				}).Clicked() {
 					a.metaEditing = ""
 				}
 				return
 			}
-			if ui.Button(c, "编辑").Clicked() {
+			if a.iconButton(c, buttonSpec{
+				icon: editIcon, text: "编辑", meaning: "编辑项目名称、路径与备注",
+			}).Clicked() {
 				a.metaEditing = p.ID
 			}
 		})
@@ -292,13 +299,11 @@ func (a *App) tagChips(c *ui.Context, p *store.Project) {
 		for i, tag := range p.Tags {
 			ui.Row(c).Key(tag).Gap(6).AlignItems(ui.Center).Padding(3, 10).Radius(999).Background(t.Surface).Children(func() {
 				ui.Text(c, tag).FontSize(12)
-				// × 是自绘按钮：给一点内边距与圆角，焦点环才不是贴着字形的一圈细方框，
+				// × 是自绘图标按钮：给一点内边距与圆角，焦点环才不是贴着字形的一圈细方框，
 				// 点击区域也从 12px 字形扩大到可用手指/触控板点中的尺寸。
-				if ui.ButtonBase(c).Label("移除标签 "+tag).
+				if a.iconOnlyButton(c, closeIcon, "", "移除标签 "+tag, "移除标签 "+tag).
 					Padding(spaceXXS, spaceXS).MinWidth(18).MinHeight(18).
-					Radius(radiusSM).Children(func() {
-					ui.Text(c, "×").FontSize(fontSmall).TextColor(t.TextMuted)
-				}).Clicked() {
+					Radius(radiusSM).Clicked() {
 					remove = i
 				}
 			})

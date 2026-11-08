@@ -53,53 +53,58 @@ func TestShortcutHints(t *testing.T) {
 	}
 }
 
-// TestShortcutLabelsOnButtons 验证快捷键标识直接标在按钮文案里（各页抽样）。
+// TestShortcutLabelsOnButtons 验证快捷键标识的两种承载方式：
+// 宽松区域的按钮把键位拼在文字后（「新建任务 ⌘N」）；工具栏按钮只显示图标，
+// 键位放进气泡，但无障碍名仍保持纯动作名，供测试与读屏定位。
 func TestShortcutLabelsOnButtons(t *testing.T) {
-	// 任务页
+	// 任务页：新建任务在列表头部，是图标 + 文字；运行/清空/编辑在工具栏，只有图标。
 	app, pid := tasksTestApp(t, &fakeRunner{})
 	addTask(t, app, pid, "构建", "make build")
 	tt := taskView(t, app, pid)
-	for _, want := range []string{"运行 ⌘R", "清空 ⌘⇧K", "编辑 ⌘E", "＋ 新建任务 ⌘N"} {
-		if !tt.HasText(want) {
-			t.Errorf("任务页按钮应标出 %q：%q", want, tt.Texts())
+	if !tt.HasText("新建任务 ⌘N") {
+		t.Errorf("任务页新建按钮应带快捷键：%q", tt.Texts())
+	}
+	for _, label := range []string{"运行", "清空", "编辑"} {
+		if _, ok := tt.Find(label); !ok {
+			t.Errorf("任务页工具栏应有名为 %q 的按钮：%q", label, tt.Texts())
 		}
 	}
 
-	// 服务器页
+	// 服务器页：运行与一键部署都在工具栏，只有图标。
 	app2, pid2, _ := serverTabApp(t, &fakeRemote{}, config{})
 	tt2 := serverTabView(t, app2, pid2)
-	for _, want := range []string{"运行 ⌘R", "一键部署 ⌘D"} {
-		if !tt2.HasText(want) {
-			t.Errorf("服务器页按钮应标出 %q：%q", want, tt2.Texts())
+	for _, label := range []string{"运行", "一键部署"} {
+		if _, ok := tt2.Find(label); !ok {
+			t.Errorf("服务器页工具栏应有名为 %q 的按钮：%q", label, tt2.Texts())
 		}
 	}
 
-	// 账号页
+	// 账号页：新建账号在列表头部，是图标 + 文字。
 	app3, _ := accountsTestApp(t)
 	tt3 := accountView(t, app3)
-	if !tt3.HasText("＋ 新建账号 ⌘N") {
+	if !tt3.HasText("新建账号 ⌘N") {
 		t.Errorf("账号页应标出新建快捷键：%q", tt3.Texts())
 	}
 
-	// Git 页
+	// Git 页：刷新在工具栏，只有图标。
 	git := &fakeGit{
 		commits:  fakeCommits(1),
 		branches: []core.Branch{{Name: "main", Local: true, Current: true}},
 	}
 	app4, id4 := gitTestApp(t, git)
 	tt4 := gitView(t, app4, id4)
-	if !tt4.HasText("刷新 ⌘R") {
-		t.Errorf("Git 页应标出刷新快捷键：%q", tt4.Texts())
+	if _, ok := tt4.Find("刷新"); !ok {
+		t.Errorf("Git 页工具栏应有刷新按钮：%q", tt4.Texts())
 	}
 
-	// 文档页
+	// 文档页：重新加载在工具栏，只有图标。
 	app5, pid5, _ := docsTestApp(t, map[string]string{"a.md": "# 内容"})
 	tt5 := docView(t, app5, pid5)
 	if err := tt5.Click("a.md"); err != nil {
 		t.Fatalf("点选文件：%v", err)
 	}
-	if !tt5.HasText("重新加载 ⌘R") {
-		t.Errorf("文档页应标出重新加载快捷键：%q", tt5.Texts())
+	if _, ok := tt5.Find("重新加载"); !ok {
+		t.Errorf("文档页工具栏应有重新加载按钮：%q", tt5.Texts())
 	}
 }
 

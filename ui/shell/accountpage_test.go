@@ -56,10 +56,10 @@ func TestAccountTabNavigation(t *testing.T) {
 	if got, want := app.router.Path(), projectRoute(p.ID, tabNames[accountTabIndex]); got != want {
 		t.Errorf("路由为 %q，期望 %q", got, want)
 	}
-	if !tt.HasText("本项目引用的账号") || !tt.HasText("还没有引用账号，点「＋ 新建账号」或「引用已有账号」添加") {
+	if !tt.HasText("本项目引用的账号") || !tt.HasText("还没有引用账号，点「新建账号」或「引用已有账号」添加") {
 		t.Errorf("账号页应显示空态：%q", tt.Texts())
 	}
-	if !tt.HasText("＋ 新建账号 ⌘N") {
+	if !tt.HasText("新建账号 ⌘N") {
 		t.Errorf("新建按钮应标出快捷键：%q", tt.Texts())
 	}
 	if tt.HasText("⌘N 新建 · ⌘E 编辑") {
@@ -118,7 +118,7 @@ func TestAccountCreateSave(t *testing.T) {
 	app, pid := accountsTestApp(t)
 	tt := accountView(t, app)
 
-	if err := tt.Click("＋ 新建账号"); err != nil {
+	if err := tt.Click("新建账号"); err != nil {
 		t.Fatalf("点击新建账号：%v", err)
 	}
 	if !tt.HasText("新建账号") || !tt.HasText("保存") {
@@ -180,7 +180,7 @@ func TestAccountCreateValidation(t *testing.T) {
 	app, pid := accountsTestApp(t)
 	tt := accountView(t, app)
 
-	if err := tt.Click("＋ 新建账号"); err != nil {
+	if err := tt.Click("新建账号"); err != nil {
 		t.Fatalf("点击新建账号：%v", err)
 	}
 	if err := tt.Click("保存"); err != nil {
@@ -388,7 +388,7 @@ func TestAccountPasswordKeychain(t *testing.T) {
 	app.router.Push(projectRoute(p.ID, tabNames[accountTabIndex]))
 	tt := ui.NewTester(app.View, 1100, 720)
 
-	if err := tt.Click("＋ 新建账号"); err != nil {
+	if err := tt.Click("新建账号"); err != nil {
 		t.Fatalf("点击新建账号：%v", err)
 	}
 	if err := tt.Click("账号服务名"); err != nil {
@@ -539,7 +539,7 @@ func TestAccountServerSelect(t *testing.T) {
 	app.router.Push(projectRoute(p.ID, tabNames[accountTabIndex]))
 	tt := ui.NewTester(app.View, 1100, 720)
 
-	if err := tt.Click("＋ 新建账号"); err != nil {
+	if err := tt.Click("新建账号"); err != nil {
 		t.Fatalf("点击新建账号：%v", err)
 	}
 	if err := tt.Click("账号服务器"); err != nil {
@@ -652,7 +652,7 @@ func TestAccountAddAndRemoveCredential(t *testing.T) {
 	app, pid := accountsTestApp(t)
 	tt := accountView(t, app)
 
-	if err := tt.Click("＋ 新建账号"); err != nil {
+	if err := tt.Click("新建账号"); err != nil {
 		t.Fatalf("点击新建账号：%v", err)
 	}
 	if err := tt.Click("账号服务名"); err != nil {
@@ -665,7 +665,7 @@ func TestAccountAddAndRemoveCredential(t *testing.T) {
 	tt.Type("admin")
 
 	// 添加第二条凭据
-	if err := tt.Click("＋ 添加凭据"); err != nil {
+	if err := tt.Click("添加凭据"); err != nil {
 		t.Fatalf("添加凭据：%v", err)
 	}
 	if got := len(app.accountStateOf(pid).edit.Credentials); got != 2 {
@@ -708,7 +708,7 @@ func TestAccountCredentialPasswordsWritten(t *testing.T) {
 	app.router.Push(projectRoute(p.ID, tabNames[accountTabIndex]))
 	tt := ui.NewTester(app.View, 1100, 720)
 
-	if err := tt.Click("＋ 新建账号"); err != nil {
+	if err := tt.Click("新建账号"); err != nil {
 		t.Fatalf("点击新建账号：%v", err)
 	}
 	if err := tt.Click("账号服务名"); err != nil {
@@ -723,7 +723,7 @@ func TestAccountCredentialPasswordsWritten(t *testing.T) {
 		t.Fatalf("聚焦密码 1：%v", err)
 	}
 	tt.Type("pwd-1")
-	if err := tt.Click("＋ 添加凭据"); err != nil {
+	if err := tt.Click("添加凭据"); err != nil {
 		t.Fatalf("添加凭据：%v", err)
 	}
 	if err := tt.Click("凭据账号 2"); err != nil {
@@ -799,7 +799,7 @@ func TestAccountCredentialNotes(t *testing.T) {
 	app, pid := accountsTestApp(t)
 	tt := accountView(t, app)
 
-	if err := tt.Click("＋ 新建账号"); err != nil {
+	if err := tt.Click("新建账号"); err != nil {
 		t.Fatalf("点击新建账号：%v", err)
 	}
 	if err := tt.Click("账号服务名"); err != nil {
@@ -843,7 +843,7 @@ func TestAccountNotesOnlyCredentialDropped(t *testing.T) {
 	app, _ := accountsTestApp(t)
 	tt := accountView(t, app)
 
-	if err := tt.Click("＋ 新建账号"); err != nil {
+	if err := tt.Click("新建账号"); err != nil {
 		t.Fatalf("点击新建账号：%v", err)
 	}
 	if err := tt.Click("账号服务名"); err != nil {
@@ -868,7 +868,7 @@ func TestAccountBlankCredentialDropped(t *testing.T) {
 	app, _ := accountsTestApp(t)
 	tt := accountView(t, app)
 
-	if err := tt.Click("＋ 新建账号"); err != nil {
+	if err := tt.Click("新建账号"); err != nil {
 		t.Fatalf("点击新建账号：%v", err)
 	}
 	if err := tt.Click("账号服务名"); err != nil {

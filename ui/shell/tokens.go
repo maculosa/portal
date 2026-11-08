@@ -83,6 +83,9 @@ const (
 	rowToolbar     float32 = 44 // 页内工具栏、动作条
 )
 
+// 按钮内图标尺寸：与 fontBody 视觉平衡，纯图标按钮与「图标 + 文字」按钮共用。
+const iconInline float32 = 14
+
 // 焦点环规格：宽度 2 DIP。偏移量由框架的 Painter.FocusRing 固定为 3 DIP，
 // 这里保留常量供未来自绘时使用，避免调用点再写字面量。
 const (

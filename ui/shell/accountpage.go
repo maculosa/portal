@@ -124,10 +124,15 @@ func (a *App) accountListPane(c *ui.Context, p *store.Project, s *accountState) 
 		ui.Text(c, "本项目引用的账号").FontSize(12).TextColor(t.TextMuted)
 		a.accountList(c, p, s)
 		ui.Row(c).Gap(8).Children(func() {
-			if ui.Button(c, a.withKey(actAccountNew, "＋ 新建账号")).Label("＋ 新建账号").Clicked() {
+			if a.iconButton(c, buttonSpec{
+				icon: plusIcon, action: actAccountNew, text: "新建账号",
+				meaning: "新建一个账号条目",
+			}).Clicked() {
 				a.beginCreateAccount(p.ID)
 			}
-			if ui.Button(c, "引用已有账号").Clicked() {
+			if a.iconButton(c, buttonSpec{
+				icon: personIcon, text: "引用已有账号", meaning: "从全局账号库里引用一个账号",
+			}).Clicked() {
 				s.refCand = !s.refCand
 			}
 		})
@@ -154,7 +159,7 @@ func (a *App) accountList(c *ui.Context, p *store.Project, s *accountState) {
 	list.Grow(1).Label("账号列表")
 	list.Children(func() {
 		if len(p.Accounts) == 0 {
-			ui.Text(c, "还没有引用账号，点「＋ 新建账号」或「引用已有账号」添加").FontSize(12).TextColor(t.TextMuted).Padding(10)
+			ui.Text(c, "还没有引用账号，点「新建账号」或「引用已有账号」添加").FontSize(12).TextColor(t.TextMuted).Padding(10)
 		}
 	})
 	if list.Changed() && s.listRow >= 0 && s.listRow < len(p.Accounts) {
@@ -216,7 +221,10 @@ func (a *App) accountCandidates(c *ui.Context, p *store.Project, s *accountState
 		}
 		ui.Text(c, "选择要引用的账号").FontSize(12).TextColor(t.TextMuted)
 		for _, acc := range cands {
-			if ui.Button(c, acc.Name).Label("引用 " + acc.Name).Clicked() {
+			if a.iconButton(c, buttonSpec{
+				icon: personIcon, text: acc.Name, label: "引用 " + acc.Name,
+				meaning: "把 " + acc.Name + " 引用到本项目",
+			}).Clicked() {
 				a.addAccountRef(p.ID, acc.ID)
 				s.selected, s.refCand = acc.ID, false
 			}
@@ -322,10 +330,14 @@ func (a *App) projectAccountDetail(c *ui.Context, p *store.Project, acc store.Ac
 		})
 		a.accountCredentialsBlock(c, acc)
 		ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
-			if ui.Button(c, "打开域名").Disabled(strings.TrimSpace(acc.URL) == "").Clicked() {
+			if a.iconButton(c, buttonSpec{
+				icon: externalIcon, text: "打开域名", meaning: "在浏览器中打开账号对应的域名",
+			}).Disabled(strings.TrimSpace(acc.URL) == "").Clicked() {
 				a.openIn(core.KindURL, normalizeAddr(acc.URL))
 			}
-			if ui.Button(c, a.withKey(actAccountEdit, "编辑")).Label("编辑").Clicked() {
+			if a.iconButton(c, buttonSpec{
+				icon: editIcon, action: actAccountEdit, text: "编辑", meaning: "编辑这个账号",
+			}).Clicked() {
 				a.beginEditAccount(p.ID, acc.ID)
 			}
 			ui.Spacer(c)
@@ -410,15 +422,19 @@ func (a *App) accountCredentialsBlock(c *ui.Context, acc store.Account) {
 				} else {
 					ui.Text(c, "").Width(accountNotesWidth) // 占位：无备注的行按钮仍与其它行对齐
 				}
-				if ui.Button(c, "复制账号").Label("复制账号 " + name).
-					Disabled(strings.TrimSpace(cred.Account) == "").Clicked() {
+				if a.iconButton(c, buttonSpec{
+					icon: copyIcon, text: "复制账号", label: "复制账号 " + name,
+					meaning: "把 " + name + " 的账号复制到剪贴板",
+				}).Disabled(strings.TrimSpace(cred.Account) == "").Clicked() {
 					c.WriteClipboard(cred.Account)
 					a.notifySuccess("「" + acc.Name + "」" + name + "的账号已复制到剪贴板")
 				}
 				// 复制密码：锁定态也可点（点击后解锁），解锁后只在密码存在时可用。
 				ref := cred.SecretRefName()
-				if ui.Button(c, "复制密码").Label("复制密码 " + name).
-					Disabled(!a.secretCopyable(ref)).Clicked() {
+				if a.iconButton(c, buttonSpec{
+					icon: copyIcon, text: "复制密码", label: "复制密码 " + name,
+					meaning: "把 " + name + " 的密码复制到剪贴板",
+				}).Disabled(!a.secretCopyable(ref)).Clicked() {
 					a.copySecret(vaultOriginMain, ref, accountCredentialWhat(acc.Name, cred.Account, i))
 				}
 			})
@@ -483,11 +499,12 @@ func (a *App) accountEditForm(c *ui.Context, p *store.Project, s *accountState) 
 		ui.Row(c).Gap(8).Children(func() {
 			// 动作行加固定 Key：邻帧布局/字号测量的微小变化不应让点击身份漂移。
 			// 只有存在未保存改动时才出现「保存」；取消入口始终保留，方便退出编辑态。
-			if a.accountDraftDirty(draft) &&
-				ui.PrimaryButton(c, a.withKey(actAccountSave, "保存")).Label("保存").Key("account-save").Clicked() {
+			if a.accountDraftDirty(draft) && a.primaryIconOnlyButton(c, saveIcon, actAccountSave,
+				"保存", "保存这个账号的改动").Key("account-save").Clicked() {
 				a.saveAccount(p.ID)
 			}
-			if ui.Button(c, "取消 Esc").Label("取消").Key("account-cancel").Clicked() {
+			if a.iconOnlyButton(c, closeIcon, "", "取消", "放弃修改并退出编辑（Esc）").
+				Key("account-cancel").Clicked() {
 				a.cancelAccountEdit(p.ID)
 			}
 		})
@@ -500,8 +517,9 @@ func (a *App) accountEditForm(c *ui.Context, p *store.Project, s *accountState) 
 func (a *App) accountFormFields(c *ui.Context, d *accountDraft, editing bool) {
 	formGrid(c,
 		gridField{Label: "服务名", Span: 5, Input: true, Build: func() {
+			// 新建 / 编辑账号时表单刚出现，焦点落在服务名上便于直接输入。
 			ui.TextInput(c, &d.Name).Placeholder("如「前台」「宝塔」").
-				Label("账号服务名").FillWidth()
+				Label("账号服务名").FillWidth().AutoFocus()
 		}},
 		gridField{Label: "域名", Span: 7, Input: true, Build: func() {
 			ui.TextInput(c, &d.URL).Placeholder("如 https://admin.example.com").
@@ -551,7 +569,9 @@ func (a *App) accountCredentialsEditor(c *ui.Context, d *accountDraft, editing b
 			})
 		}
 		ui.Row(c).Children(func() {
-			if ui.Button(c, "＋ 添加凭据").Clicked() {
+			if a.iconButton(c, buttonSpec{
+				icon: plusIcon, text: "添加凭据", meaning: "为这个账号再加一组凭据",
+			}).Clicked() {
 				d.Credentials = append(d.Credentials, credentialDraft{ID: store.NewID()})
 			}
 		})
