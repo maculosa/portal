@@ -42,8 +42,7 @@ make bump NEW_VERSION=1.2.0
 
 ## 发布
 
-更新文件托管在 Cloudflare R2，通过自有域名 `dl.banmao.cc` 分发（无需备案），
-`make release` 会打包、签名并上传：
+安装包发布到 GitCode 的仓库发行版（Release），`make release` 会先打包再上传：
 
 ```bash
 make release
@@ -52,21 +51,22 @@ make release
 前置条件：
 
 1. 当前版本已有 tag：`v<mygo.json 的 version>`；
-2. 导出 R2 的 S3 API 凭据：`AWS_ACCESS_KEY_ID`、`AWS_SECRET_ACCESS_KEY`；
-3. 更新签名私钥存在：默认读取 `~/Library/Application Support/mygo/update-keys/mygo-update.key`
-   （由 `go tool mygo keygen` 生成，也可用 `MYGO_UPDATER_PRIVATE_KEY` 覆盖）。
+2. 提供 GitCode 个人访问令牌：导出 `GITCODE_TOKEN`，或写入 `~/.config/gitcode/token`；
+3. 签名证书可用（见下文「签名状态」）。
 
 任一条件缺失时 `make release` 会直接报出缺什么并退出，不会静默跳过上传。
 
-R2 侧需要一次性配置：
+发布流程：
 
-1. 创建桶（与 `mygo.json` 的 `updates.s3.bucket` 一致，当前为 `portal-downloads`）；
-2. 在桶的 Custom Domains 绑定 `dl.banmao.cc`，并把 `banmao.cc` 的 NS 托管到 Cloudflare；
-3. 创建 R2 API 令牌（Object Read & Write），用于上传；
-4. 把 `updates.s3.endpoint` 的 `ACCOUNT_ID` 换成 Cloudflare 账户 ID。
+1. `scripts/package.sh` 生成 `release/<版本>/<平台>/` 下的 `.app` 与 `.dmg`；
+2. `scripts/publish-gitcode.sh` 查询 tag 对应的发行版，不存在时按 CHANGELOG 同版本小节创建；
+3. 逐个申请上传地址并用 `PUT` 上传 `.dmg`，同名附件已存在时跳过，可重复执行。
 
-上传后的对象键为 `releases/<文件名>`，应用从 `https://dl.banmao.cc/releases/`
-读取清单与更新包，因此 `updates.url` 必须与「自定义域名 + prefix」一致。
+发行版地址：`https://gitcode.com/maculosa/portal-mygo/releases/tag/v<版本>`。
+
+GitCode 的附件地址按 tag 区分，没有稳定的 latest 地址，因此 `mygo.json` 不再配置
+`updates`，应用内自动更新暂不启用；后续有固定 HTTPS 目录可托管更新清单时，再补回
+`updates.url` 与签名私钥即可恢复。
 
 ## 签名状态
 
