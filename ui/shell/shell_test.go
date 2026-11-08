@@ -551,7 +551,7 @@ func TestQuickActionCallsOpener(t *testing.T) {
 	app.AddProject(mkProject(t, "open-me"))
 	tt := ui.NewTester(app.View, 900, 640)
 
-	if err := tt.Click("在 Finder 中显示"); err != nil {
+	if err := tt.Click("在访达中显示"); err != nil {
 		t.Fatalf("点击快捷操作：%v", err)
 	}
 	if len(opener.calls) != 1 {

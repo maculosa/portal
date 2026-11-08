@@ -150,8 +150,9 @@ func (a *App) iconButton(c *ui.Context, s buttonSpec) *ui.Element {
 //   - label：无障碍名（读屏与测试定位用，保持纯动作名）；
 //   - meaning：气泡里的含义说明，空时用 label。
 //
-// 返回值是内层按钮，调用方继续链式 .Disabled / .Clicked。禁用态由框架决定不显示
-// 自身气泡，因此外层再包一层未禁用的容器承载同一个气泡，灰按钮也能看到说明。
+// 返回值是按钮本身，调用方继续链式 .Disabled / .Clicked。不再额外包一层容器：
+// 容器若与按钮并列，会空占父行的一个间距位，把按钮间距撑成两倍。
+// 禁用态的按钮由框架决定不显示自身气泡，此时只剩无障碍名。
 func (a *App) iconOnlyButton(c *ui.Context, ic *ui.SVG, action, label, meaning string) *ui.Element {
 	return a.iconOnlyButtonWith(c, ic, action, label, meaning, false)
 }
@@ -173,22 +174,18 @@ func (a *App) primaryIconOnlyButton(c *ui.Context, ic *ui.SVG, action, label, me
 //   - meaning：气泡说明；
 //   - primary：是否主色按钮。
 //
-// 返回内层按钮，外层容器已承载气泡。
+// 返回按钮本身，气泡挂在按钮上。
 func (a *App) iconOnlyButtonWith(c *ui.Context, ic *ui.SVG, action, label, meaning string,
 	primary bool) *ui.Element {
 	tip := a.buttonTip(action, meaning)
 	if tip == "" {
 		tip = label
 	}
-	wrap := ui.Row(c).Shrink(0).Center()
-	wrap.Tooltip(tip)
-
 	b := ui.Button(c, "")
 	if primary {
 		b = ui.PrimaryButton(c, "")
 	}
-	b.Label(label).Padding(spaceXS, spaceSM).Radius(radiusMD).Gap(spaceXXS)
-	b.Tooltip(tip)
+	b.Label(label).Padding(spaceXS, spaceSM).Radius(radiusMD).Gap(spaceXXS).Tooltip(tip)
 	b.Children(func() {
 		ui.Icon(c, ic).FontSize(iconInline).Shrink(0)
 	})

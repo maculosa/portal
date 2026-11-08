@@ -58,11 +58,19 @@ func sidebarPaneWidth(s *store.Store) float32 {
 	return defaultSidebarWidth
 }
 
+// 侧栏留白与列表底圆角：列表底嵌在卡片里，圆角要按「卡片圆角 - 这层留白」收缩，
+// 两圈圆角才同心；留白与内容区其他卡片的内边距一致。
+const (
+	sidebarPadding    float32 = spaceMD
+	sidebarListRadius float32 = glassPaneRadius - sidebarPadding
+)
+
 // sidebarShell 构建模块侧栏的外壳：它不再是独立的悬浮面板，而是合并卡片里分栏线左侧那一栏。
 // 宽度由 sideSplit 给出（可拖动调整），这里只填充分栏、留出与内容区一致的呼吸感；
 // 底色交给列表自己的 Surface，卡片底 + 一层列表底，比再叠一层弱底色更干净。
+// 列表底色必须自带圆角（见 sidebarListRadius），否则会像在卡片里贴了一张方纸。
 func sidebarShell(c *ui.Context) *ui.Element {
-	return ui.Column(c).Fill().Padding(12).Gap(10)
+	return ui.Column(c).Fill().Padding(sidebarPadding).Gap(10)
 }
 
 // projectSidebar 构建项目模块侧栏：搜索框、置顶区与标签分组、底部「添加项目」。
@@ -101,7 +109,7 @@ func (a *App) projectSidebar(c *ui.Context) {
 				a.projectGroupList(c, groups, duplicated)
 			})
 		})
-		if list.Grow(1).Label("导航").Changed() {
+		if list.Grow(1).Radius(sidebarListRadius).Label("导航").Changed() {
 			a.openSidebarPath(selected)
 		}
 
@@ -226,7 +234,7 @@ func (a *App) serverSidebar(c *ui.Context) {
 				}
 			})
 		})
-		if list.Grow(1).Label("导航").Changed() {
+		if list.Grow(1).Radius(sidebarListRadius).Label("导航").Changed() {
 			a.openSidebarPath(selected)
 		}
 
@@ -505,7 +513,7 @@ func (a *App) accountSidebar(c *ui.Context) {
 				}
 			})
 		})
-		list.Grow(1).Label("导航")
+		list.Grow(1).Radius(sidebarListRadius).Label("导航")
 		// 拖到列表空白（卡片之外）：把账号移到所在段末尾；搜索态不挂（与卡片一致）。
 		if strings.TrimSpace(a.accountQuery) == "" {
 			if dragged, ok := ui.Drop[string](list); ok {

@@ -20,7 +20,7 @@ var openActions = []struct {
 	kind  core.OpenKind
 	label string
 }{
-	{core.KindFinder, "在 Finder 中显示"},
+	{core.KindFinder, "在访达中显示"},
 	{core.KindTerminal, "在终端中打开"},
 	{core.KindEditor, "用编辑器打开"},
 }
@@ -39,16 +39,18 @@ func (a *App) overview(c *ui.Context, p *store.Project) {
 		if found && !info.PathExists {
 			a.missingBanner(c, p)
 		}
-		// 左栏是身份信息（只读为主，点编辑才出表单），右栏是随手的备注，两栏高度各自独立。
-		ui.Row(c).Gap(spaceXL).AlignItems(ui.Start).Children(func() {
-			ui.Column(c).Grow(1).MinWidth(0).Children(func() { a.projectInfoCard(c, p) })
-			ui.Column(c).Grow(1).MinWidth(0).Children(func() { a.notesCard(c, p) })
+		// 左栏是身份信息（只读为主，点编辑才出表单），右栏是随手的备注。
+		// 两栏按 3:2 分宽、按 Stretch 对齐高度：长路径有位置展开，备注也随信息卡一起到底，
+		// 不再是一高一矮的锯齿边。
+		ui.Row(c).Gap(spaceLG).AlignItems(ui.Stretch).Children(func() {
+			a.projectInfoCard(c, p).Grow(3).MinWidth(0)
+			a.notesCard(c, p).Grow(2).MinWidth(0)
 		})
 	})
 }
 
-// overviewSummary 构建概览顶部：一句描述、一排紧凑指标与快捷打开入口。
-// 描述为空时给一句引导，不留一片空白；指标复用探测结果，不再单独占一张状态卡。
+// overviewSummary 构建概览顶部：一排紧凑指标与快捷打开入口。
+// 描述不在这里重复——它是项目信息卡里的一个字段，空态贴着字段显示比占着页面首行更像提示。
 //
 // 参数：
 //   - c：当前帧上下文；
@@ -56,25 +58,19 @@ func (a *App) overview(c *ui.Context, p *store.Project) {
 //   - info / found / probing：探测结果与状态。
 func (a *App) overviewSummary(c *ui.Context, p *store.Project, info core.Info, found, probing bool) {
 	t := c.Theme()
-	desc := strings.TrimSpace(p.Description)
-	if desc == "" {
-		desc = "还没有描述，点右侧「项目信息」的编辑补上一句。"
-	}
-	ui.Text(c, desc).FontSize(fontSmall).TextColor(t.TextMuted).Wrap()
-
 	ui.Row(c).Gap(spaceSM).AlignItems(ui.Center).Children(func() {
 		switch {
 		case probing && !found:
-			metricPill(c, "状态：探测中…", false)
+			metricPill(c, "状态：探测中…", pillNormal)
 		case !found:
-			metricPill(c, "状态：尚未探测", false)
+			metricPill(c, "状态：尚未探测", pillNormal)
 		default:
-			metricPill(c, gitSummary(info), true)
-			metricPill(c, stacksSummary(info), false)
+			metricPill(c, gitSummary(info), gitTone(info))
+			metricPill(c, stacksSummary(info), pillNormal)
 		}
-		metricPillf(c, "%d 个任务", len(p.Tasks), false)
-		metricPillf(c, "引用 %d 台服务器", len(p.Servers), false)
-		metricPillf(c, "引用 %d 个账号", len(p.Accounts), false)
+		metricCountPill(c, "%d 个任务", len(p.Tasks))
+		metricCountPill(c, "引用 %d 台服务器", len(p.Servers))
+		metricCountPill(c, "引用 %d 个账号", len(p.Accounts))
 		ui.Spacer(c)
 		if a.iconOnlyButton(c, refreshIcon, "", "刷新", "重新探测项目状态与服务器").Clicked() {
 			a.startProbe(p.ID)
@@ -87,26 +83,59 @@ func (a *App) overviewSummary(c *ui.Context, p *store.Project, info core.Info, f
 	a.quickActions(c, p)
 }
 
-// metricPill 构建一枚紧凑指标：普通项用 track 底，强调项用 accent-soft 底；
-// 文字保持一段，方便整体朗读与断言。
+// pillTone 是指标 pill 的语义：只换文字色、不换底色，
+// 一排指标才不会出现好几个同等重量的强调块。
+type pillTone int
+
+const (
+	pillNormal   pillTone = iota // 普通信息
+	pillZero                     // 计数为零：几乎不承载信息，再弱化一档
+	pillPositive                 // 正常态（工作区干净）
+	pillWarn                     // 需要留意（有未提交变更）
+)
+
+// gitTone 给 Git 指标选语义色：「不是仓库」是中性事实，不该用强调色；
+// 干净用正常色，有未提交变更用警示色。
+func gitTone(info core.Info) pillTone {
+	switch {
+	case !info.IsGit:
+		return pillNormal
+	case info.Dirty:
+		return pillWarn
+	default:
+		return pillPositive
+	}
+}
+
+// metricPill 构建一枚紧凑指标：统一的 track 底，语义只由文字色表达。
 //
 // 参数：
 //   - c：当前帧上下文；
 //   - text：指标文案；
-//   - emphasis：是否用强调底色。
-func metricPill(c *ui.Context, text string, emphasis bool) {
+//   - tone：文字色语义。
+func metricPill(c *ui.Context, text string, tone pillTone) {
 	t := c.Theme()
-	bg := trackColor(t)
-	if emphasis {
-		bg = accentSoft(t)
+	fg := t.TextMuted
+	switch tone {
+	case pillZero:
+		fg = textDisabled(t)
+	case pillPositive:
+		fg = t.Success
+	case pillWarn:
+		fg = t.Warning
 	}
-	ui.Text(c, text).FontSize(fontCaption).TextColor(t.TextMuted).
-		Padding(spaceXS, spaceSM).Radius(radiusMD).Background(bg).Shrink(0)
+	ui.Text(c, text).FontSize(fontCaption).TextColor(fg).
+		Padding(spaceXS, spaceSM).Radius(radiusMD).Background(trackColor(t)).Shrink(0)
 }
 
-// metricPillf 是 metricPill 的格式化版本。
-func metricPillf(c *ui.Context, format string, value int, emphasis bool) {
-	metricPill(c, fmt.Sprintf(format, value), emphasis)
+// metricCountPill 是计数指标的便捷写法：为零时自动降级，
+// 「引用 0 台服务器」不该和「1 个任务」一样显眼。
+func metricCountPill(c *ui.Context, format string, count int) {
+	tone := pillNormal
+	if count == 0 {
+		tone = pillZero
+	}
+	metricPill(c, fmt.Sprintf(format, count), tone)
 }
 
 // formatDay 把时间格式化为「年-月-日」；零值返回破折号。
@@ -154,7 +183,8 @@ func stacksSummary(info core.Info) string {
 func (a *App) quickActions(c *ui.Context, p *store.Project) {
 	t := c.Theme()
 	ui.Row(c).Gap(12).AlignItems(ui.Center).Children(func() {
-		ui.Text(c, "快捷操作").FontSize(12).FontWeight(600).TextColor(t.TextMuted).Width(64)
+		// 小节标题只是分组提示，不能和卡片标题同重量，否则一屏里会冒出四个「标题」。
+		ui.Text(c, "快捷操作").FontSize(fontCaption).TextColor(t.TextMuted).Width(56)
 		for _, action := range openActions {
 			if a.iconButton(c, buttonSpec{
 				icon: openKindIcon(action.kind), text: action.label,
@@ -192,12 +222,14 @@ func isWebURL(url string) bool {
 // 参数：
 //   - c：当前帧上下文；
 //   - p：当前项目。
-func (a *App) projectInfoCard(c *ui.Context, p *store.Project) {
+//
+// 返回卡片容器，调用方负责它的宽度与高度分配。
+func (a *App) projectInfoCard(c *ui.Context, p *store.Project) *ui.Element {
 	t := c.Theme()
-	glassCard(ui.Column(c).Gap(spaceMD).Padding(spaceMD), t).Children(func() {
+	return glassCard(ui.Column(c).Gap(spaceMD).Padding(spaceMD), t).Children(func() {
 		editing := a.metaEditing == p.ID
 		ui.Row(c).AlignItems(ui.Center).Children(func() {
-			ui.Text(c, "项目信息").FontSize(fontSmall).FontWeight(600).TextColor(t.TextMuted)
+			ui.Text(c, "项目信息").FontSize(fontBody).FontWeight(600).TextColor(t.Text)
 			ui.Spacer(c)
 			if editing {
 				if a.iconButton(c, buttonSpec{
@@ -223,17 +255,20 @@ func (a *App) projectInfoCard(c *ui.Context, p *store.Project) {
 
 // projectMetaReadOnly 构建只读的项目信息：两列 label 上、value 下的卡片式排布。
 // 描述、路径这类长字段占满整行，其余短字段两两成对。
+// 空值写成灰色的「未填写」，不用高亮的破折号把视线引到空白上。
 //
 // 参数：
 //   - c：当前帧上下文；
 //   - p：当前项目。
 func (a *App) projectMetaReadOnly(c *ui.Context, p *store.Project) {
+	t := c.Theme()
 	value := func(label, text string, span int) gridField {
 		return gridField{Label: label, Span: span, Build: func() {
-			if strings.TrimSpace(text) == "" {
-				text = "—"
+			if trimmed := strings.TrimSpace(text); trimmed != "" {
+				ui.Text(c, trimmed).FontSize(fontSmall).Wrap()
+				return
 			}
-			ui.Text(c, text).FontSize(fontSmall).Wrap()
+			ui.Text(c, "未填写").FontSize(fontSmall).TextColor(t.TextMuted)
 		}}
 	}
 	formGrid(c,
@@ -361,23 +396,26 @@ func notesAreaHeight(text string) float32 {
 }
 
 // notesCard 构建备注卡片：与「项目信息」并排的右栏，Markdown 文本，失焦或停止输入后自动保存。
+// 卡片高度由两栏的 Stretch 对齐，输入区用 Grow 吃掉剩余高度：备注写得多时再按内容抬高。
 //
 // 参数：
 //   - c：当前帧上下文；
 //   - p：当前项目。
-func (a *App) notesCard(c *ui.Context, p *store.Project) {
+//
+// 返回卡片容器，调用方负责它的宽度与高度分配。
+func (a *App) notesCard(c *ui.Context, p *store.Project) *ui.Element {
 	t := c.Theme()
 	a.syncNotes(p)
-	glassCard(ui.Column(c).Gap(spaceSM).Padding(spaceMD), t).Children(func() {
+	return glassCard(ui.Column(c).Gap(spaceSM).Padding(spaceMD), t).Children(func() {
 		ui.Row(c).AlignItems(ui.Center).Children(func() {
-			ui.Text(c, "备注").FontSize(fontSmall).FontWeight(600).TextColor(t.TextMuted)
+			ui.Text(c, "备注").FontSize(fontBody).FontWeight(600).TextColor(t.Text)
 			ui.Spacer(c)
 			ui.Text(c, "停止输入后自动保存").FontSize(fontCaption).TextColor(t.TextMuted)
 		})
 		area := ui.TextArea(c, &a.notes.text).
 			Placeholder("记录这个项目的维护要点、环境差异、待办（支持 Markdown）").
 			Label("备注编辑区").FillWidth().
-			MinHeight(notesMinHeight).Height(notesAreaHeight(a.notes.text))
+			MinHeight(notesAreaHeight(a.notes.text)).Grow(1)
 		a.trackNotes(c, p, area)
 	})
 }

@@ -18,7 +18,8 @@ const appAutoLabel = "自动"
 const settingsNavWidth = 190
 
 // settingsSub 是分类里的一个小节：可选的小标题 + 说明 + 控件。
-// 单小节的分类（个人偏好、资产归属）不给小标题，避免与分类名重复。
+// 单小节的分类（个人偏好、资产归属）通常不给小标题，避免与分类名重复；
+// 需要表达二级层级时（通用设置 · 基础设置）仍给标题。
 // action 挂在小标题右侧，承载该小节里常驻会碍事的破坏性动作（如删除密码库）。
 type settingsSub struct {
 	title  string            // 小节标题；空则不占一行
@@ -54,6 +55,17 @@ func (a *App) settingsSections() []settingsSection {
 					hint: "任务运行结束时发系统通知，内容含任务名、耗时与退出码；" +
 						"正看着该任务的输出且窗口在前台时不打扰。",
 					body: a.notifySettingBody,
+				},
+			},
+		},
+		{
+			id: "general", label: "通用设置", icon: slidersIcon,
+			hint: "界面外观等通用选项；改动立即生效，不需要重启。",
+			subs: []settingsSub{
+				{
+					title: "基础设置",
+					hint:  "主题决定 Portal 的配色；「跟随系统」会随 macOS 的浅色 / 深色外观切换。",
+					body:  a.themeSettingBody,
 				},
 			},
 		},
@@ -252,6 +264,17 @@ func (a *App) notifySettingBody(c *ui.Context) {
 	if ui.Checkbox(c, &on, "任务结束时发送系统通知").Label("任务结束时发送系统通知").Changed() {
 		a.setTaskNotify(on)
 	}
+}
+
+// themeSettingBody 构建「通用设置 · 基础设置 · 主题」的下拉：
+// 显示值每帧由已存设置推导，选择后立即应用并落盘。
+func (a *App) themeSettingBody(c *ui.Context) {
+	value := themeLabel(themeChoice(a.store.Settings().Theme))
+	formGrid(c, gridField{Label: "主题", Span: 6, Input: true, Build: func() {
+		if ui.Select(c, &value, themeOptions).Label("主题").FillWidth().Changed() {
+			a.setTheme(themeChoiceOfLabel(value))
+		}
+	}})
 }
 
 // ownerSettingBody 构建「资产归属」的控件。

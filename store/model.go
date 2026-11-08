@@ -242,6 +242,8 @@ type Settings struct {
 	// Editor 是「用编辑器打开」使用的编辑器应用 ID（如 vscode / cursor / zed）；
 	// 空表示自动。旧值 code / cursor 与候选 ID 一致，继续生效。
 	Editor string `json:"editor"`
+	// Theme 是界面外观：light / dark；空表示跟随系统（默认）。
+	Theme string `json:"theme,omitempty"`
 	// GitBranchWidth 是 Git 页分支面板的宽度（DIP）；0 表示用默认值。
 	GitBranchWidth float32 `json:"gitBranchWidth,omitzero"`
 	// TaskPaneWidth 是任务页列表的宽度（DIP）；0 表示用默认值。

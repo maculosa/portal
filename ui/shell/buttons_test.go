@@ -70,6 +70,26 @@ func TestIconButtonKeepsLabel(t *testing.T) {
 	}
 }
 
+// TestIconOnlyButtonSpacing 验证纯图标按钮之间只隔父行的一个间距（10 DIP）：
+// 旧实现把按钮包进一个与其并列的空容器，空容器也占一个间距位，间距被撑成两倍。
+func TestIconOnlyButtonSpacing(t *testing.T) {
+	app, pid := tasksTestApp(t, &fakeRunner{})
+	addTask(t, app, pid, "构建", "make build")
+	tt := taskView(t, app, pid)
+
+	prev, ok := tt.Find("清空")
+	if !ok {
+		t.Fatalf("工具栏应显示清空按钮：%q", tt.Texts())
+	}
+	next, ok := tt.Find("历史")
+	if !ok {
+		t.Fatalf("工具栏应显示历史按钮：%q", tt.Texts())
+	}
+	if gap := next.X - (prev.X + prev.W); gap > 12 {
+		t.Errorf("相邻图标按钮的间距应为父行的 10 DIP，得到 %.0f", gap)
+	}
+}
+
 // TestButtonFocusesFormInput 验证点开表单类按钮后焦点自动落到第一个输入框，
 // 用户可以立刻打字，不必再点一次输入框。
 func TestButtonFocusesFormInput(t *testing.T) {

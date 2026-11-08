@@ -218,24 +218,34 @@ func (a *App) taskRow(c *ui.Context, task store.Task, run *execRun, s *tasksStat
 }
 
 // suggestionCard 构建建议区：每条建议一个「添加」按钮把它导入为任务；
-// 标题行右侧显示条数，超出一屏可见数量时提示可滚动。
+// 标题行右侧显示条数，整行随指针高亮，说明文字在窄侧栏里自然换行。
 // 探测失败（文件损坏等）时显示一行说明，不影响任务列表。
 func (a *App) suggestionCard(c *ui.Context, projectID string, s *tasksState) {
 	t := c.Theme()
 	glassCard(ui.Column(c).Gap(8).Padding(12), t).Children(func() {
 		ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
-			ui.Text(c, "建议（探测到）").FontSize(12).FontWeight(600)
+			ui.Text(c, "建议（探测到）").FontSize(12).FontWeight(600).SingleLine()
 			ui.Spacer(c)
-			ui.Text(c, suggestionCountText(s.sugg)).FontSize(11).TextColor(t.TextMuted)
+			ui.Text(c, suggestionCountText(s.sugg)).FontSize(11).TextColor(t.TextMuted).SingleLine()
 		})
 		if s.suggErr != "" {
 			ui.Text(c, s.suggErr).FontSize(11).TextColor(t.Warning)
 			return
 		}
-		ui.Text(c, "从项目配置生成，点右侧「添加」即可成为任务").FontSize(11).TextColor(t.TextMuted)
+		detail := "从项目配置生成，点右侧「添加」即可成为任务"
+		if len(s.sugg) > suggestVisibleRows {
+			detail += "，列表可滚动"
+		}
+		ui.Text(c, detail).FontSize(11).TextColor(t.TextMuted)
 		ui.Scroll(c).Height(suggestHeight).Gap(2).Children(func() {
 			for _, sg := range s.sugg {
-				ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
+				// 整行作为一个可悬停的目标：指针停在命令文字上时也给出反馈，
+				// 让人看出这行和右侧「添加」是同一个操作，而不是两段无关内容。
+				row := ui.Row(c).Gap(8).AlignItems(ui.Center).Padding(spaceXXS, spaceSM).Radius(radiusMD)
+				if row.Hovered() {
+					row.Background(t.SurfaceHover)
+				}
+				row.Children(func() {
 					ui.Text(c, sg.Command).Font("monospace").FontSize(12).TextColor(t.TextMuted).
 						Grow(1).SingleLine()
 					if a.iconButton(c, buttonSpec{
@@ -249,13 +259,10 @@ func (a *App) suggestionCard(c *ui.Context, projectID string, s *tasksState) {
 	})
 }
 
-// suggestionCountText 返回建议区的条数说明；超过一屏可见数量时提示可滚动查看。
+// suggestionCountText 返回标题行右侧的条数。滚动提示并入下面的说明文字，
+// 否则窄侧栏里「共 N 条，可滚动查看」会被挤成两行断字。
 func suggestionCountText(sugg []core.Suggestion) string {
-	text := fmt.Sprintf("共 %d 条", len(sugg))
-	if len(sugg) > suggestVisibleRows {
-		text += "，可滚动查看"
-	}
-	return text
+	return fmt.Sprintf("%d 条", len(sugg))
 }
 
 // taskDetailPane 构建右侧面板：编辑态显示表单，否则显示工具行与实时输出；
@@ -295,7 +302,9 @@ func (a *App) taskToolbar(c *ui.Context, p *store.Project, task store.Task, s *t
 		ui.Text(c, task.Name).FontSize(15).Bold().SingleLine()
 		ui.Text(c, statusText(run)).FontSize(12).TextColor(statusColor(t, run)).Grow(1)
 		if running {
-			if a.iconOnlyButton(c, stopIcon, actTaskRun, "停止", "停止运行这个任务").Clicked() {
+			// 停止是破坏性动作：用危险色和其余次级图标区分开，避免误点成「运行」。
+			if a.iconOnlyButton(c, stopIcon, actTaskRun, "停止", "停止运行这个任务").
+				TextColor(t.Danger).Clicked() {
 				a.stopTask(p.ID, task.ID)
 			}
 		} else if a.primaryIconOnlyButton(c, playIcon, actTaskRun, "运行", "运行这个任务").

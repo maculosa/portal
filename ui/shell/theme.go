@@ -1,17 +1,148 @@
 // 文件：theme.go
 // 功能：把界面配色集中在一处，并补上主题结构里没有的语义色
-//       （禁用文字、遮罩、柔和强调、进度轨）。浅色 / 深色两套映射跟随系统外观。
+//       （禁用文字、遮罩、柔和强调、进度轨）。浅色 / 深色两套映射跟随系统外观；
+//       设置页可把外观固定为亮色或暗色，或继续跟随系统。
 // 作者：Portal
 // 日期：2026-11-05
 
 package shell
 
 import (
+	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/ui"
 )
 
+// 界面外观的取值：与 store.Settings.Theme 的存储值一致。
+// 空串表示跟随系统（默认值，不写盘），见 themeSetting。
+const (
+	themeLight  = "light"
+	themeDark   = "dark"
+	themeSystem = "system"
+)
+
+// 设置页主题下拉的显示名：顺序即下拉里的顺序。
+const (
+	themeLightLabel  = "亮色"
+	themeDarkLabel   = "暗色"
+	themeSystemLabel = "跟随系统"
+)
+
+// themeOptions 是设置页主题下拉的全部选项。
+var themeOptions = []string{themeLightLabel, themeDarkLabel, themeSystemLabel}
+
+// themeChoice 把已存的外观值归一成下拉的取值：
+// 非法值与空串都按「跟随系统」处理，避免旧数据或手改文件让下拉显示空白。
+//
+// 参数：
+//   - theme：store.Settings.Theme 的存储值。
+//
+// 返回：themeLight、themeDark 或 themeSystem。
+func themeChoice(theme string) string {
+	switch theme {
+	case themeLight, themeDark:
+		return theme
+	default:
+		return themeSystem
+	}
+}
+
+// themeLabel 返回外观取值在下拉里的显示名。
+//
+// 参数：
+//   - choice：已归一的外观取值。
+//
+// 返回：亮色 / 暗色 / 跟随系统。
+func themeLabel(choice string) string {
+	switch choice {
+	case themeLight:
+		return themeLightLabel
+	case themeDark:
+		return themeDarkLabel
+	default:
+		return themeSystemLabel
+	}
+}
+
+// themeChoiceOfLabel 把下拉显示名反解成外观取值；未知显示名回落为跟随系统。
+//
+// 参数：
+//   - label：下拉里选中的显示名。
+//
+// 返回：themeLight、themeDark 或 themeSystem。
+func themeChoiceOfLabel(label string) string {
+	switch label {
+	case themeLightLabel:
+		return themeLight
+	case themeDarkLabel:
+		return themeDark
+	default:
+		return themeSystem
+	}
+}
+
+// themeSetting 返回应落盘的取值：「跟随系统」存空串（默认值，不写盘），其余原样保存。
+//
+// 参数：
+//   - choice：已归一的外观取值。
+//
+// 返回：light / dark / 空串。
+func themeSetting(choice string) string {
+	if choice == themeLight || choice == themeDark {
+		return choice
+	}
+	return ""
+}
+
+// themeSource 把外观取值转成 mygo 的外观源。
+//
+// 参数：
+//   - choice：已归一的外观取值。
+//
+// 返回：mygo.ThemeLight、mygo.ThemeDark 或 mygo.ThemeSystem。
+func themeSource(choice string) mygo.ThemeSource {
+	switch choice {
+	case themeLight:
+		return mygo.ThemeLight
+	case themeDark:
+		return mygo.ThemeDark
+	default:
+		return mygo.ThemeSystem
+	}
+}
+
+// applyThemeSource 把已存的外观值应用到当前进程：启动沿用上次选择、
+// 设置页切换后立即生效都走这里。
+//
+// 参数：
+//   - theme：store.Settings.Theme 的存储值。
+func applyThemeSource(theme string) {
+	mygo.Theme.SetSource(themeSource(themeChoice(theme)))
+}
+
+// ApplyStoredTheme 把已保存的外观应用到当前进程；由 main 在创建窗口前调用。
+// 不放在 New 里：单元测试也会调用 New，而测试进程没有原生窗口后端。
+func (a *App) ApplyStoredTheme() {
+	a.themeApply = applyThemeSource
+	a.themeApply(a.store.Settings().Theme)
+}
+
+// setTheme 应用并保存设置页选中的外观；「跟随系统」清空设置。
+//
+// 参数：
+//   - choice：用户在下拉里选中的外观取值。
+func (a *App) setTheme(choice string) {
+	setting := themeSetting(choice)
+	if a.themeApply != nil {
+		a.themeApply(setting)
+	}
+	a.store.SetTheme(setting)
+	a.persist()
+	a.notifySettingsSuccess("主题已切换：" + themeLabel(themeChoice(setting)))
+}
+
 // applyGlassTheme 把本帧主题换成中性玻璃调色板：背景留一点冷暖偏移，
-// 控件用低对比的中性面，蓝色只留给主操作与选中。跟随系统浅色 / 深色外观。
+// 控件用低对比的中性面，蓝色只留给主操作与选中。
+// 浅色 / 深色两套映射按当前生效的外观取（可固定为亮色、暗色或跟随系统）。
 //
 // 参数：
 //   - c：当前帧上下文，函数结束时会把新主题写回上下文。

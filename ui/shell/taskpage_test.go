@@ -162,7 +162,7 @@ func TestTaskPageSuggestionImport(t *testing.T) {
 	if !tt.HasText("建议（探测到）") || !tt.HasText("go test ./...") {
 		t.Fatalf("建议区应列出探测结果：%q", tt.Texts())
 	}
-	if !tt.HasText("共 3 条") {
+	if !tt.HasText("3 条") {
 		t.Errorf("建议区标题行应显示条数：%q", tt.Texts())
 	}
 	if err := tt.Click("导入 测试"); err != nil {
