@@ -6,7 +6,7 @@ Portal 的构建入口统一收敛到根目录的 `Makefile`，脚本位于 `scr
 
 ```bash
 make help          # 查看全部 target
-make doctor        # 检查 Go / mygo / gh / 签名身份
+make doctor        # 检查 Go / mygo / R2 凭据 / 更新私钥 / 签名身份
 make check         # gofmt 校验 + go vet + go test
 make dev           # mygo 开发模式（热重载）
 make build         # 构建并签名本地二进制 bin/portal
@@ -42,6 +42,9 @@ make bump NEW_VERSION=1.2.0
 
 ## 发布
 
+更新文件托管在 Cloudflare R2，通过自有域名 `dl.banmao.cc` 分发（无需备案），
+`make release` 会打包、签名并上传：
+
 ```bash
 make release
 ```
@@ -49,11 +52,21 @@ make release
 前置条件：
 
 1. 当前版本已有 tag：`v<mygo.json 的 version>`；
-2. 安装 GitHub CLI 并登录：`gh auth login`；
-3. 设置更新签名私钥：`export MYGO_UPDATER_PRIVATE_KEY=<mygo-update.key 内容>`。
+2. 导出 R2 的 S3 API 凭据：`AWS_ACCESS_KEY_ID`、`AWS_SECRET_ACCESS_KEY`；
+3. 更新签名私钥存在：默认读取 `~/Library/Application Support/mygo/update-keys/mygo-update.key`
+   （由 `go tool mygo keygen` 生成，也可用 `MYGO_UPDATER_PRIVATE_KEY` 覆盖）。
 
-任一条件缺失时 `make release` 会直接报出缺什么并退出，不会静默跳过上传。上传目标是
-`mygo.json` 中 `updates.github` 指向仓库的草稿发布。
+任一条件缺失时 `make release` 会直接报出缺什么并退出，不会静默跳过上传。
+
+R2 侧需要一次性配置：
+
+1. 创建桶（与 `mygo.json` 的 `updates.s3.bucket` 一致，当前为 `portal-downloads`）；
+2. 在桶的 Custom Domains 绑定 `dl.banmao.cc`，并把 `banmao.cc` 的 NS 托管到 Cloudflare；
+3. 创建 R2 API 令牌（Object Read & Write），用于上传；
+4. 把 `updates.s3.endpoint` 的 `ACCOUNT_ID` 换成 Cloudflare 账户 ID。
+
+上传后的对象键为 `releases/<文件名>`，应用从 `https://dl.banmao.cc/releases/`
+读取清单与更新包，因此 `updates.url` 必须与「自定义域名 + prefix」一致。
 
 ## 签名状态
 

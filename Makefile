@@ -48,10 +48,23 @@ help: ## 显示所有可用指令及说明
 
 ## 环境与质量
 
-doctor: ## 检查 Go、mygo、gh 与签名身份是否就绪
+doctor: ## 检查 Go、mygo、R2 凭据与更新私钥是否就绪
 	@printf "Go："; go version
 	@printf "mygo："; go tool mygo version 2>/dev/null || printf "不可用（检查 go.mod 的 tool 指令）\n"
-	@printf "gh："; command -v gh >/dev/null && gh --version | head -n 1 || printf "未安装（make release 需要）\n"
+	@printf "R2 凭据："; \
+	if [ -n "$${AWS_ACCESS_KEY_ID:-}" ] && [ -n "$${AWS_SECRET_ACCESS_KEY:-}" ]; then \
+		printf "已设置\n"; \
+	else \
+		printf "未设置（make release 需要 AWS_ACCESS_KEY_ID / AWS_SECRET_ACCESS_KEY）\n"; \
+	fi
+	@printf "更新私钥："; \
+	if [ -n "$${MYGO_UPDATER_PRIVATE_KEY:-}" ]; then \
+		printf "已通过环境变量提供\n"; \
+	elif [ -f "$$HOME/Library/Application Support/mygo/update-keys/mygo-update.key" ]; then \
+		printf "已存在\n"; \
+	else \
+		printf "缺失（执行 go tool mygo keygen 生成）\n"; \
+	fi
 	@printf "签名身份 %s：" "$(SIGN_IDENTITY)"; \
 	if security find-identity -v -p codesigning 2>/dev/null | grep -q "$(SIGN_IDENTITY)"; then \
 		printf "已安装\n"; \
@@ -109,16 +122,18 @@ bump: ## 升级版本并更新 CHANGELOG（只改文件，不提交、不打 tag
 
 ## 发布
 
-release: ## 打包并上传到 GitHub 草稿发布（要求 tag、gh 登录与更新私钥）
+release: ## 打包并上传到 Cloudflare R2（要求 tag、S3 凭据与更新私钥）
 	@if ! git rev-parse -q --verify "refs/tags/v$(VERSION)" >/dev/null; then \
 		printf "错误：v%s 尚未打 tag，请先执行 make bump 并提交、打 tag\n" "$(VERSION)"; exit 1; \
 	fi
-	@if ! command -v gh >/dev/null; then \
-		printf "错误：未安装 GitHub CLI，无法上传发布物。安装后执行 gh auth login。\n"; exit 1; \
+	@if [ -z "$${AWS_ACCESS_KEY_ID:-}" ] || [ -z "$${AWS_SECRET_ACCESS_KEY:-}" ]; then \
+		printf "错误：未设置 AWS_ACCESS_KEY_ID / AWS_SECRET_ACCESS_KEY，无法上传更新包到 R2。\n"; \
+		printf "      请在 Cloudflare 控制台创建 R2 的 S3 API 令牌，并导出其 Access Key ID 与 Secret Access Key。\n"; exit 1; \
 	fi
-	@if [ -z "$${MYGO_UPDATER_PRIVATE_KEY:-}" ]; then \
-		printf "错误：未设置 MYGO_UPDATER_PRIVATE_KEY，无法生成签名更新包。\n"; \
-		printf "      请从密码管理器取出 mygo-update.key 的内容并导出到该环境变量。\n"; exit 1; \
+	@if [ -z "$${MYGO_UPDATER_PRIVATE_KEY:-}" ] && \
+		[ ! -f "$$HOME/Library/Application Support/mygo/update-keys/mygo-update.key" ]; then \
+		printf "错误：缺少更新签名私钥，无法生成签名更新包。\n"; \
+		printf "      执行 go tool mygo keygen 生成，或用 MYGO_UPDATER_PRIVATE_KEY 提供。\n"; exit 1; \
 	fi
 	./scripts/package.sh -upload -platform "$(PLATFORMS)" -o "$(RELEASE_DIR)/$(VERSION)" $(RELEASE_ARGS)
 
