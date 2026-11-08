@@ -146,16 +146,37 @@ for asset in data.get("assets") or []:
 ' <<<"$json"
 }
 
+# 函数：assetName
+# 功能：生成发行版附件名；两个 macOS 架构的 dmg 同名，按平台目录追加后缀区分。
+# 参数：$1 本地文件路径
+# 返回：标准输出打印附件名。
+assetName() {
+    local file="$1"
+    local base dir
+    base="$(basename "$file")"
+    dir="$(basename "$(dirname "$file")")"
+    case "$base" in
+        *.dmg)
+            case "$dir" in
+                darwin-*)
+                    printf "%s-%s.dmg" "${base%.dmg}" "$dir"
+                    return 0
+                    ;;
+            esac
+            ;;
+    esac
+    printf "%s" "$base"
+}
+
 # 函数：uploadAsset
 # 功能：向 GitCode 申请上传地址并以 PUT 上传单个附件。
-# 参数：$1 令牌；$2 tag；$3 本地文件路径
+# 参数：$1 令牌；$2 tag；$3 本地文件路径；$4 附件名
 # 返回：成功返回 0；获取上传地址或上传失败返回非 0。
 uploadAsset() {
-    local token="$1" tag="$2" file="$3"
-    local name size info url
+    local token="$1" tag="$2" file="$3" name="$4"
+    local size info url
     local -a header_args=()
 
-    name="$(basename "$file")"
     size="$(wc -c < "$file" | tr -d ' ')"
     printf "上传 %s（%s 字节）...\n" "$name" "$size"
 
@@ -199,7 +220,7 @@ for key, value in (json.load(sys.stdin).get("headers") or {}).items():
 # 返回：无。
 printUsage() {
     printf "用法：%s [-o 产物目录] [-f 附加文件]...\n" "$0"
-    printf "  默认上传产物目录下的 .dmg；-f 可追加其他文件，可重复指定。\n"
+    printf "  默认上传产物目录下的各平台安装包（dmg/exe/deb/tar.gz/zip 与 install.sh）。\n"
 }
 
 # 函数：parseArgs
@@ -265,10 +286,12 @@ main() {
     else
         while IFS= read -r path; do
             [ -n "$path" ] && files+=("$path")
-        done < <(find "$OUT_DIR" -maxdepth 3 -type f -name "*.dmg" | sort)
+        done < <(find "$OUT_DIR" -maxdepth 3 -type f \
+            \( -name "*.dmg" -o -name "*.zip" -o -name "*.exe" -o -name "*.deb" \
+            -o -name "*.tar.gz" -o -name "install.sh" \) | sort)
     fi
     if [ ${#files[@]} -eq 0 ]; then
-        printf "没有可上传的安装包，请在 %s 下生成 .dmg。\n" "$OUT_DIR" >&2
+        printf "没有可上传的安装包，请先在 %s 下生成各平台产物。\n" "$OUT_DIR" >&2
         return 1
     fi
 
@@ -277,12 +300,12 @@ main() {
     local existing name
     existing="$(releaseAssets "$token" "$tag")"
     for file in "${files[@]}"; do
-        name="$(basename "$file")"
+        name="$(assetName "$file")"
         if printf "%s\n" "$existing" | grep -qxF "$name"; then
             printf "附件 %s 已存在，跳过\n" "$name"
             continue
         fi
-        uploadAsset "$token" "$tag" "$file"
+        uploadAsset "$token" "$tag" "$file" "$name"
     done
 
     printf "\n发布完成：https://gitcode.com/%s/%s/releases/tag/%s\n" "$OWNER" "$REPO" "$tag"

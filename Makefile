@@ -29,7 +29,8 @@ COVER_FILE    := coverage.out
 
 # ---- 交叉编译与打包目标 -----------------------------------------------
 CROSS_TARGETS ?= darwin/arm64 darwin/amd64 linux/amd64 windows/amd64
-PLATFORMS     ?= darwin/universal
+# 发布时覆盖 macOS 双架构与 Windows、Linux 安装包。
+PLATFORMS     ?= darwin/amd64,darwin/arm64,windows/amd64,linux/amd64
 RELEASE_ARGS  ?=
 
 # 纯 Go 项目，始终保持零 cgo 依赖。
@@ -103,8 +104,8 @@ run: build ## 构建签名后的二进制并立即运行
 build: ## 构建并用固定证书签名的本地二进制（bin/portal）
 	./scripts/build.sh
 
-package: ## 打包 .app 与 .dmg 到 release/<版本>（本机签名，不上传）
-	./scripts/package.sh -o "$(RELEASE_DIR)/$(VERSION)" $(RELEASE_ARGS)
+package: ## 打包各平台安装包到 release/<版本>（本机签名，不上传）
+	./scripts/package.sh -platform "$(PLATFORMS)" -o "$(RELEASE_DIR)/$(VERSION)" $(RELEASE_ARGS)
 
 ## 版本与变更记录
 
@@ -125,7 +126,7 @@ release: ## 打包并上传到 GitCode 发行版（要求 tag 与 GitCode 访问
 		printf "错误：缺少 GitCode 访问令牌，无法创建发行版并上传安装包。\n"; \
 		printf "      请导出 GITCODE_TOKEN，或把令牌写入 ~/.config/gitcode/token。\n"; exit 1; \
 	fi
-	./scripts/package.sh -o "$(RELEASE_DIR)/$(VERSION)" $(RELEASE_ARGS)
+	./scripts/package.sh -platform "$(PLATFORMS)" -o "$(RELEASE_DIR)/$(VERSION)" $(RELEASE_ARGS)
 	./scripts/publish-gitcode.sh -o "$(RELEASE_DIR)/$(VERSION)"
 
 cross: ## 生成纯 Go 交叉编译二进制，验证多平台可编译性

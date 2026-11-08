@@ -42,25 +42,32 @@ make bump NEW_VERSION=1.2.0
 
 ## 发布
 
-安装包发布到 GitCode 的仓库发行版（Release），`make release` 会先打包再上传：
+安装包发布到 GitCode 的仓库发行版（Release），`make release` 会一次打出四个平台产物再上传：
 
-```bash
-make release
-```
+| 平台 | 产物 |
+| --- | --- |
+| macOS Intel | `Portal <版本>-darwin-amd64.dmg` |
+| macOS Apple Silicon | `Portal <版本>-darwin-arm64.dmg` |
+| Windows x64 | `Portal-Setup-<版本>.exe`（缺 makensis 时退化为免安装 `Portal.exe`） |
+| Linux x64 | `.deb`、`.tar.gz` 与 `install.sh` |
+
+平台清单由 `PLATFORMS` 控制，默认 `darwin/amd64,darwin/arm64,windows/amd64,linux/amd64`；
+需要临时覆盖时传 `RELEASE_ARGS`，例如 `make release RELEASE_ARGS="-platform darwin/universal"`。
 
 前置条件：
 
 1. 当前版本已有 tag：`v<mygo.json 的 version>`；
 2. 提供 GitCode 个人访问令牌：导出 `GITCODE_TOKEN`，或写入 `~/.config/gitcode/token`；
-3. 签名证书可用（见下文「签名状态」）。
+3. 签名证书可用（见下文「签名状态」）；打 Windows 安装器需要 `makensis`。
 
 任一条件缺失时 `make release` 会直接报出缺什么并退出，不会静默跳过上传。
 
 发布流程：
 
-1. `scripts/package.sh` 生成 `release/<版本>/<平台>/` 下的 `.app` 与 `.dmg`；
+1. `scripts/package.sh` 生成 `release/<版本>/<平台>/` 下的各平台产物；
 2. `scripts/publish-gitcode.sh` 查询 tag 对应的发行版，不存在时按 CHANGELOG 同版本小节创建；
-3. 逐个申请上传地址并用 `PUT` 上传 `.dmg`，同名附件已存在时跳过，可重复执行。
+3. 逐个申请上传地址并用 `PUT` 上传安装包，同名附件已存在时跳过，可重复执行；
+   两个 macOS dmg 同名，附件名会追加 `-darwin-amd64` / `-darwin-arm64` 区分。
 
 发行版地址：`https://gitcode.com/maculosa/portal-mygo/releases/tag/v<版本>`。
 
