@@ -29,7 +29,7 @@ func (a *App) Flush() {
 	a.stopVaultAutoLock() // 先停闲置检查，避免退出过程中再锁一次
 	a.lockVault("")       // 锁定密码库并清掉本次复制的剪贴板内容
 	a.flushNotes()
-	a.stopAllTasks()          // 不留残留的 dev server
+	a.taskCtl.StopAll()       // 不留残留的 dev server
 	a.stopTaskSchedulerLoop() // 先停定时检查，避免退出过程中再拉起任务
 	a.stopAllRemotes()        // 不留残留的 ssh 连接
 	a.stopAllDeploys()        // 中断进行中的部署
@@ -47,7 +47,7 @@ func (a *App) Flush() {
 // resetSession 清空会话状态：从云端恢复后，内存里的草稿与缓存可能指向已不存在的数据。
 // 正在运行的任务 / 远端命令 / 部署一并停掉——它们绑定的项目可能已经不在了。
 func (a *App) resetSession() {
-	a.stopAllTasks()
+	a.taskCtl.StopAll()
 	a.stopAllRemotes()
 	a.stopAllDeploys()
 
@@ -65,7 +65,7 @@ func (a *App) resetSession() {
 	a.modulePaths = map[string]string{}
 	a.collapsedGroups = map[string]bool{}
 	a.gitCtl.Reset()
-	a.taskStates = map[string]*tasksState{}
+	a.taskCtl.Reset()
 	a.docCtl.Reset()
 	a.remoteStates = map[string]*remoteState{}
 	a.accountStates = map[string]*accountState{}

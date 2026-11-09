@@ -13,32 +13,34 @@ import (
 
 	"portal/internal/storage"
 	"portal/internal/ui/widget"
+	"portal/ui/shell/exec"
+	taskpkg "portal/ui/shell/tasks"
 )
 
 // taskHistoryPane 渲染运行历史：正在查看某条记录时显示它的输出，否则显示记录列表。
 // 记录被清理（如任务删除）后自动退回列表。
-func (a *App) taskHistoryPane(c *ui.Context, p *storage.Project, task storage.Task, s *tasksState) {
-	if s.histRunID != "" {
-		if rec, ok := a.store.RunByID(p.ID, task.ID, s.histRunID); ok {
+func (a *App) taskHistoryPane(c *ui.Context, p *storage.Project, task storage.Task, s *taskpkg.State) {
+	if s.HistRunID != "" {
+		if rec, ok := a.store.RunByID(p.ID, task.ID, s.HistRunID); ok {
 			a.taskHistoryRun(c, rec, s)
 			return
 		}
-		s.histRunID = ""
+		s.HistRunID = ""
 	}
 	a.taskHistoryList(c, p, task, s)
 }
 
 // taskHistoryList 构建历史列表：按开始时间倒序，可过滤命令与输出，
 // 点选一条即查看它的输出；也提供清空该任务全部历史的入口。
-func (a *App) taskHistoryList(c *ui.Context, p *storage.Project, task storage.Task, s *tasksState) {
+func (a *App) taskHistoryList(c *ui.Context, p *storage.Project, task storage.Task, s *taskpkg.State) {
 	t := c.Theme()
 	all := a.store.TaskRuns(p.ID, task.ID)
-	records := filterRunRecords(all, s.histQuery)
+	records := filterRunRecords(all, s.HistQuery)
 	widget.Card(ui.Column(c).Grow(1).Gap(6).Padding(10), t).Children(func() {
 		ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
 			ui.Text(c, "运行历史").FontSize(12).FontWeight(600)
 			ui.Spacer(c)
-			ui.Text(c, historyCountText(len(all), len(records), s.histQuery)).
+			ui.Text(c, historyCountText(len(all), len(records), s.HistQuery)).
 				FontSize(11).TextColor(t.TextMuted)
 		})
 		if len(all) == 0 {
@@ -46,36 +48,36 @@ func (a *App) taskHistoryList(c *ui.Context, p *storage.Project, task storage.Ta
 			return
 		}
 		ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
-			input := ui.TextInput(c, &s.histQuery).Placeholder("按命令或输出过滤").
+			input := ui.TextInput(c, &s.HistQuery).Placeholder("按命令或输出过滤").
 				Label("过滤历史").Grow(1)
 			if input.Changed() {
-				s.histRow = -1 // 结果集变了，旧的选中行不再有意义
+				s.HistRow = -1 // 结果集变了，旧的选中行不再有意义
 			}
 			if a.iconButton(c, buttonSpec{
 				icon: eraserIcon, text: "清空全部", meaning: "清空这个任务的全部运行记录",
 			}).Clicked() {
-				a.askClearTaskHistory(p.ID, task.ID, task.Name, len(all))
+				a.taskCtl.AskClearHistory(p.ID, task.ID, task.Name, len(all))
 			}
 		})
 		if len(records) == 0 {
 			ui.Text(c, "没有匹配的运行记录").FontSize(12).TextColor(t.TextMuted)
 			return
 		}
-		if s.histRow >= len(records) {
-			s.histRow = -1 // 记录被清理后回到未选中，等待用户重新点选
+		if s.HistRow >= len(records) {
+			s.HistRow = -1 // 记录被清理后回到未选中，等待用户重新点选
 		}
-		s.histList.Selected = &s.histRow
-		s.histList.Key = func(i int) any { return records[i].ID }
-		s.histList.Label = func(i int) string { return historyRowText(records[i]) }
+		s.HistList.Selected = &s.HistRow
+		s.HistList.Key = func(i int) any { return records[i].ID }
+		s.HistList.Label = func(i int) string { return historyRowText(records[i]) }
 		var list *ui.Element
 		widget.WithNeutralSelection(c, func() {
-			list = ui.List(c, &s.histList, len(records), func(i int) {
+			list = ui.List(c, &s.HistList, len(records), func(i int) {
 				a.taskHistoryRow(c, records[i])
 			})
 		})
 		list.Grow(1).Label("运行历史列表")
-		if list.Changed() && s.histRow >= 0 && s.histRow < len(records) {
-			s.histRunID = records[s.histRow].ID
+		if list.Changed() && s.HistRow >= 0 && s.HistRow < len(records) {
+			s.HistRunID = records[s.HistRow].ID
 		}
 	})
 }
@@ -102,14 +104,14 @@ func (a *App) taskHistoryRow(c *ui.Context, rec storage.RunRecord) {
 }
 
 // taskHistoryRun 渲染一条历史记录的完整输出：返回历史、状态、复制与逐行输出。
-func (a *App) taskHistoryRun(c *ui.Context, rec storage.RunRecord, s *tasksState) {
+func (a *App) taskHistoryRun(c *ui.Context, rec storage.RunRecord, s *taskpkg.State) {
 	t := c.Theme()
 	widget.Card(ui.Column(c).Grow(1).Gap(6).Padding(10), t).Children(func() {
 		ui.Row(c).Gap(10).AlignItems(ui.Center).Children(func() {
 			if a.iconButton(c, buttonSpec{
 				icon: arrowLeftIcon, text: "返回历史", meaning: "回到运行记录列表",
 			}).Clicked() {
-				s.histRunID = ""
+				s.HistRunID = ""
 			}
 			marker, color := historyMarker(t, rec)
 			ui.Text(c, marker+" "+historyOutcomeText(rec)).FontSize(12).TextColor(color)
@@ -126,7 +128,7 @@ func (a *App) taskHistoryRun(c *ui.Context, rec storage.RunRecord, s *tasksState
 			if a.iconButton(c, buttonSpec{
 				icon: trashIcon, text: "删除这条", meaning: "删除这条运行记录",
 			}).Clicked() {
-				a.askDeleteRun(rec.ProjectID, rec.TaskID, rec.ID)
+				a.taskCtl.AskDeleteRun(rec.ProjectID, rec.TaskID, rec.ID)
 			}
 		})
 		if rec.Dropped > 0 {
@@ -136,7 +138,7 @@ func (a *App) taskHistoryRun(c *ui.Context, rec storage.RunRecord, s *tasksState
 			ui.Text(c, "这条记录没有输出").FontSize(12).TextColor(t.TextMuted)
 			return
 		}
-		ui.List(c, &s.histOut, len(rec.Lines), func(i int) {
+		ui.List(c, &s.HistOut, len(rec.Lines), func(i int) {
 			ui.Text(c, rec.Lines[i]).Font("monospace").FontSize(12).SingleLine().Padding(1, 6)
 		}).Grow(1).Label("历史输出")
 	})
@@ -219,7 +221,7 @@ func historyOutcomeText(rec storage.RunRecord) string {
 	if rec.Status == storage.RunStatusStopped {
 		text = "已停止"
 	}
-	return text + " · " + elapsedText(elapsedOf(rec.StartedAt, rec.EndedAt))
+	return text + " · " + elapsedText(exec.ElapsedOf(rec.StartedAt, rec.EndedAt))
 }
 
 // attemptText 返回重试序号的显示文案；首次运行返回空串（不额外占位）。

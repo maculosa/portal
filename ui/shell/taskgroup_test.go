@@ -10,6 +10,7 @@ import (
 	"testing"
 
 	"portal/internal/storage"
+	taskpkg "portal/ui/shell/tasks"
 )
 
 // TestTaskGroupEntries 验证分组按名称排序、未分组置后、组内保持保存顺序与折叠。
@@ -20,24 +21,24 @@ func TestTaskGroupEntries(t *testing.T) {
 		{ID: "t3", Name: "杂项"},
 		{ID: "t4", Name: "测试", Group: "后端"},
 	}
-	entries := taskGroupEntries(tasks, nil)
+	entries := taskpkg.GroupEntries(tasks, nil)
 	want := []string{"header:前端", "t2", "header:后端", "t1", "t4", "header:未分组", "t3"}
 	if got := entryKeys(entries); !equalLines(got, want) {
 		t.Fatalf("显示顺序为 %v，期望 %v", got, want)
 	}
-	if entries[0].count != 1 || entries[2].count != 2 || entries[5].count != 1 {
-		t.Errorf("分组任务数异常：%d / %d / %d", entries[0].count, entries[2].count, entries[5].count)
+	if entries[0].Count != 1 || entries[2].Count != 2 || entries[5].Count != 1 {
+		t.Errorf("分组任务数异常：%d / %d / %d", entries[0].Count, entries[2].Count, entries[5].Count)
 	}
 
 	// 折叠「后端」后只保留它的标题行，其他分组不受影响
-	collapsed := taskGroupEntries(tasks, map[string]bool{"后端": true})
+	collapsed := taskpkg.GroupEntries(tasks, map[string]bool{"后端": true})
 	wantCollapsed := []string{"header:前端", "t2", "header:后端", "header:未分组", "t3"}
 	if got := entryKeys(collapsed); !equalLines(got, wantCollapsed) {
 		t.Fatalf("折叠后显示顺序为 %v，期望 %v", got, wantCollapsed)
 	}
 
 	// 没有任务时不产生任何行（空列表另有引导文案）
-	if got := taskGroupEntries(nil, nil); got != nil {
+	if got := taskpkg.GroupEntries(nil, nil); got != nil {
 		t.Errorf("空任务应返回 nil，得到 %+v", got)
 	}
 }
@@ -50,33 +51,33 @@ func TestMoveTaskInGroup(t *testing.T) {
 		{ID: "c", Group: "g"},
 		{ID: "d", Group: "g"},
 	}}
-	if !moveTaskInGroup(p, "d", -1) {
+	if !taskpkg.MoveInGroup(p, "d", -1) {
 		t.Fatal("d 应能上移")
 	}
 	if got := taskIDs(p.Tasks); !equalLines(got, []string{"a", "b", "d", "c"}) {
 		t.Fatalf("上移后顺序为 %v", got)
 	}
-	if !moveTaskInGroup(p, "d", -1) {
+	if !taskpkg.MoveInGroup(p, "d", -1) {
 		t.Fatal("d 应能继续上移到组首")
 	}
 	if got := taskIDs(p.Tasks); !equalLines(got, []string{"d", "b", "a", "c"}) {
 		t.Fatalf("再次上移后顺序为 %v", got)
 	}
-	if moveTaskInGroup(p, "d", -1) {
+	if taskpkg.MoveInGroup(p, "d", -1) {
 		t.Error("d 已在组首，不应再上移")
 	}
-	if moveTaskInGroup(p, "c", 1) {
+	if taskpkg.MoveInGroup(p, "c", 1) {
 		t.Error("c 已在组尾，不应再下移")
 	}
-	if moveTaskInGroup(p, "missing", 1) {
+	if taskpkg.MoveInGroup(p, "missing", 1) {
 		t.Error("不存在的任务不应移动")
 	}
 
 	// 单独分组的任务没有同组邻居，上移 / 下移都不可用
-	if prev, next := taskGroupNeighbors(p.Tasks, "b"); prev || next {
+	if prev, next := taskpkg.Neighbors(p.Tasks, "b"); prev || next {
 		t.Errorf("b 不应有同组邻居：prev=%v next=%v", prev, next)
 	}
-	if prev, next := taskGroupNeighbors(p.Tasks, "d"); prev || !next {
+	if prev, next := taskpkg.Neighbors(p.Tasks, "d"); prev || !next {
 		t.Errorf("d 应为组首：prev=%v next=%v", prev, next)
 	}
 }
@@ -89,12 +90,12 @@ func TestTaskGroupSaveAndPersist(t *testing.T) {
 	pid := app.store.Projects()[0].ID
 
 	// 新建时分组去除首尾空白
-	app.beginCreateTask(pid)
-	s := app.taskStateOf(pid)
-	s.edit.Name = "构建"
-	s.edit.Command = "make build"
-	s.edit.Group = "  后端 "
-	app.saveTask(pid)
+	app.taskCtl.BeginCreate(pid)
+	s := app.taskCtl.StateOf(pid)
+	s.Edit.Name = "构建"
+	s.Edit.Command = "make build"
+	s.Edit.Group = "  后端 "
+	app.taskCtl.Save(pid)
 
 	p, _ := app.store.ByID(pid)
 	if len(p.Tasks) != 1 || p.Tasks[0].Group != "后端" {
@@ -103,17 +104,17 @@ func TestTaskGroupSaveAndPersist(t *testing.T) {
 	first := p.Tasks[0]
 
 	// 编辑态回填分组
-	app.beginEditTask(pid, first.ID)
-	if s.edit == nil || s.edit.Group != "后端" {
-		t.Fatalf("编辑态未装载分组：%+v", s.edit)
+	app.taskCtl.BeginEdit(pid, first.ID)
+	if s.Edit == nil || s.Edit.Group != "后端" {
+		t.Fatalf("编辑态未装载分组：%+v", s.Edit)
 	}
-	app.cancelTaskEdit(pid)
+	app.taskCtl.CancelEdit(pid)
 
 	// 追加同组任务后上移，顺序应交换并落盘
 	second := storage.Task{ID: storage.NewID(), Name: "测试", Command: "make test", Group: "后端"}
 	app.store.Update(pid, func(p *storage.Project) { p.Tasks = append(p.Tasks, second) })
 	app.persist()
-	app.moveTask(pid, second.ID, -1)
+	app.taskCtl.Move(pid, second.ID, -1)
 
 	reloaded, err := storage.Load(dir)
 	if err != nil {
@@ -133,14 +134,14 @@ func TestBatchFollowsGroupOrder(t *testing.T) {
 	groupB := addGroupedTask(t, app, pid, storage.Task{Name: "b 组", Command: "sleep 1", Group: "b"})
 	groupA := addGroupedTask(t, app, pid, storage.Task{Name: "a 组", Command: "sleep 1", Group: "a"})
 
-	s := app.taskStateOf(pid)
-	s.batchSel = map[string]bool{ungrouped: true, groupB: true, groupA: true}
-	app.startBatch(pid)
+	s := app.taskCtl.StateOf(pid)
+	s.BatchSel = map[string]bool{ungrouped: true, groupB: true, groupA: true}
+	app.taskCtl.StartBatch(pid)
 
-	if !s.batchRunning {
+	if !s.BatchRunning {
 		t.Fatal("批量应已开始")
 	}
-	if got := s.batchQueue; !equalLines(got, []string{groupA, groupB, ungrouped}) {
+	if got := s.BatchQueue; !equalLines(got, []string{groupA, groupB, ungrouped}) {
 		t.Errorf("批量队列为 %v，期望按分组顺序 %v", got, []string{groupA, groupB, ungrouped})
 	}
 	app.Flush()
@@ -157,14 +158,14 @@ func addGroupedTask(t *testing.T, app *App, projectID string, task storage.Task)
 }
 
 // entryKeys 把显示行转成便于比较的键：标题行为 "header:名称"，任务行为任务 ID。
-func entryKeys(entries []taskListEntry) []string {
+func entryKeys(entries []taskpkg.Entry) []string {
 	keys := make([]string, 0, len(entries))
 	for _, entry := range entries {
-		if entry.header {
-			keys = append(keys, "header:"+entry.title)
+		if entry.Header {
+			keys = append(keys, "header:"+entry.Title)
 			continue
 		}
-		keys = append(keys, entry.taskID)
+		keys = append(keys, entry.TaskID)
 	}
 	return keys
 }

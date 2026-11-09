@@ -15,6 +15,7 @@ import (
 	"github.com/egoist/mygo/ui"
 
 	"portal/internal/platform"
+	"portal/ui/shell/exec"
 )
 
 // deployStep 是部署流水线的阶段。
@@ -61,9 +62,9 @@ func deployStepName(step deployStep) string {
 // deployRun 是一次部署的状态（一个「项目 × 服务器」同一时刻只允许一次）。
 type deployRun struct {
 	step       deployStep          // 当前阶段
-	out        outputBuffer        // 全部阶段的输出（阶段标题分隔）
+	out        exec.Buffer         // 全部阶段的输出（阶段标题分隔）
 	list       ui.ListState        // 输出列表（跟随末尾）
-	status     runStatus           // 复用共用的运行状态
+	status     exec.Status         // 复用共用的运行状态
 	code       int                 // 结束阶段的退出码
 	started    time.Time           // 开始时刻
 	ended      time.Time           // 结束时刻；进行中为零值
@@ -92,7 +93,7 @@ func (r *deployRun) finishStage(code int) {
 }
 
 // elapsed 返回部署耗时：进行中算到此刻，结束后算到结束时刻。
-func (r *deployRun) elapsed() time.Duration { return elapsedOf(r.started, r.ended) }
+func (r *deployRun) elapsed() time.Duration { return exec.ElapsedOf(r.started, r.ended) }
 
 // deployPlan 是一次部署的执行计划：校验通过后组装，流水线各阶段只读它。
 type deployPlan struct {
@@ -150,13 +151,13 @@ func deployStatusText(run *deployRun) string {
 		return "未部署"
 	}
 	switch run.status {
-	case statusRunning:
+	case exec.StatusRunning:
 		return "部署中：" + deployStepName(run.step) + "…"
-	case statusExited:
+	case exec.StatusExited:
 		return "部署成功 · " + elapsedText(run.elapsed())
-	case statusStopped:
+	case exec.StatusStopped:
 		return "已停止 · " + elapsedText(run.elapsed())
-	case statusFailed:
+	case exec.StatusFailed:
 		if run.runErr != "" {
 			return "部署失败：" + run.runErr
 		}
@@ -172,11 +173,11 @@ func deployStatusColor(t *ui.Theme, run *deployRun) ui.Color {
 		return t.TextMuted
 	}
 	switch run.status {
-	case statusRunning:
+	case exec.StatusRunning:
 		return t.Accent
-	case statusExited:
+	case exec.StatusExited:
 		return t.Success
-	case statusStopped:
+	case exec.StatusStopped:
 		return t.Warning
 	default:
 		return t.Danger
@@ -189,9 +190,9 @@ func deployOutputPanel(c *ui.Context, run *deployRun) {
 		outputHintPanel(c, "还没有部署过，点「一键部署」开始")
 		return
 	}
-	lines := run.out.linesSnapshot()
+	lines := run.out.LinesSnapshot()
 	if run.showHidden {
-		lines = run.out.fullSnapshot()
+		lines = run.out.FullSnapshot()
 	}
 	if len(lines) == 0 {
 		outputHintPanel(c, deployOutputHint(run))
@@ -202,7 +203,7 @@ func deployOutputPanel(c *ui.Context, run *deployRun) {
 
 // deployOutputHint 返回部署输出面板的空态提示。
 func deployOutputHint(run *deployRun) string {
-	if run.status == statusRunning {
+	if run.status == exec.StatusRunning {
 		return "部署进行中，等待输出…"
 	}
 	return "没有部署输出"
@@ -216,7 +217,7 @@ func (a *App) startDeploy(projectID, serverID string) {
 		return
 	}
 	s := a.remoteStateOf(projectID)
-	if run := s.deploys[serverID]; run != nil && run.status == statusRunning {
+	if run := s.deploys[serverID]; run != nil && run.status == exec.StatusRunning {
 		return // 已在部署
 	}
 	plan, err := a.deployPlan(projectID, serverID)
@@ -289,7 +290,7 @@ func checkDeploySource(plan *deployPlan) error {
 
 // failDeployAt 把部署标记为在某个阶段失败（本地检查等非退出码原因）并写入部署历史。
 func (a *App) failDeployAt(plan *deployPlan, run *deployRun, step deployStep, reason string) {
-	run.step, run.status, run.ended = step, statusFailed, time.Now()
+	run.step, run.status, run.ended = step, exec.StatusFailed, time.Now()
 	run.runErr = reason
 	a.recordDeploy(plan, run)
 	a.notifyError("部署失败：" + reason)

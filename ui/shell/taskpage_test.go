@@ -11,6 +11,8 @@ import (
 	"github.com/egoist/mygo/ui"
 
 	"portal/internal/storage"
+	"portal/ui/shell/exec"
+	taskpkg "portal/ui/shell/tasks"
 )
 
 // taskView 打开项目的任务页并返回无窗口测试器。
@@ -42,8 +44,8 @@ func TestTaskPageRunShowsOutput(t *testing.T) {
 			t.Errorf("运行后应显示 %q：%q", want, tt.Texts())
 		}
 	}
-	if run := app.taskStateOf(pid).runFor(taskID); run.status != statusExited || run.code != 0 {
-		t.Errorf("运行状态异常：status=%v code=%d", run.status, run.code)
+	if run := app.taskCtl.StateOf(pid).RunFor(taskID); run.Status != exec.StatusExited || run.Code != 0 {
+		t.Errorf("运行状态异常：status=%v code=%d", run.Status, run.Code)
 	}
 }
 
@@ -77,7 +79,7 @@ func TestTaskPageSelectAndRunByKeyboard(t *testing.T) {
 	if err := tt.Click("测试"); err != nil {
 		t.Fatalf("点选任务：%v", err)
 	}
-	if got := app.taskStateOf(pid).selected; got == first {
+	if got := app.taskCtl.StateOf(pid).Selected; got == first {
 		t.Fatalf("应选中「测试」，得到 %q", got)
 	}
 	tt.Key(0, ui.KeyEnter)
@@ -111,8 +113,8 @@ func TestTaskPageStopRunningTask(t *testing.T) {
 	if !tt.HasText("已停止") {
 		t.Errorf("停止后应显示已停止：%q", tt.Texts())
 	}
-	if run := app.taskStateOf(pid).runFor(taskID); run.status != statusStopped {
-		t.Errorf("停止后状态异常：%v", run.status)
+	if run := app.taskCtl.StateOf(pid).RunFor(taskID); run.Status != exec.StatusStopped {
+		t.Errorf("停止后状态异常：%v", run.Status)
 	}
 }
 
@@ -215,7 +217,7 @@ func TestTaskPageCreateTaskForm(t *testing.T) {
 		t.Fatalf("聚焦命令：%v", err)
 	}
 	tt.Type("npm run dev")
-	app.taskStateOf(pid).envDraft = "PORT=3000" // 多行输入直接给草稿，避免在测试里敲换行
+	app.taskCtl.StateOf(pid).EnvDraft = "PORT=3000" // 多行输入直接给草稿，避免在测试里敲换行
 	if err := tt.Click("保存"); err != nil {
 		t.Fatalf("点击保存：%v", err)
 	}
@@ -228,7 +230,7 @@ func TestTaskPageCreateTaskForm(t *testing.T) {
 	if task.Name != "开发服务" || task.Command != "npm run dev" || len(task.Env) != 1 {
 		t.Errorf("任务未按表单保存：%+v", task)
 	}
-	if _, ok := tt.Find("保存"); ok || app.taskStateOf(pid).edit != nil {
+	if _, ok := tt.Find("保存"); ok || app.taskCtl.StateOf(pid).Edit != nil {
 		t.Errorf("保存后应退出编辑态：%q", tt.Texts())
 	}
 
@@ -239,7 +241,7 @@ func TestTaskPageCreateTaskForm(t *testing.T) {
 	if err := tt.Click("取消"); err != nil {
 		t.Fatalf("点击取消：%v", err)
 	}
-	if len(p.Tasks) != 1 || app.taskStateOf(pid).edit != nil {
+	if len(p.Tasks) != 1 || app.taskCtl.StateOf(pid).Edit != nil {
 		t.Errorf("取消后不应新增任务：%+v", p.Tasks)
 	}
 }
@@ -256,12 +258,12 @@ func TestTaskPageEditAndDeleteTask(t *testing.T) {
 	if !tt.HasText("编辑任务") {
 		t.Fatalf("应显示编辑表单：%q", tt.Texts())
 	}
-	if st := app.taskStateOf(pid); st.edit == nil || st.edit.Name != "构建" {
-		t.Fatalf("编辑草稿应装载任务：%+v", st.edit)
+	if st := app.taskCtl.StateOf(pid); st.Edit == nil || st.Edit.Name != "构建" {
+		t.Fatalf("编辑草稿应装载任务：%+v", st.Edit)
 	}
 
 	// 命令清空后保存被拒，仍留在编辑态
-	app.taskStateOf(pid).edit.Command = "   "
+	app.taskCtl.StateOf(pid).Edit.Command = "   "
 	if err := tt.Click("保存"); err != nil {
 		t.Fatalf("点击保存：%v", err)
 	}
@@ -270,13 +272,13 @@ func TestTaskPageEditAndDeleteTask(t *testing.T) {
 	}
 
 	// 改名后保存生效
-	app.taskStateOf(pid).edit.Name = "开发"
-	app.taskStateOf(pid).edit.Command = "make build"
+	app.taskCtl.StateOf(pid).Edit.Name = "开发"
+	app.taskCtl.StateOf(pid).Edit.Command = "make build"
 	if err := tt.Click("保存"); err != nil {
 		t.Fatalf("点击保存：%v", err)
 	}
 	p, _ := app.store.ByID(pid)
-	if got, _ := taskByID(p, taskID); got.Name != "开发" || len(p.Tasks) != 1 {
+	if got, _ := taskpkg.ByID(p, taskID); got.Name != "开发" || len(p.Tasks) != 1 {
 		t.Fatalf("更新未生效：%+v", p.Tasks)
 	}
 
@@ -301,7 +303,7 @@ func TestTaskPageEditAndDeleteTask(t *testing.T) {
 	if err := tt.ChooseMenuItem("删除任务"); err != nil {
 		t.Fatalf("再次点击删除任务：%v", err)
 	}
-	if len(p.Tasks) != 0 || app.taskStateOf(pid).edit != nil {
+	if len(p.Tasks) != 0 || app.taskCtl.StateOf(pid).Edit != nil {
 		t.Fatalf("删除后应为空：%+v", p.Tasks)
 	}
 	if !tt.HasText("已删除任务") {
@@ -373,7 +375,7 @@ func TestTasksSurviveRestart(t *testing.T) {
 		t.Fatalf("聚焦工作目录：%v", err)
 	}
 	tt.Type("web")
-	app.taskStateOf(pid).envDraft = "PORT=3000\nTZ=Asia/Shanghai"
+	app.taskCtl.StateOf(pid).EnvDraft = "PORT=3000\nTZ=Asia/Shanghai"
 	if err := tt.Click("保存"); err != nil {
 		t.Fatalf("点击保存：%v", err)
 	}
@@ -412,13 +414,13 @@ func TestTasksSurviveRestart(t *testing.T) {
 	if err := tt2.Click("编辑"); err != nil {
 		t.Fatalf("点击编辑：%v", err)
 	}
-	restarted.taskStateOf(pid).edit.Name = "开发服务（改）"
+	restarted.taskCtl.StateOf(pid).Edit.Name = "开发服务（改）"
 	if err := tt2.Click("保存"); err != nil {
 		t.Fatalf("点击保存：%v", err)
 	}
 	edited := startApp(t, dataDir, &fakeRunner{})
 	ep, _ := edited.store.ByID(pid)
-	if got, _ := taskByID(ep, task.ID); got.Name != "开发服务（改）" {
+	if got, _ := taskpkg.ByID(ep, task.ID); got.Name != "开发服务（改）" {
 		t.Errorf("编辑未落盘：%+v", got)
 	}
 

@@ -81,8 +81,8 @@ func (a *App) stopRemotes(projectID string) {
 		return
 	}
 	for _, run := range s.runs {
-		if run.session != nil {
-			run.session.Stop()
+		if run.Session != nil {
+			run.Session.Stop()
 		}
 	}
 }

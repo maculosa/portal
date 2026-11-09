@@ -15,6 +15,7 @@ import (
 	"portal/internal/storage"
 	"portal/ui/shell/doc"
 	"portal/ui/shell/git"
+	taskpkg "portal/ui/shell/tasks"
 )
 
 // defaultSidebarWidth 是模块侧栏的默认宽度（DIP）。侧栏与内容区同处一张卡片，
@@ -105,7 +106,7 @@ type App struct {
 	probing         map[string]bool          // 项目 ID → 探测进行中
 	probeSeq        map[string]int           // 项目 ID → 探测代号，用于丢弃过期结果
 	gitCtl          *git.Controller          // Git 页状态与加载流程
-	taskStates      map[string]*tasksState   // 项目 ID → 任务页状态
+	taskCtl         *taskpkg.Controller      // 任务页状态与运行流程
 	docCtl          *doc.Controller          // 文档页状态与读写流程
 	docSearch       docSearchState           // 文档正文搜索索引（进程内缓存）
 	remoteStates    map[string]*remoteState  // 项目 ID → 服务器页状态
@@ -269,7 +270,6 @@ func newApp(s *storage.Store, cfg config) *App {
 		probes:          map[string]platform.Info{},
 		probing:         map[string]bool{},
 		probeSeq:        map[string]int{},
-		taskStates:      map[string]*tasksState{},
 		remoteStates:    map[string]*remoteState{},
 		accountStates:   map[string]*accountState{},
 		termApps:        cfg.terms,
@@ -278,6 +278,7 @@ func newApp(s *storage.Store, cfg config) *App {
 		pending:         s.Warning(), // 启动期的非致命问题（如文件损坏已备份），首帧提示
 	}
 	a.gitCtl = git.NewController(a) // 控制器需要 App 指针，构造后再注入
+	a.taskCtl = taskpkg.NewController(a)
 	a.docCtl = doc.NewController(a)
 	if a.openSettings == nil {
 		a.openSettings = a.showSettingsWindow // 生产：创建真实的设置窗口

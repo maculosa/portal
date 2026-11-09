@@ -54,7 +54,7 @@ func TestTaskNotifyOnFinish(t *testing.T) {
 			app, pid, rec := notifyTestApp(t, runner)
 			taskID := addTask(t, app, pid, "构建", "make build")
 
-			app.startTask(pid, taskID)
+			app.taskCtl.Start(pid, taskID)
 			if tc.stopped {
 				runner.finish(tc.code, true)
 			}
@@ -85,7 +85,7 @@ func TestTaskNotifyOffPersists(t *testing.T) {
 		t.Fatal("默认应开启任务通知")
 	}
 	app.setTaskNotify(false)
-	app.startTask(pid, taskID)
+	app.taskCtl.Start(pid, taskID)
 	if len(rec.titles) != 0 {
 		t.Fatalf("关闭后不应通知，得到 %d 条", len(rec.titles))
 	}

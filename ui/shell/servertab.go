@@ -12,6 +12,7 @@ import (
 
 	"portal/internal/storage"
 	"portal/internal/ui/widget"
+	"portal/ui/shell/exec"
 )
 
 // serverTabPage 构建项目页的「服务器」页签：左侧引用列表，右侧命令区与实时输出。
@@ -88,7 +89,7 @@ func (a *App) remoteRefList(c *ui.Context, p *storage.Project, s *remoteState) {
 
 // remoteRefRow 构建引用列表的一行：状态标记与名称，第二行是状态说明；
 // 服务器已删除时显示占位行。
-func (a *App) remoteRefRow(c *ui.Context, ref storage.ProjectServer, srv *storage.Server, found bool, run *execRun) {
+func (a *App) remoteRefRow(c *ui.Context, ref storage.ProjectServer, srv *storage.Server, found bool, run *exec.Run) {
 	t := c.Theme()
 	name := "已移除的服务器"
 	marker, color := "!", t.Danger
@@ -109,12 +110,12 @@ func (a *App) remoteRefRow(c *ui.Context, ref storage.ProjectServer, srv *storag
 
 // remoteRowStatus 返回引用列表行的状态说明；已移除的服务器给出清理提示，
 // 空闲（未运行）时为空——列表不必每行重复「未运行」。
-func remoteRowStatus(found bool, run *execRun) string {
+func remoteRowStatus(found bool, run *exec.Run) string {
 	if !found {
 		return "引用已失效，可一键清理"
 	}
 	if isConnectFailure(run) {
-		return "连接失败 · " + elapsedText(run.elapsed())
+		return "连接失败 · " + elapsedText(run.Elapsed())
 	}
 	return listStatusText(run)
 }

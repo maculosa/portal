@@ -7,10 +7,11 @@ package shell
 
 import (
 	"strconv"
-	"strings"
 	"time"
 
 	"portal/internal/storage"
+	"portal/ui/shell/exec"
+	taskpkg "portal/ui/shell/tasks"
 )
 
 // scheduleCheckInterval 是定时任务的检查间隔：20 秒足够精确到分钟，开销可忽略。
@@ -82,10 +83,10 @@ func (a *App) runDueTasks(now time.Time) int {
 			if !due {
 				continue
 			}
-			if a.taskStateOf(p.ID).runFor(task.ID).status == statusRunning {
+			if a.taskCtl.StateOf(p.ID).RunFor(task.ID).Status == exec.StatusRunning {
 				continue
 			}
-			a.startTask(p.ID, task.ID)
+			a.taskCtl.Start(p.ID, task.ID)
 			fired++
 		}
 	}
@@ -118,7 +119,7 @@ func taskScheduleDue(task storage.Task, last, now time.Time) (bool, time.Time) {
 		}
 		return false, last
 	case storage.ScheduleDaily:
-		hour, minute, ok := parseDailyAt(task.ScheduleDailyAt)
+		hour, minute, ok := taskpkg.ParseDailyAt(task.ScheduleDailyAt)
 		if !ok {
 			return false, last
 		}
@@ -133,23 +134,6 @@ func taskScheduleDue(task storage.Task, last, now time.Time) (bool, time.Time) {
 	default:
 		return false, last
 	}
-}
-
-// parseDailyAt 解析 "HH:MM" 形式的每日运行时刻。
-//
-// 参数：
-//   - at：待解析文本，如 "09:30"。
-//
-// 返回：
-//   - hour：小时（0–23）；
-//   - minute：分钟（0–59）；
-//   - ok：解析是否成功。
-func parseDailyAt(at string) (hour, minute int, ok bool) {
-	t, err := time.ParseInLocation("15:04", at, time.Local)
-	if err != nil {
-		return 0, 0, false
-	}
-	return t.Hour(), t.Minute(), true
 }
 
 // scheduleSummary 返回任务定时计划的一句话说明；不定时返回空串。
@@ -168,7 +152,7 @@ func scheduleSummary(task storage.Task) string {
 		}
 		return "每 " + strconv.Itoa(task.ScheduleEvery) + " 分钟"
 	case storage.ScheduleDaily:
-		if _, _, ok := parseDailyAt(task.ScheduleDailyAt); !ok {
+		if _, _, ok := taskpkg.ParseDailyAt(task.ScheduleDailyAt); !ok {
 			return ""
 		}
 		return "每天 " + task.ScheduleDailyAt
@@ -211,38 +195,5 @@ func scheduleModeValue(label string) string {
 		return storage.ScheduleDaily
 	default:
 		return ""
-	}
-}
-
-// normalizeTaskSchedule 校验并规范化编辑草稿里的定时计划。
-// 校验失败会提示用户并返回 false，此时调用方应放弃保存。
-//
-// 参数：
-//   - draft：任务草稿（会被就地修正，清掉与当前模式无关的字段）；
-//   - everyDraft：间隔分钟输入框的原始文本。
-//
-// 返回：计划合法时返回 true。
-func (a *App) normalizeTaskSchedule(draft *storage.Task, everyDraft string) bool {
-	draft.ScheduleDailyAt = strings.TrimSpace(draft.ScheduleDailyAt)
-	switch draft.ScheduleMode {
-	case storage.ScheduleInterval:
-		minutes, err := strconv.Atoi(strings.TrimSpace(everyDraft))
-		if err != nil || minutes < 1 || minutes > 7*24*60 {
-			a.notifyError("定时间隔需为 1–10080 分钟")
-			return false
-		}
-		draft.ScheduleEvery, draft.ScheduleDailyAt = minutes, ""
-		return true
-	case storage.ScheduleDaily:
-		if _, _, ok := parseDailyAt(draft.ScheduleDailyAt); !ok {
-			a.notifyError("每天运行时间需为 HH:MM，例如 09:30")
-			return false
-		}
-		draft.ScheduleEvery = 0
-		return true
-	default:
-		draft.ScheduleMode = ""
-		draft.ScheduleEvery, draft.ScheduleDailyAt = 0, ""
-		return true
 	}
 }

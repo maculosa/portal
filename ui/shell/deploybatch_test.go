@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"portal/internal/storage"
+	"portal/ui/shell/exec"
 )
 
 // batchTestApp 构造带两台已引用服务器的应用：两台各有自己的远端目录，
@@ -53,7 +54,7 @@ func TestBatchSequential(t *testing.T) {
 	}
 	for _, sid := range []string{sid1, sid2} {
 		run := deployRunOf(app, pid, sid)
-		if run == nil || run.status != statusExited || run.step != deployDone {
+		if run == nil || run.status != exec.StatusExited || run.step != deployDone {
 			t.Fatalf("服务器 %s 应部署成功：%+v", sid, run)
 		}
 	}
@@ -105,7 +106,7 @@ func TestBatchContinueOnFail(t *testing.T) {
 	if b == nil || !b.done || b.failed != 1 || b.succeeded != 1 {
 		t.Fatalf("继续下一台后批次结果不符：%+v", b)
 	}
-	if run := deployRunOf(app, pid, sid2); run == nil || run.status != statusExited {
+	if run := deployRunOf(app, pid, sid2); run == nil || run.status != exec.StatusExited {
 		t.Fatalf("第二台应部署成功：%+v", run)
 	}
 	if got := app.store.DeployRuns(pid, sid2); len(got) != 1 ||

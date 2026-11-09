@@ -10,6 +10,7 @@ import (
 	"testing"
 
 	"portal/internal/storage"
+	taskpkg "portal/ui/shell/tasks"
 )
 
 // addBatchTask 给项目追加一个任务并返回任务 ID。
@@ -32,12 +33,12 @@ func addBatchTask(t *testing.T, app *App, projectID, name, command string, retri
 
 // selectAll 把项目的全部任务标记为批量选中。
 func selectAll(app *App, projectID string) {
-	s := app.taskStateOf(projectID)
-	s.batchMode = true
-	s.batchSel = map[string]bool{}
+	s := app.taskCtl.StateOf(projectID)
+	s.BatchMode = true
+	s.BatchSel = map[string]bool{}
 	p, _ := app.store.ByID(projectID)
 	for _, task := range p.Tasks {
-		s.batchSel[task.ID] = true
+		s.BatchSel[task.ID] = true
 	}
 }
 
@@ -50,7 +51,7 @@ func TestBatchRunsInListOrder(t *testing.T) {
 	addBatchTask(t, app, pid, "发布", "make release", 0)
 	selectAll(app, pid)
 
-	app.startBatch(pid)
+	app.taskCtl.StartBatch(pid)
 	want := []string{"make build", "make test", "make release"}
 	if len(runner.commands) != len(want) {
 		t.Fatalf("应运行 %d 个任务，实际 %d", len(want), len(runner.commands))
@@ -60,8 +61,8 @@ func TestBatchRunsInListOrder(t *testing.T) {
 			t.Errorf("第 %d 个任务命令应为 %q，实际 %q", i+1, want[i], runner.commands[i])
 		}
 	}
-	if s := app.taskStateOf(pid); s.batchRunning || len(s.batchQueue) != 0 {
-		t.Errorf("批量应已结束：running=%v queue=%v", s.batchRunning, s.batchQueue)
+	if s := app.taskCtl.StateOf(pid); s.BatchRunning || len(s.BatchQueue) != 0 {
+		t.Errorf("批量应已结束：running=%v queue=%v", s.BatchRunning, s.BatchQueue)
 	}
 }
 
@@ -73,7 +74,7 @@ func TestBatchSkipsUnrunnable(t *testing.T) {
 	addBatchTask(t, app, pid, "正常", "make test", 0)
 	selectAll(app, pid)
 
-	app.startBatch(pid)
+	app.taskCtl.StartBatch(pid)
 	if runner.started != 1 || runner.commands[0] != "make test" {
 		t.Errorf("应只运行正常任务，实际启动 %d 次：%v", runner.started, runner.commands)
 	}
@@ -87,7 +88,7 @@ func TestBatchContinuesAfterFailure(t *testing.T) {
 	addBatchTask(t, app, pid, "后续", "make next", 0)
 	selectAll(app, pid)
 
-	app.startBatch(pid)
+	app.taskCtl.StartBatch(pid)
 	if runner.started != 2 {
 		t.Errorf("失败后应继续下一个，实际启动 %d 次", runner.started)
 	}
@@ -101,14 +102,14 @@ func TestBatchWaitsForRetryThenAdvances(t *testing.T) {
 	addBatchTask(t, app, pid, "后续", "make next", 0)
 	selectAll(app, pid)
 
-	app.startBatch(pid)
+	app.taskCtl.StartBatch(pid)
 	if runner.started != 3 {
 		t.Fatalf("首个任务应尝试 2 次再加后续 1 次，共 3 次，实际 %d", runner.started)
 	}
 	if runner.commands[1] != "make retry" || runner.commands[2] != "make next" {
 		t.Errorf("运行顺序异常：%v", runner.commands)
 	}
-	if s := app.taskStateOf(pid); s.batchRunning {
+	if s := app.taskCtl.StateOf(pid); s.BatchRunning {
 		t.Errorf("批量应已结束")
 	}
 }
@@ -121,29 +122,29 @@ func TestStopBatch(t *testing.T) {
 	addBatchTask(t, app, pid, "后续", "make next", 0)
 	selectAll(app, pid)
 
-	app.startBatch(pid)
-	s := app.taskStateOf(pid)
-	if !s.batchRunning {
+	app.taskCtl.StartBatch(pid)
+	s := app.taskCtl.StateOf(pid)
+	if !s.BatchRunning {
 		t.Fatalf("应处于批量运行状态")
 	}
-	app.stopBatch(pid)
+	app.taskCtl.StopBatch(pid)
 	if runner.stops != 1 {
 		t.Errorf("应请求停止当前任务 1 次，实际 %d", runner.stops)
 	}
-	if s.batchRunning || len(s.batchQueue) != 0 {
-		t.Errorf("停止后应清空批量：running=%v queue=%v", s.batchRunning, s.batchQueue)
+	if s.BatchRunning || len(s.BatchQueue) != 0 {
+		t.Errorf("停止后应清空批量：running=%v queue=%v", s.BatchRunning, s.BatchQueue)
 	}
 }
 
 // TestBatchSelectionHelpers 验证勾选切换与计数。
 func TestBatchSelectionHelpers(t *testing.T) {
-	s := &tasksState{}
-	s.toggleBatchSel("a")
-	if !s.batchSel["a"] || s.batchSelectedCount() != 1 {
-		t.Errorf("勾选后应为选中：sel=%v count=%d", s.batchSel, s.batchSelectedCount())
+	s := &taskpkg.State{}
+	s.ToggleBatchSel("a")
+	if !s.BatchSel["a"] || s.BatchSelectedCount() != 1 {
+		t.Errorf("勾选后应为选中：sel=%v count=%d", s.BatchSel, s.BatchSelectedCount())
 	}
-	s.toggleBatchSel("a")
-	if s.batchSel["a"] || s.batchSelectedCount() != 0 {
-		t.Errorf("再次点击应取消：sel=%v count=%d", s.batchSel, s.batchSelectedCount())
+	s.ToggleBatchSel("a")
+	if s.BatchSel["a"] || s.BatchSelectedCount() != 0 {
+		t.Errorf("再次点击应取消：sel=%v count=%d", s.BatchSel, s.BatchSelectedCount())
 	}
 }

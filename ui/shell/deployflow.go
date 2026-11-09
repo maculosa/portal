@@ -12,6 +12,7 @@ import (
 	"github.com/egoist/mygo"
 
 	"portal/internal/platform"
+	"portal/ui/shell/exec"
 )
 
 // askDeploy 弹出「删除远端多余文件」的二次确认，确认后开始部署。
@@ -58,8 +59,8 @@ func (a *App) beginDeploy(plan *deployPlan) { a.beginDeployAt(plan, deployBuild)
 func (a *App) beginDeployAt(plan *deployPlan, step deployStep) {
 	s := a.remoteStateOf(plan.projectID)
 	run := s.deployRunFor(plan.serverID)
-	run.out.reset()
-	run.status, run.code, run.runErr = statusRunning, 0, ""
+	run.out.Reset()
+	run.status, run.code, run.runErr = exec.StatusRunning, 0, ""
 	run.started, run.ended = time.Now(), time.Time{}
 	run.list.FollowEnd = true // 新一次部署从末尾开始跟随输出
 	run.showHidden = false    // 新一次部署的折叠状态重新开始
@@ -82,7 +83,7 @@ func (a *App) advanceDeploy(plan *deployPlan, run *deployRun, step deployStep) {
 		case step == deployPrune && plan.keep <= 0:
 			step = deployDone // 未配置保留数，不清理旧版本
 		case step == deployDone:
-			run.step, run.status, run.code, run.ended = deployDone, statusExited, 0, time.Now()
+			run.step, run.status, run.code, run.ended = deployDone, exec.StatusExited, 0, time.Now()
 			// 先提示本台结果，再写历史：写历史会推进批量部署的下一台，
 			// 批次结束的汇总提示才能落在最后。
 			a.notifySuccess("部署完成：" + plan.serverName)
@@ -139,7 +140,7 @@ func (a *App) startRollback(projectID, serverID string) {
 		a.notifyError(err.Error())
 		return
 	}
-	if run := a.remoteStateOf(projectID).deploys[serverID]; run != nil && run.status == statusRunning {
+	if run := a.remoteStateOf(projectID).deploys[serverID]; run != nil && run.status == exec.StatusRunning {
 		return // 部署或回滚进行中
 	}
 	plan.releaseID, plan.releaseDir = "", "" // 回滚不产生新版本

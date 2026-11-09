@@ -8,7 +8,9 @@ import (
 	"portal/internal/platform"
 	"portal/internal/storage"
 	"portal/ui/shell/doc"
+	"portal/ui/shell/exec"
 	"portal/ui/shell/git"
+	taskpkg "portal/ui/shell/tasks"
 )
 
 // appShortcuts 注册全局快捷键：命令面板、聚焦当前列表过滤框、打开设置窗口、打开账号管理
@@ -79,7 +81,7 @@ func (a *App) projectShortcuts(c *ui.Context, p *storage.Project, tab string) {
 
 // taskShortcuts 注册任务页快捷键（新建 / 编辑 / 运行 / 停止 / 清空，键位见 keymap.go）；
 // Esc 取消编辑。编辑态忽略除取消外的动作。
-func (a *App) taskShortcuts(c *ui.Context, p *storage.Project, s *tasksState) {
+func (a *App) taskShortcuts(c *ui.Context, p *storage.Project, s *taskpkg.State) {
 	newTask := a.shortcut(c, actTaskNew)
 	editTask := a.shortcut(c, actTaskEdit)
 	runKey := a.shortcut(c, actTaskRun)
@@ -89,23 +91,23 @@ func (a *App) taskShortcuts(c *ui.Context, p *storage.Project, s *tasksState) {
 		return
 	}
 
-	task, hasTask := taskByID(p, s.selected)
+	task, hasTask := taskpkg.ByID(p, s.Selected)
 	switch {
-	case s.edit != nil && cancel:
-		a.cancelTaskEdit(p.ID)
-	case s.edit != nil: // 编辑态忽略其余动作
+	case s.Edit != nil && cancel:
+		a.taskCtl.CancelEdit(p.ID)
+	case s.Edit != nil: // 编辑态忽略其余动作
 	case newTask:
-		a.beginCreateTask(p.ID)
+		a.taskCtl.BeginCreate(p.ID)
 	case editTask && hasTask:
-		a.beginEditTask(p.ID, task.ID)
+		a.taskCtl.BeginEdit(p.ID, task.ID)
 	case runKey && hasTask:
-		if run := s.runs[task.ID]; run != nil && run.status == statusRunning {
-			a.stopTask(p.ID, task.ID)
+		if run := s.Runs[task.ID]; run != nil && run.Status == exec.StatusRunning {
+			a.taskCtl.Stop(p.ID, task.ID)
 		} else if strings.TrimSpace(task.Command) != "" {
-			a.startTask(p.ID, task.ID)
+			a.taskCtl.Start(p.ID, task.ID)
 		}
 	case clearKey && hasTask:
-		a.clearTaskOutput(p.ID, task.ID)
+		a.taskCtl.ClearOutput(p.ID, task.ID)
 	}
 }
 
@@ -153,13 +155,13 @@ func (a *App) serverTabShortcuts(c *ui.Context, p *storage.Project, s *remoteSta
 	serverID := ref.ServerID
 	switch {
 	case runKey:
-		if run := s.runs[serverID]; run != nil && run.status == statusRunning {
+		if run := s.runs[serverID]; run != nil && run.Status == exec.StatusRunning {
 			a.stopRemote(p.ID, serverID)
 		} else if strings.TrimSpace(s.cmd) != "" {
 			a.runRemote(p.ID, serverID)
 		}
 	case deployKey:
-		if run := s.deploys[serverID]; run != nil && run.status == statusRunning {
+		if run := s.deploys[serverID]; run != nil && run.status == exec.StatusRunning {
 			a.stopDeploy(p.ID, serverID)
 		} else {
 			a.startDeploy(p.ID, serverID)

@@ -8,8 +8,10 @@ package shell
 import (
 	"bytes"
 	"fmt"
-	"os/exec"
+	osexec "os/exec"
 	"strings"
+
+	"portal/ui/shell/exec"
 )
 
 // notifyFunc 发送一条系统通知。
@@ -27,7 +29,7 @@ type notifyFunc func(title, body string) error
 func systemNotify(title, body string) error {
 	const script = "on run argv\ndisplay notification (item 1 of argv) with title (item 2 of argv)\nend run"
 	var stderr bytes.Buffer
-	cmd := exec.Command("/usr/bin/osascript", "-e", script, body, title)
+	cmd := osexec.Command("/usr/bin/osascript", "-e", script, body, title)
 	cmd.Stderr = &stderr
 	if err := cmd.Run(); err != nil {
 		msg := strings.TrimSpace(stderr.String())
@@ -56,20 +58,20 @@ func (a *App) setTaskNotify(on bool) {
 // 参数：
 //   - meta：本次运行的归属信息，taskID 为空表示不通知；
 //   - run：刚结束的运行状态，提供退出码与耗时。
-func (a *App) notifyTaskRun(meta runRecordMeta, run *execRun) {
-	if meta.taskID == "" || a.store.Settings().TaskNotifyOff || a.notifySystem == nil {
+func (a *App) notifyTaskRun(meta exec.RecordMeta, run *exec.Run) {
+	if meta.TaskID == "" || a.store.Settings().TaskNotifyOff || a.notifySystem == nil {
 		return
 	}
-	if a.viewingTask(meta.projectID, meta.taskID) {
+	if a.viewingTask(meta.ProjectID, meta.TaskID) {
 		return
 	}
-	title := "任务完成：" + meta.taskName
-	switch run.status {
-	case statusStopped:
-		title = "任务已停止：" + meta.taskName
-	case statusExited:
-		if run.code != 0 {
-			title = "任务失败：" + meta.taskName
+	title := "任务完成：" + meta.TaskName
+	switch run.Status {
+	case exec.StatusStopped:
+		title = "任务已停止：" + meta.TaskName
+	case exec.StatusExited:
+		if run.Code != 0 {
+			title = "任务失败：" + meta.TaskName
 		}
 	}
 	_ = a.notifySystem(title, statusText(run))
@@ -90,6 +92,6 @@ func (a *App) viewingTask(projectID, taskID string) bool {
 	if a.router.Path() != projectRoute(projectID, "tasks") {
 		return false
 	}
-	s := a.taskStates[projectID]
-	return s != nil && s.selected == taskID
+	s := a.taskCtl.StateOf(projectID)
+	return s.Selected == taskID
 }

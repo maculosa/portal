@@ -16,6 +16,7 @@ import (
 
 	"portal/internal/storage"
 	"portal/internal/ui/widget"
+	"portal/ui/shell/exec"
 )
 
 // deployBatch 是一次批量部署的批次状态（一个项目同一时刻只允许一个批次）。
@@ -125,7 +126,7 @@ func (a *App) batchRunning(projectID string) bool {
 // deployBusy 报告项目里是否有单台部署正在运行。
 func deployBusy(s *remoteState) bool {
 	for _, run := range s.deploys {
-		if run != nil && run.status == statusRunning {
+		if run != nil && run.status == exec.StatusRunning {
 			return true
 		}
 	}
@@ -298,18 +299,18 @@ func (a *App) afterBatchRun(plan *deployPlan, run *deployRun) {
 		return // 不是当前批次里的这一台（如批次外的重试）
 	}
 	switch run.status {
-	case statusExited:
+	case exec.StatusExited:
 		b.succeeded++
-	case statusFailed:
+	case exec.StatusFailed:
 		b.failed++
 	}
 	b.current, b.currentName = "", ""
 	switch {
-	case run.status == statusStopped:
+	case run.status == exec.StatusStopped:
 		b.stopped, b.stopping = true, true // 停止当前这台等同结束批次
-	case run.status == statusFailed && b.stopOnFail:
+	case run.status == exec.StatusFailed && b.stopOnFail:
 		b.stopping = true // 失败即停
-	case run.status == statusFailed:
+	case run.status == exec.StatusFailed:
 		a.notifyWarn("部署失败：" + plan.serverName + "（继续下一台）")
 	}
 	if b.stopping {

@@ -14,26 +14,27 @@ import (
 	"portal/internal/platform"
 	"portal/internal/ui/design"
 	"portal/internal/ui/widget"
+	"portal/ui/shell/exec"
 )
 
 // statusMarker 返回状态标记与颜色：○ 未运行、● 运行中、✓ 成功退出、
 // ✗ 非零退出、■ 已停止、! 启动失败。
-func statusMarker(t *ui.Theme, run *execRun) (string, ui.Color) {
+func statusMarker(t *ui.Theme, run *exec.Run) (string, ui.Color) {
 	if run == nil {
 		return "○", t.TextMuted
 	}
 	switch {
-	case run.retryNote != "":
+	case run.RetryNote != "":
 		return "↻", t.Warning
-	case run.status == statusRunning:
+	case run.Status == exec.StatusRunning:
 		return "●", t.Accent
-	case run.status == statusExited && run.code == 0:
+	case run.Status == exec.StatusExited && run.Code == 0:
 		return "✓", t.Success
-	case run.status == statusExited:
+	case run.Status == exec.StatusExited:
 		return "✗", t.Danger
-	case run.status == statusStopped:
+	case run.Status == exec.StatusStopped:
 		return "■", t.Warning
-	case run.status == statusFailed:
+	case run.Status == exec.StatusFailed:
 		return "!", t.Danger
 	default:
 		return "○", t.TextMuted
@@ -41,28 +42,28 @@ func statusMarker(t *ui.Theme, run *execRun) (string, ui.Color) {
 }
 
 // statusColor 返回状态文案的颜色，与状态标记一致。
-func statusColor(t *ui.Theme, run *execRun) ui.Color {
+func statusColor(t *ui.Theme, run *exec.Run) ui.Color {
 	_, color := statusMarker(t, run)
 	return color
 }
 
 // statusText 返回状态说明：运行中与已结束都带耗时，启动失败带原因。
-func statusText(run *execRun) string {
+func statusText(run *exec.Run) string {
 	if run == nil {
 		return "未运行"
 	}
-	if run.retryNote != "" {
-		return run.retryNote
+	if run.RetryNote != "" {
+		return run.RetryNote
 	}
-	switch run.status {
-	case statusRunning:
-		return "运行中 " + elapsedText(run.elapsed())
-	case statusExited:
-		return fmt.Sprintf("退出 %d · %s", run.code, elapsedText(run.elapsed()))
-	case statusStopped:
-		return "已停止 · " + elapsedText(run.elapsed())
-	case statusFailed:
-		return "启动失败：" + run.runErr
+	switch run.Status {
+	case exec.StatusRunning:
+		return "运行中 " + elapsedText(run.Elapsed())
+	case exec.StatusExited:
+		return fmt.Sprintf("退出 %d · %s", run.Code, elapsedText(run.Elapsed()))
+	case exec.StatusStopped:
+		return "已停止 · " + elapsedText(run.Elapsed())
+	case exec.StatusFailed:
+		return "启动失败：" + run.RunErr
 	default:
 		return "未运行"
 	}
@@ -70,25 +71,25 @@ func statusText(run *execRun) string {
 
 // listStatusText 返回列表行使用的状态说明：空闲（未运行）时为空，让列表保持安静；
 // 运行中与已结束的任务沿用完整文案（含耗时与退出码）。
-func listStatusText(run *execRun) string {
-	if run == nil || run.status == statusIdle {
+func listStatusText(run *exec.Run) string {
+	if run == nil || run.Status == exec.StatusIdle {
 		return ""
 	}
 	return statusText(run)
 }
 
 // outputHint 返回输出面板的空态提示。
-func outputHint(run *execRun) string {
+func outputHint(run *exec.Run) string {
 	switch {
 	case run == nil:
 		return "还没有运行过，点「运行」开始"
-	case run.status == statusRunning:
+	case run.Status == exec.StatusRunning:
 		return "等待输出…"
-	case run.status == statusFailed:
-		return "启动失败：" + run.runErr
-	case run.status == statusExited:
+	case run.Status == exec.StatusFailed:
+		return "启动失败：" + run.RunErr
+	case run.Status == exec.StatusExited:
 		return "运行结束，没有输出"
-	case run.status == statusStopped:
+	case run.Status == exec.StatusStopped:
 		return "已停止，没有输出"
 	default:
 		return "还没有运行过，点「运行」开始"
@@ -97,22 +98,22 @@ func outputHint(run *execRun) string {
 
 // outputPanel 构建输出面板：等宽显示、自动跟随末尾；没有输出时给出提示。
 // label 是输出列表的无障碍标签（如「任务输出」「命令输出」）。
-func outputPanel(c *ui.Context, run *execRun, label string) {
+func outputPanel(c *ui.Context, run *exec.Run, label string) {
 	if run == nil {
 		outputHintPanel(c, outputHint(run))
 		return
 	}
 	// 每帧取一份切片头副本（缓冲已克隆），行数与会话追加互不干扰。
 	// 用户点过「展开」后，把被折叠的更早输出一起取回。
-	lines := run.out.linesSnapshot()
-	if run.showHidden {
-		lines = run.out.fullSnapshot()
+	lines := run.Out.LinesSnapshot()
+	if run.ShowHidden {
+		lines = run.Out.FullSnapshot()
 	}
 	if len(lines) == 0 {
 		outputHintPanel(c, outputHint(run))
 		return
 	}
-	outputTextPanel(c, &run.out, &run.list, &run.showHidden, lines, label)
+	outputTextPanel(c, &run.Out, &run.List, &run.ShowHidden, lines, label)
 }
 
 // outputHintPanel 渲染输出面板的空态提示。
@@ -134,12 +135,12 @@ func outputHintPanel(c *ui.Context, hint string) {
 //   - showHidden：本次运行的折叠状态，点击提示后置为 true；
 //   - lines：本帧要渲染的行；
 //   - label：列表的无障碍标签。
-func outputTextPanel(c *ui.Context, out *outputBuffer, list *ui.ListState, showHidden *bool,
+func outputTextPanel(c *ui.Context, out *exec.Buffer, list *ui.ListState, showHidden *bool,
 	lines []string, label string) {
 	t := c.Theme()
 	widget.Card(ui.Column(c).Grow(1).Padding(8), t).Children(func() {
 		if !*showHidden {
-			if hidden := out.hiddenCount(); hidden > 0 {
+			if hidden := out.HiddenCount(); hidden > 0 {
 				// 这条提示是自绘的可点行，用 ButtonBase 而不是 Row：它能 Tab 到、
 				// 回车 / 空格也能展开，焦点环由框架按统一样式绘制。
 				hint := ui.ButtonBase(c).Label(fmt.Sprintf("展开更早的 %d 行输出", hidden)).

@@ -148,7 +148,7 @@ func TestTaskHistoryClearedWithTask(t *testing.T) {
 		t.Fatalf("运行后应有 1 条历史，得到 %d", got)
 	}
 
-	app.deleteTask(pid, taskID)
+	app.taskCtl.Delete(pid, taskID)
 	if got := len(app.store.TaskRuns(pid, taskID)); got != 0 {
 		t.Errorf("删除任务后历史应清空，得到 %d 条", got)
 	}

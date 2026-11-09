@@ -7,6 +7,7 @@ import (
 	"github.com/egoist/mygo/ui"
 
 	"portal/internal/platform"
+	"portal/ui/shell/exec"
 )
 
 // TestTabShortcuts 验证 ⌘1–⌘6 切换页签，当前页签再按为空操作。
@@ -117,34 +118,34 @@ func TestTaskShortcuts(t *testing.T) {
 
 	// ⌘E 进编辑、Esc 取消
 	tt.Key(ui.Cmd, ui.KeyE)
-	if s := app.taskStateOf(pid); s.edit == nil {
+	if s := app.taskCtl.StateOf(pid); s.Edit == nil {
 		t.Fatalf("⌘E 应进入编辑态：%+v", s)
 	}
 	tt.Key(0, ui.KeyEscape)
-	if app.taskStateOf(pid).edit != nil {
+	if app.taskCtl.StateOf(pid).Edit != nil {
 		t.Fatal("Esc 应取消编辑")
 	}
 
 	// ⌘R 运行选中任务
 	tt.Key(ui.Cmd, ui.KeyR)
-	run := app.taskStateOf(pid).runFor(taskID)
-	if run == nil || run.status != statusExited {
+	run := app.taskCtl.StateOf(pid).RunFor(taskID)
+	if run == nil || run.Status != exec.StatusExited {
 		t.Fatalf("⌘R 应运行任务：%+v", run)
 	}
 
 	// ⌘⇧K 清空输出（⌘K 留给命令面板）
 	tt.Key(ui.Cmd|ui.Shift, ui.KeyK)
-	if got := strings.Join(run.out.linesSnapshot(), "\n"); got != "" {
+	if got := strings.Join(run.Out.LinesSnapshot(), "\n"); got != "" {
 		t.Errorf("⌘⇧K 应清空输出，得到 %q", got)
 	}
 
 	// ⌘N 进新建；编辑态 ⌘R 被忽略
 	tt.Key(ui.Cmd, ui.KeyN)
-	if s := app.taskStateOf(pid); s.edit == nil || s.edit.ID == taskID {
-		t.Fatalf("⌘N 应进入新建态：%+v", s.edit)
+	if s := app.taskCtl.StateOf(pid); s.Edit == nil || s.Edit.ID == taskID {
+		t.Fatalf("⌘N 应进入新建态：%+v", s.Edit)
 	}
 	tt.Key(ui.Cmd, ui.KeyR)
-	if app.taskStateOf(pid).edit == nil {
+	if app.taskCtl.StateOf(pid).Edit == nil {
 		t.Error("编辑态 ⌘R 应被忽略")
 	}
 }
@@ -227,7 +228,7 @@ func TestServerTabShortcuts(t *testing.T) {
 
 	// ⌘D：一键部署
 	tt.Key(ui.Cmd, ui.KeyD)
-	if run := deployRunOf(app, pid, sid); run == nil || run.status != statusExited {
+	if run := deployRunOf(app, pid, sid); run == nil || run.status != exec.StatusExited {
 		t.Fatalf("⌘D 应触发部署：%+v", run)
 	}
 }

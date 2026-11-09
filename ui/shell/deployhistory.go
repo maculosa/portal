@@ -15,6 +15,7 @@ import (
 
 	"portal/internal/storage"
 	"portal/internal/ui/widget"
+	"portal/ui/shell/exec"
 )
 
 // deployHistoryBlock 构建部署历史：正在查看某条记录时显示它的输出，否则显示记录列表。
@@ -158,7 +159,7 @@ func (a *App) retryDeploy(projectID, serverID, recordID string) {
 		a.notifyError("部署记录不存在")
 		return
 	}
-	if run := a.remoteStateOf(projectID).deploys[serverID]; run != nil && run.status == statusRunning {
+	if run := a.remoteStateOf(projectID).deploys[serverID]; run != nil && run.status == exec.StatusRunning {
 		return // 已在部署
 	}
 	target := remoteTargetOf(srv, strings.TrimSpace(rec.Config.Dir))
@@ -237,7 +238,7 @@ func deployOutcomeText(rec storage.DeployRecord) string {
 			text = "失败"
 		}
 	}
-	return text + " · " + elapsedText(elapsedOf(rec.StartedAt, rec.EndedAt))
+	return text + " · " + elapsedText(exec.ElapsedOf(rec.StartedAt, rec.EndedAt))
 }
 
 // deployStagesText 返回一条记录的第二行说明：各阶段耗时；没有阶段记录时给出远端目录。

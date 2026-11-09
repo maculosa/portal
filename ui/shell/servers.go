@@ -17,6 +17,7 @@ import (
 
 	"portal/internal/platform"
 	"portal/internal/storage"
+	"portal/ui/shell/exec"
 )
 
 // 服务器页的参数与上限。
@@ -49,7 +50,7 @@ type remoteState struct {
 	cmd           string                // 命令输入
 	history       map[string][]string   // 服务器 ID → 最近执行的命令（各 10 条，只在内存里）
 	historySel    string                // 历史下拉当前选中的命令（选中即填入命令输入）
-	runs          map[string]*execRun   // 服务器 ID → 运行状态（含输出缓冲）
+	runs          map[string]*exec.Run  // 服务器 ID → 运行状态（含输出缓冲）
 	deploys       map[string]*deployRun // 服务器 ID → 部署状态（Phase 5b）
 	adding        bool                  // 是否展开「＋ 引用服务器」的候选清单
 	showDeploy    bool                  // 是否展开部署参数区
@@ -71,11 +72,11 @@ type remoteState struct {
 }
 
 // runFor 返回某台服务器的运行状态，必要时创建。
-func (s *remoteState) runFor(serverID string) *execRun {
+func (s *remoteState) runFor(serverID string) *exec.Run {
 	if r := s.runs[serverID]; r != nil {
 		return r
 	}
-	r := &execRun{}
+	r := &exec.Run{}
 	s.runs[serverID] = r
 	return r
 }
@@ -84,7 +85,7 @@ func (s *remoteState) runFor(serverID string) *execRun {
 func (s *remoteState) runningCount() int {
 	n := 0
 	for _, r := range s.runs {
-		if r.status == statusRunning {
+		if r.Status == exec.StatusRunning {
 			n++
 		}
 	}
@@ -98,7 +99,7 @@ func (a *App) remoteStateOf(id string) *remoteState {
 	}
 	s := &remoteState{
 		history: map[string][]string{},
-		runs:    map[string]*execRun{},
+		runs:    map[string]*exec.Run{},
 		deploys: map[string]*deployRun{},
 
 		deployHistRow: -1, // 历史列表初始不选中，点哪条看哪条
@@ -141,7 +142,7 @@ func (a *App) runRemote(projectID, serverID string) {
 	if command == "" {
 		return // 空命令：按钮禁用，回车也走这里
 	}
-	if run := s.runs[serverID]; run != nil && run.status == statusRunning {
+	if run := s.runs[serverID]; run != nil && run.Status == exec.StatusRunning {
 		return // 同一台服务器已在运行
 	}
 	target, ok := a.remoteTargetFor(projectID, serverID)
@@ -226,7 +227,7 @@ func (a *App) startRemoteRun(projectID, serverID, command string) {
 	}
 	s := a.remoteStateOf(projectID)
 	run := s.runFor(serverID)
-	err := a.startExecRun(run, command, runRecordMeta{}, execFinish{notify: true},
+	err := a.startExecRun(run, command, exec.RecordMeta{}, exec.Finish{Notify: true},
 		func(onLine func(string), onExit func(int, bool)) (platform.Session, error) {
 			return a.remote.Start(target, command, onLine, func(code int, stopped bool) {
 				// ssh 自己失败（无密钥、主机不可达等）时退出码是 255，给出可读提示。
@@ -245,7 +246,7 @@ func (a *App) startRemoteRun(projectID, serverID, command string) {
 }
 
 // remoteStatusMarker 返回远端执行的状态标记：ssh 连接失败（退出码 255）用 !。
-func remoteStatusMarker(t *ui.Theme, run *execRun) (string, ui.Color) {
+func remoteStatusMarker(t *ui.Theme, run *exec.Run) (string, ui.Color) {
 	if isConnectFailure(run) {
 		return "!", t.Danger
 	}
@@ -253,30 +254,30 @@ func remoteStatusMarker(t *ui.Theme, run *execRun) (string, ui.Color) {
 }
 
 // remoteStatusText 返回远端执行的状态说明：连接失败单独标注，其余同共用文案。
-func remoteStatusText(run *execRun) string {
+func remoteStatusText(run *exec.Run) string {
 	if isConnectFailure(run) {
-		return "连接失败 · " + elapsedText(run.elapsed())
+		return "连接失败 · " + elapsedText(run.Elapsed())
 	}
 	return statusText(run)
 }
 
 // isConnectFailure 报告一次运行是否为 ssh 自身的连接失败。
-func isConnectFailure(run *execRun) bool {
-	return run != nil && run.status == statusExited && run.code == 255
+func isConnectFailure(run *exec.Run) bool {
+	return run != nil && run.Status == exec.StatusExited && run.Code == 255
 }
 
 // stopRemote 断开某台服务器上的执行；未在运行时是空操作。
 func (a *App) stopRemote(projectID, serverID string) {
 	s := a.remoteStateOf(projectID)
-	if run := s.runs[serverID]; run != nil && run.session != nil {
-		run.session.Stop()
+	if run := s.runs[serverID]; run != nil && run.Session != nil {
+		run.Session.Stop()
 		a.notifyWarn("已断开连接，远端进程可能仍在运行")
 	}
 }
 
 // clearRemoteOutput 清空某台服务器的输出缓冲。
 func (a *App) clearRemoteOutput(projectID, serverID string) {
-	a.remoteStateOf(projectID).runFor(serverID).out.reset()
+	a.remoteStateOf(projectID).runFor(serverID).Out.Reset()
 }
 
 // copyRemoteOutput 把某台服务器的整段输出复制到剪贴板；没有输出时提示。
@@ -284,7 +285,7 @@ func (a *App) copyRemoteOutput(c *ui.Context, projectID, serverID string) {
 	run := a.remoteStateOf(projectID).runs[serverID]
 	text := ""
 	if run != nil {
-		text = run.out.text()
+		text = run.Out.Text()
 	}
 	if text == "" {
 		a.notify("没有可复制的输出")

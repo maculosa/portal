@@ -296,7 +296,7 @@ func TestCommandPaletteEmptyOffersCreate(t *testing.T) {
 		t.Fatalf("空结果应给创建入口：%q", tt.Texts())
 	}
 	tt.Key(0, ui.KeyEnter)
-	edit := app.taskStateOf(pid).edit
+	edit := app.taskCtl.StateOf(pid).Edit
 	if edit == nil || edit.Name != "没有这个项目" {
 		t.Fatalf("回车应把输入内容做成新任务：%+v", edit)
 	}
@@ -428,7 +428,7 @@ func TestCommandPaletteSearchesTaskBody(t *testing.T) {
 		t.Fatalf("聚焦命令：%v", err)
 	}
 	tt.Type("npm run dev")
-	app.taskStateOf(pid).envDraft = "PORT=3900"
+	app.taskCtl.StateOf(pid).EnvDraft = "PORT=3900"
 	if err := tt.Click("保存"); err != nil {
 		t.Fatalf("点击保存：%v", err)
 	}

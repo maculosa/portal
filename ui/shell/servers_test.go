@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"portal/internal/storage"
+	"portal/ui/shell/exec"
 )
 
 // remoteTestApp 构造带假远端执行器的应用、一个项目与一台已引用的服务器。
@@ -45,11 +46,11 @@ func TestRunRemoteOutputAndStatus(t *testing.T) {
 	}
 
 	run := st.runs[sid]
-	if want := []string{"$ git pull", "Already up to date."}; !slices.Equal(run.out.linesSnapshot(), want) {
-		t.Errorf("输出为 %q，期望 %q", run.out.linesSnapshot(), want)
+	if want := []string{"$ git pull", "Already up to date."}; !slices.Equal(run.Out.LinesSnapshot(), want) {
+		t.Errorf("输出为 %q，期望 %q", run.Out.LinesSnapshot(), want)
 	}
-	if run.status != statusExited || run.code != 0 {
-		t.Errorf("状态为 %v/%d，期望已退出且退出码 0", run.status, run.code)
+	if run.Status != exec.StatusExited || run.Code != 0 {
+		t.Errorf("状态为 %v/%d，期望已退出且退出码 0", run.Status, run.Code)
 	}
 	if st.selected != sid {
 		t.Errorf("运行后应选中该服务器，得到 %q", st.selected)
@@ -82,7 +83,7 @@ func TestStopRemote(t *testing.T) {
 	st := app.remoteStateOf(pid)
 	st.cmd = "sleep 30"
 	app.runRemote(pid, sid)
-	if got := st.runs[sid].status; got != statusRunning {
+	if got := st.runs[sid].Status; got != exec.StatusRunning {
 		t.Fatalf("运行中状态应为 running，得到 %v", got)
 	}
 
@@ -95,7 +96,7 @@ func TestStopRemote(t *testing.T) {
 	}
 
 	remote.finish(-1, true) // 假远端报告被停止
-	if got := st.runs[sid].status; got != statusStopped {
+	if got := st.runs[sid].Status; got != exec.StatusStopped {
 		t.Errorf("状态应为已停止，得到 %v", got)
 	}
 }

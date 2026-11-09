@@ -9,6 +9,7 @@ import (
 	"github.com/egoist/mygo/ui"
 
 	"portal/internal/storage"
+	"portal/ui/shell/exec"
 )
 
 // serverTabView 打开项目的「服务器」页签并返回无窗口测试器。
@@ -304,7 +305,7 @@ func TestServerTabDeployRunsFromUI(t *testing.T) {
 	}
 
 	run := deployRunOf(app, pid, sid)
-	if run == nil || run.status != statusExited || run.step != deployDone {
+	if run == nil || run.status != exec.StatusExited || run.step != deployDone {
 		t.Fatalf("部署应完成：%+v", run)
 	}
 	if runner.started != 1 || len(sync.targets) != 1 || len(remote.cmds) != 3 {

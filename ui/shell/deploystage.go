@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"portal/internal/platform"
+	"portal/ui/shell/exec"
 )
 
 // runDeployBuild 执行本地构建阶段（在项目根）。
@@ -72,14 +73,14 @@ func (a *App) runDeployHealth(plan *deployPlan, run *deployRun) {
 		func(code int, stopped bool) {
 			switch {
 			case stopped:
-				run.status, run.ended = statusStopped, time.Now()
+				run.status, run.ended = exec.StatusStopped, time.Now()
 				a.recordDeploy(plan, run)
 			case code == 0:
 				a.advanceDeploy(plan, run, deployPrune)
 			case plan.autoRoll && plan.releaseID != "":
 				a.rollbackAfterHealth(plan, run, code)
 			default:
-				run.status, run.code, run.ended = statusFailed, code, time.Now()
+				run.status, run.code, run.ended = exec.StatusFailed, code, time.Now()
 				a.recordDeploy(plan, run)
 				a.notifyError("部署失败：健康检查（退出码 " + strconv.Itoa(code) + "）")
 			}
@@ -102,7 +103,7 @@ func (a *App) rollbackAfterHealth(plan *deployPlan, run *deployRun, code int) {
 				reason = fmt.Sprintf("健康检查失败（退出码 %d），自动回滚也失败（退出码 %d）", code, rollbackCode)
 			}
 			run.step = deployHealth // 失败阶段记为健康检查，回滚只作为补救措施
-			run.status, run.code, run.ended = statusFailed, code, time.Now()
+			run.status, run.code, run.ended = exec.StatusFailed, code, time.Now()
 			run.runErr = reason
 			a.recordDeploy(plan, run)
 			a.notifyError("部署失败：" + reason)
@@ -119,11 +120,11 @@ func (a *App) runDeployPrune(plan *deployPlan, run *deployRun) {
 		func(code int, stopped bool) {
 			switch {
 			case stopped:
-				run.status, run.ended = statusStopped, time.Now()
+				run.status, run.ended = exec.StatusStopped, time.Now()
 				a.recordDeploy(plan, run)
 			case code != 0:
 				// 部署本身已经成功，清理失败只是磁盘占用问题，不改变结果。
-				run.out.append(fmt.Sprintf("警告：清理旧版本失败（退出码 %d），线上版本不受影响", code))
+				run.out.Append(fmt.Sprintf("警告：清理旧版本失败（退出码 %d），线上版本不受影响", code))
 				a.advanceDeploy(plan, run, deployDone)
 			default:
 				a.advanceDeploy(plan, run, deployDone)
@@ -181,10 +182,10 @@ func (a *App) deployStage(plan *deployPlan, run *deployRun, step deployStep, com
 	a.runDeployStage(plan, run, step, command, start, func(code int, stopped bool) {
 		switch {
 		case stopped:
-			run.status, run.ended = statusStopped, time.Now()
+			run.status, run.ended = exec.StatusStopped, time.Now()
 			a.recordDeploy(plan, run)
 		case code != 0:
-			run.status, run.code, run.ended = statusFailed, code, time.Now()
+			run.status, run.code, run.ended = exec.StatusFailed, code, time.Now()
 			a.recordDeploy(plan, run)
 			a.notifyError("部署失败：" + deployStepName(step) + "（退出码 " + strconv.Itoa(code) + "）")
 		default:
@@ -199,14 +200,14 @@ func (a *App) runDeployStage(plan *deployPlan, run *deployRun, step deployStep, 
 	start deployStart, done func(code int, stopped bool)) {
 
 	run.step = step
-	run.out.append("== " + deployStepName(step) + " ==")
-	run.out.append("$ " + command)
+	run.out.Append("== " + deployStepName(step) + " ==")
+	run.out.Append("$ " + command)
 	run.stageAt = time.Now() // 开始为本阶段计时，结束后写入部署历史
 	var lastPaint time.Time
 	session, err := start(
 		func(line string) {
-			run.out.append(line)
-			if time.Since(lastPaint) >= outputPaintInterval {
+			run.out.Append(line)
+			if time.Since(lastPaint) >= exec.PaintInterval {
 				lastPaint = time.Now()
 				a.invalidate() // 输出由缓冲的互斥保护，这里只请求重绘
 			}
@@ -220,7 +221,7 @@ func (a *App) runDeployStage(plan *deployPlan, run *deployRun, step deployStep, 
 		})
 	if err != nil {
 		run.finishStage(-1)
-		run.status, run.ended = statusFailed, time.Now()
+		run.status, run.ended = exec.StatusFailed, time.Now()
 		run.runErr = "启动失败：" + err.Error()
 		a.recordDeploy(plan, run)
 		a.notifyError("部署失败：" + run.runErr)
@@ -228,7 +229,7 @@ func (a *App) runDeployStage(plan *deployPlan, run *deployRun, step deployStep, 
 	}
 	// 只有本阶段仍是当前阶段、且尚未被停止时才记下会话：
 	// 测试里的假件会同步回调，此时外层阶段收尾时不该覆盖内层（新阶段）的会话。
-	if run.step == step && run.status == statusRunning && run.session == nil {
+	if run.step == step && run.status == exec.StatusRunning && run.session == nil {
 		run.session = session
 	}
 }

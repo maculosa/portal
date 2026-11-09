@@ -62,16 +62,16 @@ func (a *App) RemoveProject(id string) {
 	if a.notes.id == id {
 		a.notes = notesDraft{} // 丢弃被移除项目的备注草稿
 	}
-	a.stopTasks(id)   // 不留该项目运行中的任务
-	a.stopRemotes(id) // 断开该项目运行中的远端连接
-	a.stopDeploys(id) // 中断该项目进行中的部署
+	a.taskCtl.StopProject(id) // 不留该项目运行中的任务
+	a.stopRemotes(id)         // 断开该项目运行中的远端连接
+	a.stopDeploys(id)         // 中断该项目进行中的部署
 	if a.store.RemoveProjectRuns(id) > 0 {
 		a.saveHistory() // 一并清理该项目的运行历史，避免留下孤儿记录
 	}
 	if a.store.RemoveProjectDeploys(id) > 0 {
 		a.saveDeployHistory() // 部署历史同样清理
 	}
-	delete(a.taskStates, id)
+	a.taskCtl.Forget(id)       // 释放该项目的任务页状态
 	a.docCtl.Forget(id)        // 释放该项目的文档页状态
 	a.gitCtl.Forget(id)        // 释放该项目的 Git 页状态
 	delete(a.remoteStates, id) // 释放该项目的服务器页状态

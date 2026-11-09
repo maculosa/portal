@@ -12,6 +12,7 @@ import (
 
 	"portal/internal/platform"
 	"portal/internal/storage"
+	"portal/ui/shell/exec"
 )
 
 // 本文件是部署流水线的真实进程集成测试：不用假件，跑真实的 shell / ssh / rsync。
@@ -29,7 +30,7 @@ func waitDeploy(t *testing.T, app *App, pid, sid string) *deployRun {
 	deadline := time.Now().Add(15 * time.Second)
 	for time.Now().Before(deadline) {
 		run := app.remoteStateOf(pid).deploys[sid]
-		if run != nil && run.status != statusRunning {
+		if run != nil && run.status != exec.StatusRunning {
 			return run
 		}
 		time.Sleep(20 * time.Millisecond)
@@ -70,9 +71,9 @@ func TestDeployRealBuildFailure(t *testing.T) {
 	app.startDeploy(pid, sid)
 	run := waitDeploy(t, app, pid, sid)
 
-	if run.step != deployBuild || run.status != statusFailed || run.code != 1 {
+	if run.step != deployBuild || run.status != exec.StatusFailed || run.code != 1 {
 		t.Fatalf("应停在构建失败：step=%v status=%v code=%d\n%s",
-			run.step, run.status, run.code, strings.Join(run.out.linesSnapshot(), "\n"))
+			run.step, run.status, run.code, strings.Join(run.out.LinesSnapshot(), "\n"))
 	}
 	if got := deployStatusText(run); !strings.Contains(got, "部署失败：构建（退出码 1）") {
 		t.Errorf("状态文案不符：%q", got)
@@ -80,7 +81,7 @@ func TestDeployRealBuildFailure(t *testing.T) {
 	if !strings.Contains(app.pending, "部署失败：构建（退出码 1）") {
 		t.Errorf("应提示失败阶段：%q", app.pending)
 	}
-	lines := run.out.linesSnapshot()
+	lines := run.out.LinesSnapshot()
 	for _, want := range []string{"== 构建 ==", "$ echo 开始构建; exit 1", "开始构建"} {
 		if !slices.Contains(lines, want) {
 			t.Errorf("输出缺少 %q：%q", want, lines)
@@ -101,11 +102,11 @@ func TestDeployRealPrepareFailure(t *testing.T) {
 	app.startDeploy(pid, sid)
 	run := waitDeploy(t, app, pid, sid)
 
-	if run.step != deployPrepare || run.status != statusFailed || run.code != 255 {
+	if run.step != deployPrepare || run.status != exec.StatusFailed || run.code != 255 {
 		t.Fatalf("应停在准备失败（ssh 255）：step=%v status=%v code=%d\n%s",
-			run.step, run.status, run.code, strings.Join(run.out.linesSnapshot(), "\n"))
+			run.step, run.status, run.code, strings.Join(run.out.LinesSnapshot(), "\n"))
 	}
-	lines := run.out.linesSnapshot()
+	lines := run.out.LinesSnapshot()
 	hasPrepareCmd := slices.ContainsFunc(lines, func(line string) bool {
 		return strings.HasPrefix(line, "$ mkdir -p '/tmp/portal-verify/releases/")
 	})

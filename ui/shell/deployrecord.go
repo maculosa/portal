@@ -9,6 +9,7 @@ import (
 	"slices"
 
 	"portal/internal/storage"
+	"portal/ui/shell/exec"
 )
 
 // deployStepKey 返回阶段的稳定标识（写入部署历史用），与界面文案解耦。
@@ -56,9 +57,9 @@ func (a *App) recordDeploy(plan *deployPlan, run *deployRun) {
 	}
 	status, stage := storage.DeployStatusSucceeded, ""
 	switch run.status {
-	case statusStopped:
+	case exec.StatusStopped:
 		status = storage.DeployStatusStopped
-	case statusFailed:
+	case exec.StatusFailed:
 		status, stage = storage.DeployStatusFailed, deployStepKey(run.step)
 	}
 	stages := make([]storage.DeployStageRecord, 0, len(run.stages))
@@ -80,7 +81,7 @@ func (a *App) recordDeploy(plan *deployPlan, run *deployRun) {
 			Post: plan.post, Excludes: slices.Clone(plan.excludes), Delete: plan.delete,
 			Health: plan.health, AutoRollback: plan.autoRoll, KeepReleases: plan.keep,
 		},
-		Lines: run.out.fullSnapshot(),
+		Lines: run.out.FullSnapshot(),
 	})
 	a.saveDeployHistory()
 }

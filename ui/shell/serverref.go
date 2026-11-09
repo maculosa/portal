@@ -37,8 +37,8 @@ func projectRefHasConfig(ref storage.ProjectServer) bool {
 
 // removeRemoteRef 从项目里移除对某台服务器的引用，并断开它的连接。
 func (a *App) removeRemoteRef(projectID, serverID string) {
-	if run := a.remoteStateOf(projectID).runs[serverID]; run != nil && run.session != nil {
-		run.session.Stop()
+	if run := a.remoteStateOf(projectID).runs[serverID]; run != nil && run.Session != nil {
+		run.Session.Stop()
 	}
 	if run := a.remoteStateOf(projectID).deploys[serverID]; run != nil && run.session != nil {
 		run.session.Stop() // 正在部署时一并中断，避免继续写远端

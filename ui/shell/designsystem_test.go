@@ -11,6 +11,7 @@ import (
 	"github.com/egoist/mygo/ui"
 
 	"portal/internal/storage"
+	"portal/ui/shell/exec"
 )
 
 // statesView 把一段内容包成可测的根视图（带上玻璃主题）。
@@ -91,14 +92,14 @@ func TestAccountDraftDirty(t *testing.T) {
 // TestOutputHiddenHintKeyboard 验证「已隐藏更早 N 行」提示是自绘可点行：
 // 在 Tab 顺序里、回车能展开（改造前是只有鼠标能点的 Row）。
 func TestOutputHiddenHintKeyboard(t *testing.T) {
-	buf := outputBuffer{
-		lines:   []string{"line 3", "line 4"},
-		archive: []string{"line 0", "line 1", "line 2"},
+	buf := exec.Buffer{
+		Lines:   []string{"line 3", "line 4"},
+		Archive: []string{"line 0", "line 1", "line 2"},
 	}
 	showHidden := false
 	var list ui.ListState
 	tt := ui.NewTester(statesView(func(c *ui.Context) {
-		outputTextPanel(c, &buf, &list, &showHidden, buf.linesSnapshot(), "任务输出")
+		outputTextPanel(c, &buf, &list, &showHidden, buf.LinesSnapshot(), "任务输出")
 	}), 720, 480)
 
 	if !tt.HasText("已隐藏更早 3 行，点击展开") {
@@ -186,11 +187,11 @@ func TestOwnerChipRemoveKeyboard(t *testing.T) {
 // newOutputTester 构建只渲染一行任务输出的测试视图，返回测试器与链接文案。
 func newOutputTester(t *testing.T, line string) *ui.Tester {
 	t.Helper()
-	buf := &outputBuffer{lines: []string{line}}
+	buf := &exec.Buffer{Lines: []string{line}}
 	var list ui.ListState
 	var showHidden bool
 	return ui.NewTester(statesView(func(c *ui.Context) {
-		outputTextPanel(c, buf, &list, &showHidden, buf.linesSnapshot(), "任务输出")
+		outputTextPanel(c, buf, &list, &showHidden, buf.LinesSnapshot(), "任务输出")
 	}), 720, 480)
 }
 

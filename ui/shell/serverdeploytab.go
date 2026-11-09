@@ -13,6 +13,8 @@ import (
 
 	"portal/internal/storage"
 	"portal/internal/ui/widget"
+	"portal/ui/shell/exec"
+	taskpkg "portal/ui/shell/tasks"
 )
 
 // remoteCommandBlock 构建「远端命令」小节：标题行右侧紧贴运行状态，
@@ -29,7 +31,7 @@ func (a *App) remoteCommandBlock(c *ui.Context, p *storage.Project, s *remoteSta
 // 参数折叠；参数区展开后就地编辑并落盘（与远端目录同一做法）。
 func (a *App) deployBlock(c *ui.Context, p *storage.Project, s *remoteState, srv *storage.Server) {
 	run := s.deploys[srv.ID]
-	running := run != nil && run.status == statusRunning
+	running := run != nil && run.status == exec.StatusRunning
 	widget.SectionHead(c, "部署", deployStatusText(run), deployStatusColor(c.Theme(), run))
 	ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
 		if running {
@@ -111,7 +113,7 @@ func (a *App) deployParams(c *ui.Context, p *storage.Project, s *remoteState, sr
 				area := ui.TextArea(c, &s.excludesDraft).Placeholder("每行一条，如 node_modules、*.log").
 					Font("monospace").Height(60).Grow(1)
 				if area.Changed() {
-					ref.Excludes = parseEnvLines(s.excludesDraft)
+					ref.Excludes = taskpkg.ParseEnvLines(s.excludesDraft)
 					a.persist()
 				}
 			})
@@ -209,7 +211,7 @@ func remoteTargetText(srv *storage.Server) string {
 // remoteCommandRow 构建命令行：单行输入（回车即运行）、运行 / 停止、清空与复制。
 func (a *App) remoteCommandRow(c *ui.Context, p *storage.Project, s *remoteState, srv *storage.Server) {
 	run := s.runs[srv.ID]
-	running := run != nil && run.status == statusRunning
+	running := run != nil && run.Status == exec.StatusRunning
 	// 目标为空（外部改动数据）时不允许运行：ssh 无目标可用。
 	ready := strings.TrimSpace(s.cmd) != "" && strings.TrimSpace(srv.Host) != ""
 	ui.Column(c).Gap(6).Children(func() {

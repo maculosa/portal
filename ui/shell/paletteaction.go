@@ -198,9 +198,9 @@ func (a *App) newTaskWithName(name string) {
 		return
 	}
 	a.router.Push(projectRoute(pid, tabNames[1]))
-	a.beginCreateTask(pid)
+	a.taskCtl.BeginCreate(pid)
 	if name != "" {
-		a.taskStateOf(pid).edit.Name = name
+		a.taskCtl.StateOf(pid).Edit.Name = name
 	}
 	a.invalidate()
 }

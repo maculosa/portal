@@ -10,6 +10,8 @@ import (
 
 	"portal/internal/platform"
 	"portal/internal/storage"
+	"portal/ui/shell/exec"
+	taskpkg "portal/ui/shell/tasks"
 )
 
 // scriptedRunner 按预置的退出码序列执行，用于模拟「失败后再重试」的过程。
@@ -68,13 +70,13 @@ func TestTaskRetryUntilSuccess(t *testing.T) {
 	app, pid := tasksTestApp(t, runner)
 	taskID := retryTask(t, app, pid, runner.codes, 2, 0)
 
-	app.startTask(pid, taskID)
-	run := app.taskStateOf(pid).runFor(taskID)
+	app.taskCtl.Start(pid, taskID)
+	run := app.taskCtl.StateOf(pid).RunFor(taskID)
 	if runner.started != 2 {
 		t.Fatalf("应运行 2 次（失败 1 次后成功），实际 %d", runner.started)
 	}
-	if run.status != statusExited || run.code != 0 {
-		t.Errorf("最终状态应为成功退出，实际 status=%v code=%d", run.status, run.code)
+	if run.Status != exec.StatusExited || run.Code != 0 {
+		t.Errorf("最终状态应为成功退出，实际 status=%v code=%d", run.Status, run.Code)
 	}
 	records := app.store.TaskRuns(pid, taskID) // 最新在前
 	if len(records) != 2 {
@@ -91,15 +93,15 @@ func TestTaskRetryExhausted(t *testing.T) {
 	app, pid := tasksTestApp(t, runner)
 	taskID := retryTask(t, app, pid, runner.codes, 2, 0)
 
-	app.startTask(pid, taskID)
+	app.taskCtl.Start(pid, taskID)
 	if runner.started != 3 {
 		t.Fatalf("2 次重试应共运行 3 次，实际 %d", runner.started)
 	}
 	if got := len(app.store.TaskRuns(pid, taskID)); got != 3 {
 		t.Errorf("历史应有 3 条记录，实际 %d", got)
 	}
-	if run := app.taskStateOf(pid).runFor(taskID); run.code != 2 {
-		t.Errorf("最终退出码应为 2，实际 %d", run.code)
+	if run := app.taskCtl.StateOf(pid).RunFor(taskID); run.Code != 2 {
+		t.Errorf("最终退出码应为 2，实际 %d", run.Code)
 	}
 }
 
@@ -109,7 +111,7 @@ func TestTaskRetrySkippedWhenStopped(t *testing.T) {
 	app, pid := tasksTestApp(t, runner)
 	taskID := retryTask(t, app, pid, runner.codes, 3, 0)
 
-	app.startTask(pid, taskID)
+	app.taskCtl.Start(pid, taskID)
 	if runner.started != 1 {
 		t.Errorf("停止后不应重试，实际运行 %d 次", runner.started)
 	}
@@ -121,7 +123,7 @@ func TestTaskRetryDisabled(t *testing.T) {
 	app, pid := tasksTestApp(t, runner)
 	taskID := retryTask(t, app, pid, runner.codes, 0, 0)
 
-	app.startTask(pid, taskID)
+	app.taskCtl.Start(pid, taskID)
 	if runner.started != 1 {
 		t.Errorf("未配置重试时应只运行 1 次，实际 %d", runner.started)
 	}
@@ -133,25 +135,23 @@ func TestTaskRetryCancelledByStop(t *testing.T) {
 	app, pid := tasksTestApp(t, runner)
 	taskID := retryTask(t, app, pid, runner.codes, 2, 60)
 
-	app.startTask(pid, taskID)
-	run := app.taskStateOf(pid).runFor(taskID)
-	if run.retryTimer == nil || run.retryNote == "" {
-		t.Fatalf("应处于等待重试状态：timer=%v note=%q", run.retryTimer, run.retryNote)
+	app.taskCtl.Start(pid, taskID)
+	run := app.taskCtl.StateOf(pid).RunFor(taskID)
+	if run.RetryTimer == nil || run.RetryNote == "" {
+		t.Fatalf("应处于等待重试状态：timer=%v note=%q", run.RetryTimer, run.RetryNote)
 	}
 
-	app.stopTask(pid, taskID)
-	if run.retryTimer != nil || run.retryNote != "" {
-		t.Errorf("停止后应取消重试：timer=%v note=%q", run.retryTimer, run.retryNote)
+	app.taskCtl.Stop(pid, taskID)
+	if run.RetryTimer != nil || run.RetryNote != "" {
+		t.Errorf("停止后应取消重试：timer=%v note=%q", run.RetryTimer, run.RetryNote)
 	}
-	if run.status != statusStopped {
-		t.Errorf("停止后状态应为 stopped，实际 %v", run.status)
+	if run.Status != exec.StatusStopped {
+		t.Errorf("停止后状态应为 stopped，实际 %v", run.Status)
 	}
 }
 
 // TestNormalizeTaskRetry 验证重试配置的范围校验与留空处理。
 func TestNormalizeTaskRetry(t *testing.T) {
-	app, _ := tasksTestApp(t, &fakeRunner{})
-
 	cases := []struct {
 		name    string
 		count   string
@@ -170,10 +170,10 @@ func TestNormalizeTaskRetry(t *testing.T) {
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			draft := storage.Task{}
-			app.pending = ""
-			ok := app.normalizeTaskRetry(&draft, &tasksState{retryDraft: tc.count, delayDraft: tc.delay})
+			err := taskpkg.NormalizeRetry(&draft, tc.count, tc.delay)
+			ok := err == nil
 			if ok != tc.wantOK {
-				t.Fatalf("校验结果应为 %v，实际 %v（pending=%q）", tc.wantOK, ok, app.pending)
+				t.Fatalf("校验结果应为 %v，实际 %v（err=%v）", tc.wantOK, ok, err)
 			}
 			if ok && (draft.RetryCount != tc.wantNum || draft.RetryDelay != tc.wantGap) {
 				t.Errorf("写入配置异常：count=%d delay=%d", draft.RetryCount, draft.RetryDelay)

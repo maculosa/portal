@@ -10,6 +10,8 @@ import (
 	"time"
 
 	"portal/internal/storage"
+	"portal/ui/shell/exec"
+	taskpkg "portal/ui/shell/tasks"
 )
 
 // TestTaskScheduleDue 验证间隔与每天两种计划的到期判断。
@@ -82,7 +84,7 @@ func TestTaskSchedulerSkipsRunningTask(t *testing.T) {
 
 	base := time.Date(2026, 11, 7, 10, 0, 0, 0, time.Local)
 	app.runDueTasks(base) // 登记基准
-	app.taskStateOf(pid).runFor(taskID).status = statusRunning
+	app.taskCtl.StateOf(pid).RunFor(taskID).Status = exec.StatusRunning
 	if n := app.runDueTasks(base.Add(time.Hour)); n != 0 {
 		t.Fatalf("运行中的任务应跳过，得到启动 %d 次", n)
 	}
@@ -92,18 +94,18 @@ func TestTaskSchedulerSkipsRunningTask(t *testing.T) {
 func TestSaveTaskScheduleValidation(t *testing.T) {
 	app, pid := tasksTestApp(t, &fakeRunner{})
 
-	newDraft := func() *tasksState {
-		app.beginCreateTask(pid)
-		s := app.taskStateOf(pid)
-		s.edit.Command = "make check"
-		s.edit.ScheduleMode = storage.ScheduleInterval
-		s.everyDraft = "0"
+	newDraft := func() *taskpkg.State {
+		app.taskCtl.BeginCreate(pid)
+		s := app.taskCtl.StateOf(pid)
+		s.Edit.Command = "make check"
+		s.Edit.ScheduleMode = storage.ScheduleInterval
+		s.EveryDraft = "0"
 		return s
 	}
 
 	s := newDraft()
-	app.saveTask(pid)
-	if s.edit == nil {
+	app.taskCtl.Save(pid)
+	if s.Edit == nil {
 		t.Fatal("间隔非法时不应保存")
 	}
 	if app.pending != "定时间隔需为 1–10080 分钟" {
@@ -114,8 +116,8 @@ func TestSaveTaskScheduleValidation(t *testing.T) {
 	}
 
 	s = newDraft()
-	s.everyDraft = "90"
-	app.saveTask(pid)
+	s.EveryDraft = "90"
+	app.taskCtl.Save(pid)
 	p, _ := app.store.ByID(pid)
 	if len(p.Tasks) != 1 {
 		t.Fatalf("合法计划应保存成功，得到 %d 个任务", len(p.Tasks))
@@ -128,10 +130,10 @@ func TestSaveTaskScheduleValidation(t *testing.T) {
 	}
 
 	s = newDraft()
-	s.edit.ScheduleMode = storage.ScheduleDaily
-	s.edit.ScheduleDailyAt = "25:00"
-	app.saveTask(pid)
-	if s.edit == nil {
+	s.Edit.ScheduleMode = storage.ScheduleDaily
+	s.Edit.ScheduleDailyAt = "25:00"
+	app.taskCtl.Save(pid)
+	if s.Edit == nil {
 		t.Fatal("每天时刻非法时不应保存")
 	}
 	if app.pending != "每天运行时间需为 HH:MM，例如 09:30" {
@@ -157,7 +159,7 @@ func TestTaskSchedulePersistsAndRenders(t *testing.T) {
 	if !ok {
 		t.Fatal("重新加载后应仍有该项目")
 	}
-	task, ok := taskByID(rp, taskID)
+	task, ok := taskpkg.ByID(rp, taskID)
 	if !ok {
 		t.Fatal("重新加载后应仍有该任务")
 	}
