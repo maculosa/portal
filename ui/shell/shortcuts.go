@@ -7,6 +7,7 @@ import (
 
 	"portal/internal/platform"
 	"portal/internal/storage"
+	"portal/ui/shell/git"
 )
 
 // appShortcuts 注册全局快捷键：命令面板、聚焦当前列表过滤框、打开设置窗口、打开账号管理
@@ -109,12 +110,12 @@ func (a *App) taskShortcuts(c *ui.Context, p *storage.Project, s *tasksState) {
 
 // gitShortcuts 注册 Git 页快捷键：刷新、聚焦提交搜索框（键位见 keymap.go）。
 // 搜索框元素由 gitToolbar 传入；为空（尚未构建）时忽略聚焦。
-func (a *App) gitShortcuts(c *ui.Context, id string, s *gitState, search *ui.Element) {
+func (a *App) gitShortcuts(c *ui.Context, id string, s *git.State, search *ui.Element) {
 	refresh := a.shortcut(c, actGitRefresh)
 	searchKey := a.shortcut(c, actGitSearch)
 	switch {
 	case refresh:
-		a.refreshGit(id)
+		a.gitCtl.Refresh(id)
 	case searchKey && search != nil:
 		search.Focus()
 	}

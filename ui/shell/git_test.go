@@ -10,6 +10,7 @@ import (
 
 	"portal/internal/platform"
 	"portal/internal/storage"
+	gitpkg "portal/ui/shell/git"
 )
 
 // fakeGit 是预设数据的 GitReader：按 skip/limit 模拟分页并记录调用。
@@ -77,18 +78,18 @@ func TestGitLoadState(t *testing.T) {
 	}
 	app, id := gitTestApp(t, git)
 
-	app.ensureGitLoaded(id)
-	st := app.gitStateOf(id)
-	if st.loading || st.loadingMore {
+	app.gitCtl.EnsureLoaded(id)
+	st := app.gitCtl.StateOf(id)
+	if st.Loading || st.LoadingMore {
 		t.Error("同步路径下不应停留在加载中")
 	}
-	if len(st.commits) != 3 || len(st.branches) != 1 {
-		t.Fatalf("状态异常：%d 条提交，%d 个分支", len(st.commits), len(st.branches))
+	if len(st.Commits) != 3 || len(st.Branches) != 1 {
+		t.Fatalf("状态异常：%d 条提交，%d 个分支", len(st.Commits), len(st.Branches))
 	}
-	if st.more {
+	if st.More {
 		t.Error("只有 3 条提交时不应还有更多")
 	}
-	if st.err != "" || st.notRepo || st.empty {
+	if st.Err != "" || st.NotRepo || st.Empty {
 		t.Errorf("正常加载不应有错误或空态：%+v", st)
 	}
 	// 首屏用空分支名，表示跟随仓库当前的 HEAD。
@@ -101,19 +102,19 @@ func TestGitLoadState(t *testing.T) {
 func TestGitLoadMore(t *testing.T) {
 	git := &fakeGit{commits: fakeCommits(450)}
 	app, id := gitTestApp(t, git)
-	app.ensureGitLoaded(id)
-	st := app.gitStateOf(id)
+	app.gitCtl.EnsureLoaded(id)
+	st := app.gitCtl.StateOf(id)
 
-	if len(st.commits) != gitPageSize || !st.more {
-		t.Fatalf("首屏应有 %d 条且还有更多：%d %v", gitPageSize, len(st.commits), st.more)
+	if len(st.Commits) != gitPageSize || !st.More {
+		t.Fatalf("首屏应有 %d 条且还有更多：%d %v", gitPageSize, len(st.Commits), st.More)
 	}
-	app.loadMoreGit(id)
-	if len(st.commits) != 2*gitPageSize {
-		t.Fatalf("第二次加载后应有 %d 条，得到 %d", 2*gitPageSize, len(st.commits))
+	app.gitCtl.LoadMore(id)
+	if len(st.Commits) != 2*gitPageSize {
+		t.Fatalf("第二次加载后应有 %d 条，得到 %d", 2*gitPageSize, len(st.Commits))
 	}
-	app.loadMoreGit(id)
-	if len(st.commits) != 450 || st.more {
-		t.Fatalf("加载完应有 450 条且没有更多：%d %v", len(st.commits), st.more)
+	app.gitCtl.LoadMore(id)
+	if len(st.Commits) != 450 || st.More {
+		t.Fatalf("加载完应有 450 条且没有更多：%d %v", len(st.Commits), st.More)
 	}
 }
 
@@ -121,20 +122,20 @@ func TestGitLoadMore(t *testing.T) {
 func TestGitLoadCap(t *testing.T) {
 	git := &fakeGit{commits: fakeCommits(gitMaxCommits + 100)}
 	app, id := gitTestApp(t, git)
-	app.ensureGitLoaded(id)
-	st := app.gitStateOf(id)
+	app.gitCtl.EnsureLoaded(id)
+	st := app.gitCtl.StateOf(id)
 
-	for i := 0; i < 40 && st.more; i++ {
-		app.loadMoreGit(id)
+	for i := 0; i < 40 && st.More; i++ {
+		app.gitCtl.LoadMore(id)
 	}
-	if len(st.commits) != gitMaxCommits {
-		t.Fatalf("应停在上限 %d 条，得到 %d", gitMaxCommits, len(st.commits))
+	if len(st.Commits) != gitMaxCommits {
+		t.Fatalf("应停在上限 %d 条，得到 %d", gitMaxCommits, len(st.Commits))
 	}
-	if st.more {
+	if st.More {
 		t.Error("达到上限后不应再提示还有更多")
 	}
 	calls := len(git.logCalls)
-	app.loadMoreGit(id)
+	app.gitCtl.LoadMore(id)
 	if len(git.logCalls) != calls {
 		t.Error("达到上限后不应再发起加载")
 	}
@@ -150,22 +151,22 @@ func TestGitDetailCache(t *testing.T) {
 		},
 	}
 	app, id := gitTestApp(t, git)
-	app.ensureGitLoaded(id)
+	app.gitCtl.EnsureLoaded(id)
 
-	app.selectGitCommit(id, "hash0000")
-	st := app.gitStateOf(id)
-	if st.selected != "hash0000" {
-		t.Errorf("选中哈希未记录：%q", st.selected)
+	app.gitCtl.SelectCommit(id, "hash0000")
+	st := app.gitCtl.StateOf(id)
+	if st.Selected != "hash0000" {
+		t.Errorf("选中哈希未记录：%q", st.Selected)
 	}
-	if _, ok := st.details["hash0000"]; !ok {
+	if _, ok := st.Details["hash0000"]; !ok {
 		t.Fatal("详情应进入缓存")
 	}
-	if st.loadingDetail || st.detailErr != "" {
+	if st.LoadingDetail || st.DetailErr != "" {
 		t.Errorf("详情状态异常：%+v", st)
 	}
 
-	app.selectGitCommit(id, "hash0000")
-	app.loadGitDetail(id, "hash0000")
+	app.gitCtl.SelectCommit(id, "hash0000")
+	app.gitCtl.LoadDetail(id, "hash0000")
 	if len(git.detailCalls) != 1 {
 		t.Errorf("详情应只查询一次，实际 %d 次：%v", len(git.detailCalls), git.detailCalls)
 	}
@@ -176,13 +177,13 @@ func TestGitNotRepository(t *testing.T) {
 	app, id := gitTestApp(t, &fakeGit{logErr: platform.ErrNotRepository})
 	app.pending = ""
 
-	app.ensureGitLoaded(id)
-	st := app.gitStateOf(id)
-	if !st.notRepo {
+	app.gitCtl.EnsureLoaded(id)
+	st := app.gitCtl.StateOf(id)
+	if !st.NotRepo {
 		t.Error("应标记为非 git 仓库")
 	}
-	if st.err != "" || app.pending != "" {
-		t.Errorf("非仓库是空态，不应报错：err=%q pending=%q", st.err, app.pending)
+	if st.Err != "" || app.pending != "" {
+		t.Errorf("非仓库是空态，不应报错：err=%q pending=%q", st.Err, app.pending)
 	}
 }
 
@@ -191,15 +192,15 @@ func TestGitErrorNotifies(t *testing.T) {
 	app, id := gitTestApp(t, &fakeGit{logErr: errors.New("boom")})
 	app.pending = ""
 
-	app.ensureGitLoaded(id)
-	st := app.gitStateOf(id)
-	if st.err == "" {
+	app.gitCtl.EnsureLoaded(id)
+	st := app.gitCtl.StateOf(id)
+	if st.Err == "" {
 		t.Error("失败应记入状态")
 	}
 	if app.pending == "" {
 		t.Error("失败应给出提示")
 	}
-	if st.loading {
+	if st.Loading {
 		t.Error("失败后不应停留在加载中")
 	}
 }
@@ -211,19 +212,19 @@ func TestGitBranchSwitch(t *testing.T) {
 		branches: []platform.Branch{{Name: "main", Local: true, Current: true}, {Name: "feature", Local: true}},
 	}
 	app, id := gitTestApp(t, git)
-	app.ensureGitLoaded(id)
+	app.gitCtl.EnsureLoaded(id)
 
-	app.showGitBranch(id, "feature")
-	st := app.gitStateOf(id)
-	if st.branch != "feature" {
-		t.Errorf("查看分支未切换：%q", st.branch)
+	app.gitCtl.ShowBranch(id, "feature")
+	st := app.gitCtl.StateOf(id)
+	if st.Branch != "feature" {
+		t.Errorf("查看分支未切换：%q", st.Branch)
 	}
 	last := git.logCalls[len(git.logCalls)-1]
 	if !strings.HasPrefix(last, "feature:0:") {
 		t.Errorf("应以 feature 重新加载，实际 %q（全部调用 %v）", last, git.logCalls)
 	}
-	if len(st.commits) != 1 {
-		t.Errorf("切换后应重新载入提交，得到 %d 条", len(st.commits))
+	if len(st.Commits) != 1 {
+		t.Errorf("切换后应重新载入提交，得到 %d 条", len(st.Commits))
 	}
 }
 
@@ -231,17 +232,17 @@ func TestGitBranchSwitch(t *testing.T) {
 func TestGitRefresh(t *testing.T) {
 	git := &fakeGit{commits: fakeCommits(2)}
 	app, id := gitTestApp(t, git)
-	app.ensureGitLoaded(id)
-	st := app.gitStateOf(id)
-	st.query = "修复"
-	st.selected = "hash0000"
+	app.gitCtl.EnsureLoaded(id)
+	st := app.gitCtl.StateOf(id)
+	st.Query = "修复"
+	st.Selected = "hash0000"
 
-	app.refreshGit(id)
-	if st.query != "修复" {
-		t.Errorf("刷新应保留搜索词，得到 %q", st.query)
+	app.gitCtl.Refresh(id)
+	if st.Query != "修复" {
+		t.Errorf("刷新应保留搜索词，得到 %q", st.Query)
 	}
-	if st.selected != "" || len(st.commits) != 2 {
-		t.Errorf("刷新应清空选中并重载提交：selected=%q commits=%d", st.selected, len(st.commits))
+	if st.Selected != "" || len(st.Commits) != 2 {
+		t.Errorf("刷新应清空选中并重载提交：selected=%q commits=%d", st.Selected, len(st.Commits))
 	}
 	if len(git.logCalls) != 2 {
 		t.Errorf("刷新应重新发起一次日志加载，实际 %d 次：%v", len(git.logCalls), git.logCalls)
@@ -250,23 +251,23 @@ func TestGitRefresh(t *testing.T) {
 
 // TestVisibleCommits 验证搜索词按提交信息与作者过滤。
 func TestVisibleCommits(t *testing.T) {
-	st := &gitState{commits: []platform.Commit{
+	st := &gitpkg.State{Commits: []platform.Commit{
 		{Subject: "修复登录", Author: "lqf"},
 		{Subject: "feat: 搜索", Author: "ada"},
 	}}
-	if got := st.visibleCommits(); len(got) != 2 {
+	if got := st.VisibleCommits(); len(got) != 2 {
 		t.Fatalf("无搜索词时应返回全部，得到 %d", len(got))
 	}
-	st.query = "登录"
-	if got := st.visibleCommits(); len(got) != 1 || got[0].Subject != "修复登录" {
+	st.Query = "登录"
+	if got := st.VisibleCommits(); len(got) != 1 || got[0].Subject != "修复登录" {
 		t.Errorf("按提交信息过滤异常：%+v", got)
 	}
-	st.query = "ADA"
-	if got := st.visibleCommits(); len(got) != 1 || got[0].Author != "ada" {
+	st.Query = "ADA"
+	if got := st.VisibleCommits(); len(got) != 1 || got[0].Author != "ada" {
 		t.Errorf("按作者过滤应大小写不敏感：%+v", got)
 	}
-	st.query = "没有这个"
-	if got := st.visibleCommits(); len(got) != 0 {
+	st.Query = "没有这个"
+	if got := st.VisibleCommits(); len(got) != 0 {
 		t.Errorf("无命中时应返回空，得到 %+v", got)
 	}
 }
@@ -403,7 +404,7 @@ func TestGitBranchFilterAndCollapse(t *testing.T) {
 	}
 
 	// 清空过滤后应恢复全部
-	app.gitStateOf(id).branchFilter = ""
+	app.gitCtl.StateOf(id).BranchFilter = ""
 	tt.Frame()
 	if _, ok := tt.Find("origin/main"); !ok {
 		t.Fatalf("清空过滤后应恢复全部分支：%q", tt.Texts())
@@ -449,8 +450,8 @@ func TestGitPageSelectCommitShowsDetail(t *testing.T) {
 	if err := tt.Click("提交 0"); err != nil {
 		t.Fatalf("点选提交：%v", err)
 	}
-	if st := app.gitStateOf(id); st.selected != "hash0000" {
-		t.Fatalf("选中哈希异常：%q", st.selected)
+	if st := app.gitCtl.StateOf(id); st.Selected != "hash0000" {
+		t.Fatalf("选中哈希异常：%q", st.Selected)
 	}
 	if !tt.HasText("正文内容") || !tt.HasText("ui/shell/git.go") {
 		t.Errorf("详情内容缺失：%q", tt.Texts())
@@ -472,8 +473,8 @@ func TestGitPageBranchClick(t *testing.T) {
 	if err := tt.Click("feature"); err != nil {
 		t.Fatalf("点击分支：%v", err)
 	}
-	if st := app.gitStateOf(id); st.branch != "feature" {
-		t.Errorf("应切换到 feature 分支，得到 %q", st.branch)
+	if st := app.gitCtl.StateOf(id); st.Branch != "feature" {
+		t.Errorf("应切换到 feature 分支，得到 %q", st.Branch)
 	}
 	last := git.logCalls[len(git.logCalls)-1]
 	if !strings.HasPrefix(last, "feature:0:") {
@@ -493,7 +494,7 @@ func TestGitPageSearchFilters(t *testing.T) {
 	}
 	tt.Type("ada")
 
-	visible := app.gitStateOf(id).visibleCommits()
+	visible := app.gitCtl.StateOf(id).VisibleCommits()
 	if len(visible) != 1 || visible[0].Author != "ada" {
 		t.Fatalf("过滤结果异常：%+v", visible)
 	}

@@ -527,7 +527,7 @@ func TestBackupListAndRestore(t *testing.T) {
 		t.Error("兜底文件应是恢复前的本地数据")
 	}
 	// 会话被重置并回到最近项目 / 欢迎页。
-	if app.serverDraft != nil || len(app.gitStates) != 0 || len(app.modulePaths) != 0 {
+	if app.serverDraft != nil || app.gitCtl.Len() != 0 || len(app.modulePaths) != 0 {
 		t.Error("恢复后会话状态应已清空")
 	}
 	if app.router.Path() != startPath(s) {

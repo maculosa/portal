@@ -64,8 +64,7 @@ func (a *App) resetSession() {
 	a.windowTitle = "" // 让 setPageTitle 重新写一次窗口标题
 	a.modulePaths = map[string]string{}
 	a.collapsedGroups = map[string]bool{}
-	a.gitStates = map[string]*gitState{}
-	a.gitSeq = map[string]int{}
+	a.gitCtl.Reset()
 	a.taskStates = map[string]*tasksState{}
 	a.docStates = map[string]*docsState{}
 	a.remoteStates = map[string]*remoteState{}

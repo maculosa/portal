@@ -10,14 +10,15 @@ import (
 	"time"
 
 	"portal/internal/platform"
+	"portal/ui/shell/git"
 )
 
 // currentBranchLabel 返回工具行显示的分支文案。
-func currentBranchLabel(s *gitState) string {
-	if s.branch != "" {
-		return "分支：" + s.branch
+func currentBranchLabel(s *git.State) string {
+	if s.Branch != "" {
+		return "分支：" + s.Branch
 	}
-	for _, b := range s.branches {
+	for _, b := range s.Branches {
 		if b.Current {
 			return "分支：" + b.Name
 		}
@@ -26,13 +27,13 @@ func currentBranchLabel(s *gitState) string {
 }
 
 // logEmptyHint 返回提交表的空态文案。
-func logEmptyHint(s *gitState) string {
+func logEmptyHint(s *git.State) string {
 	switch {
-	case s.loading:
+	case s.Loading:
 		return "正在读取…"
-	case s.err != "":
+	case s.Err != "":
 		return "读取失败，可点击刷新重试"
-	case s.query != "":
+	case s.Query != "":
 		return "没有匹配的提交（只过滤已加载的提交）"
 	default:
 		return "没有提交"
@@ -62,6 +63,21 @@ func fileStatText(f platform.FileChange) string {
 		return "二进制"
 	}
 	return fmt.Sprintf("+%d −%d", f.Adds, f.Dels)
+}
+
+// branchSummary 把分支的上游状态归纳为一行中文描述（无上游时为空）。
+func branchSummary(b platform.Branch) string {
+	switch {
+	case b.UpstreamGone:
+		return "上游已失效"
+	case b.Ahead > 0 && b.Behind > 0:
+		return fmt.Sprintf("↑%d ↓%d", b.Ahead, b.Behind)
+	case b.Ahead > 0:
+		return fmt.Sprintf("↑%d", b.Ahead)
+	case b.Behind > 0:
+		return fmt.Sprintf("↓%d", b.Behind)
+	}
+	return ""
 }
 
 // relativeTime 把时间显示为相对当前的中文描述；零值返回空串。

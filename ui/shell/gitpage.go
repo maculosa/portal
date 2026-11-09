@@ -22,6 +22,9 @@ import (
 const (
 	defaultGitBranchWidth = 280 // 分支面板的默认宽度，可拖拽调整并记住
 	detailHeight          = 280 // 提交详情面板高度
+
+	gitPageSize   = git.PageSize   // 每次加载的提交条数
+	gitMaxCommits = git.MaxCommits // 单个项目最多保留的提交数
 )
 
 // gitPaneWidth 返回设置里保存的分支面板宽度，未设置时用默认值。
@@ -34,14 +37,14 @@ func gitPaneWidth(s *storage.Store) float32 {
 
 // gitPage 构建 Git 页：左侧分支面板与右侧内容之间的分隔条可拖拽调整宽度。
 func (a *App) gitPage(c *ui.Context, p *storage.Project) {
-	a.ensureGitLoaded(p.ID)
-	s := a.gitStateOf(p.ID)
+	a.gitCtl.EnsureLoaded(p.ID)
+	s := a.gitCtl.StateOf(p.ID)
 
-	if s.notRepo {
+	if s.NotRepo {
 		gitNotice(c, "该目录不在 git 仓库中", "可以在终端里执行 git init 把它变成仓库")
 		return
 	}
-	if s.empty {
+	if s.Empty {
 		gitNotice(c, "仓库还没有提交", "做出第一次提交后，这里会显示日志与分支")
 		return
 	}
@@ -52,8 +55,8 @@ func (a *App) gitPage(c *ui.Context, p *storage.Project) {
 			ui.Column(c).Fill().Gap(10).Children(func() {
 				search := a.gitToolbar(c, p.ID, s)
 				a.gitShortcuts(c, p.ID, s, search)
-				if s.err != "" {
-					ui.Text(c, s.err).TextColor(c.Theme().Danger).FontSize(12)
+				if s.Err != "" {
+					ui.Text(c, s.Err).TextColor(c.Theme().Danger).FontSize(12)
 				}
 				a.gitLogTable(c, p.ID, s)
 				a.gitDetail(c, s)
@@ -73,31 +76,31 @@ func gitNotice(c *ui.Context, title, hint string) {
 
 // gitBranches 构建分支面板：可按名称过滤，本地与远程分节（分节标题可点击折叠），
 // 点击分支即查看该分支的日志（只读查询）。
-func (a *App) gitBranches(c *ui.Context, id string, s *gitState) {
+func (a *App) gitBranches(c *ui.Context, id string, s *git.State) {
 	t := c.Theme()
 	ui.Column(c).Fill().Gap(8).Children(func() {
 		ui.Text(c, "分支").FontSize(12).TextColor(t.TextMuted)
-		if len(s.branches) == 0 {
+		if len(s.Branches) == 0 {
 			ui.Text(c, "没有分支").FontSize(12).TextColor(t.TextMuted)
 			return
 		}
-		ui.TextInput(c, &s.branchFilter).Placeholder("过滤分支").Label("过滤分支")
+		ui.TextInput(c, &s.BranchFilter).Placeholder("过滤分支").Label("过滤分支")
 
-		items := git.BranchItemsFiltered(s.branches, s.branchFilter, s.collapsedSections)
+		items := git.BranchItemsFiltered(s.Branches, s.BranchFilter, s.CollapsedSections)
 		if len(items) == 0 {
 			ui.Text(c, "没有匹配的分支").FontSize(12).TextColor(t.TextMuted)
 			return
 		}
-		s.branchRow = git.BranchItemIndex(items, s.branch)
-		s.branchList.Selected = &s.branchRow
-		s.branchList.Header = func(i int) bool { return items[i].Title != "" }
-		s.branchList.Key = func(i int) any {
+		s.BranchRow = git.BranchItemIndex(items, s.Branch)
+		s.BranchList.Selected = &s.BranchRow
+		s.BranchList.Header = func(i int) bool { return items[i].Title != "" }
+		s.BranchList.Key = func(i int) any {
 			if items[i].Title != "" {
 				return "header:" + items[i].Title
 			}
 			return items[i].Branch.Name
 		}
-		s.branchList.Label = func(i int) string {
+		s.BranchList.Label = func(i int) string {
 			if items[i].Title != "" {
 				return items[i].Title
 			}
@@ -106,7 +109,7 @@ func (a *App) gitBranches(c *ui.Context, id string, s *gitState) {
 
 		var list *ui.Element
 		widget.WithNeutralSelection(c, func() {
-			list = ui.List(c, &s.branchList, len(items), func(i int) {
+			list = ui.List(c, &s.BranchList, len(items), func(i int) {
 				if items[i].Title != "" { // 分节标题行，点击折叠 / 展开，随列表滚动并吸顶
 					gitSectionHeader(c, s, items[i].Title)
 					return
@@ -115,18 +118,18 @@ func (a *App) gitBranches(c *ui.Context, id string, s *gitState) {
 			})
 		})
 		list.Grow(1).Label("分支列表")
-		if list.Changed() && s.branchRow >= 0 && items[s.branchRow].Title == "" {
-			a.showGitBranch(id, items[s.branchRow].Branch.Name)
+		if list.Changed() && s.BranchRow >= 0 && items[s.BranchRow].Title == "" {
+			a.gitCtl.ShowBranch(id, items[s.BranchRow].Branch.Name)
 		}
 	})
 }
 
 // gitSectionHeader 构建分支面板的分节标题行：点击切换折叠，三角指示状态；
 // 行底色与列表背景一致，作为吸顶标题遮住滚动上来的分支行。
-func gitSectionHeader(c *ui.Context, s *gitState, title string) {
+func gitSectionHeader(c *ui.Context, s *git.State, title string) {
 	t := c.Theme()
 	arrow := chevronDownIcon
-	if s.collapsedSections[title] {
+	if s.CollapsedSections[title] {
 		arrow = arrowRightIcon
 	}
 	// ButtonBase 默认内容居中，这里显式左对齐（标题靠左，纵向保持居中）。
@@ -140,7 +143,7 @@ func gitSectionHeader(c *ui.Context, s *gitState, title string) {
 		})
 	})
 	if item.Clicked() {
-		s.toggleSection(title)
+		s.ToggleSection(title)
 	}
 }
 
@@ -173,36 +176,36 @@ func branchMeta(b platform.Branch) string {
 
 // gitToolbar 构建工具行：搜索框、当前查看的分支、加载指示与刷新。
 // 返回搜索输入框元素，供搜索快捷键聚焦。
-func (a *App) gitToolbar(c *ui.Context, id string, s *gitState) *ui.Element {
+func (a *App) gitToolbar(c *ui.Context, id string, s *git.State) *ui.Element {
 	t := c.Theme()
 	var input *ui.Element
 	ui.Row(c).Gap(10).AlignItems(ui.Center).Children(func() {
-		input = ui.TextInput(c, &s.query).
+		input = ui.TextInput(c, &s.Query).
 			Placeholder("搜索提交或作者").
 			Label("搜索提交").Width(320)
 		ui.Text(c, currentBranchLabel(s)).FontSize(12).TextColor(t.TextMuted).Grow(1)
-		if s.loading || s.loadingMore {
+		if s.Loading || s.LoadingMore {
 			ui.Text(c, "读取中…").FontSize(12).TextColor(t.TextMuted)
 		}
-		if len(s.commits) >= gitMaxCommits {
+		if len(s.Commits) >= gitMaxCommits {
 			ui.Text(c, fmt.Sprintf("已加载 %d 条，达到上限", gitMaxCommits)).FontSize(12).TextColor(t.TextMuted)
 		}
 		if a.iconOnlyButton(c, refreshIcon, actGitRefresh, "刷新", "重新读取 Git 状态与提交").Clicked() {
-			a.refreshGit(id)
+			a.gitCtl.Refresh(id)
 		}
 	})
 	return input
 }
 
 // gitLogTable 构建提交表：短哈希、提交信息、作者与时间；滚到末尾时加载更早的提交。
-func (a *App) gitLogTable(c *ui.Context, id string, s *gitState) {
+func (a *App) gitLogTable(c *ui.Context, id string, s *git.State) {
 	t := c.Theme()
-	commits := s.visibleCommits()
+	commits := s.VisibleCommits()
 
 	// 用上一帧的可见范围判断是否接近末尾，避免在构建中重复触发加载。
-	if len(commits) > 0 && s.more && !s.loadingMore && !s.loading {
-		if _, last := s.logList.Visible(); last >= len(commits)-3 {
-			a.loadMoreGit(id)
+	if len(commits) > 0 && s.More && !s.LoadingMore && !s.Loading {
+		if _, last := s.LogList.Visible(); last >= len(commits)-3 {
+			a.gitCtl.LoadMore(id)
 		}
 	}
 
@@ -212,14 +215,14 @@ func (a *App) gitLogTable(c *ui.Context, id string, s *gitState) {
 		{Title: "作者", Width: 110},
 		{Title: "时间", Width: 110, Align: ui.End},
 	}
-	s.logRow = git.CommitRowIndex(commits, s.selected)
-	s.logList.Selected = &s.logRow
-	s.logList.Key = func(i int) any { return commits[i].Hash }
-	s.logList.Label = func(i int) string { return commits[i].Subject }
+	s.LogRow = git.CommitRowIndex(commits, s.Selected)
+	s.LogList.Selected = &s.LogRow
+	s.LogList.Key = func(i int) any { return commits[i].Hash }
+	s.LogList.Label = func(i int) string { return commits[i].Subject }
 
 	var table *ui.Element
 	widget.WithNeutralSelection(c, func() {
-		table = ui.Table(c, &s.logList, columns, len(commits), func(row, col int) {
+		table = ui.Table(c, &s.LogList, columns, len(commits), func(row, col int) {
 			commit := commits[row]
 			switch col {
 			case 0:
@@ -239,24 +242,24 @@ func (a *App) gitLogTable(c *ui.Context, id string, s *gitState) {
 			ui.Text(c, logEmptyHint(s)).TextColor(t.TextMuted).Padding(10)
 		}
 	})
-	if table.Changed() && s.logRow >= 0 && s.logRow < len(commits) {
-		a.selectGitCommit(id, commits[s.logRow].Hash)
+	if table.Changed() && s.LogRow >= 0 && s.LogRow < len(commits) {
+		a.gitCtl.SelectCommit(id, commits[s.LogRow].Hash)
 	}
 }
 
 // gitDetail 构建提交详情面板。
-func (a *App) gitDetail(c *ui.Context, s *gitState) {
+func (a *App) gitDetail(c *ui.Context, s *git.State) {
 	t := c.Theme()
 	widget.Card(ui.Column(c).Height(detailHeight).Padding(12), t).Children(func() {
 		switch {
-		case s.selected == "":
+		case s.Selected == "":
 			ui.Text(c, "选择一条提交查看详情").TextColor(t.TextMuted)
 			return
-		case s.detailErr != "":
-			ui.Text(c, s.detailErr).TextColor(t.Danger)
+		case s.DetailErr != "":
+			ui.Text(c, s.DetailErr).TextColor(t.Danger)
 			return
 		}
-		detail, ok := s.details[s.selected]
+		detail, ok := s.Details[s.Selected]
 		if !ok {
 			ui.Text(c, "读取提交详情…").TextColor(t.TextMuted)
 			return
