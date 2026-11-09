@@ -15,6 +15,7 @@ import (
 	"portal/internal/storage"
 	"portal/ui/shell/doc"
 	"portal/ui/shell/git"
+	serverpkg "portal/ui/shell/server"
 	taskpkg "portal/ui/shell/tasks"
 )
 
@@ -108,12 +109,12 @@ type App struct {
 	gitCtl          *git.Controller          // Git 页状态与加载流程
 	taskCtl         *taskpkg.Controller      // 任务页状态与运行流程
 	docCtl          *doc.Controller          // 文档页状态与读写流程
+	serverCtl       *serverpkg.Controller    // 服务器模块的草稿、页签与连接测试
 	docSearch       docSearchState           // 文档正文搜索索引（进程内缓存）
 	remoteStates    map[string]*remoteState  // 项目 ID → 服务器页状态
 	accountStates   map[string]*accountState // 项目 ID → 账号页状态
 	termApps        []platform.AppChoice     // 探测到的终端候选（设置页与默认解析共用）
 	editorApps      []platform.AppChoice     // 探测到的编辑器候选
-	remoteTests     map[string]*remoteTest   // 服务器 ID → 最近一次连接测试（只在内存里）
 	pending         string                   // 待显示的一次性提示，下一帧作为 toast 显示
 	pendingKind     toastKind                // 提示的类型：决定色标与停留时长
 	pendingAction   string                   // 提示里的行动按钮文案；空为纯文本提示
@@ -134,8 +135,6 @@ type App struct {
 	shortcutRecord        string                // 正在录制快捷键的动作 ID；空表示没有在录制
 	keymapCache           map[string]keyBinding // 生效键位缓存；自定义改动后置 nil 重算
 	notes                 notesDraft            // 备注编辑状态
-	serverDraft           *serverDraft          // 全局服务器页的表单草稿；nil 表示按已存数据装载
-	serverTab             map[string]string     // 全局服务器页按服务器记的停留页签（详情 / 管理面板）；切页签不推路由
 	confirm               confirmFunc           // 二次确认（测试注入以避免弹出真实对话框）
 	fileSaver             fileSaver             // 导出文件的保存位置选择（测试注入以避免弹出真实对话框）
 
@@ -274,12 +273,12 @@ func newApp(s *storage.Store, cfg config) *App {
 		accountStates:   map[string]*accountState{},
 		termApps:        cfg.terms,
 		editorApps:      cfg.editors,
-		remoteTests:     map[string]*remoteTest{},
 		pending:         s.Warning(), // 启动期的非致命问题（如文件损坏已备份），首帧提示
 	}
 	a.gitCtl = git.NewController(a) // 控制器需要 App 指针，构造后再注入
 	a.taskCtl = taskpkg.NewController(a)
 	a.docCtl = doc.NewController(a)
+	a.serverCtl = serverpkg.NewController(a)
 	if a.openSettings == nil {
 		a.openSettings = a.showSettingsWindow // 生产：创建真实的设置窗口
 	}

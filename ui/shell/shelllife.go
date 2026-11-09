@@ -51,8 +51,7 @@ func (a *App) resetSession() {
 	a.stopAllRemotes()
 	a.stopAllDeploys()
 
-	a.serverDraft = nil
-	a.serverTab = nil
+	a.serverCtl.Reset()
 	a.accountLib = accountLibState{}
 	a.notes = notesDraft{}
 	a.backup.list = nil
@@ -72,7 +71,6 @@ func (a *App) resetSession() {
 	a.probes = map[string]platform.Info{}
 	a.probing = map[string]bool{}
 	a.probeSeq = map[string]int{}
-	a.remoteTests = map[string]*remoteTest{}
 }
 
 // invalidate 请求窗口重绘；窗口尚未创建时忽略。主窗口与设置窗口一起重绘，

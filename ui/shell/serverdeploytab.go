@@ -183,10 +183,10 @@ func (a *App) remoteToolbar(c *ui.Context, p *storage.Project, srv *storage.Serv
 		a.connectionBadge(c, srv.ID)
 		ui.Spacer(c)
 		if a.iconOnlyButton(c, plugIcon, "", "测试连接", "测试与这台服务器的 SSH 连接").Clicked() {
-			a.testConnection(srv.ID)
+			a.serverCtl.TestConnection(srv.ID)
 		}
 		if a.iconOnlyButton(c, terminalIcon, "", "在终端中打开", "为这台服务器打开系统终端").Clicked() {
-			a.openServerTerminal(srv.ID)
+			a.serverCtl.OpenTerminal(srv.ID)
 		}
 		overflowMenu(c, "更多远端操作", "更多远端操作", func(m *ui.Menu) {
 			if m.Item("移除引用").Chosen() {

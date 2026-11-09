@@ -6,24 +6,23 @@
 package shell
 
 import (
-	"slices"
 	"strings"
 
 	"github.com/egoist/mygo/ui"
 
 	"portal/internal/platform"
-	"portal/internal/storage"
 	"portal/internal/ui/widget"
+	serverpkg "portal/ui/shell/server"
 )
 
 // serverPanels 构建「管理面板」分区：分区标题右侧是「＋ 添加面板」，下方是面板列表。
-func (a *App) serverPanels(c *ui.Context, d *serverDraft) {
+func (a *App) serverPanels(c *ui.Context, d *serverpkg.Draft) {
 	head := widget.SectionHead(c, "管理面板", "", c.Theme().TextMuted)
 	head.Children(func() {
 		if a.iconButton(c, buttonSpec{
 			icon: plusIcon, text: "添加面板", meaning: "添加一个管理面板入口",
 		}).Clicked() {
-			a.addPanelDraft(d)
+			a.serverCtl.AddPanel(d)
 		}
 	})
 	a.panelCards(c, d)
@@ -31,7 +30,7 @@ func (a *App) serverPanels(c *ui.Context, d *serverDraft) {
 
 // panelCards 构建管理面板列表：默认折叠成一行摘要，点「编辑」展开字段；
 // 「移除面板」收在卡片行尾的 ⋯ 里，只从草稿移除，「保存」后生效。
-func (a *App) panelCards(c *ui.Context, d *serverDraft) {
+func (a *App) panelCards(c *ui.Context, d *serverpkg.Draft) {
 	t := c.Theme()
 	remove := -1
 	for i := range d.Panels {
@@ -39,14 +38,14 @@ func (a *App) panelCards(c *ui.Context, d *serverDraft) {
 		index := i // 闭包捕获当帧的下标
 		widget.Card(ui.Column(c).Key(p.ID).Gap(8).Padding(10), t).Children(func() {
 			a.panelSummary(c, d, p)
-			if !p.expanded {
+			if !p.Expanded {
 				return
 			}
 			ui.Column(c).Key("fields-" + p.ID).Gap(8).Transition(panelFold).Children(func() {
 				a.panelFields(c, d, p)
 				ui.Row(c).AlignItems(ui.Center).Children(func() {
 					ui.Spacer(c)
-					overflowMenu(c, "更多面板操作 "+panelName(*p), "更多面板操作", func(m *ui.Menu) {
+					overflowMenu(c, "更多面板操作 "+serverpkg.PanelName(*p), "更多面板操作", func(m *ui.Menu) {
 						if m.Item("移除面板").Chosen() {
 							remove = index // 遍历结束后再确认与删除，避免遍历中途改切片
 						}
@@ -56,32 +55,17 @@ func (a *App) panelCards(c *ui.Context, d *serverDraft) {
 		})
 	}
 	if remove >= 0 {
-		a.askRemovePanel(d, remove)
+		a.serverCtl.AskRemovePanel(d, remove)
 	}
-}
-
-// askRemovePanel 从草稿移除面板前二次确认；「保存」后才真正生效。
-//
-// 参数：
-//   - d：当前服务器草稿；
-//   - index：要移除的面板下标。
-func (a *App) askRemovePanel(d *serverDraft, index int) {
-	name := "面板"
-	if index >= 0 && index < len(d.Panels) {
-		name = panelName(d.Panels[index])
-	}
-	a.askConfirm("移除面板", "确定从表单移除面板「"+name+"」吗？保存后生效。", "移除", func() {
-		a.removePanelDraft(d, index)
-	})
 }
 
 // panelSummary 构建面板摘要行：折叠时是「类型 · 地址 · 账号」一行加摘要动作，
 // 展开时动作末位换成「收起」；缺地址 / 缺账号显示灰色占位。
-func (a *App) panelSummary(c *ui.Context, d *serverDraft, p *panelDraft) {
+func (a *App) panelSummary(c *ui.Context, d *serverpkg.Draft, p *serverpkg.PanelDraft) {
 	t := c.Theme()
-	name := panelName(*p)
+	name := serverpkg.PanelName(*p)
 	toggle := "编辑"
-	if p.expanded {
+	if p.Expanded {
 		toggle = "收起"
 	}
 	ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
@@ -105,7 +89,7 @@ func (a *App) panelSummary(c *ui.Context, d *serverDraft, p *panelDraft) {
 				icon: externalIcon, text: "打开面板", label: "打开面板 " + name,
 				meaning: "在浏览器中打开 " + name,
 			}).Clicked() {
-				a.openIn(platform.KindURL, normalizeAddr(p.URL))
+				a.openIn(platform.KindURL, serverpkg.NormalizeAddr(p.URL))
 			}
 		}
 		if strings.TrimSpace(p.Account) != "" {
@@ -128,25 +112,25 @@ func (a *App) panelSummary(c *ui.Context, d *serverDraft, p *panelDraft) {
 			}
 		}
 		toggleIcon := chevronDownIcon
-		if p.expanded {
+		if p.Expanded {
 			toggleIcon = chevronUpIcon
 		}
 		if a.iconButton(c, buttonSpec{
 			icon: toggleIcon, text: toggle, label: toggle + " " + name,
 			meaning: toggle + name + " 的字段",
 		}).Clicked() {
-			p.expanded = !p.expanded
+			p.Expanded = !p.Expanded
 		}
 	})
 }
 
 // panelFields 构建展开的字段表单：类型、显示名、地址、账号与密码行。
 // 面板卡片比服务器页窄，字段按 12 列栅格两两成行，地址整行。
-func (a *App) panelFields(c *ui.Context, d *serverDraft, p *panelDraft) {
-	name := panelName(*p)
+func (a *App) panelFields(c *ui.Context, d *serverpkg.Draft, p *serverpkg.PanelDraft) {
+	name := serverpkg.PanelName(*p)
 	widget.FormGrid(c,
 		widget.FormField{Label: "类型", Span: 4, Input: true, Build: func() {
-			ui.Select(c, &p.Kind, panelKindNames).Label("面板类型 " + name).FillWidth()
+			ui.Select(c, &p.Kind, serverpkg.PanelKindNames).Label("面板类型 " + name).FillWidth()
 		}},
 		widget.FormField{Label: "显示名", Span: 8, Input: true, Build: func() {
 			ui.TextInput(c, &p.Label).Placeholder("留空用类型默认名").
@@ -163,55 +147,4 @@ func (a *App) panelFields(c *ui.Context, d *serverDraft, p *panelDraft) {
 			a.passwordRow(c, &p.Password, a.panelRefFor(d, *p), panelSecretWhat(*p))
 		}},
 	)
-}
-
-// addPanelDraft 追加一张空面板卡片（类型默认宝塔，ID 生成后固定）；新建的面板默认展开。
-func (a *App) addPanelDraft(d *serverDraft) {
-	d.Panels = append(d.Panels, panelDraft{ID: storage.NewID(), Kind: panelKindNames[0], expanded: true})
-}
-
-// removePanelDraft 从草稿里移除一张面板卡片；保存时才会清理它的钥匙串项。
-func (a *App) removePanelDraft(d *serverDraft, index int) {
-	if index < 0 || index >= len(d.Panels) {
-		return
-	}
-	name := panelName(d.Panels[index])
-	d.Panels = slices.Delete(d.Panels, index, index+1)
-	a.notifySuccess("已移除" + name + "，点「保存」后生效")
-}
-
-// samePanelDrafts 报告面板草稿与已存面板是否一致：逐项比较 ID、类型代码、
-// 去空白的显示名与账号，以及规范化后的地址（顺序与保存时一致，按位比较）。
-func samePanelDrafts(drafts []panelDraft, saved []storage.Panel) bool {
-	if len(drafts) != len(saved) {
-		return false
-	}
-	for i := range drafts {
-		d, p := drafts[i], saved[i]
-		if d.ID != p.ID || panelKindCode(d.Kind) != p.Kind ||
-			strings.TrimSpace(d.Label) != p.Label ||
-			normalizeAddr(d.URL) != p.URL ||
-			strings.TrimSpace(d.Account) != p.Account {
-			return false
-		}
-	}
-	return true
-}
-
-// normalizePanels 把面板草稿整理成存储结构：去空白、地址补 scheme、类型转回代码。
-func normalizePanels(d *serverDraft) []storage.Panel {
-	if len(d.Panels) == 0 {
-		return nil
-	}
-	panels := make([]storage.Panel, 0, len(d.Panels))
-	for i := range d.Panels {
-		p := &d.Panels[i]
-		p.Label = strings.TrimSpace(p.Label)
-		p.URL = normalizeAddr(p.URL)
-		p.Account = strings.TrimSpace(p.Account)
-		panels = append(panels, storage.Panel{
-			ID: p.ID, Kind: panelKindCode(p.Kind), Label: p.Label, URL: p.URL, Account: p.Account,
-		})
-	}
-	return panels
 }

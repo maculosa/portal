@@ -1,50 +1,29 @@
+// 文件：servermeta.go
+// 功能：服务器页的展示辅助：状态下拉与语义色、厂商 / 地区建议、标签建议。
+//       状态与规格的纯逻辑已迁到 ui/shell/server，这里只保留页面适配。
+// 作者：Portal
+// 日期：2026-11-09
+
 package shell
 
 import (
 	"slices"
-	"strings"
 
 	"github.com/egoist/mygo/ui"
 
 	"portal/internal/storage"
+	serverpkg "portal/ui/shell/server"
 )
 
-// serverStatusNames 与 serverStatusCodes 一一对应：状态下拉的显示名与存储代码。
-var (
-	serverStatusNames = []string{"运行中", "维护中", "已停止", "已下线"}
-	serverStatusCodes = []string{
-		storage.ServerStatusRunning, storage.ServerStatusMaintenance,
-		storage.ServerStatusStopped, storage.ServerStatusRetired,
-	}
-)
+// serverStatusNames 是状态下拉的显示名（与存储代码一一对应，映射在服务器模块里）。
+var serverStatusNames = serverpkg.ServerStatusNames
 
 // serverStatusName 返回状态代码的显示名；空与未知代码回落「运行中」。
-func serverStatusName(code string) string {
-	if i := slices.Index(serverStatusCodes, code); i >= 0 {
-		return serverStatusNames[i]
-	}
-	return serverStatusNames[0]
-}
-
-// serverStatusCode 返回显示名对应的存储代码；未知显示名回落「运行中」。
-func serverStatusCode(name string) string {
-	if i := slices.Index(serverStatusNames, name); i >= 0 {
-		return serverStatusCodes[i]
-	}
-	return storage.ServerStatusRunning
-}
-
-// normalizeServerStatus 把已存的任意状态值规范成已知代码（空与未知回落「运行中」）。
-func normalizeServerStatus(code string) string {
-	if slices.Contains(serverStatusCodes, code) {
-		return code
-	}
-	return storage.ServerStatusRunning
-}
+func serverStatusName(code string) string { return serverpkg.ServerStatusName(code) }
 
 // serverStatusColor 返回状态显示名对应的语义色（列表卡片与表单共用）。
 func serverStatusColor(t *ui.Theme, name string) ui.Color {
-	switch serverStatusCode(name) {
+	switch serverpkg.ServerStatusCode(name) {
 	case storage.ServerStatusMaintenance:
 		return t.Warning
 	case storage.ServerStatusStopped:
@@ -84,37 +63,5 @@ func (a *App) serverTagSuggestions() []string {
 	return out
 }
 
-// serverAssetSummary 返回页头的资产摘要（公司 · 厂商 · 地区，缺项跳过）；都为空时返回空串。
-func serverAssetSummary(d *serverDraft) string {
-	var parts []string
-	for _, s := range []string{d.Company, d.Vendor, d.Region} {
-		if s = strings.TrimSpace(s); s != "" {
-			parts = append(parts, s)
-		}
-	}
-	return strings.Join(parts, " · ")
-}
-
-// normalizeServerTags 整理标签：去空白、丢空串、去重（保持先后顺序）。
-func normalizeServerTags(tags []string) []string {
-	out := make([]string, 0, len(tags))
-	for _, tag := range tags {
-		tag = strings.TrimSpace(tag)
-		if tag == "" || slices.Contains(out, tag) {
-			continue
-		}
-		out = append(out, tag)
-	}
-	return out
-}
-
-// normalizeServerSpec 整理配置规格：逐项去空白。
-func normalizeServerSpec(spec storage.ServerSpec) storage.ServerSpec {
-	spec.CPU = strings.TrimSpace(spec.CPU)
-	spec.Memory = strings.TrimSpace(spec.Memory)
-	spec.Disk = strings.TrimSpace(spec.Disk)
-	spec.Bandwidth = strings.TrimSpace(spec.Bandwidth)
-	spec.OS = strings.TrimSpace(spec.OS)
-	spec.Expiry = strings.TrimSpace(spec.Expiry)
-	return spec
-}
+// normalizeAddr 归一化地址：去掉首尾空白，无 scheme 时补 http://。
+func normalizeAddr(url string) string { return serverpkg.NormalizeAddr(url) }

@@ -17,7 +17,7 @@ import (
 // 生产里长页是滚动可达的，视觉验收另按设计文档执行。
 func serverView(t *testing.T, app *App, id string) *ui.Tester {
 	t.Helper()
-	app.setServerTab(id, serverTabDetail)
+	app.serverCtl.SetTab(id, serverTabDetail)
 	app.router.Push(serverRoute(id))
 	return ui.NewTester(app.View, 1100, 1600)
 }
@@ -26,7 +26,7 @@ func serverView(t *testing.T, app *App, id string) *ui.Tester {
 // 页签不走路由：先把页签状态置到管理面板，再按服务器页路由开页。
 func serverPanelsView(t *testing.T, app *App, id string) *ui.Tester {
 	t.Helper()
-	app.setServerTab(id, serverTabPanels)
+	app.serverCtl.SetTab(id, serverTabPanels)
 	app.router.Push(serverRoute(id))
 	return ui.NewTester(app.View, 1100, 1600)
 }
@@ -108,8 +108,8 @@ func TestServerPageCreateValidation(t *testing.T) {
 		t.Errorf("空 IP 应被拒绝并提示：%+v %q", s.Servers(), tt.Texts())
 	}
 
-	app.serverDraftFor("new").Host = "dev-box"
-	app.serverDraftFor("new").Port = "abc"
+	app.serverCtl.DraftFor("new").Host = "dev-box"
+	app.serverCtl.DraftFor("new").Port = "abc"
 	if err := tt.Click("保存"); err != nil {
 		t.Fatalf("点击保存：%v", err)
 	}
@@ -165,7 +165,7 @@ func TestServerPageTabSwitch(t *testing.T) {
 	if got := app.router.Path(); got != serverRoute(srv.ID) {
 		t.Errorf("切页签后路由应保持 %q，得到 %q", serverRoute(srv.ID), got)
 	}
-	if got := app.serverTabFor(srv.ID); got != serverTabPanels {
+	if got := app.serverCtl.TabFor(srv.ID); got != serverTabPanels {
 		t.Errorf("页签状态应为管理面板，得到 %q", got)
 	}
 	if !tt.HasText("添加面板") {
@@ -175,7 +175,7 @@ func TestServerPageTabSwitch(t *testing.T) {
 	if err := tt.Click("详情"); err != nil {
 		t.Fatalf("切回详情页签：%v", err)
 	}
-	if got := app.serverTabFor(srv.ID); got != serverTabDetail {
+	if got := app.serverCtl.TabFor(srv.ID); got != serverTabDetail {
 		t.Errorf("页签状态应落回详情，得到 %q", got)
 	}
 	if tt.HasText("添加面板") {
@@ -235,8 +235,8 @@ func TestServerCompanyOrphanKept(t *testing.T) {
 		t.Fatalf("下拉选项应并入旧值：%q", tt.Texts())
 	}
 	tt.Key(0, ui.KeyEscape)
-	app.serverDraftFor(srv.ID).Region = "华南" // 造一处改动，保存按钮才会出现
-	tt.Frame()                               // 保存按钮只在有改动时出现，改动后重渲染一帧
+	app.serverCtl.DraftFor(srv.ID).Region = "华南" // 造一处改动，保存按钮才会出现
+	tt.Frame()                                   // 保存按钮只在有改动时出现，改动后重渲染一帧
 	if err := tt.Click("保存"); err != nil {
 		t.Fatalf("点击保存：%v", err)
 	}
@@ -278,7 +278,7 @@ func TestServerPageAssetEditing(t *testing.T) {
 	if err := tt.Click("宸阳"); err != nil {
 		t.Fatalf("选择所属公司：%v", err)
 	}
-	if got := app.serverDraftFor(sid).Company; got != "宸阳" {
+	if got := app.serverCtl.DraftFor(sid).Company; got != "宸阳" {
 		t.Fatalf("所属公司草稿不符：%q", got)
 	}
 
@@ -302,7 +302,7 @@ func TestServerPageAssetEditing(t *testing.T) {
 	tt.Key(0, ui.KeyEnter)
 	tt.Type("核心")
 	tt.Key(0, ui.KeyEnter)
-	if got := app.serverDraftFor(sid).Tags; len(got) != 2 || got[0] != "生产" || got[1] != "核心" {
+	if got := app.serverCtl.DraftFor(sid).Tags; len(got) != 2 || got[0] != "生产" || got[1] != "核心" {
 		t.Fatalf("标签草稿不符：%q", got)
 	}
 
@@ -336,7 +336,7 @@ func TestServerPageAssetTagRemoveAndCancel(t *testing.T) {
 	if err := tt.Click("Remove 生产"); err != nil {
 		t.Fatalf("移除标签：%v", err)
 	}
-	if got := app.serverDraftFor(sid).Tags; len(got) != 1 || got[0] != "核心" {
+	if got := app.serverCtl.DraftFor(sid).Tags; len(got) != 1 || got[0] != "核心" {
 		t.Fatalf("移除应只改草稿：%q", got)
 	}
 	if got, _ := s.ServerByID(sid); len(got.Tags) != 2 {
@@ -361,7 +361,7 @@ func TestServerPageAssetTagRemoveAndCancel(t *testing.T) {
 	if got, _ := s.ServerByID(sid); len(got.Tags) != 1 || got.Tags[0] != "核心" {
 		t.Errorf("取消后标签应恢复已存值：%q", got.Tags)
 	}
-	if got := app.serverDraftFor(sid).Tags; len(got) != 1 || got[0] != "核心" {
+	if got := app.serverCtl.DraftFor(sid).Tags; len(got) != 1 || got[0] != "核心" {
 		t.Errorf("取消后草稿应恢复已存值：%q", got)
 	}
 }
@@ -400,7 +400,7 @@ func TestServerPageAssetDirty(t *testing.T) {
 	sid := srv.ID
 	tt := serverView(t, app, sid)
 
-	app.serverDraftFor(sid).Vendor = "阿里云"
+	app.serverCtl.DraftFor(sid).Vendor = "阿里云"
 	tt.Frame()
 	if !tt.HasText("有未保存的更改") {
 		t.Fatalf("改厂商后应显示未保存指示：%q", tt.Texts())
@@ -412,7 +412,7 @@ func TestServerPageAssetDirty(t *testing.T) {
 		t.Errorf("保存后未保存指示应消失：%q", tt.Texts())
 	}
 
-	app.serverDraftFor(sid).Tags = []string{"临时"}
+	app.serverCtl.DraftFor(sid).Tags = []string{"临时"}
 	tt.Frame()
 	if !tt.HasText("有未保存的更改") {
 		t.Errorf("改标签后应显示未保存指示：%q", tt.Texts())
@@ -437,7 +437,7 @@ func TestServerPageAssetDirty(t *testing.T) {
 	if err := tt.Click("取消"); err != nil {
 		t.Fatalf("点击取消：%v", err)
 	}
-	if got := app.serverDraftFor(sid).Status; got != "运行中" {
+	if got := app.serverCtl.DraftFor(sid).Status; got != "运行中" {
 		t.Errorf("取消后状态应恢复已存值，得到 %q", got)
 	}
 }
@@ -486,7 +486,7 @@ func TestServerPageDirtyIndicator(t *testing.T) {
 		t.Errorf("取消后未保存指示应消失：%q", tt.Texts())
 	}
 	saved, _ := s.ServerByID(sid)
-	if got := app.serverDraftFor(sid).Name; got != saved.Name {
+	if got := app.serverCtl.DraftFor(sid).Name; got != saved.Name {
 		t.Errorf("取消后草稿应恢复已存值 %q，得到 %q", saved.Name, got)
 	}
 
@@ -571,7 +571,7 @@ func TestServerPageEditCancelAndDelete(t *testing.T) {
 	}
 
 	// 编辑保存
-	app.serverDraftFor(sid).Host = "dev-box-2"
+	app.serverCtl.DraftFor(sid).Host = "dev-box-2"
 	tt.Frame() // 保存按钮只在有改动时出现，改动后重渲染一帧
 	if err := tt.Click("保存"); err != nil {
 		t.Fatalf("点击保存：%v", err)
@@ -581,11 +581,11 @@ func TestServerPageEditCancelAndDelete(t *testing.T) {
 	}
 
 	// 取消：草稿被丢弃并按已存数据重新装载
-	app.serverDraftFor(sid).Host = "会被丢弃"
+	app.serverCtl.DraftFor(sid).Host = "会被丢弃"
 	if err := tt.Click("取消"); err != nil {
 		t.Fatalf("点击取消：%v", err)
 	}
-	if got := app.serverDraftFor(sid).Host; got != "dev-box-2" {
+	if got := app.serverCtl.DraftFor(sid).Host; got != "dev-box-2" {
 		t.Errorf("取消后草稿应恢复已存值，得到 %q", got)
 	}
 
@@ -638,7 +638,7 @@ func TestServerPageTestConnection(t *testing.T) {
 	if err := tt.Click("测试连接"); err != nil {
 		t.Fatalf("点击测试连接：%v", err)
 	}
-	if got := app.remoteTests[srv.ID]; got == nil || got.err != "" {
+	if got := app.serverCtl.TestOf(srv.ID); got == nil || got.Err != "" {
 		t.Fatalf("测试结果应成功：%+v", got)
 	}
 	if !tt.HasText("连接正常 · ") {
@@ -699,7 +699,7 @@ func TestServerPageSecretRow(t *testing.T) {
 	if want := "server:" + srv.ID + ":ssh=ssh-pwd"; !slices.Contains(secrets.sets, want) {
 		t.Errorf("写入为 %q，期望含 %q", secrets.sets, want)
 	}
-	if got := app.serverDraftFor(srv.ID).SSHPassword; got != "" {
+	if got := app.serverCtl.DraftFor(srv.ID).SSHPassword; got != "" {
 		t.Errorf("保存成功后应清空密码输入，得到 %q", got)
 	}
 
@@ -786,7 +786,7 @@ func TestServerPagePanelCard(t *testing.T) {
 	if err := tt.Click("添加面板"); err != nil {
 		t.Fatalf("添加面板：%v", err)
 	}
-	d := app.serverDraftFor(sid)
+	d := app.serverCtl.DraftFor(sid)
 	if len(d.Panels) != 1 {
 		t.Fatalf("应有 1 张面板卡片：%+v", d.Panels)
 	}
@@ -833,8 +833,8 @@ func TestServerPagePanelCard(t *testing.T) {
 	if err := tt.ChooseMenuItem("移除面板"); err != nil {
 		t.Fatalf("移除面板：%v", err)
 	}
-	if !tt.HasText("点「保存」后生效") || len(app.serverDraftFor(sid).Panels) != 0 {
-		t.Fatalf("移除应只改草稿并提示：%+v %q", app.serverDraftFor(sid).Panels, tt.Texts())
+	if !tt.HasText("点「保存」后生效") || len(app.serverCtl.DraftFor(sid).Panels) != 0 {
+		t.Fatalf("移除应只改草稿并提示：%+v %q", app.serverCtl.DraftFor(sid).Panels, tt.Texts())
 	}
 	if err := tt.Click("保存"); err != nil {
 		t.Fatalf("点击保存：%v", err)
@@ -1036,7 +1036,7 @@ func TestServerPageSecretsUnsupported(t *testing.T) {
 		t.Fatalf("点击密码输入：%v", err)
 	}
 	tt.Type("x")
-	if got := app.serverDraftFor(srv.ID).SSHPassword; got != "" {
+	if got := app.serverCtl.DraftFor(srv.ID).SSHPassword; got != "" {
 		t.Errorf("禁用时输入不应进入草稿，得到 %q", got)
 	}
 }

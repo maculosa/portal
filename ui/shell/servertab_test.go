@@ -481,7 +481,7 @@ func TestServerTabToolbarActions(t *testing.T) {
 	if err := tt.Click("测试连接"); err != nil {
 		t.Fatalf("点击测试连接：%v", err)
 	}
-	if got := app.remoteTests[sid]; got == nil || got.err != "" {
+	if got := app.serverCtl.TestOf(sid); got == nil || got.Err != "" {
 		t.Errorf("测试连接应成功：%+v", got)
 	}
 	if !tt.HasText("连接正常 · ") {

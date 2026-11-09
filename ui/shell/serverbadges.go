@@ -11,32 +11,34 @@ import (
 	"time"
 
 	"github.com/egoist/mygo/ui"
+
+	serverpkg "portal/ui/shell/server"
 )
 
 // serverBadges 构建页头常驻徽章：连接状态 pill 与引用 pill；
 // 引用 pill 点击就地展开被引用的项目清单（默认折叠）。
-func (a *App) serverBadges(c *ui.Context, d *serverDraft) {
+func (a *App) serverBadges(c *ui.Context, d *serverpkg.Draft) {
 	t := c.Theme()
 	ui.Row(c).Gap(10).AlignItems(ui.Center).Children(func() {
-		a.connectionBadge(c, d.forID)
+		a.connectionBadge(c, d.ForID)
 		a.refsBadge(c, d)
 		// 连接串摘要：明细里最常被找的事实，放在页头一眼可见，不必逐行读表单。
 		if conn := serverConnString(d); conn != "" {
 			ui.Text(c, conn).Font("monospace").FontSize(12).TextColor(t.Text).SingleLine()
 		}
 		// 资产摘要（公司 · 厂商 · 地区）：都为空时不占位
-		if summary := serverAssetSummary(d); summary != "" {
+		if summary := serverpkg.AssetSummary(d); summary != "" {
 			ui.Text(c, summary).FontSize(12).TextColor(t.TextMuted).SingleLine()
 		}
 	})
-	if d.showRefs {
-		a.refsList(c, d.forID)
+	if d.ShowRefs {
+		a.refsList(c, d.ForID)
 	}
 }
 
 // serverConnString 组合页头的连接串摘要：user@host:port，
 // 用户与端口留空时对应段落省略；host 为空返回空串。
-func serverConnString(d *serverDraft) string {
+func serverConnString(d *serverpkg.Draft) string {
 	host := strings.TrimSpace(d.Host)
 	if host == "" {
 		return ""
@@ -45,7 +47,7 @@ func serverConnString(d *serverDraft) string {
 	if user := strings.TrimSpace(d.User); user != "" {
 		conn = user + "@" + host
 	}
-	if port, err := parsePort(d.Port); err == nil && port > 0 {
+	if port, err := serverpkg.ParsePort(d.Port); err == nil && port > 0 {
 		conn = fmt.Sprintf("%s:%d", conn, port)
 	}
 	return conn
@@ -55,24 +57,24 @@ func serverConnString(d *serverDraft) string {
 func (a *App) connectionBadge(c *ui.Context, serverID string) {
 	t := c.Theme()
 	dot, dotColor, text, textColor := "●", t.TextMuted, "未测试", t.TextMuted
-	switch r := a.remoteTests[serverID]; {
+	switch r := a.serverCtl.TestOf(serverID); {
 	case r == nil:
-	case r.running:
+	case r.Running:
 		text = "正在测试…"
-	case r.err != "":
-		dot, dotColor, text, textColor = "✗", t.Danger, "失败："+r.err, t.Danger
+	case r.Err != "":
+		dot, dotColor, text, textColor = "✗", t.Danger, "失败："+r.Err, t.Danger
 	default:
 		dotColor, textColor = t.Success, t.Text
-		text = "连接正常 · " + remoteElapsedText(r.elapsed)
+		text = "连接正常 · " + remoteElapsedText(r.Elapsed)
 	}
 	statusPill(c, dot, dotColor, text, textColor)
 }
 
 // refsBadge 构建引用徽章：显示被引用数，点击展开 / 收回项目清单；
 // 没有引用时显示灰色提示，不可点击。
-func (a *App) refsBadge(c *ui.Context, d *serverDraft) {
+func (a *App) refsBadge(c *ui.Context, d *serverpkg.Draft) {
 	t := c.Theme()
-	refs := len(a.referringProjects(d.forID))
+	refs := len(a.serverCtl.Referring(d.ForID))
 	if refs == 0 {
 		statusPill(c, "", t.TextMuted, "暂无项目引用", t.TextMuted)
 		return
@@ -80,7 +82,7 @@ func (a *App) refsBadge(c *ui.Context, d *serverDraft) {
 	text := fmt.Sprintf("被 %d 个项目引用", refs)
 	marker := arrowRightIcon
 	tip := "展开被引用的项目清单"
-	if d.showRefs {
+	if d.ShowRefs {
 		marker = chevronDownIcon
 		tip = "收起被引用的项目清单"
 	}
@@ -90,13 +92,13 @@ func (a *App) refsBadge(c *ui.Context, d *serverDraft) {
 	})
 	b.Tooltip(tip)
 	if b.Clicked() {
-		d.showRefs = !d.showRefs
+		d.ShowRefs = !d.ShowRefs
 	}
 }
 
 // refsList 构建被引用项目清单：项目名与它在这台服务器上的远端目录，点击进入该项目。
 func (a *App) refsList(c *ui.Context, serverID string) {
-	refs := a.referringProjects(serverID)
+	refs := a.serverCtl.Referring(serverID)
 	if len(refs) == 0 {
 		return
 	}

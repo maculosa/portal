@@ -166,10 +166,10 @@ func (a *App) serverSidebarCard(c *ui.Context, srv storage.Server, chosen bool) 
 // 菜单项与全局服务器模块快捷键一一对应（键位见 keymap.go，可在设置里自定义）。
 func (a *App) serverMenu(c *ui.Context, m *ui.Menu, srv storage.Server) {
 	if m.Item("测试连接").Shortcut(a.menuShortcut(actServerTest)).Chosen() {
-		a.testConnection(srv.ID)
+		a.serverCtl.TestConnection(srv.ID)
 	}
 	if m.Item("在终端中打开").Shortcut(a.menuShortcut(actServerTerminal)).Chosen() {
-		a.openServerTerminal(srv.ID)
+		a.serverCtl.OpenTerminal(srv.ID)
 	}
 	m.Separator()
 	a.panelMenuGroup(c, m, srv)
@@ -179,11 +179,11 @@ func (a *App) serverMenu(c *ui.Context, m *ui.Menu, srv storage.Server) {
 		pinLabel = "取消置顶"
 	}
 	if m.Item(pinLabel).Shortcut(a.menuShortcut(actServerPin)).Chosen() {
-		a.toggleServerPin(srv.ID)
+		a.serverCtl.TogglePin(srv.ID)
 	}
 	m.Separator()
 	if m.Item("删除服务器").Shortcut(a.menuShortcut(actServerRemove)).Chosen() {
-		a.askRemoveServer(srv.ID)
+		a.serverCtl.AskRemove(srv.ID)
 	}
 }
 

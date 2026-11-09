@@ -7,6 +7,7 @@ import (
 
 	"portal/internal/storage"
 	"portal/ui/shell/exec"
+	serverpkg "portal/ui/shell/server"
 )
 
 // remoteTestApp 构造带假远端执行器的应用、一个项目与一台已引用的服务器。
@@ -247,16 +248,16 @@ func TestTestConnection(t *testing.T) {
 	remote := &fakeRemote{lines: []string{"portal-ok"}, code: 0}
 	app, _, sid := remoteTestApp(t, remote, config{})
 
-	app.testConnection(sid)
-	got, ok := app.remoteTests[sid]
-	if !ok || got.running {
+	app.serverCtl.TestConnection(sid)
+	got := app.serverCtl.TestOf(sid)
+	if got == nil || got.Running {
 		t.Fatalf("测试结果应已写入且不在进行中：%+v", got)
 	}
-	if got.err != "" {
-		t.Errorf("成功时不应有失败原因，得到 %q", got.err)
+	if got.Err != "" {
+		t.Errorf("成功时不应有失败原因，得到 %q", got.Err)
 	}
-	if remote.cmds[0] != remoteTestCommand {
-		t.Errorf("测试命令为 %q，期望 %q", remote.cmds[0], remoteTestCommand)
+	if remote.cmds[0] != serverpkg.TestCommand {
+		t.Errorf("测试命令为 %q，期望 %q", remote.cmds[0], serverpkg.TestCommand)
 	}
 	if !strings.Contains(app.pending, "连接正常") {
 		t.Errorf("成功应提示连接正常，得到 %q", app.pending)
@@ -265,9 +266,9 @@ func TestTestConnection(t *testing.T) {
 	// 失败：非 0 退出码记录为可读原因。
 	remote2 := &fakeRemote{code: 255}
 	app2, _, sid2 := remoteTestApp(t, remote2, config{})
-	app2.testConnection(sid2)
-	if got := app2.remoteTests[sid2]; got.err != "退出码 255" {
-		t.Errorf("失败原因应为「退出码 255」，得到 %q", got.err)
+	app2.serverCtl.TestConnection(sid2)
+	if got := app2.serverCtl.TestOf(sid2); got.Err != "退出码 255" {
+		t.Errorf("失败原因应为「退出码 255」，得到 %q", got.Err)
 	}
 	if !strings.Contains(app2.pending, "连接失败") {
 		t.Errorf("失败应提示连接失败，得到 %q", app2.pending)

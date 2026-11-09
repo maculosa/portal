@@ -7,6 +7,7 @@ import (
 
 	"portal/internal/platform"
 	"portal/internal/storage"
+	serverpkg "portal/ui/shell/server"
 )
 
 // lockedVaultApp 建一个已有密码库（锁定态）的应用并返回主窗口测试器。
@@ -181,9 +182,9 @@ func TestSecretCopyable(t *testing.T) {
 // 锁定态先弹层，解锁后才落盘并写入密码。
 func TestSaveServerLockedGate(t *testing.T) {
 	app, tt := lockedVaultApp(t, nil)
-	d := &serverDraft{forID: "new", Host: "10.0.0.1", SSHPassword: "hunter2"}
+	d := &serverpkg.Draft{ForID: "new", Host: "10.0.0.1", SSHPassword: "hunter2"}
 
-	app.saveServer(d)
+	app.serverCtl.Save(d)
 	if n := len(app.store.Servers()); n != 0 {
 		t.Fatalf("锁定态不应落盘，已有 %d 台服务器", n)
 	}

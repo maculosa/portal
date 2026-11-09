@@ -7,13 +7,14 @@ import (
 	"strings"
 
 	"portal/internal/platform"
+	serverpkg "portal/ui/shell/server"
 )
 
 // sshSecretWhat 是 SSH 密码在提示里的名字。
 const sshSecretWhat = "SSH 密码"
 
 // panelSecretWhat 返回面板密码在提示里的名字，如「宝塔面板的密码」。
-func panelSecretWhat(p panelDraft) string { return panelName(p) + "的密码" }
+func panelSecretWhat(p serverpkg.PanelDraft) string { return serverpkg.PanelName(p) + "的密码" }
 
 // accountCredentialName 返回凭据在界面上的名字：登录账号，留空时用序号（「第 2 个账号」）。
 func accountCredentialName(accountName string, index int) string {
@@ -43,7 +44,7 @@ type secretWrite struct {
 }
 
 // saveSecrets 在后台把服务器表单里本次保存的密码写入钥匙串（SSH 与各面板）。
-func (a *App) saveSecrets(d *serverDraft, writes []secretWrite) {
+func (a *App) saveSecrets(d *serverpkg.Draft, writes []secretWrite) {
 	a.writeSecrets(writes, "已保存服务器："+d.Name, "")
 }
 

@@ -10,7 +10,6 @@ import (
 	"regexp"
 	"slices"
 	"strings"
-	"time"
 
 	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/ui"
@@ -22,11 +21,9 @@ import (
 
 // 服务器页的参数与上限。
 const (
-	remoteMaxConcurrent    = 4                // 同一项目同时执行的远端命令数上限
-	remoteHistoryLimit     = 10               // 每台服务器保留的历史命令条数
-	remoteTestCommand      = "echo portal-ok" // 「测试连接」使用的固定命令
-	remoteTestTimeout      = 15 * time.Second // 「测试连接」的总超时（ssh 自身另有 ConnectTimeout）
-	defaultRemotePaneWidth = 240              // 引用列表默认宽度，可拖拽调整
+	remoteMaxConcurrent    = 4   // 同一项目同时执行的远端命令数上限
+	remoteHistoryLimit     = 10  // 每台服务器保留的历史命令条数
+	defaultRemotePaneWidth = 240 // 引用列表默认宽度，可拖拽调整
 )
 
 // 服务器页输出区分段控件的取值。
@@ -35,14 +32,6 @@ const (
 	outViewDeploy        = 1 // 部署输出
 	outViewDeployHistory = 2 // 部署历史
 )
-
-// remoteTest 是一台服务器「测试连接」的最近一次结果（只在内存里，重启后清空）。
-type remoteTest struct {
-	running bool          // 正在测试
-	at      time.Time     // 完成时刻
-	elapsed time.Duration // 往返耗时
-	err     string        // 失败原因；空表示成功
-}
 
 // remoteState 是一个项目在「服务器」页签的状态。
 type remoteState struct {

@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"portal/internal/storage"
+	serverpkg "portal/ui/shell/server"
 )
 
 // TestSaveServerWritesSecrets 验证保存把 SSH 与面板密码写入钥匙串：
@@ -15,15 +16,15 @@ func TestSaveServerWritesSecrets(t *testing.T) {
 	secrets := &fakeSecrets{}
 	app, s := testApp(t, config{secrets: secrets})
 
-	d := app.serverDraftFor("new")
+	d := app.serverCtl.DraftFor("new")
 	d.Name, d.Host = "生产 web 1", "dev-box"
 	d.Notes = "  面板到期 2026-12  "
 	d.SSHPassword = "ssh-pwd"
-	d.Panels = []panelDraft{
+	d.Panels = []serverpkg.PanelDraft{
 		{ID: "p1", Kind: "宝塔", Label: "宝塔", URL: "1.2.3.4:8888/abc", Account: "admin", Password: "panel-pwd"},
 		{ID: "p2", Kind: "1Panel"}, // 没有密码
 	}
-	app.saveServer(d)
+	app.serverCtl.Save(d)
 
 	if len(s.Servers()) != 1 {
 		t.Fatalf("应保存 1 台服务器：%+v", s.Servers())
@@ -58,11 +59,11 @@ func TestSaveServerNotesAndPanelsOnExisting(t *testing.T) {
 	srv := s.AddServer(storage.Server{Name: "旧名", Host: "h"})
 	sid := srv.ID
 
-	d := app.serverDraftFor(sid)
+	d := app.serverCtl.DraftFor(sid)
 	d.Notes = "备注一"
 	// 地址两端带空白：保存时应去掉（已有 scheme 不补前缀）
-	d.Panels = append(d.Panels, panelDraft{ID: "p9", Kind: "其他", URL: " https://x:1/ent ", Password: "p"})
-	app.saveServer(d)
+	d.Panels = append(d.Panels, serverpkg.PanelDraft{ID: "p9", Kind: "其他", URL: " https://x:1/ent ", Password: "p"})
+	app.serverCtl.Save(d)
 
 	got, _ := s.ServerByID(sid)
 	if got.Notes != "备注一" {
@@ -78,9 +79,9 @@ func TestSaveSecretsFailureKeepsDraft(t *testing.T) {
 	secrets := &fakeSecrets{err: errors.New("钥匙串已锁定")}
 	app, s := testApp(t, config{secrets: secrets})
 
-	d := app.serverDraftFor("new")
+	d := app.serverCtl.DraftFor("new")
 	d.Name, d.Host, d.SSHPassword = "生产", "dev-box", "pwd"
-	app.saveServer(d)
+	app.serverCtl.Save(d)
 
 	if len(s.Servers()) != 1 {
 		t.Fatalf("钥匙串失败不应阻断服务器保存：%+v", s.Servers())
@@ -102,9 +103,9 @@ func TestSaveServerCleansRemovedPanelSecret(t *testing.T) {
 	}})
 	sid := srv.ID
 
-	d := app.serverDraftFor(sid)
-	d.Panels = slices.DeleteFunc(d.Panels, func(p panelDraft) bool { return p.ID == "p1" })
-	app.saveServer(d)
+	d := app.serverCtl.DraftFor(sid)
+	d.Panels = slices.DeleteFunc(d.Panels, func(p serverpkg.PanelDraft) bool { return p.ID == "p1" })
+	app.serverCtl.Save(d)
 
 	if want := []string{"server:" + sid + ":panel:p1"}; !slices.Equal(secrets.deletes, want) {
 		t.Errorf("清理为 %q，期望 %q", secrets.deletes, want)
@@ -123,7 +124,7 @@ func TestRemoveServerCleansSecrets(t *testing.T) {
 		{ID: "p1", Kind: storage.PanelKindBT}, {ID: "p2", Kind: storage.PanelKindOther},
 	}})
 	sid := srv.ID
-	app.removeServer(sid)
+	app.serverCtl.Remove(sid)
 
 	want := []string{"server:" + sid + ":ssh", "server:" + sid + ":panel:p1", "server:" + sid + ":panel:p2"}
 	if !slices.Equal(secrets.deletes, want) {
@@ -153,7 +154,7 @@ func TestServerDraftLoadsNotesAndPanels(t *testing.T) {
 		{ID: "p2", Kind: "unknown-code"},
 	}})
 
-	d := app.serverDraftFor(srv.ID)
+	d := app.serverCtl.DraftFor(srv.ID)
 	if d.Notes != "备注" {
 		t.Errorf("备注未装载：%q", d.Notes)
 	}
