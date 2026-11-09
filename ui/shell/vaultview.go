@@ -10,7 +10,7 @@ import (
 
 	"github.com/egoist/mygo/ui"
 
-	"portal/core"
+	"portal/internal/platform"
 )
 
 // vaultMinMasterLen 是新建 / 修改主密码的最小长度（按字符计）。
@@ -187,7 +187,7 @@ func (a *App) createVault() {
 	f.busy = true
 
 	var (
-		v             *core.Vault
+		v             *platform.Vault
 		entries       = map[string]string{}
 		readFailed    int
 		cleanupFailed int
@@ -197,7 +197,7 @@ func (a *App) createVault() {
 			for _, ref := range refs {
 				pwd, err := k.Get(ref)
 				switch {
-				case errors.Is(err, core.ErrNoSecret):
+				case errors.Is(err, platform.ErrNoSecret):
 					continue
 				case err != nil:
 					readFailed++
@@ -206,7 +206,7 @@ func (a *App) createVault() {
 				entries[ref] = pwd
 			}
 		}
-		created, err := core.CreateVault(path, master, entries, params)
+		created, err := platform.CreateVault(path, master, entries, params)
 		if err != nil {
 			return err
 		}
@@ -251,11 +251,11 @@ func (a *App) createVault() {
 }
 
 // installVault 让应用改用密码库：创建 / 恢复后调用。
-func (a *App) installVault(v *core.Vault) {
+func (a *App) installVault(v *platform.Vault) {
 	a.vault = v
 	a.vaultBroken = nil
 	if a.secretRouter == nil {
-		a.secretRouter = core.NewSecretRouter(a.keychain, v, nil)
+		a.secretRouter = platform.NewSecretRouter(a.keychain, v, nil)
 	} else {
 		a.secretRouter.UseVault(v)
 	}
@@ -335,8 +335,8 @@ func (a *App) rekeyVault() {
 			return err
 		}
 		if updateCustody && k != nil && k.Available() {
-			if err := k.Set(core.VaultMasterRef, next); err != nil {
-				_ = k.Delete(core.VaultMasterRef)
+			if err := k.Set(platform.VaultMasterRef, next); err != nil {
+				_ = k.Delete(platform.VaultMasterRef)
 				custodyFailed = true
 			}
 		}
@@ -344,7 +344,7 @@ func (a *App) rekeyVault() {
 	}, func(err error) {
 		f.busy = false
 		if err != nil {
-			if errors.Is(err, core.ErrVaultAuth) {
+			if errors.Is(err, platform.ErrVaultAuth) {
 				a.notifySettingsError("当前主密码不正确")
 				return
 			}
@@ -411,7 +411,7 @@ func (a *App) setVaultCustody(on bool) {
 			return
 		}
 		master := string(a.vaultMaster)
-		a.asyncRun(func() error { return k.Set(core.VaultMasterRef, master) }, func(err error) {
+		a.asyncRun(func() error { return k.Set(platform.VaultMasterRef, master) }, func(err error) {
 			if err != nil {
 				a.notifySettingsError("写入钥匙串失败：" + err.Error())
 				return
@@ -429,7 +429,7 @@ func (a *App) setVaultCustody(on bool) {
 		a.notifySettingsSuccess("已关闭钥匙串托管。")
 		return
 	}
-	a.asyncRun(func() error { return k.Delete(core.VaultMasterRef) }, func(err error) {
+	a.asyncRun(func() error { return k.Delete(platform.VaultMasterRef) }, func(err error) {
 		if err != nil {
 			a.notifySettingsWarn("已关闭钥匙串托管，但清理钥匙串失败：" + err.Error())
 			return
@@ -505,7 +505,7 @@ func (a *App) deleteVault() {
 			return err
 		}
 		if k != nil && k.Available() {
-			cleanupErr = k.Delete(core.VaultMasterRef) // 尽力清理托管项
+			cleanupErr = k.Delete(platform.VaultMasterRef) // 尽力清理托管项
 		}
 		return nil
 	}, func(err error) {

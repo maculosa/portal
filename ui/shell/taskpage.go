@@ -7,8 +7,9 @@ import (
 
 	"github.com/egoist/mygo/ui"
 
-	"portal/core"
-	"portal/store"
+	"portal/internal/platform"
+	"portal/internal/storage"
+	"portal/internal/ui/design"
 )
 
 // 任务页的固定尺寸（DIP）。
@@ -19,7 +20,7 @@ const (
 
 // taskPage 构建任务页：左侧任务列表与新建/建议入口，右侧工具行与实时输出。
 // 与 Git 页一样自管滚动，外层不再套 Scroll。
-func (a *App) taskPage(c *ui.Context, p *store.Project) {
+func (a *App) taskPage(c *ui.Context, p *storage.Project) {
 	a.ensureTasksLoaded(p.ID)
 	s := a.taskStateOf(p.ID)
 	a.taskShortcuts(c, p, s)
@@ -36,7 +37,7 @@ func (a *App) taskPage(c *ui.Context, p *store.Project) {
 }
 
 // taskListPane 构建左侧面板：任务列表、新建入口与建议区。
-func (a *App) taskListPane(c *ui.Context, p *store.Project, s *tasksState) {
+func (a *App) taskListPane(c *ui.Context, p *storage.Project, s *tasksState) {
 	t := c.Theme()
 	ui.Column(c).Fill().Gap(8).Padding(4, 10).Children(func() {
 		ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
@@ -114,7 +115,7 @@ func (a *App) taskListPane(c *ui.Context, p *store.Project, s *tasksState) {
 
 // taskList 构建任务列表：按分组分段显示（标题行可折叠），任务行是状态标记 + 任务名，
 // 点选查看，双击即运行。
-func (a *App) taskList(c *ui.Context, p *store.Project, s *tasksState) {
+func (a *App) taskList(c *ui.Context, p *storage.Project, s *tasksState) {
 	t := c.Theme()
 	entries := taskGroupEntries(p.Tasks, s.collapsed)
 	s.listRow = taskEntryIndex(entries, s.selected)
@@ -178,7 +179,7 @@ func taskGroupHeader(c *ui.Context, s *tasksState, entry taskListEntry) {
 	glassBar(item, t)
 	item.Children(func() {
 		ui.Row(c).Gap(6).AlignItems(ui.Center).Children(func() {
-			ui.Icon(c, arrow).FontSize(fontMicro).TextColor(t.TextMuted).Shrink(0)
+			ui.Icon(c, arrow).FontSize(design.FontMicro).TextColor(t.TextMuted).Shrink(0)
 			ui.Text(c, entry.title).FontSize(11).TextColor(t.TextMuted).Grow(1)
 			ui.Text(c, fmt.Sprintf("%d", entry.count)).FontSize(11).TextColor(t.TextMuted)
 		})
@@ -190,7 +191,7 @@ func taskGroupHeader(c *ui.Context, s *tasksState, entry taskListEntry) {
 
 // taskRow 构建任务列表里的一行：状态标记与任务名，第二行是状态说明。
 // 勾选模式下左侧标记换成复选框字形，点行切换是否加入批量队列。
-func (a *App) taskRow(c *ui.Context, task store.Task, run *execRun, s *tasksState) {
+func (a *App) taskRow(c *ui.Context, task storage.Task, run *execRun, s *tasksState) {
 	t := c.Theme()
 	marker, color := statusMarker(t, run)
 	if s.batchMode {
@@ -241,7 +242,7 @@ func (a *App) suggestionCard(c *ui.Context, projectID string, s *tasksState) {
 			for _, sg := range s.sugg {
 				// 整行作为一个可悬停的目标：指针停在命令文字上时也给出反馈，
 				// 让人看出这行和右侧「添加」是同一个操作，而不是两段无关内容。
-				row := ui.Row(c).Gap(8).AlignItems(ui.Center).Padding(spaceXXS, spaceSM).Radius(radiusMD)
+				row := ui.Row(c).Gap(8).AlignItems(ui.Center).Padding(design.SpaceXXS, design.SpaceSM).Radius(design.RadiusMD)
 				if row.Hovered() {
 					row.Background(t.SurfaceHover)
 				}
@@ -261,13 +262,13 @@ func (a *App) suggestionCard(c *ui.Context, projectID string, s *tasksState) {
 
 // suggestionCountText 返回标题行右侧的条数。滚动提示并入下面的说明文字，
 // 否则窄侧栏里「共 N 条，可滚动查看」会被挤成两行断字。
-func suggestionCountText(sugg []core.Suggestion) string {
+func suggestionCountText(sugg []platform.Suggestion) string {
 	return fmt.Sprintf("%d 条", len(sugg))
 }
 
 // taskDetailPane 构建右侧面板：编辑态显示表单，否则显示工具行与实时输出；
 // 没有选中任务时给出引导。
-func (a *App) taskDetailPane(c *ui.Context, p *store.Project, s *tasksState) {
+func (a *App) taskDetailPane(c *ui.Context, p *storage.Project, s *tasksState) {
 	t := c.Theme()
 	ui.Column(c).Fill().Gap(10).Padding(4, 10).Children(func() {
 		if s.edit != nil {
@@ -294,7 +295,7 @@ func (a *App) taskDetailPane(c *ui.Context, p *store.Project, s *tasksState) {
 }
 
 // taskToolbar 构建工具行：任务名、状态与耗时，以及运行/停止/清空/复制/历史。
-func (a *App) taskToolbar(c *ui.Context, p *store.Project, task store.Task, s *tasksState) {
+func (a *App) taskToolbar(c *ui.Context, p *storage.Project, task storage.Task, s *tasksState) {
 	t := c.Theme()
 	run := s.runs[task.ID]
 	running := run != nil && run.status == statusRunning
@@ -334,7 +335,7 @@ func (a *App) taskToolbar(c *ui.Context, p *store.Project, task store.Task, s *t
 
 // taskEditForm 构建编辑表单：名称、命令、工作目录与环境变量，
 // 以及保存 / 取消；删除任务收进标题行右侧的 ⋯（新建的草稿没有删除）。
-func (a *App) taskEditForm(c *ui.Context, p *store.Project, s *tasksState) {
+func (a *App) taskEditForm(c *ui.Context, p *storage.Project, s *tasksState) {
 	draft := s.edit
 	_, editing := taskByID(p, draft.ID)
 	ui.Column(c).Fill().Gap(12).Children(func() {
@@ -375,14 +376,14 @@ func (a *App) taskEditForm(c *ui.Context, p *store.Project, s *tasksState) {
 					label := scheduleModeLabel(draft.ScheduleMode)
 					if ui.Select(c, &label, taskScheduleOptions).Width(150).Changed() {
 						draft.ScheduleMode = scheduleModeValue(label)
-						if draft.ScheduleMode == store.ScheduleInterval && strings.TrimSpace(s.everyDraft) == "" {
+						if draft.ScheduleMode == storage.ScheduleInterval && strings.TrimSpace(s.everyDraft) == "" {
 							s.everyDraft = "30"
 						}
 					}
 					switch draft.ScheduleMode {
-					case store.ScheduleInterval:
+					case storage.ScheduleInterval:
 						ui.TextInput(c, &s.everyDraft).Placeholder("分钟，如 30").Width(130)
-					case store.ScheduleDaily:
+					case storage.ScheduleDaily:
 						ui.TextInput(c, &draft.ScheduleDailyAt).Placeholder("HH:MM，如 09:30").Width(130)
 					}
 				})
@@ -431,7 +432,7 @@ func (a *App) copyTaskOutput(c *ui.Context, run *execRun) {
 
 // taskHistoryPane 渲染运行历史：正在查看某条记录时显示它的输出，否则显示记录列表。
 // 记录被清理（如任务删除）后自动退回列表。
-func (a *App) taskHistoryPane(c *ui.Context, p *store.Project, task store.Task, s *tasksState) {
+func (a *App) taskHistoryPane(c *ui.Context, p *storage.Project, task storage.Task, s *tasksState) {
 	if s.histRunID != "" {
 		if rec, ok := a.store.RunByID(p.ID, task.ID, s.histRunID); ok {
 			a.taskHistoryRun(c, rec, s)
@@ -444,7 +445,7 @@ func (a *App) taskHistoryPane(c *ui.Context, p *store.Project, task store.Task, 
 
 // taskHistoryList 构建历史列表：按开始时间倒序，可过滤命令与输出，
 // 点选一条即查看它的输出；也提供清空该任务全部历史的入口。
-func (a *App) taskHistoryList(c *ui.Context, p *store.Project, task store.Task, s *tasksState) {
+func (a *App) taskHistoryList(c *ui.Context, p *storage.Project, task storage.Task, s *tasksState) {
 	t := c.Theme()
 	all := a.store.TaskRuns(p.ID, task.ID)
 	records := filterRunRecords(all, s.histQuery)
@@ -495,7 +496,7 @@ func (a *App) taskHistoryList(c *ui.Context, p *store.Project, task store.Task, 
 }
 
 // taskHistoryRow 构建历史列表的一行：状态标记、开始时间与结果，第二行是命令与行数。
-func (a *App) taskHistoryRow(c *ui.Context, rec store.RunRecord) {
+func (a *App) taskHistoryRow(c *ui.Context, rec storage.RunRecord) {
 	t := c.Theme()
 	marker, color := historyMarker(t, rec)
 	ui.Column(c).Gap(2).Padding(6, 8).Children(func() {
@@ -516,7 +517,7 @@ func (a *App) taskHistoryRow(c *ui.Context, rec store.RunRecord) {
 }
 
 // taskHistoryRun 渲染一条历史记录的完整输出：返回历史、状态、复制与逐行输出。
-func (a *App) taskHistoryRun(c *ui.Context, rec store.RunRecord, s *tasksState) {
+func (a *App) taskHistoryRun(c *ui.Context, rec storage.RunRecord, s *tasksState) {
 	t := c.Theme()
 	glassCard(ui.Column(c).Grow(1).Gap(6).Padding(10), t).Children(func() {
 		ui.Row(c).Gap(10).AlignItems(ui.Center).Children(func() {
@@ -557,7 +558,7 @@ func (a *App) taskHistoryRun(c *ui.Context, rec store.RunRecord, s *tasksState) 
 }
 
 // copyHistoryOutput 把一条历史记录的输出复制到剪贴板；没有输出时提示。
-func (a *App) copyHistoryOutput(c *ui.Context, rec store.RunRecord) {
+func (a *App) copyHistoryOutput(c *ui.Context, rec storage.RunRecord) {
 	text := strings.Join(rec.Lines, "\n")
 	if text == "" {
 		a.notify("这条记录没有可复制的输出")
@@ -575,7 +576,7 @@ func (a *App) copyHistoryOutput(c *ui.Context, rec store.RunRecord) {
 //   - query：过滤关键词
 func historyCountText(total, matched int, query string) string {
 	if strings.TrimSpace(query) == "" {
-		return fmt.Sprintf("共 %d 条，保留最近 %d 次", total, store.TaskHistoryLimit)
+		return fmt.Sprintf("共 %d 条，保留最近 %d 次", total, storage.TaskHistoryLimit)
 	}
 	return fmt.Sprintf("匹配 %d / 共 %d 条", matched, total)
 }
@@ -587,12 +588,12 @@ func historyCountText(total, matched int, query string) string {
 //   - query：过滤关键词；为空时原样返回
 //
 // 返回：命中的记录，保持原有顺序。
-func filterRunRecords(records []store.RunRecord, query string) []store.RunRecord {
+func filterRunRecords(records []storage.RunRecord, query string) []storage.RunRecord {
 	q := strings.ToLower(strings.TrimSpace(query))
 	if q == "" {
 		return records
 	}
-	out := make([]store.RunRecord, 0, len(records))
+	out := make([]storage.RunRecord, 0, len(records))
 	for _, rec := range records {
 		if runMatchesQuery(rec, q) {
 			out = append(out, rec)
@@ -602,7 +603,7 @@ func filterRunRecords(records []store.RunRecord, query string) []store.RunRecord
 }
 
 // runMatchesQuery 报告一条历史记录是否命中关键词；query 需已转为小写。
-func runMatchesQuery(rec store.RunRecord, query string) bool {
+func runMatchesQuery(rec storage.RunRecord, query string) bool {
 	if strings.Contains(strings.ToLower(rec.TaskName), query) ||
 		strings.Contains(strings.ToLower(rec.Command), query) {
 		return true
@@ -616,9 +617,9 @@ func runMatchesQuery(rec store.RunRecord, query string) bool {
 }
 
 // historyMarker 返回历史记录的状态标记与颜色：✓ 成功、✗ 非零退出、■ 已停止。
-func historyMarker(t *ui.Theme, rec store.RunRecord) (string, ui.Color) {
+func historyMarker(t *ui.Theme, rec storage.RunRecord) (string, ui.Color) {
 	switch {
-	case rec.Status == store.RunStatusStopped:
+	case rec.Status == storage.RunStatusStopped:
 		return "■", t.Warning
 	case rec.Code == 0:
 		return "✓", t.Success
@@ -628,16 +629,16 @@ func historyMarker(t *ui.Theme, rec store.RunRecord) (string, ui.Color) {
 }
 
 // historyOutcomeText 返回历史记录的结束文案：退出码（或已停止）加耗时。
-func historyOutcomeText(rec store.RunRecord) string {
+func historyOutcomeText(rec storage.RunRecord) string {
 	text := fmt.Sprintf("退出 %d", rec.Code)
-	if rec.Status == store.RunStatusStopped {
+	if rec.Status == storage.RunStatusStopped {
 		text = "已停止"
 	}
 	return text + " · " + elapsedText(elapsedOf(rec.StartedAt, rec.EndedAt))
 }
 
 // attemptText 返回重试序号的显示文案；首次运行返回空串（不额外占位）。
-func attemptText(rec store.RunRecord) string {
+func attemptText(rec storage.RunRecord) string {
 	if rec.Attempt <= 1 {
 		return ""
 	}
@@ -645,6 +646,6 @@ func attemptText(rec store.RunRecord) string {
 }
 
 // historyRowText 返回历史列表行的无障碍标签（时间与结果）。
-func historyRowText(rec store.RunRecord) string {
+func historyRowText(rec storage.RunRecord) string {
 	return rec.StartedAt.Local().Format("01-02 15:04:05") + " " + historyOutcomeText(rec)
 }

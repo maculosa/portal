@@ -9,7 +9,8 @@ package shell
 import (
 	"github.com/egoist/mygo/ui"
 
-	"portal/core"
+	"portal/internal/platform"
+	"portal/internal/ui/design"
 )
 
 // buttonSpec 描述一个「图标 + 文字」按钮。
@@ -129,12 +130,12 @@ func (a *App) iconButton(c *ui.Context, s buttonSpec) *ui.Element {
 	if s.primary {
 		b = ui.PrimaryButton(c, "")
 	}
-	b.Label(s.name()).Gap(spaceXXS)
+	b.Label(s.name()).Gap(design.SpaceXXS)
 	if tip := a.buttonTip(s.action, s.meaningOrText()); tip != "" {
 		b.Tooltip(tip)
 	}
 	b.Children(func() {
-		ui.Icon(c, s.icon).FontSize(iconInline).Shrink(0)
+		ui.Icon(c, s.icon).FontSize(design.IconInline).Shrink(0)
 		ui.Text(c, a.withKey(s.action, s.text)).SingleLine()
 	})
 	return b
@@ -185,9 +186,9 @@ func (a *App) iconOnlyButtonWith(c *ui.Context, ic *ui.SVG, action, label, meani
 	if primary {
 		b = ui.PrimaryButton(c, "")
 	}
-	b.Label(label).Padding(spaceXS, spaceSM).Radius(radiusMD).Gap(spaceXXS).Tooltip(tip)
+	b.Label(label).Padding(design.SpaceXS, design.SpaceSM).Radius(design.RadiusMD).Gap(design.SpaceXXS).Tooltip(tip)
 	b.Children(func() {
-		ui.Icon(c, ic).FontSize(iconInline).Shrink(0)
+		ui.Icon(c, ic).FontSize(design.IconInline).Shrink(0)
 	})
 	return b
 }
@@ -231,9 +232,9 @@ func plainIconButton(c *ui.Context, ic *ui.SVG, text, tip string, primary bool) 
 	if primary {
 		b = ui.PrimaryButton(c, "")
 	}
-	b.Label(text).Gap(spaceXXS).Tooltip(tip)
+	b.Label(text).Gap(design.SpaceXXS).Tooltip(tip)
 	b.Children(func() {
-		ui.Icon(c, ic).FontSize(iconInline).Shrink(0)
+		ui.Icon(c, ic).FontSize(design.IconInline).Shrink(0)
 		ui.Text(c, text).SingleLine()
 	})
 	return b
@@ -245,15 +246,15 @@ func plainIconButton(c *ui.Context, ic *ui.SVG, text, tip string, primary bool) 
 //   - kind：打开方式（访达 / 终端 / 编辑器 / URL）。
 //
 // 返回对应图标；未知方式兜底为外部打开图标。
-func openKindIcon(kind core.OpenKind) *ui.SVG {
+func openKindIcon(kind platform.OpenKind) *ui.SVG {
 	switch kind {
-	case core.KindFinder:
+	case platform.KindFinder:
 		return folderOpenIcon
-	case core.KindTerminal:
+	case platform.KindTerminal:
 		return terminalIcon
-	case core.KindEditor:
+	case platform.KindEditor:
 		return editIcon
-	case core.KindURL:
+	case platform.KindURL:
 		return externalIcon
 	}
 	return externalIcon

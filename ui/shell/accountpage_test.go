@@ -7,11 +7,11 @@ import (
 
 	"github.com/egoist/mygo/ui"
 
-	"portal/store"
+	"portal/internal/storage"
 )
 
 // seedAccounts 把账号装进全局账号库并让项目引用它们（保持传入顺序）。
-func seedAccounts(s *store.Store, projectID string, accounts ...store.Account) {
+func seedAccounts(s *storage.Store, projectID string, accounts ...storage.Account) {
 	for _, acc := range accounts {
 		added := s.AddAccount(acc)
 		s.AddAccountRef(projectID, added.ID)
@@ -20,7 +20,7 @@ func seedAccounts(s *store.Store, projectID string, accounts ...store.Account) {
 
 // accountsTestApp 构造带一个项目（与可选账号）的应用，并停在账号页签。
 // 传入的账号进全局账号库，并被项目引用。
-func accountsTestApp(t *testing.T, accounts ...store.Account) (*App, string) {
+func accountsTestApp(t *testing.T, accounts ...storage.Account) (*App, string) {
 	t.Helper()
 	app, s := testApp(t, config{})
 	p, err := s.Add(mkProject(t, "demo"), "demo")
@@ -69,8 +69,8 @@ func TestAccountTabNavigation(t *testing.T) {
 
 // TestAccountShortcuts 验证账号页的键盘快捷键：⌘N 新建、⌘E 编辑、⌘S 保存、Esc 取消。
 func TestAccountShortcuts(t *testing.T) {
-	acc := store.Account{ID: store.NewID(), Name: "前台",
-		Credentials: []store.Credential{{ID: store.NewID(), Account: "admin"}}}
+	acc := storage.Account{ID: storage.NewID(), Name: "前台",
+		Credentials: []storage.Credential{{ID: storage.NewID(), Account: "admin"}}}
 	app, pid := accountsTestApp(t, acc)
 	tt := accountView(t, app)
 
@@ -194,8 +194,8 @@ func TestAccountCreateValidation(t *testing.T) {
 
 // TestAccountEditAndCancel 验证编辑已有账号、字段保留与取消丢弃草稿。
 func TestAccountEditAndCancel(t *testing.T) {
-	acc := store.Account{ID: store.NewID(), Name: "前台", URL: "https://admin.example.com",
-		Credentials: []store.Credential{{ID: store.NewID(), Account: "admin"}}}
+	acc := storage.Account{ID: storage.NewID(), Name: "前台", URL: "https://admin.example.com",
+		Credentials: []storage.Credential{{ID: storage.NewID(), Account: "admin"}}}
 	app, pid := accountsTestApp(t, acc)
 	tt := accountView(t, app)
 
@@ -248,7 +248,7 @@ func TestAccountEditAndCancel(t *testing.T) {
 
 // TestAccountRemoveRef 验证移除引用：引用上没有子目录时直接移除，账号仍在全局库。
 func TestAccountRemoveRef(t *testing.T) {
-	app, pid := accountsTestApp(t, store.Account{ID: store.NewID(), Name: "前台"})
+	app, pid := accountsTestApp(t, storage.Account{ID: storage.NewID(), Name: "前台"})
 	tt := accountView(t, app)
 
 	if err := tt.Click("更多账号操作"); err != nil {
@@ -271,7 +271,7 @@ func TestAccountRemoveRef(t *testing.T) {
 
 // TestAccountRemoveRefConfirm 验证引用上带子目录时，移除引用先确认。
 func TestAccountRemoveRefConfirm(t *testing.T) {
-	acc := store.Account{ID: store.NewID(), Name: "前台"}
+	acc := storage.Account{ID: storage.NewID(), Name: "前台"}
 	app, pid := accountsTestApp(t, acc)
 	if ref, ok := app.store.AccountRef(pid, acc.ID); ok {
 		ref.Dir = "apps/admin"
@@ -314,8 +314,8 @@ func TestAccountRefCandidates(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	used := s.AddAccount(store.Account{ID: store.NewID(), Name: "前台"})
-	free := s.AddAccount(store.Account{ID: store.NewID(), Name: "宝塔"})
+	used := s.AddAccount(storage.Account{ID: storage.NewID(), Name: "前台"})
+	free := s.AddAccount(storage.Account{ID: storage.NewID(), Name: "宝塔"})
 	s.AddAccountRef(p.ID, used.ID)
 	app.router.Push(projectRoute(p.ID, tabNames[accountTabIndex]))
 	tt := ui.NewTester(app.View, 1100, 720)
@@ -353,8 +353,8 @@ func TestAccountRefMissing(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	s.Update(p.ID, func(p *store.Project) {
-		p.Accounts = []store.ProjectAccount{{AccountID: "gone"}}
+	s.Update(p.ID, func(p *storage.Project) {
+		p.Accounts = []storage.ProjectAccount{{AccountID: "gone"}}
 	})
 	app.router.Push(projectRoute(p.ID, tabNames[accountTabIndex]))
 	tt := ui.NewTester(app.View, 1100, 720)
@@ -430,8 +430,8 @@ func TestAccountPasswordKeychain(t *testing.T) {
 
 // TestAccountLegacySecretRefPreserved 验证迁移数据（带 SecretRef）的旧引用名在编辑保存后保留。
 func TestAccountLegacySecretRefPreserved(t *testing.T) {
-	cred := store.Credential{ID: "c1", Account: "admin", SecretRef: "project:p1:account:c1"}
-	acc := store.Account{ID: "a1", Name: "前台", Credentials: []store.Credential{cred}}
+	cred := storage.Credential{ID: "c1", Account: "admin", SecretRef: "project:p1:account:c1"}
+	acc := storage.Account{ID: "a1", Name: "前台", Credentials: []storage.Credential{cred}}
 	app, pid := accountsTestApp(t, acc)
 	tt := accountView(t, app)
 
@@ -463,8 +463,8 @@ func TestAccountCopyPasswordMissing(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	seedAccounts(s, p.ID, store.Account{ID: store.NewID(), Name: "前台",
-		Credentials: []store.Credential{{ID: store.NewID(), Account: "admin"}}})
+	seedAccounts(s, p.ID, storage.Account{ID: storage.NewID(), Name: "前台",
+		Credentials: []storage.Credential{{ID: storage.NewID(), Account: "admin"}}})
 	app.router.Push(projectRoute(p.ID, tabNames[accountTabIndex]))
 	tt := ui.NewTester(app.View, 1100, 720)
 
@@ -483,8 +483,8 @@ func TestAccountOpenURLAndCopyAccount(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	seedAccounts(s, p.ID, store.Account{ID: store.NewID(), Name: "前台", URL: "admin.example.com",
-		Credentials: []store.Credential{{ID: store.NewID(), Account: "admin"}}})
+	seedAccounts(s, p.ID, storage.Account{ID: storage.NewID(), Name: "前台", URL: "admin.example.com",
+		Credentials: []storage.Credential{{ID: storage.NewID(), Account: "admin"}}})
 	app.router.Push(projectRoute(p.ID, tabNames[accountTabIndex]))
 	tt := ui.NewTester(app.View, 1100, 720)
 
@@ -508,8 +508,8 @@ func TestAccountOpenURLAndCopyAccount(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	seedAccounts(s2, p2.ID, store.Account{ID: store.NewID(), Name: "宝塔",
-		Credentials: []store.Credential{{ID: store.NewID()}}})
+	seedAccounts(s2, p2.ID, storage.Account{ID: storage.NewID(), Name: "宝塔",
+		Credentials: []storage.Credential{{ID: storage.NewID()}}})
 	app2.router.Push(projectRoute(p2.ID, tabNames[accountTabIndex]))
 	tt2 := ui.NewTester(app2.View, 1100, 720)
 
@@ -530,8 +530,8 @@ func TestAccountOpenURLAndCopyAccount(t *testing.T) {
 // TestAccountServerSelect 验证服务器下拉列出全局服务器库（含未被项目引用的），选择后落盘。
 func TestAccountServerSelect(t *testing.T) {
 	app, s := testApp(t, config{})
-	s.AddServer(store.Server{Name: "生产 web 1", Host: "dev-box"})
-	idle := s.AddServer(store.Server{Name: "闲置机", Host: "idle-box"}) // 未被任何项目引用
+	s.AddServer(storage.Server{Name: "生产 web 1", Host: "dev-box"})
+	idle := s.AddServer(storage.Server{Name: "闲置机", Host: "idle-box"}) // 未被任何项目引用
 	p, err := s.Add(mkProject(t, "demo"), "demo")
 	if err != nil {
 		t.Fatal(err)
@@ -564,13 +564,13 @@ func TestAccountServerSelect(t *testing.T) {
 // TestAccountServerMissing 验证指向已移除服务器时的详情标注与编辑重置。
 func TestAccountServerMissing(t *testing.T) {
 	app, s := testApp(t, config{})
-	gone := s.AddServer(store.Server{Name: "临时机", Host: "tmp-box"})
-	s.AddServer(store.Server{Name: "生产 web 1", Host: "prod-box"})
+	gone := s.AddServer(storage.Server{Name: "临时机", Host: "tmp-box"})
+	s.AddServer(storage.Server{Name: "生产 web 1", Host: "prod-box"})
 	p, err := s.Add(mkProject(t, "demo"), "demo")
 	if err != nil {
 		t.Fatal(err)
 	}
-	seedAccounts(s, p.ID, store.Account{ID: store.NewID(), Name: "前台", ServerID: gone.ID})
+	seedAccounts(s, p.ID, storage.Account{ID: storage.NewID(), Name: "前台", ServerID: gone.ID})
 	s.RemoveServer(gone.ID)
 	app.router.Push(projectRoute(p.ID, tabNames[accountTabIndex]))
 	tt := ui.NewTester(app.View, 1100, 720)
@@ -595,17 +595,17 @@ func TestAccountServerMissing(t *testing.T) {
 
 // TestAccountMultiCredentialsDetail 验证详情里逐条渲染凭据（含备注），并可逐条复制账号 / 复制密码。
 func TestAccountMultiCredentialsDetail(t *testing.T) {
-	cred1 := store.Credential{ID: store.NewID(), Account: "admin", Notes: "仅后台使用"}
-	cred2 := store.Credential{ID: store.NewID(), Account: "ops"}
-	cred3 := store.Credential{ID: store.NewID()} // 空账号
+	cred1 := storage.Credential{ID: storage.NewID(), Account: "admin", Notes: "仅后台使用"}
+	cred2 := storage.Credential{ID: storage.NewID(), Account: "ops"}
+	cred3 := storage.Credential{ID: storage.NewID()} // 空账号
 	secrets := &fakeSecrets{}
 	app, s := testApp(t, config{secrets: secrets})
 	p, err := s.Add(mkProject(t, "demo"), "demo")
 	if err != nil {
 		t.Fatal(err)
 	}
-	seedAccounts(s, p.ID, store.Account{ID: store.NewID(), Name: "前台", URL: "admin.example.com",
-		Credentials: []store.Credential{cred1, cred2, cred3}})
+	seedAccounts(s, p.ID, storage.Account{ID: storage.NewID(), Name: "前台", URL: "admin.example.com",
+		Credentials: []storage.Credential{cred1, cred2, cred3}})
 	secrets.seed(cred1.SecretRefName(), "pwd-1")
 	secrets.seed(cred2.SecretRefName(), "pwd-2")
 	app.router.Push(projectRoute(p.ID, tabNames[accountTabIndex]))
@@ -755,16 +755,16 @@ func TestAccountCredentialPasswordsWritten(t *testing.T) {
 
 // TestAccountRemovedCredentialCleansKeychain 验证移除凭据后保存，其钥匙串项被清理。
 func TestAccountRemovedCredentialCleansKeychain(t *testing.T) {
-	cred1 := store.Credential{ID: store.NewID(), Account: "admin"}
-	cred2 := store.Credential{ID: store.NewID(), Account: "ops"}
+	cred1 := storage.Credential{ID: storage.NewID(), Account: "admin"}
+	cred2 := storage.Credential{ID: storage.NewID(), Account: "ops"}
 	secrets := &fakeSecrets{}
 	app, s := testApp(t, config{secrets: secrets})
 	p, err := s.Add(mkProject(t, "demo"), "demo")
 	if err != nil {
 		t.Fatal(err)
 	}
-	seedAccounts(s, p.ID, store.Account{ID: store.NewID(), Name: "前台",
-		Credentials: []store.Credential{cred1, cred2}})
+	seedAccounts(s, p.ID, storage.Account{ID: storage.NewID(), Name: "前台",
+		Credentials: []storage.Credential{cred1, cred2}})
 	secrets.seed(cred2.SecretRefName(), "pwd-2")
 	app.router.Push(projectRoute(p.ID, tabNames[accountTabIndex]))
 	tt := ui.NewTester(app.View, 1100, 720)

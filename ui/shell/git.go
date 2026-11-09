@@ -7,7 +7,7 @@ import (
 
 	"github.com/egoist/mygo/ui"
 
-	"portal/core"
+	"portal/internal/platform"
 )
 
 // Git 页的加载参数。
@@ -18,27 +18,27 @@ const (
 
 // gitState 是一个项目在 Git 页的加载状态，各项目各自保留。
 type gitState struct {
-	loaded            bool                         // 是否已触发过首次加载
-	branch            string                       // 正在查看的分支；空表示当前 HEAD
-	commits           []core.Commit                // 已加载的提交，时间倒序
-	branches          []core.Branch                // 分支列表
-	details           map[string]core.CommitDetail // 哈希 → 详情缓存
-	selected          string                       // 选中的提交哈希
-	query             string                       // 搜索词（仅本地过滤）
-	branchFilter      string                       // 分支面板的过滤词（名称子串）
-	collapsedSections map[string]bool              // 分支面板分节的折叠状态（按「本地」「远程」记）
-	loading           bool                         // 正在加载日志与分支
-	loadingMore       bool                         // 正在加载更早的提交
-	loadingDetail     bool                         // 正在加载选中提交的详情
-	more              bool                         // 还有更早的提交可加载
-	notRepo           bool                         // 目录不在 git 仓库中
-	empty             bool                         // 仓库还没有提交
-	err               string                       // 最近一次失败的中文描述
-	detailErr         string                       // 详情加载失败的中文描述
-	logRow            int                          // 提交表的选中行（由选中哈希推导，表格回写）
-	branchRow         int                          // 分支列表的选中行
-	logList           ui.ListState                 // 提交表状态（选中与滚动位置）
-	branchList        ui.ListState                 // 分支列表状态
+	loaded            bool                             // 是否已触发过首次加载
+	branch            string                           // 正在查看的分支；空表示当前 HEAD
+	commits           []platform.Commit                // 已加载的提交，时间倒序
+	branches          []platform.Branch                // 分支列表
+	details           map[string]platform.CommitDetail // 哈希 → 详情缓存
+	selected          string                           // 选中的提交哈希
+	query             string                           // 搜索词（仅本地过滤）
+	branchFilter      string                           // 分支面板的过滤词（名称子串）
+	collapsedSections map[string]bool                  // 分支面板分节的折叠状态（按「本地」「远程」记）
+	loading           bool                             // 正在加载日志与分支
+	loadingMore       bool                             // 正在加载更早的提交
+	loadingDetail     bool                             // 正在加载选中提交的详情
+	more              bool                             // 还有更早的提交可加载
+	notRepo           bool                             // 目录不在 git 仓库中
+	empty             bool                             // 仓库还没有提交
+	err               string                           // 最近一次失败的中文描述
+	detailErr         string                           // 详情加载失败的中文描述
+	logRow            int                              // 提交表的选中行（由选中哈希推导，表格回写）
+	branchRow         int                              // 分支列表的选中行
+	logList           ui.ListState                     // 提交表状态（选中与滚动位置）
+	branchList        ui.ListState                     // 分支列表状态
 }
 
 // gitStateOf 返回项目的 Git 状态，必要时创建。
@@ -46,7 +46,7 @@ func (a *App) gitStateOf(id string) *gitState {
 	if s := a.gitStates[id]; s != nil {
 		return s
 	}
-	s := &gitState{details: map[string]core.CommitDetail{}}
+	s := &gitState{details: map[string]platform.CommitDetail{}}
 	a.gitStates[id] = s
 	return s
 }
@@ -76,8 +76,8 @@ func (a *App) loadGit(id string) {
 	a.gitSeq[id]++
 	seq, path, branch := a.gitSeq[id], p.Path, s.branch
 
-	var commits []core.Commit
-	var branches []core.Branch
+	var commits []platform.Commit
+	var branches []platform.Branch
 	a.asyncRun(func() error {
 		var err error
 		if commits, err = a.git.Log(path, branch, 0, gitPageSize); err != nil {
@@ -116,7 +116,7 @@ func (a *App) loadMoreGit(id string) {
 	s.loadingMore = true
 	seq, path, branch, skip := a.gitSeq[id], p.Path, s.branch, len(s.commits)
 
-	var commits []core.Commit
+	var commits []platform.Commit
 	a.asyncRun(func() error {
 		var err error
 		commits, err = a.git.Log(path, branch, skip, gitPageSize)
@@ -149,7 +149,7 @@ func (a *App) loadGitDetail(id, hash string) {
 	s.loadingDetail = true
 	seq, path := a.gitSeq[id], p.Path
 
-	var detail core.CommitDetail
+	var detail platform.CommitDetail
 	a.asyncRun(func() error {
 		var err error
 		detail, err = a.git.Detail(path, hash)
@@ -200,7 +200,7 @@ func (a *App) refreshGit(id string) {
 		query:             query,
 		branchFilter:      filter,
 		collapsedSections: collapsed,
-		details:           map[string]core.CommitDetail{},
+		details:           map[string]platform.CommitDetail{},
 		branchList:        s.branchList,
 	}
 	a.gitSeq[id]++
@@ -217,7 +217,7 @@ func (s *gitState) toggleSection(title string) {
 
 // applyGitError 把加载失败落到状态上：非仓库是空态，其余记错误并提示。
 func (a *App) applyGitError(s *gitState, err error) {
-	if errors.Is(err, core.ErrNotRepository) {
+	if errors.Is(err, platform.ErrNotRepository) {
 		s.notRepo = true
 		return
 	}
@@ -226,12 +226,12 @@ func (a *App) applyGitError(s *gitState, err error) {
 }
 
 // visibleCommits 返回按搜索词过滤后的提交（只过滤已加载的部分）。
-func (s *gitState) visibleCommits() []core.Commit {
+func (s *gitState) visibleCommits() []platform.Commit {
 	if s.query == "" {
 		return s.commits
 	}
 	query := strings.ToLower(strings.TrimSpace(s.query))
-	var matched []core.Commit
+	var matched []platform.Commit
 	for _, c := range s.commits {
 		if strings.Contains(strings.ToLower(c.Subject), query) ||
 			strings.Contains(strings.ToLower(c.Author), query) {
@@ -242,7 +242,7 @@ func (s *gitState) visibleCommits() []core.Commit {
 }
 
 // branchSummary 把分支的上游状态归纳为一行中文描述（无上游时为空）。
-func branchSummary(b core.Branch) string {
+func branchSummary(b platform.Branch) string {
 	switch {
 	case b.UpstreamGone:
 		return "上游已失效"

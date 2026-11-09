@@ -9,8 +9,9 @@ import (
 
 	"github.com/egoist/mygo/ui"
 
-	"portal/core"
-	"portal/store"
+	"portal/internal/platform"
+	"portal/internal/storage"
+	"portal/internal/ui/design"
 )
 
 // 运行与输出组件的共用参数与上限（任务页与服务器页共用）。
@@ -98,17 +99,17 @@ func (b *outputBuffer) reset() {
 
 // execRun 是一次运行的状态（未运行过也有输出区状态）。
 type execRun struct {
-	session    core.Session // 运行中的会话；结束或被停止后为 nil
-	out        outputBuffer // 输出缓冲（读取协程写入，视图读取）
-	list       ui.ListState // 输出列表（跟随末尾）
-	status     runStatus    // 运行状态
-	code       int          // 退出码（被停止时为 -1）
-	started    time.Time    // 开始时刻
-	ended      time.Time    // 结束时刻；运行中为零值
-	runErr     string       // 启动失败的原因
-	showHidden bool         // 是否已展开被折叠的更早输出
-	retryNote  string       // 等待自动重试时的状态说明；空表示不在等待
-	retryTimer *time.Timer  // 待触发的重试定时器；nil 表示没有
+	session    platform.Session // 运行中的会话；结束或被停止后为 nil
+	out        outputBuffer     // 输出缓冲（读取协程写入，视图读取）
+	list       ui.ListState     // 输出列表（跟随末尾）
+	status     runStatus        // 运行状态
+	code       int              // 退出码（被停止时为 -1）
+	started    time.Time        // 开始时刻
+	ended      time.Time        // 结束时刻；运行中为零值
+	runErr     string           // 启动失败的原因
+	showHidden bool             // 是否已展开被折叠的更早输出
+	retryNote  string           // 等待自动重试时的状态说明；空表示不在等待
+	retryTimer *time.Timer      // 待触发的重试定时器；nil 表示没有
 }
 
 // elapsed 返回运行耗时：运行中算到此刻，结束后算到结束时刻。
@@ -155,8 +156,8 @@ type historyCapture struct {
 func (h *historyCapture) append(line string) {
 	h.mu.Lock()
 	defer h.mu.Unlock()
-	if len(h.lines) >= store.HistoryLineLimit {
-		drop := store.HistoryLineLimit / 4
+	if len(h.lines) >= storage.HistoryLineLimit {
+		drop := storage.HistoryLineLimit / 4
 		if drop < 1 {
 			drop = 1
 		}
@@ -186,7 +187,7 @@ func (h *historyCapture) snapshot() ([]string, int) {
 //
 // 返回启动错误；此时 run 已标记为「启动失败」，调用方只需提示用户。
 func (a *App) startExecRun(run *execRun, command string, meta runRecordMeta, finish execFinish,
-	start func(onLine func(line string), onExit func(code int, stopped bool)) (core.Session, error)) error {
+	start func(onLine func(line string), onExit func(code int, stopped bool)) (platform.Session, error)) error {
 
 	run.out.reset()
 	run.out.append("$ " + command)
@@ -254,12 +255,12 @@ func (a *App) recordTaskRun(meta runRecordMeta, command string, started, ended t
 	if _, ok := taskByID(p, meta.taskID); !ok {
 		return
 	}
-	status := store.RunStatusExited
+	status := storage.RunStatusExited
 	if stopped {
-		status = store.RunStatusStopped
+		status = storage.RunStatusStopped
 	}
-	a.store.AppendRun(store.RunRecord{
-		ID:        store.NewID(),
+	a.store.AppendRun(storage.RunRecord{
+		ID:        storage.NewID(),
 		ProjectID: meta.projectID,
 		TaskID:    meta.taskID,
 		TaskName:  meta.taskName,
@@ -402,14 +403,14 @@ func outputTextPanel(c *ui.Context, out *outputBuffer, list *ui.ListState, showH
 				// 这条提示是自绘的可点行，用 ButtonBase 而不是 Row：它能 Tab 到、
 				// 回车 / 空格也能展开，焦点环由框架按统一样式绘制。
 				hint := ui.ButtonBase(c).Label(fmt.Sprintf("展开更早的 %d 行输出", hidden)).
-					FillWidth().Justify(ui.Start).Padding(spaceXS, spaceSM).Radius(radiusSM).
+					FillWidth().Justify(ui.Start).Padding(design.SpaceXS, design.SpaceSM).Radius(design.RadiusSM).
 					Cursor(ui.CursorPointer)
 				hint.Children(func() {
-					ui.Row(c).Gap(spaceXXS).AlignItems(ui.Center).Children(func() {
-						ui.Icon(c, chevronDownIcon).FontSize(fontSmall).
+					ui.Row(c).Gap(design.SpaceXXS).AlignItems(ui.Center).Children(func() {
+						ui.Icon(c, chevronDownIcon).FontSize(design.FontSmall).
 							TextColor(t.TextMuted).Shrink(0)
 						ui.Textf(c, "已隐藏更早 %d 行，点击展开", hidden).
-							FontSize(fontSmall).TextColor(t.TextMuted)
+							FontSize(design.FontSmall).TextColor(t.TextMuted)
 					})
 				})
 				if hint.Clicked() {
@@ -432,7 +433,7 @@ func outputTextPanel(c *ui.Context, out *outputBuffer, list *ui.ListState, showH
 //
 // 返回：无。
 func outputLine(c *ui.Context, line string) {
-	segs := core.SplitLinks(line)
+	segs := platform.SplitLinks(line)
 	if len(segs) == 1 && segs[0].URL == "" {
 		ui.Text(c, line).Font("monospace").FontSize(12).SingleLine().Padding(1, 6)
 		return

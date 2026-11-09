@@ -7,12 +7,12 @@ import (
 
 	"github.com/egoist/mygo/ui"
 
-	"portal/store"
+	"portal/internal/storage"
 )
 
 // serverTabPage 构建项目页的「服务器」页签：左侧引用列表，右侧命令区与实时输出。
 // 与任务页一样自管滚动，外层不再套 Scroll。
-func (a *App) serverTabPage(c *ui.Context, p *store.Project) {
+func (a *App) serverTabPage(c *ui.Context, p *storage.Project) {
 	s := a.remoteStateOf(p.ID)
 	a.serverTabShortcuts(c, p, s)
 	if s.selected == "" && len(p.Servers) > 0 {
@@ -28,7 +28,7 @@ func (a *App) serverTabPage(c *ui.Context, p *store.Project) {
 }
 
 // remoteListPane 构建左侧面板：引用列表与「＋ 引用服务器」入口。
-func (a *App) remoteListPane(c *ui.Context, p *store.Project, s *remoteState) {
+func (a *App) remoteListPane(c *ui.Context, p *storage.Project, s *remoteState) {
 	t := c.Theme()
 	ui.Column(c).Fill().Gap(8).Padding(4, 10).Children(func() {
 		ui.Text(c, "本项目引用的服务器").FontSize(12).TextColor(t.TextMuted)
@@ -52,7 +52,7 @@ func (a *App) remoteListPane(c *ui.Context, p *store.Project, s *remoteState) {
 }
 
 // remoteRefList 构建引用列表：状态标记 + 名称，点选查看，双击即运行。
-func (a *App) remoteRefList(c *ui.Context, p *store.Project, s *remoteState) {
+func (a *App) remoteRefList(c *ui.Context, p *storage.Project, s *remoteState) {
 	t := c.Theme()
 	s.listRow = remoteRowIndex(p.Servers, s.selected)
 	s.list.Selected = &s.listRow
@@ -84,7 +84,7 @@ func (a *App) remoteRefList(c *ui.Context, p *store.Project, s *remoteState) {
 
 // remoteRefRow 构建引用列表的一行：状态标记与名称，第二行是状态说明；
 // 服务器已删除时显示占位行。
-func (a *App) remoteRefRow(c *ui.Context, ref store.ProjectServer, srv *store.Server, found bool, run *execRun) {
+func (a *App) remoteRefRow(c *ui.Context, ref storage.ProjectServer, srv *storage.Server, found bool, run *execRun) {
 	t := c.Theme()
 	name := "已移除的服务器"
 	marker, color := "!", t.Danger
@@ -116,7 +116,7 @@ func remoteRowStatus(found bool, run *execRun) string {
 }
 
 // remoteRefName 返回引用列表里显示的名称；服务器已删除时返回占位名。
-func (a *App) remoteRefName(ref store.ProjectServer) string {
+func (a *App) remoteRefName(ref storage.ProjectServer) string {
 	if srv, ok := a.store.ServerByID(ref.ServerID); ok {
 		return srv.Name
 	}
@@ -124,7 +124,7 @@ func (a *App) remoteRefName(ref store.ProjectServer) string {
 }
 
 // remoteRowIndex 返回选中服务器在引用列表里的行号；不在列表里时返回 -1。
-func remoteRowIndex(refs []store.ProjectServer, serverID string) int {
+func remoteRowIndex(refs []storage.ProjectServer, serverID string) int {
 	if serverID == "" {
 		return -1
 	}
@@ -137,7 +137,7 @@ func remoteRowIndex(refs []store.ProjectServer, serverID string) int {
 }
 
 // remoteCandidates 构建可引用的服务器清单，点击即加入引用。
-func (a *App) remoteCandidates(c *ui.Context, p *store.Project, s *remoteState) {
+func (a *App) remoteCandidates(c *ui.Context, p *storage.Project, s *remoteState) {
 	t := c.Theme()
 	cands := a.unreferencedServers(p)
 	glassCard(ui.Column(c).Gap(4).Padding(8), t).Children(func() {
@@ -164,7 +164,7 @@ func (a *App) remoteCandidates(c *ui.Context, p *store.Project, s *remoteState) 
 
 // remoteDetailPane 构建右侧面板：顶部信息条、远端命令与部署两个小节、输出区；
 // 没有选中引用时给出引导，服务器已删除时提供清理入口。
-func (a *App) remoteDetailPane(c *ui.Context, p *store.Project, s *remoteState) {
+func (a *App) remoteDetailPane(c *ui.Context, p *storage.Project, s *remoteState) {
 	t := c.Theme()
 	ui.Column(c).Fill().Gap(10).Padding(4, 10).Children(func() {
 		ref, ok := projectRefOf(p, s.selected)
@@ -194,7 +194,7 @@ func (a *App) remoteDetailPane(c *ui.Context, p *store.Project, s *remoteState) 
 
 // remoteCommandBlock 构建「远端命令」小节：标题行右侧紧贴运行状态，
 // 下面是远端目录、命令行与最近历史。
-func (a *App) remoteCommandBlock(c *ui.Context, p *store.Project, s *remoteState, srv *store.Server) {
+func (a *App) remoteCommandBlock(c *ui.Context, p *storage.Project, s *remoteState, srv *storage.Server) {
 	run := s.runs[srv.ID]
 	_, color := remoteStatusMarker(c.Theme(), run)
 	sectionHead(c, "远端命令", remoteStatusText(run), color)
@@ -204,7 +204,7 @@ func (a *App) remoteCommandBlock(c *ui.Context, p *store.Project, s *remoteState
 
 // deployBlock 构建「部署」小节：标题行右侧紧贴部署状态，下一行是一键部署 / 停止与
 // 参数折叠；参数区展开后就地编辑并落盘（与远端目录同一做法）。
-func (a *App) deployBlock(c *ui.Context, p *store.Project, s *remoteState, srv *store.Server) {
+func (a *App) deployBlock(c *ui.Context, p *storage.Project, s *remoteState, srv *storage.Server) {
 	run := s.deploys[srv.ID]
 	running := run != nil && run.status == statusRunning
 	sectionHead(c, "部署", deployStatusText(run), deployStatusColor(c.Theme(), run))
@@ -245,7 +245,7 @@ func (a *App) deployBlock(c *ui.Context, p *store.Project, s *remoteState, srv *
 
 // remoteOutputBlock 构建输出区：标题行放分段控件（命令输出 / 部署输出 / 部署历史），
 // 下方是共用输出面板；部署开始时自动切到部署输出（在启动部署处切换）。
-func (a *App) remoteOutputBlock(c *ui.Context, p *store.Project, s *remoteState, srv *store.Server) {
+func (a *App) remoteOutputBlock(c *ui.Context, p *storage.Project, s *remoteState, srv *storage.Server) {
 	ui.Row(c).Gap(10).AlignItems(ui.Center).Children(func() {
 		ui.Text(c, "输出").FontSize(13).FontWeight(600).Shrink(0)
 		ui.Segmented(c, &s.outView, "命令输出", "部署输出", "部署历史").Label("输出内容")
@@ -261,7 +261,7 @@ func (a *App) remoteOutputBlock(c *ui.Context, p *store.Project, s *remoteState,
 }
 
 // deployParams 构建部署参数区：构建命令、上传内容、排除规则、删除开关与发布后命令。
-func (a *App) deployParams(c *ui.Context, p *store.Project, s *remoteState, srv *store.Server) {
+func (a *App) deployParams(c *ui.Context, p *storage.Project, s *remoteState, srv *storage.Server) {
 	i := projectRefIndex(p, srv.ID)
 	if i < 0 {
 		return
@@ -330,7 +330,7 @@ func (a *App) deployParams(c *ui.Context, p *store.Project, s *remoteState, srv 
 }
 
 // syncExcludesDraft 把排除规则草稿与当前服务器的引用同步（切换服务器时重载）。
-func (s *remoteState) syncExcludesDraft(serverID string, ref *store.ProjectServer) {
+func (s *remoteState) syncExcludesDraft(serverID string, ref *storage.ProjectServer) {
 	if s.excludesFor == serverID {
 		return
 	}
@@ -339,7 +339,7 @@ func (s *remoteState) syncExcludesDraft(serverID string, ref *store.ProjectServe
 }
 
 // syncKeepDraft 把保留版本数草稿与当前服务器的引用同步（切换服务器时重载）。
-func (s *remoteState) syncKeepDraft(serverID string, ref *store.ProjectServer) {
+func (s *remoteState) syncKeepDraft(serverID string, ref *storage.ProjectServer) {
 	if s.keepFor == serverID {
 		return
 	}
@@ -363,7 +363,7 @@ func (a *App) removedRefPane(c *ui.Context, projectID string) {
 
 // remoteToolbar 构建顶部信息条：服务器名、目标文本、连接徽章，以及
 // 测试连接 / 在终端中打开与 ⋯ 溢出菜单（移除引用收进 ⋯）。
-func (a *App) remoteToolbar(c *ui.Context, p *store.Project, srv *store.Server) {
+func (a *App) remoteToolbar(c *ui.Context, p *storage.Project, srv *storage.Server) {
 	t := c.Theme()
 	ui.Row(c).Gap(10).AlignItems(ui.Center).Children(func() {
 		// 名称优先完整显示，空间不足时先压缩目标文本
@@ -386,7 +386,7 @@ func (a *App) remoteToolbar(c *ui.Context, p *store.Project, srv *store.Server) 
 }
 
 // remoteTargetText 返回信息条显示的目标：deploy@host:22（端口为 0 时省略）。
-func remoteTargetText(srv *store.Server) string {
+func remoteTargetText(srv *storage.Server) string {
 	text := srv.Host
 	if srv.User != "" {
 		text = srv.User + "@" + text
@@ -398,7 +398,7 @@ func remoteTargetText(srv *store.Server) string {
 }
 
 // remoteCommandRow 构建命令行：单行输入（回车即运行）、运行 / 停止、清空与复制。
-func (a *App) remoteCommandRow(c *ui.Context, p *store.Project, s *remoteState, srv *store.Server) {
+func (a *App) remoteCommandRow(c *ui.Context, p *storage.Project, s *remoteState, srv *storage.Server) {
 	run := s.runs[srv.ID]
 	running := run != nil && run.status == statusRunning
 	// 目标为空（外部改动数据）时不允许运行：ssh 无目标可用。
@@ -431,7 +431,7 @@ func (a *App) remoteCommandRow(c *ui.Context, p *store.Project, s *remoteState, 
 
 // remoteDirInput 构建项目在这台服务器上的远端目录输入：留空时用服务器的默认目录。
 // 就地写入项目引用并落盘（与项目名称的编辑方式一致）。
-func (a *App) remoteDirInput(c *ui.Context, p *store.Project, srv *store.Server) {
+func (a *App) remoteDirInput(c *ui.Context, p *storage.Project, srv *storage.Server) {
 	i := projectRefIndex(p, srv.ID)
 	if i < 0 {
 		return
@@ -453,7 +453,7 @@ func dirOrLogin(dir string) string {
 }
 
 // projectRefIndex 返回项目里对某台服务器的引用下标；未引用时返回 -1。
-func projectRefIndex(p *store.Project, serverID string) int {
+func projectRefIndex(p *storage.Project, serverID string) int {
 	for i, ref := range p.Servers {
 		if ref.ServerID == serverID {
 			return i

@@ -10,7 +10,7 @@ import (
 	"fmt"
 	"strings"
 
-	"portal/store"
+	"portal/internal/storage"
 )
 
 // toggleBatchSel 切换某个任务是否在批量选中集合内。
@@ -45,7 +45,7 @@ func (s *tasksState) batchSelectedCount() int {
 //   - p：所属项目，用于取任务名。
 //
 // 返回：进度文案；不在批量运行或队列为空时返回空串。
-func batchProgressText(p *store.Project, s *tasksState) string {
+func batchProgressText(p *storage.Project, s *tasksState) string {
 	if !s.batchRunning || s.batchIndex <= 0 || s.batchIndex > len(s.batchQueue) {
 		return ""
 	}

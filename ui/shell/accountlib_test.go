@@ -8,13 +8,13 @@ import (
 
 	"github.com/egoist/mygo/ui"
 
-	"portal/store"
+	"portal/internal/storage"
 )
 
 // TestAccountLibEntry 验证 rail 入口：点击「切换到账号」进入第一个账号的详情。
 func TestAccountLibEntry(t *testing.T) {
 	app, s := testApp(t, config{})
-	acc := s.AddAccount(store.Account{ID: store.NewID(), Name: "前台"})
+	acc := s.AddAccount(storage.Account{ID: storage.NewID(), Name: "前台"})
 	tt := ui.NewTester(app.View, 1100, 720)
 
 	if err := tt.Click("切换到账号"); err != nil {
@@ -50,7 +50,7 @@ func TestAccountLibEmpty(t *testing.T) {
 // TestAccountLibShortcut 验证 ⌘⇧A 进入账号管理，且已在模块内时不重复入栈。
 func TestAccountLibShortcut(t *testing.T) {
 	app, s := testApp(t, config{})
-	acc := s.AddAccount(store.Account{ID: store.NewID(), Name: "前台"})
+	acc := s.AddAccount(storage.Account{ID: storage.NewID(), Name: "前台"})
 	tt := ui.NewTester(app.View, 1100, 720)
 
 	tt.Key(ui.Cmd|ui.Shift, ui.KeyA)
@@ -67,9 +67,9 @@ func TestAccountLibShortcut(t *testing.T) {
 // TestAccountLibSearch 验证侧栏搜索：命中 服务名 / 域名 / 凭据账号 / 凭据备注。
 func TestAccountLibSearch(t *testing.T) {
 	app, s := testApp(t, config{})
-	first := s.AddAccount(store.Account{ID: store.NewID(), Name: "前台", URL: "admin.example.com",
-		Credentials: []store.Credential{{ID: store.NewID(), Account: "ops", Notes: "只读"}}})
-	s.AddAccount(store.Account{ID: store.NewID(), Name: "宝塔"})
+	first := s.AddAccount(storage.Account{ID: storage.NewID(), Name: "前台", URL: "admin.example.com",
+		Credentials: []storage.Credential{{ID: storage.NewID(), Account: "ops", Notes: "只读"}}})
+	s.AddAccount(storage.Account{ID: storage.NewID(), Name: "宝塔"})
 	app.router.Push(accountRoute(first.ID))
 	tt := ui.NewTester(app.View, 1100, 720)
 
@@ -133,8 +133,8 @@ func TestAccountLibCreate(t *testing.T) {
 // TestAccountLibEdit 验证在账号管理页编辑：更新全局账号，迁移凭据的旧引用名保留。
 func TestAccountLibEdit(t *testing.T) {
 	app, s := testApp(t, config{})
-	cred := store.Credential{ID: "c1", Account: "admin", SecretRef: "project:p1:account:c1"}
-	acc := s.AddAccount(store.Account{ID: "a1", Name: "前台", Credentials: []store.Credential{cred}})
+	cred := storage.Credential{ID: "c1", Account: "admin", SecretRef: "project:p1:account:c1"}
+	acc := s.AddAccount(storage.Account{ID: "a1", Name: "前台", Credentials: []storage.Credential{cred}})
 	app.router.Push(accountRoute(acc.ID))
 	tt := ui.NewTester(app.View, 1100, 720)
 
@@ -168,8 +168,8 @@ func TestAccountLibDelete(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	cred := store.Credential{ID: store.NewID(), Account: "admin"}
-	acc := s.AddAccount(store.Account{ID: store.NewID(), Name: "前台", Credentials: []store.Credential{cred}})
+	cred := storage.Credential{ID: storage.NewID(), Account: "admin"}
+	acc := s.AddAccount(storage.Account{ID: storage.NewID(), Name: "前台", Credentials: []storage.Credential{cred}})
 	s.AddAccountRef(p.ID, acc.ID)
 	secrets.seed(cred.SecretRefName(), "pwd")
 	confirmed := false
@@ -232,7 +232,7 @@ func TestAccountLibRefs(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	acc := s.AddAccount(store.Account{ID: store.NewID(), Name: "前台"})
+	acc := s.AddAccount(storage.Account{ID: storage.NewID(), Name: "前台"})
 	app.confirm = func(string, string) bool { return true }
 	app.router.Push(accountRoute(acc.ID))
 	tt := ui.NewTester(app.View, 1100, 720)
@@ -310,9 +310,9 @@ func TestAccountLibMenu(t *testing.T) {
 	opener := &fakeOpener{}
 	app, s := testApp(t, config{opener: opener, confirm: func(string, string) bool { return true }})
 	// 记 ID 字符串而不是 AddAccount 返回的指针：删除会把被删元素的槽位清零。
-	firstID, secondID := store.NewID(), store.NewID()
-	s.AddAccount(store.Account{ID: firstID, Name: "前台", URL: "admin.example.com"})
-	s.AddAccount(store.Account{ID: secondID, Name: "宝塔"})
+	firstID, secondID := storage.NewID(), storage.NewID()
+	s.AddAccount(storage.Account{ID: firstID, Name: "前台", URL: "admin.example.com"})
+	s.AddAccount(storage.Account{ID: secondID, Name: "宝塔"})
 	app.router.Push(accountRoute(firstID))
 	tt := ui.NewTester(app.View, 1100, 720)
 
@@ -400,9 +400,9 @@ func TestAccountLibMenu(t *testing.T) {
 // TestAccountLibMenuEdit 验证右键菜单的「编辑」：切到该账号并进入编辑态。
 func TestAccountLibMenuEdit(t *testing.T) {
 	app, s := testApp(t, config{})
-	firstID, secondID := store.NewID(), store.NewID()
-	s.AddAccount(store.Account{ID: firstID, Name: "前台"})
-	s.AddAccount(store.Account{ID: secondID, Name: "宝塔"})
+	firstID, secondID := storage.NewID(), storage.NewID()
+	s.AddAccount(storage.Account{ID: firstID, Name: "前台"})
+	s.AddAccount(storage.Account{ID: secondID, Name: "宝塔"})
 	app.router.Push(accountRoute(firstID))
 	tt := ui.NewTester(app.View, 1100, 720)
 
@@ -428,11 +428,11 @@ func TestAccountLibMenuEdit(t *testing.T) {
 func TestAccountLibDuplicate(t *testing.T) {
 	secrets := &fakeSecrets{}
 	app, s := testApp(t, config{secrets: secrets})
-	srv := s.AddServer(store.Server{ID: store.NewID(), Name: "生产 web", Host: "prod"})
-	cred := store.Credential{ID: store.NewID(), Account: "admin", Notes: "仅后台使用"}
-	src := s.AddAccount(store.Account{
-		ID: store.NewID(), Name: "前台", URL: "admin.example.com",
-		Credentials: []store.Credential{cred}, ServerID: srv.ID,
+	srv := s.AddServer(storage.Server{ID: storage.NewID(), Name: "生产 web", Host: "prod"})
+	cred := storage.Credential{ID: storage.NewID(), Account: "admin", Notes: "仅后台使用"}
+	src := s.AddAccount(storage.Account{
+		ID: storage.NewID(), Name: "前台", URL: "admin.example.com",
+		Credentials: []storage.Credential{cred}, ServerID: srv.ID,
 	})
 	s.PinAccount(src.ID)
 	secrets.seed(cred.SecretRefName(), "pwd-1")
@@ -503,7 +503,7 @@ func TestAccountLibDuplicate(t *testing.T) {
 // 草稿已在（编辑态 / 新建态）时忽略，不替换草稿。
 func TestAccountLibDuplicateShortcut(t *testing.T) {
 	app, s := testApp(t, config{})
-	acc := s.AddAccount(store.Account{ID: store.NewID(), Name: "前台", URL: "admin.example.com"})
+	acc := s.AddAccount(storage.Account{ID: storage.NewID(), Name: "前台", URL: "admin.example.com"})
 	app.router.Push(accountRoute(acc.ID))
 	tt := ui.NewTester(app.View, 1100, 720)
 
@@ -529,7 +529,7 @@ func TestAccountLibDuplicateShortcut(t *testing.T) {
 // TestAccountLibDuplicateCancel 验证复制后 Esc 取消：草稿丢弃、库里不新增账号。
 func TestAccountLibDuplicateCancel(t *testing.T) {
 	app, s := testApp(t, config{})
-	acc := s.AddAccount(store.Account{ID: store.NewID(), Name: "前台"})
+	acc := s.AddAccount(storage.Account{ID: storage.NewID(), Name: "前台"})
 	app.router.Push(accountRoute(acc.ID))
 	tt := ui.NewTester(app.View, 1100, 720)
 
@@ -551,8 +551,8 @@ func TestAccountLibDuplicateCancel(t *testing.T) {
 func TestAccountLibListShortcuts(t *testing.T) {
 	opener := &fakeOpener{}
 	app, s := testApp(t, config{opener: opener, confirm: func(string, string) bool { return true }})
-	acc := s.AddAccount(store.Account{ID: store.NewID(), Name: "前台", URL: "admin.example.com"})
-	s.AddAccount(store.Account{ID: store.NewID(), Name: "宝塔"})
+	acc := s.AddAccount(storage.Account{ID: storage.NewID(), Name: "前台", URL: "admin.example.com"})
+	s.AddAccount(storage.Account{ID: storage.NewID(), Name: "宝塔"})
 	app.router.Push(accountRoute(acc.ID))
 	tt := ui.NewTester(app.View, 1100, 720)
 
@@ -589,9 +589,9 @@ func TestAccountLibListShortcuts(t *testing.T) {
 // TestAccountLibPinnedFirst 验证置顶账号排在列表最前，模块落地页也落在置顶账号上。
 func TestAccountLibPinnedFirst(t *testing.T) {
 	app, s := testApp(t, config{})
-	firstID, secondID := store.NewID(), store.NewID()
-	s.AddAccount(store.Account{ID: firstID, Name: "前台"})
-	s.AddAccount(store.Account{ID: secondID, Name: "宝塔"})
+	firstID, secondID := storage.NewID(), storage.NewID()
+	s.AddAccount(storage.Account{ID: firstID, Name: "前台"})
+	s.AddAccount(storage.Account{ID: secondID, Name: "宝塔"})
 	if !s.PinAccount(secondID) {
 		t.Fatal("置顶失败")
 	}
@@ -656,9 +656,9 @@ func centerOf(t *testing.T, tt *ui.Tester, label string) (float32, float32) {
 func TestAccountLibDragReorder(t *testing.T) {
 	dir := t.TempDir()
 	app, s := testAppDir(t, dir, config{})
-	first, second := store.NewID(), store.NewID()
-	s.AddAccount(store.Account{ID: first, Name: "前台"})
-	s.AddAccount(store.Account{ID: second, Name: "宝塔"})
+	first, second := storage.NewID(), storage.NewID()
+	s.AddAccount(storage.Account{ID: first, Name: "前台"})
+	s.AddAccount(storage.Account{ID: second, Name: "宝塔"})
 	app.router.Push(accountRoute(first))
 	tt := ui.NewTester(app.View, 1100, 720)
 
@@ -669,7 +669,7 @@ func TestAccountLibDragReorder(t *testing.T) {
 	if got := accountOrderOf(s); !slices.Equal(got, want) {
 		t.Errorf("拖拽后库内顺序应为 %v，得到 %v", want, got)
 	}
-	again, err := store.Load(dir)
+	again, err := storage.Load(dir)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -681,9 +681,9 @@ func TestAccountLibDragReorder(t *testing.T) {
 // TestAccountLibDragCrossSection 验证跨段拖拽无效：置顶项与普通项互拖都不改变顺序。
 func TestAccountLibDragCrossSection(t *testing.T) {
 	app, s := testApp(t, config{})
-	first, second := store.NewID(), store.NewID()
-	s.AddAccount(store.Account{ID: first, Name: "前台"})
-	s.AddAccount(store.Account{ID: second, Name: "宝塔"})
+	first, second := storage.NewID(), storage.NewID()
+	s.AddAccount(storage.Account{ID: first, Name: "前台"})
+	s.AddAccount(storage.Account{ID: second, Name: "宝塔"})
 	if !s.PinAccount(second) { // 宝塔置顶并移到库首 → 显示 [宝塔, 前台]
 		t.Fatal("置顶失败")
 	}
@@ -706,10 +706,10 @@ func TestAccountLibDragCrossSection(t *testing.T) {
 // 置顶项移到置顶段末尾（不是整表末尾）。
 func TestAccountLibDragToSectionEnd(t *testing.T) {
 	app, s := testApp(t, config{})
-	a, b, c := store.NewID(), store.NewID(), store.NewID()
-	s.AddAccount(store.Account{ID: a, Name: "甲"})
-	s.AddAccount(store.Account{ID: b, Name: "乙"})
-	s.AddAccount(store.Account{ID: c, Name: "丙"})
+	a, b, c := storage.NewID(), storage.NewID(), storage.NewID()
+	s.AddAccount(storage.Account{ID: a, Name: "甲"})
+	s.AddAccount(storage.Account{ID: b, Name: "乙"})
+	s.AddAccount(storage.Account{ID: c, Name: "丙"})
 	app.router.Push(accountRoute(a))
 	tt := ui.NewTester(app.View, 1100, 720)
 
@@ -738,9 +738,9 @@ func TestAccountLibDragToSectionEnd(t *testing.T) {
 // TestAccountLibDragDisabledWhileSearching 验证搜索过滤时禁用拖拽（顺序不变）。
 func TestAccountLibDragDisabledWhileSearching(t *testing.T) {
 	app, s := testApp(t, config{})
-	first, second := store.NewID(), store.NewID()
-	s.AddAccount(store.Account{ID: first, Name: "前台", URL: "example.com"})
-	s.AddAccount(store.Account{ID: second, Name: "宝塔", URL: "example.com"})
+	first, second := storage.NewID(), storage.NewID()
+	s.AddAccount(storage.Account{ID: first, Name: "前台", URL: "example.com"})
+	s.AddAccount(storage.Account{ID: second, Name: "宝塔", URL: "example.com"})
 	app.router.Push(accountRoute(first))
 	tt := ui.NewTester(app.View, 1100, 720)
 
@@ -759,7 +759,7 @@ func TestAccountLibDragDisabledWhileSearching(t *testing.T) {
 }
 
 // accountOrderOf 取出账号库的 ID 顺序（顺序类用例共用）。
-func accountOrderOf(s *store.Store) []string {
+func accountOrderOf(s *storage.Store) []string {
 	return accountIDs(s.Accounts())
 }
 
@@ -780,7 +780,7 @@ func TestPinnedCardBackground(t *testing.T) {
 // TestAccountMoveOrder 验证拖拽落点的顺序计算：同段换位、跨段无效、段末移动。
 func TestAccountMoveOrder(t *testing.T) {
 	now := time.Now()
-	accounts := []store.Account{
+	accounts := []storage.Account{
 		{ID: "p1", Name: "P1", PinnedAt: now},
 		{ID: "p2", Name: "P2", PinnedAt: now.Add(-time.Minute)},
 		{ID: "n1", Name: "N1"},
@@ -811,7 +811,7 @@ func TestAccountMoveOrder(t *testing.T) {
 	if got := accountMoveToSectionEnd(accounts, "p2"); got != nil {
 		t.Errorf("已在段末应无效：%v", got)
 	}
-	allPinned := []store.Account{{ID: "a", PinnedAt: now}, {ID: "b", PinnedAt: now}}
+	allPinned := []storage.Account{{ID: "a", PinnedAt: now}, {ID: "b", PinnedAt: now}}
 	if got := accountMoveToSectionEnd(allPinned, "a"); !slices.Equal(got, []string{"b", "a"}) {
 		t.Errorf("全部置顶时末尾即列表末尾：%v", got)
 	}

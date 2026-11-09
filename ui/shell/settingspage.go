@@ -8,7 +8,8 @@ import (
 	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/ui"
 
-	"portal/core"
+	"portal/internal/platform"
+	"portal/internal/ui/design"
 )
 
 // appAutoLabel 是设置页里「自动」选项的显示文本：按识别顺序取第一项。
@@ -191,13 +192,13 @@ func (a *App) settingsNav(c *ui.Context) {
 			for _, sec := range sections {
 				// 文本是分类名；无障碍名加前缀，避免与右侧内容里的同名文字混淆。
 				item := ui.SidebarItem(c, sec.id, sec.icon, sec.label).Label("设置分类：" + sec.label)
-				item.MinHeight(rowComfortable)
-				focusRing(item, radiusMD)
+				item.MinHeight(design.RowComfortable)
+				focusRing(item, design.RadiusMD)
 			}
 			// 首次引导：独立入口，点击直接打开引导窗口。
 			onboard := ui.SidebarItem(c, "onboard", aboutIcon, "首次引导").Label("设置分类：首次引导")
-			onboard.MinHeight(rowComfortable)
-			focusRing(onboard, radiusMD)
+			onboard.MinHeight(design.RowComfortable)
+			focusRing(onboard, design.RadiusMD)
 		})
 	})
 	sb.Width(settingsNavWidthFor(c)).Label("设置分类")
@@ -255,7 +256,7 @@ func (a *App) settingsSectionBody(c *ui.Context) {
 
 // appSettingBody 构建「个人偏好 · 默认应用」的控件：终端与编辑器各占半行。
 func (a *App) appSettingBody(c *ui.Context) {
-	formGrid(c, a.appSettingField(c, core.AppTerminal), a.appSettingField(c, core.AppEditor))
+	formGrid(c, a.appSettingField(c, platform.AppTerminal), a.appSettingField(c, platform.AppEditor))
 }
 
 // notifySettingBody 构建「个人偏好 · 任务通知」的开关：默认开启，改动即时落盘。
@@ -327,7 +328,7 @@ func (a *App) aboutSettingBody(c *ui.Context) {
 				icon: folderOpenIcon, text: "在访达中显示", label: "在访达中显示数据目录",
 				meaning: "在访达中打开 Portal 的数据目录",
 			}).Clicked() {
-				if err := a.opener.Open(core.KindFinder, filepath.Dir(path)); err != nil {
+				if err := a.opener.Open(platform.KindFinder, filepath.Dir(path)); err != nil {
 					a.notifySettingsError("打开失败：" + err.Error())
 				}
 			}
@@ -432,8 +433,8 @@ func (a *App) nutstorePasswordAction(c *ui.Context) {
 func (a *App) nutstorePasswordRow(c *ui.Context) {
 	available := a.secrets.Available()
 	has := a.hasNutstorePassword()
-	ui.Column(c).Gap(spaceSM).Children(func() {
-		ui.Row(c).Gap(spaceSM).AlignItems(ui.Center).Children(func() {
+	ui.Column(c).Gap(design.SpaceSM).Children(func() {
+		ui.Row(c).Gap(design.SpaceSM).AlignItems(ui.Center).Children(func() {
 			ui.TextInput(c, &a.backup.passwordDraft).Password().
 				Placeholder("输入后点「保存密码」").Label("输入坚果云应用密码").
 				Font("monospace").Grow(1).MinWidth(0).Disabled(!available)
@@ -498,7 +499,7 @@ func (a *App) backupListRows(c *ui.Context) {
 }
 
 // backupFileMeta 返回列表行里的小字：文件大小与云端修改时间。
-func backupFileMeta(f core.RemoteFile) string {
+func backupFileMeta(f platform.RemoteFile) string {
 	var parts []string
 	if f.Size > 0 {
 		parts = append(parts, fmt.Sprintf("%.1f KB", float32(f.Size)/1024))
@@ -598,8 +599,8 @@ func (a *App) ownerSettingRows(c *ui.Context) {
 				ui.Text(c, name).FontSize(12)
 				// × 是自绘图标按钮：内边距与圆角让焦点环有可识别的形状，也放大点击区域。
 				if a.iconOnlyButton(c, closeIcon, "", "移除归属 "+name, "移除归属 "+name).
-					Padding(spaceXXS, spaceXS).MinWidth(18).MinHeight(18).
-					Radius(radiusSM).Clicked() {
+					Padding(design.SpaceXXS, design.SpaceXS).MinWidth(18).MinHeight(18).
+					Radius(design.RadiusSM).Clicked() {
 					remove = i
 				}
 			})
@@ -692,7 +693,7 @@ func (a *App) exportSettingRow(c *ui.Context, kind exportKind) {
 
 // appSettingField 构建一项应用设置：label 在上、下拉在下，说明垫在控件下方。
 // 下拉的显示值每帧由设置推导（设置是唯一来源），选择后立即落盘。
-func (a *App) appSettingField(c *ui.Context, kind core.AppKind) gridField {
+func (a *App) appSettingField(c *ui.Context, kind platform.AppKind) gridField {
 	label := kindAppLabel(kind)
 	options := append([]string{appAutoLabel}, appNames(a.appList(kind))...)
 	value := a.appSettingLabel(kind)
@@ -709,7 +710,7 @@ func (a *App) appSettingField(c *ui.Context, kind core.AppKind) gridField {
 // appSettingLabel 返回设置页下拉应显示的文本：
 // 设置值为空或不在候选表内时显示「自动（当前生效名）」，让用户看到自动会选谁；
 // 否则显示对应应用名。
-func (a *App) appSettingLabel(kind core.AppKind) string {
+func (a *App) appSettingLabel(kind platform.AppKind) string {
 	id := a.appSettingID(kind)
 	if id != "" {
 		for _, choice := range a.appList(kind) {
@@ -723,15 +724,15 @@ func (a *App) appSettingLabel(kind core.AppKind) string {
 }
 
 // appSettingHint 返回设置项下方的说明：应用用途。
-func (a *App) appSettingHint(kind core.AppKind) string {
-	if kind == core.AppEditor {
+func (a *App) appSettingHint(kind platform.AppKind) string {
+	if kind == platform.AppEditor {
 		return "用于打开文档与项目目录"
 	}
 	return "用于远端命令、ssh 会话与新终端窗口"
 }
 
 // applyAppSetting 处理设置页的选择：名字反查 ID 落盘；「自动」清空设置。
-func (a *App) applyAppSetting(kind core.AppKind, value string) {
+func (a *App) applyAppSetting(kind platform.AppKind, value string) {
 	if value == appAutoLabel {
 		if a.appSettingID(kind) != "" {
 			a.saveAppSetting(kind, "")
@@ -754,16 +755,16 @@ func (a *App) applyAppSetting(kind core.AppKind, value string) {
 }
 
 // appSettingID 返回某类已保存的应用 ID（空表示自动）。
-func (a *App) appSettingID(kind core.AppKind) string {
-	if kind == core.AppEditor {
+func (a *App) appSettingID(kind platform.AppKind) string {
+	if kind == platform.AppEditor {
 		return a.store.Settings().Editor
 	}
 	return a.store.Settings().Terminal
 }
 
 // saveAppSetting 保存某类的应用选择并落盘。
-func (a *App) saveAppSetting(kind core.AppKind, id string) {
-	if kind == core.AppEditor {
+func (a *App) saveAppSetting(kind platform.AppKind, id string) {
+	if kind == platform.AppEditor {
 		a.store.SetEditorApp(id)
 	} else {
 		a.store.SetTerminalApp(id)

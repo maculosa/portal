@@ -7,8 +7,8 @@ import (
 	"strings"
 	"testing"
 
-	"portal/core"
-	"portal/store"
+	"portal/internal/platform"
+	"portal/internal/storage"
 )
 
 // fakeRunner 是同步的假 Runner：Start 立即回调脚本化的输出；
@@ -28,7 +28,7 @@ type fakeRunner struct {
 
 // Start 记录调用并按脚本回调输出与退出。
 func (f *fakeRunner) Start(dir, command string, env []string,
-	onLine func(string), onExit func(code int, stopped bool)) (core.Session, error) {
+	onLine func(string), onExit func(code int, stopped bool)) (platform.Session, error) {
 	f.calls = append(f.calls, fmt.Sprintf("%s|%s|%s", dir, command, strings.Join(env, ",")))
 	f.started++
 	if f.startErr != nil {
@@ -59,7 +59,7 @@ type fakeSession struct{ stops *int }
 func (s fakeSession) Stop() { *s.stops++ }
 
 // tasksTestApp 构造带假 Runner 的应用，并添加一个项目，返回项目 ID。
-func tasksTestApp(t *testing.T, runner core.Runner) (*App, string) {
+func tasksTestApp(t *testing.T, runner platform.Runner) (*App, string) {
 	t.Helper()
 	app, s := testApp(t, config{runner: runner})
 	app.AddProject(mkProject(t, "task-proj"))
@@ -69,8 +69,8 @@ func tasksTestApp(t *testing.T, runner core.Runner) (*App, string) {
 // addTask 给项目加一条任务并返回它的 ID。
 func addTask(t *testing.T, app *App, projectID, name, command string) string {
 	t.Helper()
-	task := store.Task{ID: store.NewID(), Name: name, Command: command}
-	if !app.store.Update(projectID, func(p *store.Project) { p.Tasks = append(p.Tasks, task) }) {
+	task := storage.Task{ID: storage.NewID(), Name: name, Command: command}
+	if !app.store.Update(projectID, func(p *storage.Project) { p.Tasks = append(p.Tasks, task) }) {
 		t.Fatalf("项目 %s 不存在", projectID)
 	}
 	return task.ID
@@ -242,7 +242,7 @@ func TestOutputBufferLimit(t *testing.T) {
 func TestImportSuggestion(t *testing.T) {
 	app, pid := tasksTestApp(t, &fakeRunner{})
 
-	app.importSuggestion(pid, core.Suggestion{Name: "测试", Command: "go test ./...", Source: "惯用命令（Go）"})
+	app.importSuggestion(pid, platform.Suggestion{Name: "测试", Command: "go test ./...", Source: "惯用命令（Go）"})
 	p, _ := app.store.ByID(pid)
 	if len(p.Tasks) != 1 || p.Tasks[0].Command != "go test ./..." {
 		t.Fatalf("建议未导入：%+v", p.Tasks)
@@ -252,7 +252,7 @@ func TestImportSuggestion(t *testing.T) {
 	}
 
 	app.pending = ""
-	app.importSuggestion(pid, core.Suggestion{Name: "重复", Command: "go test ./..."})
+	app.importSuggestion(pid, platform.Suggestion{Name: "重复", Command: "go test ./..."})
 	if len(p.Tasks) != 1 || app.pending == "" {
 		t.Errorf("重复命令应被拒绝并提示：%+v pending=%q", p.Tasks, app.pending)
 	}

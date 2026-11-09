@@ -12,7 +12,8 @@ import (
 
 	"github.com/egoist/mygo/ui"
 
-	"portal/store"
+	"portal/internal/storage"
+	"portal/internal/ui/design"
 )
 
 // 命令面板的尺寸规格（DIP）。
@@ -147,7 +148,7 @@ func (a *App) paletteCandidates() []paletteCandidate {
 //   - p：项目。
 //
 // 返回：以换行连接的正文；全部为空时返回空串。
-func paletteProjectBody(p store.Project) string {
+func paletteProjectBody(p storage.Project) string {
 	return strings.TrimSpace(strings.Join([]string{
 		p.Description, strings.Join(p.Tags, " "), p.Notes,
 	}, "\n"))
@@ -160,7 +161,7 @@ func paletteProjectBody(p store.Project) string {
 //   - task：任务。
 //
 // 返回：以空格连接的正文；全部为空时返回空串。
-func paletteTaskBody(task store.Task) string {
+func paletteTaskBody(task storage.Task) string {
 	return strings.TrimSpace(strings.Join([]string{task.Dir, strings.Join(task.Env, " ")}, " "))
 }
 
@@ -171,7 +172,7 @@ func paletteTaskBody(task store.Task) string {
 //   - srv：服务器。
 //
 // 返回：以换行连接的正文；全部为空时返回空串。
-func paletteServerBody(srv store.Server) string {
+func paletteServerBody(srv storage.Server) string {
 	panels := make([]string, 0, len(srv.Panels))
 	for _, panel := range srv.Panels {
 		panels = append(panels, panel.Label, panel.URL, panel.Account)
@@ -188,7 +189,7 @@ func paletteServerBody(srv store.Server) string {
 //   - acc：账号。
 //
 // 返回：以换行连接的正文；全部为空时返回空串。
-func paletteAccountBody(acc store.Account) string {
+func paletteAccountBody(acc storage.Account) string {
 	var lines []string
 	for _, cred := range acc.Credentials {
 		if cred.Account != "" {
@@ -207,7 +208,7 @@ func paletteAccountBody(acc store.Account) string {
 //   - srv：服务器。
 //
 // 返回：说明文本；两者都为空时返回空串。
-func paletteServerDetail(srv store.Server) string {
+func paletteServerDetail(srv storage.Server) string {
 	var parts []string
 	if srv.Host != "" {
 		parts = append(parts, srv.Host)
@@ -426,7 +427,7 @@ func (a *App) commandPalette(c *ui.Context) {
 	}
 	t := c.Theme()
 	winW, winH := c.Size()
-	panelW := min(paletteWidth, float32(winW)-2*spaceXL)
+	panelW := min(paletteWidth, float32(winW)-2*design.SpaceXL)
 	panelH := min(paletteMaxHeight, max(paletteMinHeight, float32(winH)-paletteHeightGutter))
 	left := (float32(winW) - panelW) / 2
 	top := float32(winH) * paletteTopRatio
@@ -443,13 +444,13 @@ func (a *App) commandPalette(c *ui.Context) {
 	}
 
 	ui.DialogBase(c, &a.palette.open, func(backdrop, panel *ui.Element) {
-		backdrop.Background(overlayColor(t))
+		backdrop.Background(design.OverlayColor(t))
 		panel.Absolute().Left(left).Top(top).Width(panelW).Height(panelH).
-			Background(cardSurface(t)).Radius(radiusXL).Border(1, t.Border).
-			Shadow(0, shadowModalY, shadowModalBlur, 0, ui.RGBA(0, 0, 0, shadowModalAlpha)).
+			Background(design.CardSurface(t)).Radius(design.RadiusXL).Border(1, t.Border).
+			Shadow(0, design.ShadowModalY, design.ShadowModalBlur, 0, ui.RGBA(0, 0, 0, design.ShadowModalAlpha)).
 			Children(func() {
 				a.paletteSearchRow(c, len(flat))
-				ui.Scroll(c).Grow(1).MinHeight(0).Padding(spaceXS, spaceMD).Children(func() {
+				ui.Scroll(c).Grow(1).MinHeight(0).Padding(design.SpaceXS, design.SpaceMD).Children(func() {
 					if empty {
 						a.paletteCreateRows(c, flat)
 						return
@@ -470,8 +471,8 @@ func (a *App) paletteSearchRow(c *ui.Context, count int) {
 	t := c.Theme()
 	input := ui.TextInput(c, &a.palette.query).Label("命令面板").
 		Placeholder("搜索项目、服务器、账号或动作…").
-		FillWidth().Height(paletteInputHeight).FontSize(fontTitle).
-		Padding(spaceMD, spaceLG).Radius(radiusLG).
+		FillWidth().Height(paletteInputHeight).FontSize(design.FontTitle).
+		Padding(design.SpaceMD, design.SpaceLG).Radius(design.RadiusLG).
 		Background(t.Surface).Border(1, t.Border)
 	if input.Changed() {
 		a.palette.cursor = 0 // 查询变了，选中项回到第一条
@@ -500,7 +501,7 @@ func (a *App) paletteSearchRow(c *ui.Context, count int) {
 		input.Focus()
 		a.palette.focus = false
 	}
-	ui.Box(c).Height(spaceSM) // 输入框与结果之间的留白
+	ui.Box(c).Height(design.SpaceSM) // 输入框与结果之间的留白
 }
 
 // paletteSelect 执行当前选中项；没有结果时什么都不做。
@@ -537,12 +538,12 @@ func (a *App) paletteGroupRows(c *ui.Context, groups []paletteGroup) {
 	ui.Column(c).Gap(paletteGroupGap).Children(func() {
 		index := 0
 		for _, group := range groups {
-			ui.Column(c).Gap(spaceXXS).Children(func() {
-				ui.Row(c).Padding(spaceXS, spaceMD).Gap(spaceSM).AlignItems(ui.Center).Children(func() {
-					ui.Text(c, group.Title).FontSize(fontCaption).TextColor(t.TextMuted)
+			ui.Column(c).Gap(design.SpaceXXS).Children(func() {
+				ui.Row(c).Padding(design.SpaceXS, design.SpaceMD).Gap(design.SpaceSM).AlignItems(ui.Center).Children(func() {
+					ui.Text(c, group.Title).FontSize(design.FontCaption).TextColor(t.TextMuted)
 					if group.Total > len(group.Hits) {
 						ui.Textf(c, "查看全部（%d）", group.Total).
-							FontSize(fontCaption).TextColor(t.Accent)
+							FontSize(design.FontCaption).TextColor(t.Accent)
 					}
 				})
 				for _, hit := range group.Hits {
@@ -561,9 +562,9 @@ func (a *App) paletteGroupRows(c *ui.Context, groups []paletteGroup) {
 //   - hits：paletteCreateHits 的输出。
 func (a *App) paletteCreateRows(c *ui.Context, hits []paletteHit) {
 	t := c.Theme()
-	ui.Column(c).Gap(spaceXXS).Children(func() {
+	ui.Column(c).Gap(design.SpaceXXS).Children(func() {
 		ui.Text(c, "没有匹配的结果").
-			FontSize(fontCaption).TextColor(t.TextMuted).Padding(spaceXS, spaceMD)
+			FontSize(design.FontCaption).TextColor(t.TextMuted).Padding(design.SpaceXS, design.SpaceMD)
 		for i, hit := range hits {
 			a.paletteRow(c, hit, i)
 		}
@@ -583,18 +584,18 @@ func (a *App) paletteRow(c *ui.Context, hit paletteHit, index int) {
 	row := ui.ButtonBase(c).Key("palette-row:"+hit.Candidate.ID).
 		Label(hit.Candidate.Title).
 		FillWidth().Height(paletteRowHeight).Shrink(0).
-		Padding(0, spaceMD).Radius(radiusMD).
-		AlignItems(ui.Center).Gap(spaceSM)
+		Padding(0, design.SpaceMD).Radius(design.RadiusMD).
+		AlignItems(ui.Center).Gap(design.SpaceSM)
 	switch {
 	case selected:
-		row.Background(accentSoft(t))
+		row.Background(design.AccentSoft(t))
 	case row.Hovered():
 		row.Background(t.Surface)
 	}
 	row.Children(func() {
-		ui.Icon(c, paletteCategoryIcon(hit.Candidate.Category)).FontSize(iconInline).
+		ui.Icon(c, paletteCategoryIcon(hit.Candidate.Category)).FontSize(design.IconInline).
 			TextColor(t.TextMuted).Shrink(0)
-		ui.Text(c, hit.Candidate.Title).FontSize(fontBody).Grow(1).
+		ui.Text(c, hit.Candidate.Title).FontSize(design.FontBody).Grow(1).
 			SingleLine().Ellipsis("…")
 		// 正文命中时优先展示片段：用户需要看到是备注 / 命令里的哪一句命中的。
 		detail := hit.Candidate.Detail
@@ -602,7 +603,7 @@ func (a *App) paletteRow(c *ui.Context, hit paletteHit, index int) {
 			detail = hit.Snippet
 		}
 		if detail != "" {
-			ui.Text(c, detail).FontSize(fontCaption).TextColor(t.TextMuted).
+			ui.Text(c, detail).FontSize(design.FontCaption).TextColor(t.TextMuted).
 				Shrink(0).MaxWidth(paletteDetailWidth).SingleLine().Ellipsis("…")
 		}
 	})
@@ -623,12 +624,12 @@ func (a *App) paletteRow(c *ui.Context, hit paletteHit, index int) {
 func (a *App) paletteFooterRow(c *ui.Context) {
 	t := c.Theme()
 	ui.Row(c).FillWidth().Height(paletteFooterHeight).Shrink(0).
-		Padding(0, spaceLG).Gap(spaceMD).AlignItems(ui.Center).
+		Padding(0, design.SpaceLG).Gap(design.SpaceMD).AlignItems(ui.Center).
 		Background(t.Surface).Children(func() {
-		ui.Text(c, "↑↓ 移动").FontSize(fontCaption).TextColor(t.TextMuted)
-		ui.Text(c, "↵ 执行").FontSize(fontCaption).TextColor(t.TextMuted)
-		ui.Text(c, "⌘↵ 连续执行").FontSize(fontCaption).TextColor(t.TextMuted)
+		ui.Text(c, "↑↓ 移动").FontSize(design.FontCaption).TextColor(t.TextMuted)
+		ui.Text(c, "↵ 执行").FontSize(design.FontCaption).TextColor(t.TextMuted)
+		ui.Text(c, "⌘↵ 连续执行").FontSize(design.FontCaption).TextColor(t.TextMuted)
 		ui.Spacer(c)
-		ui.Text(c, "esc 关闭").FontSize(fontCaption).TextColor(t.TextMuted)
+		ui.Text(c, "esc 关闭").FontSize(design.FontCaption).TextColor(t.TextMuted)
 	})
 }

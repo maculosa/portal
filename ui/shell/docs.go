@@ -7,8 +7,8 @@ import (
 
 	"github.com/egoist/mygo/ui"
 
-	"portal/core"
-	"portal/store"
+	"portal/internal/platform"
+	"portal/internal/storage"
 )
 
 // 文档页的运行参数。
@@ -25,38 +25,38 @@ const (
 
 // docsState 是一个项目在文档页的状态。
 type docsState struct {
-	docs      []core.Doc   // 扫描到的 Markdown 文件
-	loaded    bool         // 是否已扫描过
-	missing   bool         // 项目目录不存在（整页提示）
-	listErr   string       // 扫描失败说明
-	filter    string       // 文件过滤词（按相对路径子串，大小写不敏感）
-	selected  string       // 当前文件的相对路径
-	file      core.DocFile // 打开的文件内容与基线指纹
-	draft     string       // 编辑草稿
-	seen      string       // 上一帧的草稿，用于判断输入是否停止
-	loading   bool         // 正在读取当前文件
-	openErr   string       // 打开失败说明（不存在 / 过大）
-	dirty     bool         // 有未保存改动
-	saving    bool         // 有一次保存正在进行
-	conflict  bool         // 磁盘已被外部修改
-	saveErr   string       // 最近一次保存失败说明
-	mode      int          // docModeEdit / docModePreview
-	seq       int          // 读取代号，用于丢弃过期结果
-	at        time.Time    // 草稿最近一次变化的时间（防抖基准）
-	list      ui.ListState // 文件列表
-	listRow   int          // 列表选中行（每帧由 selected 推出）
-	preview   ui.ListState // 预览列表（按块懒渲染）
-	parsedFor string       // 缓存对应的草稿内容
-	blocks    []core.Block // 草稿解析出的块（按内容缓存，避免每帧重解析）
+	docs      []platform.Doc   // 扫描到的 Markdown 文件
+	loaded    bool             // 是否已扫描过
+	missing   bool             // 项目目录不存在（整页提示）
+	listErr   string           // 扫描失败说明
+	filter    string           // 文件过滤词（按相对路径子串，大小写不敏感）
+	selected  string           // 当前文件的相对路径
+	file      platform.DocFile // 打开的文件内容与基线指纹
+	draft     string           // 编辑草稿
+	seen      string           // 上一帧的草稿，用于判断输入是否停止
+	loading   bool             // 正在读取当前文件
+	openErr   string           // 打开失败说明（不存在 / 过大）
+	dirty     bool             // 有未保存改动
+	saving    bool             // 有一次保存正在进行
+	conflict  bool             // 磁盘已被外部修改
+	saveErr   string           // 最近一次保存失败说明
+	mode      int              // docModeEdit / docModePreview
+	seq       int              // 读取代号，用于丢弃过期结果
+	at        time.Time        // 草稿最近一次变化的时间（防抖基准）
+	list      ui.ListState     // 文件列表
+	listRow   int              // 列表选中行（每帧由 selected 推出）
+	preview   ui.ListState     // 预览列表（按块懒渲染）
+	parsedFor string           // 缓存对应的草稿内容
+	blocks    []platform.Block // 草稿解析出的块（按内容缓存，避免每帧重解析）
 }
 
 // truncated 报告文件列表是否达到扫描上限被截断。
-func (s *docsState) truncated() bool { return len(s.docs) >= core.DocScanLimit }
+func (s *docsState) truncated() bool { return len(s.docs) >= platform.DocScanLimit }
 
 // docBlocks 返回草稿解析出的块：按草稿内容缓存，避免每帧重解析。
-func (s *docsState) docBlocks() []core.Block {
+func (s *docsState) docBlocks() []platform.Block {
 	if s.parsedFor != s.draft {
-		s.blocks = core.ParseMarkdown(s.draft)
+		s.blocks = platform.ParseMarkdown(s.draft)
 		s.parsedFor = s.draft
 	}
 	return s.blocks
@@ -89,7 +89,7 @@ func (a *App) scanDocs(id string) {
 	s := a.docStateOf(id)
 	s.loaded = true
 	root := p.Path
-	var docs []core.Doc
+	var docs []platform.Doc
 	var err error
 	a.asyncRun(func() error {
 		docs, err = a.docs.List(root)
@@ -143,12 +143,12 @@ func (a *App) openDoc(projectID, rel string) {
 	s.seq++
 	seq := s.seq
 	s.selected = rel
-	s.file = core.DocFile{}
+	s.file = platform.DocFile{}
 	s.draft, s.seen = "", ""
 	s.loading, s.dirty, s.saving, s.conflict = true, false, false, false
 	s.openErr, s.saveErr = "", ""
 	root := p.Path
-	var file core.DocFile
+	var file platform.DocFile
 	var err error
 	a.asyncRun(func() error {
 		file, err = a.docs.Read(root, rel)
@@ -219,7 +219,7 @@ func (a *App) flushDocDraft(projectID string) {
 	}
 	root, rel, text, base := p.Path, s.selected, s.draft, s.file.Stamp
 	s.saving = true
-	var stamp core.DocStamp
+	var stamp platform.DocStamp
 	var werr error
 	a.asyncRun(func() error {
 		stamp, werr = a.docs.Write(root, rel, text, base)
@@ -238,7 +238,7 @@ func (a *App) flushDocDraft(projectID string) {
 			s.file.Content, s.file.Stamp = text, stamp
 			s.dirty, s.saveErr = false, ""
 			a.invalidateDocSearch() // 正文变了，下次搜索重建索引
-		case errors.Is(werr, core.ErrDocChanged):
+		case errors.Is(werr, platform.ErrDocChanged):
 			s.conflict = true
 			a.notifyWarn("磁盘上的文件已被外部修改，暂未保存")
 		default:
@@ -260,7 +260,7 @@ func (a *App) overwriteDoc(projectID string) {
 	}
 	root, rel, text := p.Path, s.selected, s.draft
 	s.saving = true
-	var stamp core.DocStamp
+	var stamp platform.DocStamp
 	var werr error
 	a.asyncRun(func() error {
 		stamp, werr = a.docs.WriteForce(root, rel, text)
@@ -303,7 +303,7 @@ func (a *App) flushDocsNow() {
 }
 
 // docPaneWidth 返回设置里保存的文档列表宽度，未设置时用默认值。
-func docPaneWidth(s *store.Store) float32 {
+func docPaneWidth(s *storage.Store) float32 {
 	if w := s.Settings().DocPaneWidth; w > 0 {
 		return w
 	}
@@ -313,7 +313,7 @@ func docPaneWidth(s *store.Store) float32 {
 // docOpenError 把读取失败翻译成给用户看的说明。
 func docOpenError(err error) string {
 	switch {
-	case errors.Is(err, core.ErrDocTooLarge):
+	case errors.Is(err, platform.ErrDocTooLarge):
 		return "文件超过 1 MiB，建议用编辑器打开"
 	case errors.Is(err, os.ErrNotExist):
 		return "文件不存在，可能已被移动或删除"
@@ -325,7 +325,7 @@ func docOpenError(err error) string {
 // docWriteError 把写入失败翻译成给用户看的说明。
 func docWriteError(err error) string {
 	switch {
-	case errors.Is(err, core.ErrDocTooLarge):
+	case errors.Is(err, platform.ErrDocTooLarge):
 		return "内容超过 1 MiB，未写入"
 	case errors.Is(err, os.ErrNotExist):
 		return "文件不存在，可能已被移动或删除"

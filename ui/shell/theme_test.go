@@ -6,7 +6,7 @@ import (
 	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/ui"
 
-	"portal/store"
+	"portal/internal/storage"
 )
 
 // TestThemeChoiceMapping 验证存储值与下拉显示名之间的双向映射：
@@ -96,7 +96,7 @@ func TestThemeSettingPersists(t *testing.T) {
 	}
 
 	// 落盘：重新加载同一目录仍是暗色。
-	reloaded, err := store.Load(dir)
+	reloaded, err := storage.Load(dir)
 	if err != nil {
 		t.Fatalf("重新加载：%v", err)
 	}

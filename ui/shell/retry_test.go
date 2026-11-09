@@ -8,8 +8,8 @@ package shell
 import (
 	"testing"
 
-	"portal/core"
-	"portal/store"
+	"portal/internal/platform"
+	"portal/internal/storage"
 )
 
 // scriptedRunner 按预置的退出码序列执行，用于模拟「失败后再重试」的过程。
@@ -29,7 +29,7 @@ type scriptedRunner struct {
 //
 // 返回：空会话与 nil 错误。
 func (r *scriptedRunner) Start(dir, command string, env []string,
-	onLine func(string), onExit func(int, bool)) (core.Session, error) {
+	onLine func(string), onExit func(int, bool)) (platform.Session, error) {
 	index := r.started
 	if index >= len(r.codes) {
 		index = len(r.codes) - 1
@@ -49,14 +49,14 @@ func (retrySession) Stop() {}
 // retryTask 给项目添加一条带重试配置的任务并返回任务 ID。
 func retryTask(t *testing.T, app *App, projectID string, codes []int, retries, delay int) string {
 	t.Helper()
-	task := store.Task{
-		ID:         store.NewID(),
+	task := storage.Task{
+		ID:         storage.NewID(),
 		Name:       "重试任务",
 		Command:    "make test",
 		RetryCount: retries,
 		RetryDelay: delay,
 	}
-	if !app.store.Update(projectID, func(p *store.Project) { p.Tasks = append(p.Tasks, task) }) {
+	if !app.store.Update(projectID, func(p *storage.Project) { p.Tasks = append(p.Tasks, task) }) {
 		t.Fatalf("项目 %s 不存在", projectID)
 	}
 	return task.ID
@@ -169,7 +169,7 @@ func TestNormalizeTaskRetry(t *testing.T) {
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			draft := store.Task{}
+			draft := storage.Task{}
 			app.pending = ""
 			ok := app.normalizeTaskRetry(&draft, &tasksState{retryDraft: tc.count, delayDraft: tc.delay})
 			if ok != tc.wantOK {
@@ -184,10 +184,10 @@ func TestNormalizeTaskRetry(t *testing.T) {
 
 // TestAttemptText 验证历史记录里的尝试序号文案。
 func TestAttemptText(t *testing.T) {
-	if got := attemptText(store.RunRecord{Attempt: 1}); got != "" {
+	if got := attemptText(storage.RunRecord{Attempt: 1}); got != "" {
 		t.Errorf("首次运行不应显示尝试序号，实际 %q", got)
 	}
-	if got := attemptText(store.RunRecord{Attempt: 3}); got != "第 3 次尝试" {
+	if got := attemptText(storage.RunRecord{Attempt: 3}); got != "第 3 次尝试" {
 		t.Errorf("重试序号文案异常：%q", got)
 	}
 }

@@ -6,7 +6,11 @@
 
 package shell
 
-import "github.com/egoist/mygo/ui"
+import (
+	"github.com/egoist/mygo/ui"
+
+	"portal/internal/ui/design"
+)
 
 // stateAction 是状态页里的一个真实可点的动作（标签 + 回调）。
 type stateAction struct {
@@ -32,9 +36,9 @@ type emptyStateOptions struct {
 //   - label：加载文案，如「正在读取提交…」。
 func loadingState(c *ui.Context, label string) {
 	t := c.Theme()
-	ui.Column(c).Padding(space3XL, spaceMD).AlignItems(ui.Center).Gap(spaceSM).Children(func() {
+	ui.Column(c).Padding(design.Space3XL, design.SpaceMD).AlignItems(ui.Center).Gap(design.SpaceSM).Children(func() {
 		ui.Spinner(c)
-		ui.Text(c, label).FontSize(fontSmall).TextColor(t.TextMuted)
+		ui.Text(c, label).FontSize(design.FontSmall).TextColor(t.TextMuted)
 	})
 }
 
@@ -46,27 +50,27 @@ func loadingState(c *ui.Context, label string) {
 //   - o：空态内容与主行动。
 func emptyState(c *ui.Context, o emptyStateOptions) {
 	t := c.Theme()
-	box := ui.Column(c).Gap(spaceSM).Padding(space2XL, spaceMD)
+	box := ui.Column(c).Gap(design.SpaceSM).Padding(design.Space2XL, design.SpaceMD)
 	if o.Compact {
-		box.Padding(space2XL, spaceSM).Gap(spaceXS)
+		box.Padding(design.Space2XL, design.SpaceSM).Gap(design.SpaceXS)
 	} else {
-		box.FillHeight().Justify(ui.Center).AlignItems(ui.Center).MaxWidth(320).Gap(spaceSM)
+		box.FillHeight().Justify(ui.Center).AlignItems(ui.Center).MaxWidth(320).Gap(design.SpaceSM)
 	}
 	box.Children(func() {
-		title := ui.Text(c, o.Title).FontSize(fontTitle).FontWeight(600)
+		title := ui.Text(c, o.Title).FontSize(design.FontTitle).FontWeight(600)
 		if o.Compact {
-			title.FontSize(fontBody)
+			title.FontSize(design.FontBody)
 		}
 		if o.Detail != "" {
-			detail := ui.Text(c, o.Detail).FontSize(fontSmall).TextColor(t.TextMuted).Wrap()
+			detail := ui.Text(c, o.Detail).FontSize(design.FontSmall).TextColor(t.TextMuted).Wrap()
 			if o.Compact {
-				detail.FontSize(fontCaption).LineHeight(lineNormal)
+				detail.FontSize(design.FontCaption).LineHeight(design.LineNormal)
 			}
 		}
 		if o.Primary.Label == "" || o.Primary.OnClick == nil {
 			return
 		}
-		ui.Spacer(c).Height(spaceXS)
+		ui.Spacer(c).Height(design.SpaceXS)
 		icon := o.Primary.Icon
 		if icon == nil {
 			icon = plusIcon
@@ -92,17 +96,17 @@ type errorStateOptions struct {
 //   - o：错误标题、原因与重试动作。
 func errorState(c *ui.Context, o errorStateOptions) {
 	t := c.Theme()
-	ui.Row(c).FillWidth().Gap(spaceMD).Padding(spaceSM, 0).Children(func() {
+	ui.Row(c).FillWidth().Gap(design.SpaceMD).Padding(design.SpaceSM, 0).Children(func() {
 		ui.Box(c).Width(2).FillHeight().Background(t.Danger).Radius(1)
-		ui.Column(c).Grow(1).Gap(spaceXS).Children(func() {
-			ui.Text(c, o.Title).FontSize(fontBody).FontWeight(600).TextColor(t.Danger).Wrap()
+		ui.Column(c).Grow(1).Gap(design.SpaceXS).Children(func() {
+			ui.Text(c, o.Title).FontSize(design.FontBody).FontWeight(600).TextColor(t.Danger).Wrap()
 			if o.Reason != "" {
-				ui.Text(c, o.Reason).FontSize(fontSmall).TextColor(t.TextMuted).Wrap()
+				ui.Text(c, o.Reason).FontSize(design.FontSmall).TextColor(t.TextMuted).Wrap()
 			}
 			if o.Retry.Label == "" || o.Retry.OnClick == nil {
 				return
 			}
-			ui.Spacer(c).Height(spaceXXS)
+			ui.Spacer(c).Height(design.SpaceXXS)
 			icon := o.Retry.Icon
 			if icon == nil {
 				icon = refreshIcon

@@ -11,8 +11,8 @@ import (
 
 	"github.com/egoist/mygo/ui"
 
-	"portal/core"
-	"portal/store"
+	"portal/internal/platform"
+	"portal/internal/storage"
 )
 
 // 坚果云备份的位置与保留策略。
@@ -48,9 +48,9 @@ type backupState struct {
 // backupEntry 是云端同一天的一组备份：元数据 + 可选的加密密码库。
 // 旧备份只有元数据；v2 起每次备份都附带密码库（未创建密码库时除外）。
 type backupEntry struct {
-	Date     string           // 备份日期（YYYY-MM-DD），来自文件名
-	Document core.RemoteFile  // 元数据 JSON
-	Vault    *core.RemoteFile // 同日的密码库；旧备份或未创建密码库时为空
+	Date     string               // 备份日期（YYYY-MM-DD），来自文件名
+	Document platform.RemoteFile  // 元数据 JSON
+	Vault    *platform.RemoteFile // 同日的密码库；旧备份或未创建密码库时为空
 }
 
 // backupFileName 返回某一天的元数据备份文件名。
@@ -96,7 +96,7 @@ func trimBackupName(name, prefix, suffix string) (string, bool) {
 
 // backupEntries 把列目录的结果按日期聚合成恢复列表：元数据与同日密码库配对，
 // 只有密码库、没有元数据的（无法恢复元数据）忽略；按日期倒序，最新的在最前。
-func backupEntries(files []core.RemoteFile) []backupEntry {
+func backupEntries(files []platform.RemoteFile) []backupEntry {
 	byDate := map[string]*backupEntry{}
 	entry := func(date string) *backupEntry {
 		e := byDate[date]
@@ -128,34 +128,34 @@ func backupEntries(files []core.RemoteFile) []backupEntry {
 }
 
 // filesOfKind 从列目录结果里取出某类文件，按名称倒序（最新的在最前）。
-func filesOfKind(files []core.RemoteFile, prefix, suffix string) []core.RemoteFile {
-	out := make([]core.RemoteFile, 0, len(files))
+func filesOfKind(files []platform.RemoteFile, prefix, suffix string) []platform.RemoteFile {
+	out := make([]platform.RemoteFile, 0, len(files))
 	for _, f := range files {
 		if strings.HasPrefix(f.Name, prefix) && strings.HasSuffix(f.Name, suffix) {
 			out = append(out, f)
 		}
 	}
-	slices.SortFunc(out, func(a, b core.RemoteFile) int { return strings.Compare(b.Name, a.Name) })
+	slices.SortFunc(out, func(a, b platform.RemoteFile) int { return strings.Compare(b.Name, a.Name) })
 	return out
 }
 
 // nutstoreAuth 返回当前配置的坚果云凭据：账号来自设置，应用密码来自钥匙串。
 // 任一缺失时返回 false。
-func (a *App) nutstoreAuth() (core.NutstoreAuth, bool) {
+func (a *App) nutstoreAuth() (platform.NutstoreAuth, bool) {
 	account := strings.TrimSpace(a.store.Settings().NutstoreAccount)
 	if account == "" {
-		return core.NutstoreAuth{}, false
+		return platform.NutstoreAuth{}, false
 	}
-	pwd, err := a.secrets.Get(store.NutstoreSecretRef)
+	pwd, err := a.secrets.Get(storage.NutstoreSecretRef)
 	if err != nil || pwd == "" {
-		return core.NutstoreAuth{}, false
+		return platform.NutstoreAuth{}, false
 	}
-	return core.NutstoreAuth{Account: account, Password: pwd}, true
+	return platform.NutstoreAuth{Account: account, Password: pwd}, true
 }
 
 // hasNutstorePassword 报告钥匙串里有没有坚果云应用密码。
 func (a *App) hasNutstorePassword() bool {
-	pwd, err := a.secrets.Get(store.NutstoreSecretRef)
+	pwd, err := a.secrets.Get(storage.NutstoreSecretRef)
 	return err == nil && pwd != ""
 }
 
@@ -190,7 +190,7 @@ func (a *App) saveNutstorePassword() {
 		return
 	}
 	a.withUnlocked(vaultOriginSettings, "保存应用密码", func() {
-		if err := a.secrets.Set(store.NutstoreSecretRef, a.backup.passwordDraft); err != nil {
+		if err := a.secrets.Set(storage.NutstoreSecretRef, a.backup.passwordDraft); err != nil {
 			a.notifySettingsError("保存应用密码失败：" + vaultErrText(err))
 			return
 		}
@@ -202,7 +202,7 @@ func (a *App) saveNutstorePassword() {
 // clearNutstorePassword 清除应用密码（危险动作，调用方先确认）；锁定态先解锁。
 func (a *App) clearNutstorePassword() {
 	a.withUnlocked(vaultOriginSettings, "清除应用密码", func() {
-		if err := a.secrets.Delete(store.NutstoreSecretRef); err != nil {
+		if err := a.secrets.Delete(storage.NutstoreSecretRef); err != nil {
 			a.notifySettingsError("清除应用密码失败：" + vaultErrText(err))
 			return
 		}
@@ -213,7 +213,7 @@ func (a *App) clearNutstorePassword() {
 
 // copyNutstorePassword 把应用密码复制到剪贴板；提示留在设置窗口。
 func (a *App) copyNutstorePassword(_ *ui.Context) {
-	a.copySecret(vaultOriginSettings, store.NutstoreSecretRef, "坚果云应用密码")
+	a.copySecret(vaultOriginSettings, storage.NutstoreSecretRef, "坚果云应用密码")
 }
 
 // autoBackupPaused 报告自动备份是否因密码库锁定而暂停。
@@ -284,7 +284,7 @@ func (a *App) runBackup(auto bool) {
 	now := time.Now()
 	name := backupFileName(now)
 	vaultName := vaultBackupName(now)
-	var res store.BackupResult
+	var res storage.BackupResult
 	vaultIncluded := false
 	a.asyncRun(func() error {
 		// 构建备份与上传都在后台，避免卡住界面。
@@ -349,7 +349,7 @@ func (a *App) vaultBackupBytes() ([]byte, bool, error) {
 
 // pruneBackups 删除多余的云端备份：元数据与密码库两类各自按名称倒序保留最近 7 份。
 // 只在后台协程里调用（全程是网络请求）。
-func (a *App) pruneBackups(auth core.NutstoreAuth) error {
+func (a *App) pruneBackups(auth platform.NutstoreAuth) error {
 	files, err := a.nutstore.List(auth, nutstoreDir)
 	if err != nil {
 		return err
@@ -387,7 +387,7 @@ func (a *App) loadBackupList() {
 		}
 		a.backup.listLoading = true
 		a.invalidate()
-		var files []core.RemoteFile
+		var files []platform.RemoteFile
 		a.asyncRun(func() error {
 			var err error
 			files, err = a.nutstore.List(auth, nutstoreDir)
@@ -411,7 +411,7 @@ func (a *App) backupEntry(name string) (backupEntry, bool) {
 			return e, true
 		}
 	}
-	return backupEntry{Document: core.RemoteFile{Name: name}}, false
+	return backupEntry{Document: platform.RemoteFile{Name: name}}, false
 }
 
 // restoreBackup 从云端某一份备份恢复：锁定态先解锁，下载并预检备份，
@@ -435,14 +435,14 @@ func (a *App) restoreBackup(name string) {
 		a.backup.restoring = true
 		a.invalidate()
 		var meta []byte
-		var info store.BackupInfo
+		var info storage.BackupInfo
 		a.asyncRun(func() error {
 			var err error
 			meta, err = a.nutstore.Download(auth, nutstoreDir, name)
 			if err != nil {
 				return err
 			}
-			info, err = store.InspectBackup(meta)
+			info, err = storage.InspectBackup(meta)
 			return err
 		}, func(err error) {
 			a.backup.restoring = false
@@ -451,7 +451,7 @@ func (a *App) restoreBackup(name string) {
 				a.notifySettingsError("读取备份失败：" + a.nutstoreErrText(err))
 				return
 			}
-			diff := store.CompareBackup(info, a.store.Projects(), a.store.Servers(), a.store.Accounts())
+			diff := storage.CompareBackup(info, a.store.Projects(), a.store.Servers(), a.store.Accounts())
 			msg := restoreConfirmText(name, info, diff, entry.Vault != nil)
 			vaultFile := entry.Vault
 			a.askConfirm("从坚果云恢复", msg, "恢复", func() {
@@ -466,7 +466,7 @@ func (a *App) restoreBackup(name string) {
 //
 // 参数：name 是备份文件名；info 是预检结果；diff 是本地与备份的差异；
 // withVault 表示云端还有同日的加密密码库，会一并恢复。
-func restoreConfirmText(name string, info store.BackupInfo, diff store.BackupDiff, withVault bool) string {
+func restoreConfirmText(name string, info storage.BackupInfo, diff storage.BackupDiff, withVault bool) string {
 	var b strings.Builder
 	b.WriteString("确定用「" + name + "」覆盖本地数据吗？\n\n")
 	fmt.Fprintf(&b, "当前本地：%d 个项目 / %d 台服务器 / %d 个账号\n",
@@ -492,7 +492,7 @@ func restoreConfirmText(name string, info store.BackupInfo, diff store.BackupDif
 
 // restoreDiffLines 把差异压成若干行：先列恢复后会消失的，再列会新增的，
 // 空类别不输出；两侧完全一致时给一句说明。每类最多列 diffNameLimit 个名称。
-func restoreDiffLines(diff store.BackupDiff) []string {
+func restoreDiffLines(diff storage.BackupDiff) []string {
 	var lines []string
 	lost := diffLinesOf("项目", diff.LostProjects)
 	lost = append(lost, diffLinesOf("服务器", diff.LostServers)...)
@@ -539,15 +539,15 @@ func namesSummary(names []string, limit int) string {
 // 替换数据放在主线程：它是整库写入，不能与界面读取并发；写入期间的短暂停顿可接受
 // （恢复是罕见的主动操作，期间卡片显示「恢复中…」）。
 // 密码库先预检主密码：不匹配时元数据与本地密码库都不动。
-func (a *App) runRestore(auth core.NutstoreAuth, name string, meta []byte, vaultFile *core.RemoteFile) {
+func (a *App) runRestore(auth platform.NutstoreAuth, name string, meta []byte, vaultFile *platform.RemoteFile) {
 	a.backup.restoring = true
 	a.invalidate()
 	master := string(a.vaultMaster)
 	var vaultData []byte
-	var info store.BackupInfo
+	var info storage.BackupInfo
 	a.asyncRun(func() error {
 		var err error
-		info, err = store.InspectBackup(meta)
+		info, err = storage.InspectBackup(meta)
 		if err != nil {
 			return err
 		}
@@ -561,13 +561,13 @@ func (a *App) runRestore(auth core.NutstoreAuth, name string, meta []byte, vault
 		// 本机已有密码库时，备份必须能用当前主密码解开才能继续；
 		// 本机还没有密码库时只能先装上，等用户用备份时的主密码解锁。
 		if a.vault != nil {
-			return core.VerifyVault(vaultData, master)
+			return platform.VerifyVault(vaultData, master)
 		}
 		return nil
 	}, func(err error) {
 		a.backup.restoring = false
 		if err != nil {
-			if errors.Is(err, core.ErrVaultAuth) {
+			if errors.Is(err, platform.ErrVaultAuth) {
 				a.notifySettingsError("恢复失败：备份的密码库使用了不同的主密码，未恢复任何数据")
 				return
 			}
@@ -626,10 +626,10 @@ func (a *App) installRestoredVault(data []byte, master string) error {
 	} else if !errors.Is(err, os.ErrNotExist) {
 		return fmt.Errorf("读取当前密码库失败：%w", err)
 	}
-	if err := core.ReplaceVaultFile(path, data); err != nil {
+	if err := platform.ReplaceVaultFile(path, data); err != nil {
 		return err
 	}
-	v, err := core.OpenVault(path)
+	v, err := platform.OpenVault(path)
 	if err != nil {
 		return err
 	}
@@ -648,12 +648,12 @@ func (a *App) installRestoredVault(data []byte, master string) error {
 }
 
 // rebindVault 让密码路由指向恢复后的密码库（首次从钥匙串模式恢复时新建路由）。
-func (a *App) rebindVault(v *core.Vault) {
+func (a *App) rebindVault(v *platform.Vault) {
 	if a.secretRouter != nil {
 		a.secretRouter.UseVault(v)
 		return
 	}
-	a.secretRouter = core.NewSecretRouter(a.keychain, v, nil)
+	a.secretRouter = platform.NewSecretRouter(a.keychain, v, nil)
 	a.secrets = a.secretRouter
 }
 
@@ -663,13 +663,13 @@ func (a *App) nutstoreErrText(err error) string {
 		return ""
 	}
 	switch {
-	case errors.Is(err, core.ErrNutstoreAuth):
+	case errors.Is(err, platform.ErrNutstoreAuth):
 		return "坚果云账号或应用密码不正确（应用密码在坚果云「账户信息 → 安全选项 → 第三方应用管理」里生成）"
-	case errors.Is(err, core.ErrNutstoreNotFound):
+	case errors.Is(err, platform.ErrNutstoreNotFound):
 		return "云端文件不存在"
-	case errors.Is(err, store.ErrNotBackupFile):
+	case errors.Is(err, storage.ErrNotBackupFile):
 		return "这不是 Portal 的坚果云备份文件"
-	case errors.Is(err, store.ErrBackupTooNew):
+	case errors.Is(err, storage.ErrBackupTooNew):
 		return "备份来自更新版本的 Portal，请升级后再恢复"
 	}
 	var timeout interface{ Timeout() bool }

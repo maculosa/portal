@@ -7,8 +7,9 @@ import (
 
 	"github.com/egoist/mygo/ui"
 
-	"portal/core"
-	"portal/store"
+	"portal/internal/platform"
+	"portal/internal/storage"
+	"portal/internal/ui/design"
 )
 
 // Git 页的固定尺寸（DIP）。
@@ -18,7 +19,7 @@ const (
 )
 
 // gitPaneWidth 返回设置里保存的分支面板宽度，未设置时用默认值。
-func gitPaneWidth(s *store.Store) float32 {
+func gitPaneWidth(s *storage.Store) float32 {
 	if w := s.Settings().GitBranchWidth; w > 0 {
 		return w
 	}
@@ -26,7 +27,7 @@ func gitPaneWidth(s *store.Store) float32 {
 }
 
 // gitPage 构建 Git 页：左侧分支面板与右侧内容之间的分隔条可拖拽调整宽度。
-func (a *App) gitPage(c *ui.Context, p *store.Project) {
+func (a *App) gitPage(c *ui.Context, p *storage.Project) {
 	a.ensureGitLoaded(p.ID)
 	s := a.gitStateOf(p.ID)
 
@@ -128,7 +129,7 @@ func gitSectionHeader(c *ui.Context, s *gitState, title string) {
 	glassBar(item, t)
 	item.Children(func() {
 		ui.Row(c).Gap(6).AlignItems(ui.Center).Children(func() {
-			ui.Icon(c, arrow).FontSize(fontMicro).TextColor(t.TextMuted).Shrink(0)
+			ui.Icon(c, arrow).FontSize(design.FontMicro).TextColor(t.TextMuted).Shrink(0)
 			ui.Text(c, title).FontSize(11).TextColor(t.TextMuted)
 		})
 	})
@@ -138,7 +139,7 @@ func gitSectionHeader(c *ui.Context, s *gitState, title string) {
 }
 
 // gitBranchRow 构建分支列表里的一行：名字占满整行，第二行是上游状态与最后提交时间。
-func (a *App) gitBranchRow(c *ui.Context, b core.Branch) {
+func (a *App) gitBranchRow(c *ui.Context, b platform.Branch) {
 	t := c.Theme()
 	ui.Column(c).Gap(2).Padding(6, 8).Children(func() {
 		name := b.Name
@@ -153,7 +154,7 @@ func (a *App) gitBranchRow(c *ui.Context, b core.Branch) {
 }
 
 // branchMeta 组合分支的第二行信息：上游状态与最后提交时间。
-func branchMeta(b core.Branch) string {
+func branchMeta(b platform.Branch) string {
 	parts := make([]string, 0, 2)
 	if summary := branchSummary(b); summary != "" {
 		parts = append(parts, summary)
@@ -259,7 +260,7 @@ func (a *App) gitDetail(c *ui.Context, s *gitState) {
 }
 
 // gitDetailBody 渲染详情内容：元信息、正文、变更文件表与汇总。
-func (a *App) gitDetailBody(c *ui.Context, d core.CommitDetail) {
+func (a *App) gitDetailBody(c *ui.Context, d platform.CommitDetail) {
 	t := c.Theme()
 	ui.Row(c).Gap(10).AlignItems(ui.Center).Children(func() {
 		ui.Text(c, d.Short).Font("monospace").Bold()
@@ -298,17 +299,17 @@ func (a *App) gitDetailBody(c *ui.Context, d core.CommitDetail) {
 // branchItem 是分支面板中的一行：分节标题（title 非空）或一个分支。
 type branchItem struct {
 	title  string
-	branch core.Branch
+	branch platform.Branch
 }
 
 // branchItems 生成分支面板的行：本地与远程各自带一个分节标题。
-func branchItems(branches []core.Branch) []branchItem {
+func branchItems(branches []platform.Branch) []branchItem {
 	return branchItemsFiltered(branches, "", nil)
 }
 
 // branchItemsFiltered 生成分支面板的行：先按过滤词筛选分支（名称子串，大小写不敏感），
 // 再按本地 / 远程分节排布；折叠的分节只保留标题行（点击标题可再展开）。
-func branchItemsFiltered(branches []core.Branch, filter string, collapsed map[string]bool) []branchItem {
+func branchItemsFiltered(branches []platform.Branch, filter string, collapsed map[string]bool) []branchItem {
 	rows := branchRows(filterBranches(branches, filter))
 	locals := 0
 	for _, b := range rows {
@@ -337,12 +338,12 @@ func branchItemsFiltered(branches []core.Branch, filter string, collapsed map[st
 }
 
 // filterBranches 按名称子串过滤分支（大小写不敏感）；过滤词为空时原样返回。
-func filterBranches(branches []core.Branch, filter string) []core.Branch {
+func filterBranches(branches []platform.Branch, filter string) []platform.Branch {
 	needle := strings.ToLower(strings.TrimSpace(filter))
 	if needle == "" {
 		return branches
 	}
-	var out []core.Branch
+	var out []platform.Branch
 	for _, b := range branches {
 		if strings.Contains(strings.ToLower(b.Name), needle) {
 			out = append(out, b)
@@ -352,8 +353,8 @@ func filterBranches(branches []core.Branch, filter string) []core.Branch {
 }
 
 // branchRows 排布分支面板的展示顺序：本地在前、远程在后，各自保持 git 的时间倒序。
-func branchRows(branches []core.Branch) []core.Branch {
-	rows := make([]core.Branch, 0, len(branches))
+func branchRows(branches []platform.Branch) []platform.Branch {
+	rows := make([]platform.Branch, 0, len(branches))
 	for _, b := range branches {
 		if b.Local {
 			rows = append(rows, b)
@@ -384,7 +385,7 @@ func branchItemIndex(items []branchItem, branch string) int {
 }
 
 // commitRowIndex 返回选中提交在列表中的行号；不在列表里（或被过滤掉）时返回 -1。
-func commitRowIndex(commits []core.Commit, hash string) int {
+func commitRowIndex(commits []platform.Commit, hash string) int {
 	if hash == "" {
 		return -1
 	}
@@ -424,7 +425,7 @@ func logEmptyHint(s *gitState) string {
 }
 
 // filesSummary 汇总变更文件数量与增删行数。
-func filesSummary(files []core.FileChange) string {
+func filesSummary(files []platform.FileChange) string {
 	adds, dels, binary := 0, 0, 0
 	for _, f := range files {
 		adds += f.Adds
@@ -441,7 +442,7 @@ func filesSummary(files []core.FileChange) string {
 }
 
 // fileStatText 返回单个文件的行数文案。
-func fileStatText(f core.FileChange) string {
+func fileStatText(f platform.FileChange) string {
 	if f.Binary {
 		return "二进制"
 	}

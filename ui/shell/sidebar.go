@@ -8,8 +8,9 @@ import (
 
 	"github.com/egoist/mygo/ui"
 
-	"portal/core"
-	"portal/store"
+	"portal/internal/platform"
+	"portal/internal/storage"
+	"portal/internal/ui/design"
 )
 
 // unowned 是没有归属（Owner 为空）的项目所在分组的标题。
@@ -17,8 +18,8 @@ const unowned = "未归属"
 
 // group 是侧边栏里的一个项目分组。
 type group struct {
-	title    string          // 分组标题（归属名、「未归属」或「搜索结果」）
-	projects []store.Project // 组内项目，保持清单顺序
+	title    string            // 分组标题（归属名、「未归属」或「搜索结果」）
+	projects []storage.Project // 组内项目，保持清单顺序
 }
 
 // sidebar 构建模块侧栏：按当前模块分派到项目列表、服务器列表或账号列表；
@@ -51,7 +52,7 @@ func (a *App) takeSidebarSearchFocus(input *ui.Element) {
 }
 
 // sidebarPaneWidth 返回设置里保存的模块侧栏宽度，未设置时用默认值。
-func sidebarPaneWidth(s *store.Store) float32 {
+func sidebarPaneWidth(s *storage.Store) float32 {
 	if w := s.Settings().SidebarWidth; w > 0 {
 		return w
 	}
@@ -61,7 +62,7 @@ func sidebarPaneWidth(s *store.Store) float32 {
 // 侧栏留白与列表底圆角：列表底嵌在卡片里，圆角要按「卡片圆角 - 这层留白」收缩，
 // 两圈圆角才同心；留白与内容区其他卡片的内边距一致。
 const (
-	sidebarPadding    float32 = spaceMD
+	sidebarPadding    float32 = design.SpaceMD
 	sidebarListRadius float32 = glassPaneRadius - sidebarPadding
 )
 
@@ -136,7 +137,7 @@ func (a *App) projectGroupList(c *ui.Context, groups []group, duplicated map[str
 		}
 		return
 	}
-	var singles []store.Project
+	var singles []storage.Project
 	for _, g := range groups {
 		if len(g.projects) == 1 && g.title == unowned {
 			singles = append(singles, g.projects[0])
@@ -151,7 +152,7 @@ func (a *App) projectGroupList(c *ui.Context, groups []group, duplicated map[str
 
 // duplicatedNames 返回出现多次的项目名集合：同名项目在侧栏补一行父目录名以便区分。
 // 置顶区与各归属组一起统计，跨区同名也能区分。
-func duplicatedNames(pinned []store.Project, groups []group) map[string]bool {
+func duplicatedNames(pinned []storage.Project, groups []group) map[string]bool {
 	counts := map[string]int{}
 	for _, p := range pinned {
 		counts[p.Name]++
@@ -250,7 +251,7 @@ func (a *App) serverSidebar(c *ui.Context) {
 
 // serverDisplay 返回服务器侧栏的显示内容：置顶区（平铺在最前）与公司分组。
 // 搜索时置顶的并入搜索结果一组并排在最前。
-func (a *App) serverDisplay() (pinned []store.Server, groups []serverGroup) {
+func (a *App) serverDisplay() (pinned []storage.Server, groups []serverGroup) {
 	matched := a.matchedServers()
 	if len(matched) == 0 {
 		return nil, nil
@@ -265,7 +266,7 @@ func (a *App) serverDisplay() (pinned []store.Server, groups []serverGroup) {
 }
 
 // splitPinned 把服务器清单拆成置顶区和普通区（保持库内顺序）。
-func splitPinned(servers []store.Server) (pinned, rest []store.Server) {
+func splitPinned(servers []storage.Server) (pinned, rest []storage.Server) {
 	for _, srv := range servers {
 		if !srv.PinnedAt.IsZero() {
 			pinned = append(pinned, srv)
@@ -277,8 +278,8 @@ func splitPinned(servers []store.Server) (pinned, rest []store.Server) {
 }
 
 // serverGroupsOf 把非置顶服务器按公司分组（公司名排序，「未填公司」固定最后）。
-func serverGroupsOf(servers []store.Server) []serverGroup {
-	byCompany := map[string][]store.Server{}
+func serverGroupsOf(servers []storage.Server) []serverGroup {
+	byCompany := map[string][]storage.Server{}
 	for _, srv := range servers {
 		company := strings.TrimSpace(srv.Company)
 		if company == "" {
@@ -312,11 +313,11 @@ func sidebarSubtext(chosen bool, text *ui.Element, secondary ui.Color) {
 // 选中时两行都随选中项前景色，次要色只在未选中时使用。
 // 卡片带右键菜单：测试连接 / 在终端中打开 / 面板操作（打开面板、复制账号、复制密码）/
 // 置顶 / 删除，菜单项显示对应快捷键；置顶且未选中的卡片铺强调色淡底做区隔。
-func (a *App) serverSidebarCard(c *ui.Context, srv store.Server, chosen bool) {
+func (a *App) serverSidebarCard(c *ui.Context, srv storage.Server, chosen bool) {
 	t := c.Theme()
 	item := ui.SidebarItem(c, serverRoute(srv.ID), nil, srv.Name)
-	item.MinHeight(rowLoose) // 两行卡片：按侧栏最宽松的一档行高对齐
-	focusRing(item, radiusMD)
+	item.MinHeight(design.RowLoose) // 两行卡片：按侧栏最宽松的一档行高对齐
+	focusRing(item, design.RadiusMD)
 	if bg := pinnedCardBackground(t, !srv.PinnedAt.IsZero(), chosen); bg != ui.Transparent {
 		item.Background(bg)
 	}
@@ -327,11 +328,11 @@ func (a *App) serverSidebarCard(c *ui.Context, srv store.Server, chosen bool) {
 		ui.Row(c).WidthPercent(100).Gap(6).AlignItems(ui.Center).Children(func() {
 			// 名称与 IP 相同时第二行不再重复主机名，只留状态，省出一行信息位。
 			if host := strings.TrimSpace(srv.Host); host != "" && host != strings.TrimSpace(srv.Name) {
-				sidebarSubtext(chosen, ui.Text(c, host).FontSize(fontCaption).SingleLine().Shrink(0), t.TextMuted)
+				sidebarSubtext(chosen, ui.Text(c, host).FontSize(design.FontCaption).SingleLine().Shrink(0), t.TextMuted)
 			}
 			status := serverStatusName(srv.Status)
 			sidebarSubtext(chosen, ui.Text(c, "●").FontSize(8).Shrink(0), serverStatusColor(t, status))
-			sidebarSubtext(chosen, ui.Text(c, status).FontSize(fontCaption).SingleLine().Shrink(0),
+			sidebarSubtext(chosen, ui.Text(c, status).FontSize(design.FontCaption).SingleLine().Shrink(0),
 				serverStatusColor(t, status))
 		})
 	})
@@ -341,7 +342,7 @@ func (a *App) serverSidebarCard(c *ui.Context, srv store.Server, chosen bool) {
 // serverMenu 构建服务器列表项的右键菜单：连接与终端之后是面板操作一组
 // （打开面板、复制账号、复制密码），再是置顶 / 取消置顶与删除服务器；
 // 菜单项与全局服务器模块快捷键一一对应（键位见 keymap.go，可在设置里自定义）。
-func (a *App) serverMenu(c *ui.Context, m *ui.Menu, srv store.Server) {
+func (a *App) serverMenu(c *ui.Context, m *ui.Menu, srv storage.Server) {
 	if m.Item("测试连接").Shortcut(a.menuShortcut(actServerTest)).Chosen() {
 		a.testConnection(srv.ID)
 	}
@@ -367,7 +368,7 @@ func (a *App) serverMenu(c *ui.Context, m *ui.Menu, srv store.Server) {
 // panelMenuGroup 构建「打开面板 / 复制账号 / 复制密码」这一组菜单项。
 // 单面板时三项直接可点（不可用时禁用）；多面板时各自展开子菜单逐面板列出；
 // 完全没有面板时只留一个禁用的「打开面板」提示入口。
-func (a *App) panelMenuGroup(c *ui.Context, m *ui.Menu, srv store.Server) {
+func (a *App) panelMenuGroup(c *ui.Context, m *ui.Menu, srv storage.Server) {
 	if len(srv.Panels) == 0 {
 		m.Item("打开面板").Disabled(true)
 		return
@@ -397,15 +398,15 @@ func (a *App) panelMenuGroup(c *ui.Context, m *ui.Menu, srv store.Server) {
 }
 
 // openPanelMenuItem 添加一项「打开面板」：地址为空时禁用，点击走系统浏览器。
-func (a *App) openPanelMenuItem(m *ui.Menu, label string, p store.Panel) {
+func (a *App) openPanelMenuItem(m *ui.Menu, label string, p storage.Panel) {
 	url := strings.TrimSpace(p.URL)
 	if m.Item(label).Disabled(url == "").Chosen() {
-		a.openIn(core.KindURL, normalizeAddr(url))
+		a.openIn(platform.KindURL, normalizeAddr(url))
 	}
 }
 
 // copyPanelAccountMenuItem 添加一项「复制账号」：账号为空时禁用。
-func (a *App) copyPanelAccountMenuItem(c *ui.Context, m *ui.Menu, label string, p store.Panel) {
+func (a *App) copyPanelAccountMenuItem(c *ui.Context, m *ui.Menu, label string, p storage.Panel) {
 	if m.Item(label).Disabled(strings.TrimSpace(p.Account) == "").Chosen() {
 		c.WriteClipboard(p.Account)
 		a.notifySuccess(panelDisplayName(p) + "的账号已复制到剪贴板")
@@ -414,25 +415,25 @@ func (a *App) copyPanelAccountMenuItem(c *ui.Context, m *ui.Menu, label string, 
 
 // copyPanelPasswordMenuItem 添加一项「复制密码」：沿用密码行的可用性规则，
 // 钥匙串没密码或密码功能不可用时禁用；锁定态可点，点击后先解锁再判断条目是否存在。
-func (a *App) copyPanelPasswordMenuItem(m *ui.Menu, label string, srv store.Server, p store.Panel) {
-	ref := store.PanelSecretRef(srv.ID, p.ID)
+func (a *App) copyPanelPasswordMenuItem(m *ui.Menu, label string, srv storage.Server, p storage.Panel) {
+	ref := storage.PanelSecretRef(srv.ID, p.ID)
 	if m.Item(label).Disabled(!a.secretCopyable(ref)).Chosen() {
 		a.copySecret(vaultOriginMain, ref, panelDisplayName(p)+"的密码")
 	}
 }
 
-// panelDisplayName 返回一个 store.Panel 在菜单里的显示名：
+// panelDisplayName 返回一个 storage.Panel 在菜单里的显示名：
 // 优先 Label，空时回落为 Kind（如 PanelKindBT → 「宝塔面板」，未知则用「其他面板」）。
-func panelDisplayName(p store.Panel) string {
+func panelDisplayName(p storage.Panel) string {
 	if label := strings.TrimSpace(p.Label); label != "" {
 		return label
 	}
 	switch p.Kind {
-	case store.PanelKindBT:
+	case storage.PanelKindBT:
 		return "宝塔面板"
-	case store.PanelKind1Panel:
+	case storage.PanelKind1Panel:
 		return "1Panel"
-	case store.PanelKindOther:
+	case storage.PanelKindOther:
 		return "其他面板"
 	default:
 		return "面板"
@@ -441,8 +442,8 @@ func panelDisplayName(p store.Panel) string {
 
 // serverGroup 是服务器侧栏里的一个公司分组。
 type serverGroup struct {
-	title   string         // 分组标题（公司名、「未填公司」或「搜索结果」）
-	servers []store.Server // 组内服务器，保持清单顺序
+	title   string           // 分组标题（公司名、「未填公司」或「搜索结果」）
+	servers []storage.Server // 组内服务器，保持清单顺序
 }
 
 // noCompany 是所属公司为空时的分组标题。
@@ -450,13 +451,13 @@ const noCompany = "未填公司"
 
 // matchedServers 返回命中搜索词的服务器；匹配 名称 / IP / 公司 / 厂商 / 地区 / 标签
 // （大小写不敏感），搜索词为空时返回全部。
-func (a *App) matchedServers() []store.Server {
+func (a *App) matchedServers() []storage.Server {
 	query := strings.ToLower(strings.TrimSpace(a.serverQuery))
 	servers := a.store.Servers()
 	if query == "" {
 		return servers
 	}
-	var out []store.Server
+	var out []storage.Server
 	for _, srv := range servers {
 		if serverMatches(srv, query) {
 			out = append(out, srv)
@@ -466,7 +467,7 @@ func (a *App) matchedServers() []store.Server {
 }
 
 // serverMatches 报告服务器是否命中（已转小写的）搜索词。
-func serverMatches(srv store.Server, query string) bool {
+func serverMatches(srv storage.Server, query string) bool {
 	fields := append([]string{srv.Name, srv.Host, srv.Company, srv.Vendor, srv.Region}, srv.Tags...)
 	for _, field := range fields {
 		if strings.Contains(strings.ToLower(field), query) {
@@ -538,11 +539,11 @@ func (a *App) accountSidebar(c *ui.Context) {
 // 第二行域名（灰，空显示「未填域名」占位）；做法与服务器卡片一致。
 // 卡片带右键菜单：打开域名 / 复制域名 / 编辑 / 置顶 / 删除，菜单项显示对应快捷键；
 // 置顶且未选中的卡片铺强调色淡底做区隔。
-func (a *App) accountSidebarCard(c *ui.Context, acc store.Account) {
+func (a *App) accountSidebarCard(c *ui.Context, acc storage.Account) {
 	t := c.Theme()
 	item := ui.SidebarItem(c, accountRoute(acc.ID), nil, acc.Name)
-	item.MinHeight(rowComfortable) // 侧栏普通行：与项目项同一档行高
-	focusRing(item, radiusMD)
+	item.MinHeight(design.RowComfortable) // 侧栏普通行：与项目项同一档行高
+	focusRing(item, design.RadiusMD)
 	item.Wrap().GapY(4)
 	chosen := a.sidebarSelection() == accountRoute(acc.ID)
 	if bg := pinnedCardBackground(t, !acc.PinnedAt.IsZero(), chosen); bg != ui.Transparent {
@@ -551,7 +552,7 @@ func (a *App) accountSidebarCard(c *ui.Context, acc store.Account) {
 	item.Children(func() {
 		value, _ := accountValue(acc.URL, "未填域名")
 		ui.Row(c).WidthPercent(100).Children(func() {
-			sidebarSubtext(chosen, ui.Text(c, value).FontSize(fontCaption).SingleLine(), t.TextMuted)
+			sidebarSubtext(chosen, ui.Text(c, value).FontSize(design.FontCaption).SingleLine(), t.TextMuted)
 		})
 	})
 	item.ContextMenu(func(m *ui.Menu) { a.accountMenu(c, m, acc) })
@@ -571,7 +572,7 @@ func pinnedCardBackground(t *ui.Theme, pinned, chosen bool) ui.Color {
 // 不额外画落点指示：框架的拖拽副本（半透明、跟随指针）本身画在最上层，
 // 目标卡片会被它盖住，描边或指示条都看不到；副本停在哪就落在哪。
 // 搜索过滤时完全不挂（过滤视图里的顺序没有明确语义）。
-func (a *App) accountCardDrag(item *ui.Element, acc store.Account) {
+func (a *App) accountCardDrag(item *ui.Element, acc storage.Account) {
 	if strings.TrimSpace(a.accountQuery) != "" {
 		return
 	}
@@ -602,7 +603,7 @@ func (a *App) applyAccountOrder(ids []string) {
 // accountMoveOrder 计算把 draggedID 移到 targetID 位置后的显示顺序。
 // 两个账号必须同段（都置顶或都未置顶），跨段、找不到或落到自己身上返回 nil；
 // 返回完整的显示顺序，可直接交给 Store.SetAccountOrder 回写。
-func accountMoveOrder(accounts []store.Account, draggedID, targetID string) []string {
+func accountMoveOrder(accounts []storage.Account, draggedID, targetID string) []string {
 	display := accountsInListOrder(accounts)
 	from, to := accountIndex(display, draggedID), accountIndex(display, targetID)
 	if from < 0 || to < 0 || from == to {
@@ -616,7 +617,7 @@ func accountMoveOrder(accounts []store.Account, draggedID, targetID string) []st
 
 // accountMoveToSectionEnd 计算把 draggedID 移到所在段末尾后的显示顺序；
 // 找不到账号或已在段末时返回 nil。
-func accountMoveToSectionEnd(accounts []store.Account, draggedID string) []string {
+func accountMoveToSectionEnd(accounts []storage.Account, draggedID string) []string {
 	display := accountsInListOrder(accounts)
 	from := accountIndex(display, draggedID)
 	if from < 0 {
@@ -644,12 +645,12 @@ func moveInDisplay[T any](display []T, from, to int) []T {
 }
 
 // accountIndex 返回账号在清单里的下标；找不到返回 -1。
-func accountIndex(accounts []store.Account, id string) int {
-	return slices.IndexFunc(accounts, func(a store.Account) bool { return a.ID == id })
+func accountIndex(accounts []storage.Account, id string) int {
+	return slices.IndexFunc(accounts, func(a storage.Account) bool { return a.ID == id })
 }
 
 // accountIDs 取出账号清单的 ID 序列。
-func accountIDs(accounts []store.Account) []string {
+func accountIDs(accounts []storage.Account) []string {
 	ids := make([]string, 0, len(accounts))
 	for _, acc := range accounts {
 		ids = append(ids, acc.ID)
@@ -659,13 +660,13 @@ func accountIDs(accounts []store.Account) []string {
 
 // matchedAccounts 返回命中搜索词的账号（置顶的在前）；匹配 服务名 / 域名 / 凭据账号 /
 // 凭据备注（大小写不敏感），搜索词为空时返回全部。
-func (a *App) matchedAccounts() []store.Account {
+func (a *App) matchedAccounts() []storage.Account {
 	query := strings.ToLower(strings.TrimSpace(a.accountQuery))
 	accounts := a.store.Accounts()
 	if query == "" {
 		return accountsInListOrder(accounts)
 	}
-	var out []store.Account
+	var out []storage.Account
 	for _, acc := range accounts {
 		if accountMatches(acc, query) {
 			out = append(out, acc)
@@ -676,8 +677,8 @@ func (a *App) matchedAccounts() []store.Account {
 
 // accountsInListOrder 返回账号管理列表的顺序：置顶的在前、普通在后；
 // 两段内部都保持库内顺序（即用户拖拽维护的手工顺序，最近置顶靠「置顶时移到库首」体现）。
-func accountsInListOrder(accounts []store.Account) []store.Account {
-	out := make([]store.Account, 0, len(accounts))
+func accountsInListOrder(accounts []storage.Account) []storage.Account {
+	out := make([]storage.Account, 0, len(accounts))
 	for _, acc := range accounts {
 		if !acc.PinnedAt.IsZero() {
 			out = append(out, acc)
@@ -692,7 +693,7 @@ func accountsInListOrder(accounts []store.Account) []store.Account {
 }
 
 // accountMatches 报告账号是否命中（已转小写的）搜索词。
-func accountMatches(acc store.Account, query string) bool {
+func accountMatches(acc storage.Account, query string) bool {
 	fields := []string{acc.Name, acc.URL}
 	for _, cred := range acc.Credentials {
 		fields = append(fields, cred.Account, cred.Notes)
@@ -710,11 +711,11 @@ func accountMatches(acc store.Account, query string) bool {
 // 两行做法与服务器侧栏卡片一致：保留行布局 + Wrap()，第二行整宽自然换行。
 // 项目项带右键菜单（打开三件套 / 复制路径 / 置顶 / 移除）与同组拖拽排序；
 // 置顶且未选中的项铺强调色淡底做区隔。
-func (a *App) sidebarItem(c *ui.Context, p store.Project, duplicate bool) {
+func (a *App) sidebarItem(c *ui.Context, p storage.Project, duplicate bool) {
 	t := c.Theme()
 	item := ui.SidebarItem(c, projectRoute(p.ID, tabNames[0]), nil, p.Name)
-	item.MinHeight(rowComfortable) // 侧栏普通行：与账号项同一档行高
-	focusRing(item, radiusMD)
+	item.MinHeight(design.RowComfortable) // 侧栏普通行：与账号项同一档行高
+	focusRing(item, design.RadiusMD)
 	if duplicate {
 		item.Wrap().GapY(4)
 	}
@@ -728,7 +729,7 @@ func (a *App) sidebarItem(c *ui.Context, p store.Project, duplicate bool) {
 	if duplicate {
 		item.Children(func() {
 			ui.Row(c).WidthPercent(100).Children(func() {
-				ui.Text(c, parentDirName(p.Path)).FontSize(fontCaption).TextColor(t.TextMuted).SingleLine()
+				ui.Text(c, parentDirName(p.Path)).FontSize(design.FontCaption).TextColor(t.TextMuted).SingleLine()
 			})
 		})
 	}
@@ -739,15 +740,15 @@ func (a *App) sidebarItem(c *ui.Context, p store.Project, duplicate bool) {
 // projectMenu 构建项目项的右键菜单：菜单项与项目模块快捷键一一对应
 // （在访达中显示、在终端中打开、用编辑器打开、复制路径、置顶 / 取消置顶、从清单中移除；
 // 键位见 keymap.go，可在设置里自定义）。
-func (a *App) projectMenu(c *ui.Context, m *ui.Menu, p store.Project) {
+func (a *App) projectMenu(c *ui.Context, m *ui.Menu, p storage.Project) {
 	if m.Item("在访达中显示").Shortcut(a.menuShortcut(actProjectFinder)).Chosen() {
-		a.openIn(core.KindFinder, p.Path)
+		a.openIn(platform.KindFinder, p.Path)
 	}
 	if m.Item("在终端中打开").Shortcut(a.menuShortcut(actProjectTerminal)).Chosen() {
-		a.openIn(core.KindTerminal, p.Path)
+		a.openIn(platform.KindTerminal, p.Path)
 	}
 	if m.Item("用编辑器打开").Shortcut(a.menuShortcut(actProjectEditor)).Chosen() {
-		a.openIn(core.KindEditor, p.Path)
+		a.openIn(platform.KindEditor, p.Path)
 	}
 	if m.Item("复制路径").Shortcut(a.menuShortcut(actProjectCopyPath)).Chosen() {
 		a.copyProjectPath(c, p)
@@ -767,7 +768,7 @@ func (a *App) projectMenu(c *ui.Context, m *ui.Menu, p store.Project) {
 }
 
 // copyProjectPath 把项目路径写入剪贴板并提示。
-func (a *App) copyProjectPath(c *ui.Context, p store.Project) {
+func (a *App) copyProjectPath(c *ui.Context, p storage.Project) {
 	c.WriteClipboard(p.Path)
 	a.notifySuccess("「" + p.Name + "」的路径已复制到剪贴板")
 }
@@ -797,7 +798,7 @@ func (a *App) toggleProjectPin(id string) {
 // projectCardDrag 给项目卡片挂拖拽排序：同组内落到别的卡片上换位置。
 // 跨组 / 跨置顶段（含与置顶项互拖）无效；搜索过滤时完全不挂；
 // 拖到列表空白不生效（项目的「段」是标签组，组末有明确的卡片落点）。
-func (a *App) projectCardDrag(item *ui.Element, p store.Project) {
+func (a *App) projectCardDrag(item *ui.Element, p storage.Project) {
 	if strings.TrimSpace(a.query) != "" {
 		return
 	}
@@ -824,7 +825,7 @@ func (a *App) applyProjectOrder(ids []string) {
 // 两者必须同段：都置顶，或都未置顶且同属一个标签组（第一个标签相同，含都未分组）；
 // 跨段 / 跨组、找不到或落到自己身上返回 nil。返回完整的显示顺序（与侧栏渲染一致），
 // 可直接交给 Store.SetProjectOrder 回写。
-func projectMoveOrder(projects []store.Project, draggedID, targetID string) []string {
+func projectMoveOrder(projects []storage.Project, draggedID, targetID string) []string {
 	display := projectDisplayOrder(projects)
 	from, to := projectIndex(display, draggedID), projectIndex(display, targetID)
 	if from < 0 || to < 0 || from == to {
@@ -838,7 +839,7 @@ func projectMoveOrder(projects []store.Project, draggedID, targetID string) []st
 
 // projectSameSection 报告两个项目是否属于同一拖拽范围：都置顶，或都未置顶且
 // 归属相同（都未归属按同组算）。
-func projectSameSection(a, b store.Project) bool {
+func projectSameSection(a, b storage.Project) bool {
 	aPinned, bPinned := !a.PinnedAt.IsZero(), !b.PinnedAt.IsZero()
 	if aPinned != bPinned {
 		return false
@@ -852,8 +853,8 @@ func projectSameSection(a, b store.Project) bool {
 // projectDisplayOrder 返回项目列表的完整显示顺序（与侧栏渲染一致）：
 // 置顶区（库内顺序）+ 各归属组（组间按归属名排序、未归属最后；组内按库内顺序，
 // 有归属的单项目分组同样按标题成组）+ 「未归属」的孤项平铺在最后。
-func projectDisplayOrder(projects []store.Project) []store.Project {
-	var pinned, rest []store.Project
+func projectDisplayOrder(projects []storage.Project) []storage.Project {
+	var pinned, rest []storage.Project
 	for _, p := range projects {
 		if p.PinnedAt.IsZero() {
 			rest = append(rest, p)
@@ -862,7 +863,7 @@ func projectDisplayOrder(projects []store.Project) []store.Project {
 		}
 	}
 	out := pinned
-	var singles []store.Project
+	var singles []storage.Project
 	for _, g := range groupByOwner(rest) {
 		if len(g.projects) == 1 && g.title == unowned {
 			singles = append(singles, g.projects[0]) // 与渲染一致：未归属的孤项平铺在最后
@@ -874,12 +875,12 @@ func projectDisplayOrder(projects []store.Project) []store.Project {
 }
 
 // projectIndex 返回项目在清单里的下标；找不到返回 -1。
-func projectIndex(projects []store.Project, id string) int {
-	return slices.IndexFunc(projects, func(p store.Project) bool { return p.ID == id })
+func projectIndex(projects []storage.Project, id string) int {
+	return slices.IndexFunc(projects, func(p storage.Project) bool { return p.ID == id })
 }
 
 // projectIDs 取出项目清单的 ID 序列。
-func projectIDs(projects []store.Project) []string {
+func projectIDs(projects []storage.Project) []string {
 	ids := make([]string, 0, len(projects))
 	for _, p := range projects {
 		ids = append(ids, p.ID)
@@ -923,9 +924,9 @@ func (a *App) openSidebarPath(path string) {
 // projectDisplay 返回项目侧栏的显示内容：置顶区（平铺在最前）与归属分组。
 // 置顶的排在置顶区（库内顺序）；平时它们从归属组里摘出来，搜索时并入
 // 「搜索结果」一组并排在最前。
-func (a *App) projectDisplay() (pinned []store.Project, groups []group) {
+func (a *App) projectDisplay() (pinned []storage.Project, groups []group) {
 	query := strings.ToLower(strings.TrimSpace(a.query))
-	var matched []store.Project
+	var matched []storage.Project
 	for _, p := range a.store.Projects() {
 		if query == "" || matchesQuery(p, query) {
 			matched = append(matched, p)
@@ -934,7 +935,7 @@ func (a *App) projectDisplay() (pinned []store.Project, groups []group) {
 	if len(matched) == 0 {
 		return nil, nil
 	}
-	var rest []store.Project
+	var rest []storage.Project
 	for _, p := range matched {
 		if p.PinnedAt.IsZero() {
 			rest = append(rest, p)
@@ -951,8 +952,8 @@ func (a *App) projectDisplay() (pinned []store.Project, groups []group) {
 
 // groupByOwner 把项目按归属分组：归属名排序，「未归属」固定排在最后；
 // 组内保持传入顺序（即库内顺序）。
-func groupByOwner(projects []store.Project) []group {
-	byOwner := make(map[string][]store.Project)
+func groupByOwner(projects []storage.Project) []group {
+	byOwner := make(map[string][]storage.Project)
 	for _, p := range projects {
 		owner := projectOwner(p)
 		byOwner[owner] = append(byOwner[owner], p)
@@ -973,7 +974,7 @@ func groupByOwner(projects []store.Project) []group {
 }
 
 // projectOwner 返回项目分组用的归属；没有归属时归入「未归属」。
-func projectOwner(p store.Project) string {
+func projectOwner(p storage.Project) string {
 	if strings.TrimSpace(p.Owner) != "" {
 		return p.Owner
 	}
@@ -981,7 +982,7 @@ func projectOwner(p store.Project) string {
 }
 
 // matchesQuery 判断项目是否命中搜索词（名称 / 路径 / 归属 / 标签，大小写不敏感）。
-func matchesQuery(p store.Project, query string) bool {
+func matchesQuery(p storage.Project, query string) bool {
 	if strings.Contains(strings.ToLower(p.Name), query) ||
 		strings.Contains(strings.ToLower(p.Path), query) ||
 		strings.Contains(strings.ToLower(p.Owner), query) {

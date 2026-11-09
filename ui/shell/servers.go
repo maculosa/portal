@@ -10,8 +10,8 @@ import (
 	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/ui"
 
-	"portal/core"
-	"portal/store"
+	"portal/internal/platform"
+	"portal/internal/storage"
 )
 
 // 服务器页的参数与上限。
@@ -103,7 +103,7 @@ func (a *App) remoteStateOf(id string) *remoteState {
 }
 
 // remotePaneWidth 返回设置里保存的引用列表宽度，未设置时用默认值。
-func remotePaneWidth(s *store.Store) float32 {
+func remotePaneWidth(s *storage.Store) float32 {
 	if w := s.Settings().RemotePaneWidth; w > 0 {
 		return w
 	}
@@ -111,21 +111,21 @@ func remotePaneWidth(s *store.Store) float32 {
 }
 
 // remoteTargetOf 构造远端执行目标：dir 非空时覆盖服务器默认目录（项目引用优先）。
-func remoteTargetOf(srv *store.Server, dir string) core.RemoteTarget {
+func remoteTargetOf(srv *storage.Server, dir string) platform.RemoteTarget {
 	if dir == "" {
 		dir = srv.Dir
 	}
-	return core.RemoteTarget{Host: srv.Host, Port: srv.Port, User: srv.User, Dir: dir}
+	return platform.RemoteTarget{Host: srv.Host, Port: srv.Port, User: srv.User, Dir: dir}
 }
 
 // projectRefOf 返回项目对某台服务器的引用。
-func projectRefOf(p *store.Project, serverID string) (store.ProjectServer, bool) {
+func projectRefOf(p *storage.Project, serverID string) (storage.ProjectServer, bool) {
 	for _, ref := range p.Servers {
 		if ref.ServerID == serverID {
 			return ref, true
 		}
 	}
-	return store.ProjectServer{}, false
+	return storage.ProjectServer{}, false
 }
 
 // runRemote 在项目引用的某台服务器上执行命令：
@@ -156,18 +156,18 @@ func (a *App) runRemote(projectID, serverID string) {
 
 // remoteTargetFor 返回项目在某台服务器上的执行目标；
 // 服务器已删除或项目未引用时返回 false。
-func (a *App) remoteTargetFor(projectID, serverID string) (core.RemoteTarget, bool) {
+func (a *App) remoteTargetFor(projectID, serverID string) (platform.RemoteTarget, bool) {
 	p, ok := a.store.ByID(projectID)
 	if !ok {
-		return core.RemoteTarget{}, false
+		return platform.RemoteTarget{}, false
 	}
 	ref, ok := projectRefOf(p, serverID)
 	if !ok {
-		return core.RemoteTarget{}, false
+		return platform.RemoteTarget{}, false
 	}
 	srv, ok := a.store.ServerByID(serverID)
 	if !ok {
-		return core.RemoteTarget{}, false
+		return platform.RemoteTarget{}, false
 	}
 	return remoteTargetOf(srv, ref.Dir), true
 }
@@ -222,7 +222,7 @@ func (a *App) startRemoteRun(projectID, serverID, command string) {
 	s := a.remoteStateOf(projectID)
 	run := s.runFor(serverID)
 	err := a.startExecRun(run, command, runRecordMeta{}, execFinish{notify: true},
-		func(onLine func(string), onExit func(int, bool)) (core.Session, error) {
+		func(onLine func(string), onExit func(int, bool)) (platform.Session, error) {
 			return a.remote.Start(target, command, onLine, func(code int, stopped bool) {
 				// ssh 自己失败（无密钥、主机不可达等）时退出码是 255，给出可读提示。
 				if code == 255 && !stopped {
@@ -241,7 +241,7 @@ func (a *App) startRemoteRun(projectID, serverID, command string) {
 
 // askRemoveRemoteRef 移除项目对服务器的引用：引用上没有配置时直接移除；
 // 已有远端目录或部署参数时先二次确认——这些配置会随引用一并丢弃。
-func (a *App) askRemoveRemoteRef(p *store.Project, srv *store.Server) {
+func (a *App) askRemoveRemoteRef(p *storage.Project, srv *storage.Server) {
 	i := projectRefIndex(p, srv.ID)
 	if i < 0 {
 		return
@@ -256,7 +256,7 @@ func (a *App) askRemoveRemoteRef(p *store.Project, srv *store.Server) {
 }
 
 // projectRefHasConfig 报告项目引用上是否有远端目录或部署参数（决定移除引用是否需要确认）。
-func projectRefHasConfig(ref store.ProjectServer) bool {
+func projectRefHasConfig(ref storage.ProjectServer) bool {
 	return strings.TrimSpace(ref.Dir) != "" || strings.TrimSpace(ref.Build) != "" ||
 		strings.TrimSpace(ref.Source) != "" || len(ref.Excludes) > 0 ||
 		ref.DeleteExtraneous || strings.TrimSpace(ref.Post) != ""
@@ -270,8 +270,8 @@ func (a *App) removeRemoteRef(projectID, serverID string) {
 	if run := a.remoteStateOf(projectID).deploys[serverID]; run != nil && run.session != nil {
 		run.session.Stop() // 正在部署时一并中断，避免继续写远端
 	}
-	removed := a.store.Update(projectID, func(p *store.Project) {
-		p.Servers = slices.DeleteFunc(p.Servers, func(r store.ProjectServer) bool {
+	removed := a.store.Update(projectID, func(p *storage.Project) {
+		p.Servers = slices.DeleteFunc(p.Servers, func(r storage.ProjectServer) bool {
 			return r.ServerID == serverID
 		})
 	})
@@ -298,8 +298,8 @@ func (a *App) addRemoteRef(projectID, serverID string) {
 	if srv, ok := a.store.ServerByID(serverID); ok {
 		name = srv.Name
 	}
-	added := a.store.Update(projectID, func(p *store.Project) {
-		p.Servers = append(p.Servers, store.ProjectServer{ServerID: serverID})
+	added := a.store.Update(projectID, func(p *storage.Project) {
+		p.Servers = append(p.Servers, storage.ProjectServer{ServerID: serverID})
 	})
 	if !added {
 		return
@@ -311,8 +311,8 @@ func (a *App) addRemoteRef(projectID, serverID string) {
 }
 
 // unreferencedServers 返回全局库里还没有被项目引用的服务器。
-func (a *App) unreferencedServers(p *store.Project) []store.Server {
-	var out []store.Server
+func (a *App) unreferencedServers(p *storage.Project) []storage.Server {
+	var out []storage.Server
 	for _, srv := range a.store.Servers() {
 		if _, ok := projectRefOf(p, srv.ID); !ok {
 			out = append(out, srv)
@@ -322,7 +322,7 @@ func (a *App) unreferencedServers(p *store.Project) []store.Server {
 }
 
 // hasDanglingRefs 报告项目是否引用了已删除的服务器。
-func (a *App) hasDanglingRefs(p *store.Project) bool {
+func (a *App) hasDanglingRefs(p *storage.Project) bool {
 	for _, ref := range p.Servers {
 		if _, ok := a.store.ServerByID(ref.ServerID); !ok {
 			return true
@@ -333,8 +333,8 @@ func (a *App) hasDanglingRefs(p *store.Project) bool {
 
 // cleanDanglingRefs 清理项目里指向已删除服务器的引用。
 func (a *App) cleanDanglingRefs(projectID string) {
-	cleaned := a.store.Update(projectID, func(p *store.Project) {
-		p.Servers = slices.DeleteFunc(p.Servers, func(r store.ProjectServer) bool {
+	cleaned := a.store.Update(projectID, func(p *storage.Project) {
+		p.Servers = slices.DeleteFunc(p.Servers, func(r storage.ProjectServer) bool {
 			_, ok := a.store.ServerByID(r.ServerID)
 			return !ok
 		})

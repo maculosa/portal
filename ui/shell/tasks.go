@@ -9,8 +9,8 @@ import (
 
 	"github.com/egoist/mygo/ui"
 
-	"portal/core"
-	"portal/store"
+	"portal/internal/platform"
+	"portal/internal/storage"
 )
 
 // 任务页的运行参数与上限（输出相关上限见 exec.go）。
@@ -21,19 +21,19 @@ const (
 
 // tasksState 是一个项目在任务页的状态。
 type tasksState struct {
-	runs       map[string]*execRun // 任务 ID → 运行状态
-	selected   string              // 当前查看的任务
-	edit       *store.Task         // 编辑草稿；nil 表示不在编辑态
-	envDraft   string              // 环境变量输入框草稿（每行一条 KEY=VALUE）
-	everyDraft string              // 定时间隔（分钟）输入框草稿
-	retryDraft string              // 失败重试次数输入框草稿
-	delayDraft string              // 重试间隔秒数输入框草稿
-	sugg       []core.Suggestion   // 探测到的建议
-	suggErr    string              // 建议探测的失败说明（文件损坏等）
-	suggLoaded bool                // 建议是否已探测过
-	list       ui.ListState        // 任务列表
-	listRow    int                 // 任务列表的选中行（每帧由 selected 推出）
-	collapsed  map[string]bool     // 分组折叠状态（按分组名记，只存在内存里）
+	runs       map[string]*execRun   // 任务 ID → 运行状态
+	selected   string                // 当前查看的任务
+	edit       *storage.Task         // 编辑草稿；nil 表示不在编辑态
+	envDraft   string                // 环境变量输入框草稿（每行一条 KEY=VALUE）
+	everyDraft string                // 定时间隔（分钟）输入框草稿
+	retryDraft string                // 失败重试次数输入框草稿
+	delayDraft string                // 重试间隔秒数输入框草稿
+	sugg       []platform.Suggestion // 探测到的建议
+	suggErr    string                // 建议探测的失败说明（文件损坏等）
+	suggLoaded bool                  // 建议是否已探测过
+	list       ui.ListState          // 任务列表
+	listRow    int                   // 任务列表的选中行（每帧由 selected 推出）
+	collapsed  map[string]bool       // 分组折叠状态（按分组名记，只存在内存里）
 
 	histOpen  bool         // 右侧是否显示运行历史（false 时显示实时输出）
 	histRunID string       // 正在查看的历史记录 ID；空表示停在历史列表
@@ -101,11 +101,11 @@ func (a *App) ensureTasksLoaded(id string) {
 	if !ok {
 		return
 	}
-	var sugg []core.Suggestion
+	var sugg []platform.Suggestion
 	var suggErr string
 	a.asyncRun(func() error {
 		var err error
-		sugg, err = core.Suggest(p.Path)
+		sugg, err = platform.Suggest(p.Path)
 		if err != nil {
 			suggErr = err.Error()
 		}
@@ -173,7 +173,7 @@ func (a *App) runTaskAttempt(projectID, taskID string, attempt int) {
 				a.advanceBatch(projectID, taskID) // 最终结果出来后推进批量队列
 			},
 		},
-		func(onLine func(string), onExit func(int, bool)) (core.Session, error) {
+		func(onLine func(string), onExit func(int, bool)) (platform.Session, error) {
 			return a.runner.Start(dir, task.Command, task.Env, onLine, onExit)
 		})
 	if err != nil {
@@ -250,7 +250,7 @@ func (a *App) stopAllTasks() {
 }
 
 // taskPaneWidth 返回设置里保存的任务列表宽度，未设置时用默认值。
-func taskPaneWidth(s *store.Store) float32 {
+func taskPaneWidth(s *storage.Store) float32 {
 	if w := s.Settings().TaskPaneWidth; w > 0 {
 		return w
 	}
@@ -258,7 +258,7 @@ func taskPaneWidth(s *store.Store) float32 {
 }
 
 // importSuggestion 把一条建议导入为任务并选中它。
-func (a *App) importSuggestion(projectID string, sg core.Suggestion) {
+func (a *App) importSuggestion(projectID string, sg platform.Suggestion) {
 	if sg.Command == "" {
 		return
 	}
@@ -266,8 +266,8 @@ func (a *App) importSuggestion(projectID string, sg core.Suggestion) {
 		a.notifyError("已有命令相同的任务：" + sg.Command)
 		return
 	}
-	task := store.Task{ID: store.NewID(), Name: sg.Name, Command: sg.Command}
-	if !a.store.Update(projectID, func(p *store.Project) { p.Tasks = append(p.Tasks, task) }) {
+	task := storage.Task{ID: storage.NewID(), Name: sg.Name, Command: sg.Command}
+	if !a.store.Update(projectID, func(p *storage.Project) { p.Tasks = append(p.Tasks, task) }) {
 		return
 	}
 	a.persist()
@@ -292,7 +292,7 @@ func (a *App) hasTaskCommand(projectID, command string) bool {
 // beginCreateTask 进入新建任务的编辑态。
 func (a *App) beginCreateTask(projectID string) {
 	s := a.taskStateOf(projectID)
-	s.edit = &store.Task{ID: store.NewID()}
+	s.edit = &storage.Task{ID: storage.NewID()}
 	s.envDraft = ""
 	s.everyDraft = ""
 	s.retryDraft = ""
@@ -357,7 +357,7 @@ func (a *App) saveTask(projectID string) {
 		return
 	}
 
-	saved := a.store.Update(projectID, func(p *store.Project) {
+	saved := a.store.Update(projectID, func(p *storage.Project) {
 		for i := range p.Tasks {
 			if p.Tasks[i].ID == draft.ID {
 				p.Tasks[i] = draft
@@ -388,7 +388,7 @@ const (
 //   - s：任务页状态（读取两个输入框草稿）。
 //
 // 返回：配置合法时返回 true。
-func (a *App) normalizeTaskRetry(draft *store.Task, s *tasksState) bool {
+func (a *App) normalizeTaskRetry(draft *storage.Task, s *tasksState) bool {
 	count, err := parseOptionalDraftInt(s.retryDraft)
 	if err != nil || count < 0 || count > taskMaxRetry {
 		a.notifyError(fmt.Sprintf("重试次数需为 0–%d", taskMaxRetry))
@@ -436,7 +436,7 @@ func (a *App) askDeleteTask(projectID, taskID string) {
 
 // deleteTask 删除任务及其运行状态。
 func (a *App) deleteTask(projectID, taskID string) {
-	removed := a.store.Update(projectID, func(p *store.Project) {
+	removed := a.store.Update(projectID, func(p *storage.Project) {
 		for i := range p.Tasks {
 			if p.Tasks[i].ID == taskID {
 				p.Tasks = append(p.Tasks[:i], p.Tasks[i+1:]...)
@@ -510,11 +510,11 @@ func parseEnvLines(text string) []string {
 }
 
 // taskByID 返回项目里指定 ID 的任务。
-func taskByID(p *store.Project, id string) (store.Task, bool) {
+func taskByID(p *storage.Project, id string) (storage.Task, bool) {
 	for _, t := range p.Tasks {
 		if t.ID == id {
 			return t, true
 		}
 	}
-	return store.Task{}, false
+	return storage.Task{}, false
 }

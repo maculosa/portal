@@ -6,7 +6,8 @@ import (
 
 	"github.com/egoist/mygo/ui"
 
-	"portal/store"
+	"portal/internal/storage"
+	"portal/internal/ui/design"
 )
 
 // View 构建窗口界面：可拖拽的顶部窗口条（隐藏标题栏时） + 模块图标栏 + 「侧栏 + 页面」合并卡片。
@@ -216,15 +217,15 @@ func (a *App) missingProject(c *ui.Context, r *ui.Route) {
 //   - c：当前帧上下文；
 //   - p：当前项目；
 //   - tab：当前页签名。
-func (a *App) pageHeader(c *ui.Context, p *store.Project, tab string) {
+func (a *App) pageHeader(c *ui.Context, p *storage.Project, tab string) {
 	t := c.Theme()
 	index := tabIndex(tab)
 	hint := a.hint(tab)
-	ui.Row(c).FillWidth().Height(rowToolbar).Shrink(0).
-		Gap(spaceLG).AlignItems(ui.Center).Padding(0, spaceMD, 0, spaceSM).Children(func() {
+	ui.Row(c).FillWidth().Height(design.RowToolbar).Shrink(0).
+		Gap(design.SpaceLG).AlignItems(ui.Center).Padding(0, design.SpaceMD, 0, design.SpaceSM).Children(func() {
 		// 项目名：过长省略，悬浮看全名；只读，改名在概览页的「项目信息」编辑态里。
 		// 名字先让位：窄窗下先压缩它（最少 140），页签不能被挤掉。
-		ui.Text(c, p.Name).FontSize(fontDisplay).FontWeight(600).
+		ui.Text(c, p.Name).FontSize(design.FontDisplay).FontWeight(600).
 			SingleLine().Ellipsis("…").MaxWidth(240).MinWidth(140).Shrink(1).Tooltip(p.Name)
 		tabs := ui.Tabs(c, &index, tabLabels...).Label("页面")
 		if hint != "" {
@@ -246,7 +247,7 @@ func (a *App) pageHeader(c *ui.Context, p *store.Project, tab string) {
 // 参数：
 //   - c：当前帧上下文；
 //   - p：当前项目。
-func (a *App) pageActions(c *ui.Context, p *store.Project) {
+func (a *App) pageActions(c *ui.Context, p *storage.Project) {
 	overflowMenu(c, "更多项目操作", "更多项目操作", func(m *ui.Menu) {
 		if m.Item("复制项目路径").Chosen() {
 			c.WriteClipboard(p.Path)
@@ -279,9 +280,9 @@ func (a *App) pageActions(c *ui.Context, p *store.Project) {
 func overflowMenu(c *ui.Context, label, tooltip string, build func(m *ui.Menu)) {
 	t := c.Theme()
 	more := ui.ButtonBase(c).Label(label).Tooltip(tooltip).
-		Padding(spaceXS, spaceSM).Radius(radiusMD)
+		Padding(design.SpaceXS, design.SpaceSM).Radius(design.RadiusMD)
 	more.Children(func() {
-		ui.Icon(c, ellipsisIcon).FontSize(fontTitle).TextColor(t.TextMuted)
+		ui.Icon(c, ellipsisIcon).FontSize(design.FontTitle).TextColor(t.TextMuted)
 	})
 	more.Menu(build)
 }
@@ -372,9 +373,9 @@ func (a *App) recentProjects(c *ui.Context, t *ui.Theme) {
 }
 
 // recentProjectsList 返回最近打开的至多 max 个项目（按 LastOpenedAt 降序，跳过零值）。
-func (a *App) recentProjectsList(max int) []store.Project {
+func (a *App) recentProjectsList(max int) []storage.Project {
 	projects := a.store.Projects()
-	var opened []store.Project
+	var opened []storage.Project
 	for _, p := range projects {
 		if !p.LastOpenedAt.IsZero() {
 			opened = append(opened, p)

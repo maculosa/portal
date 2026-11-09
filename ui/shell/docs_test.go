@@ -11,13 +11,13 @@ import (
 
 	"github.com/egoist/mygo/ui"
 
-	"portal/core"
+	"portal/internal/platform"
 )
 
 // docEntry 是假 DocReader 里一个文件的当前状态。
 type docEntry struct {
 	content string
-	stamp   core.DocStamp
+	stamp   platform.DocStamp
 }
 
 // fakeDocs 是脚本化的假 DocReader：文件放在内存里，指纹随每次写入推进，
@@ -41,9 +41,9 @@ func newFakeDocs(files map[string]string) *fakeDocs {
 }
 
 // put 写入内容并推进指纹，返回新指纹。
-func (f *fakeDocs) put(rel, content string) core.DocStamp {
+func (f *fakeDocs) put(rel, content string) platform.DocStamp {
 	f.version++
-	stamp := core.DocStamp{Size: int64(len(content)), ModTime: time.Unix(int64(f.version), 0)}
+	stamp := platform.DocStamp{Size: int64(len(content)), ModTime: time.Unix(int64(f.version), 0)}
 	f.files[rel] = docEntry{content: content, stamp: stamp}
 	return stamp
 }
@@ -51,58 +51,58 @@ func (f *fakeDocs) put(rel, content string) core.DocStamp {
 // change 模拟外部程序改动文件：内容与指纹都变。
 func (f *fakeDocs) change(rel, content string) { f.put(rel, content) }
 
-// List 实现 core.DocReader。
-func (f *fakeDocs) List(string) ([]core.Doc, error) {
+// List 实现 platform.DocReader。
+func (f *fakeDocs) List(string) ([]platform.Doc, error) {
 	f.lists++
 	if f.listErr != nil {
 		return nil, f.listErr
 	}
-	out := make([]core.Doc, 0, len(f.files))
+	out := make([]platform.Doc, 0, len(f.files))
 	for rel, e := range f.files {
 		dir := path.Dir(rel)
 		if dir == "." {
 			dir = ""
 		}
-		out = append(out, core.Doc{Rel: rel, Name: path.Base(rel), Dir: dir, Size: e.stamp.Size, ModTime: e.stamp.ModTime})
+		out = append(out, platform.Doc{Rel: rel, Name: path.Base(rel), Dir: dir, Size: e.stamp.Size, ModTime: e.stamp.ModTime})
 	}
 	sort.Slice(out, func(i, j int) bool { return out[i].Rel < out[j].Rel })
 	return out, nil
 }
 
-// Read 实现 core.DocReader。
-func (f *fakeDocs) Read(_, rel string) (core.DocFile, error) {
+// Read 实现 platform.DocReader。
+func (f *fakeDocs) Read(_, rel string) (platform.DocFile, error) {
 	if err := f.readErr[rel]; err != nil {
-		return core.DocFile{}, err
+		return platform.DocFile{}, err
 	}
 	e, ok := f.files[rel]
 	if !ok {
-		return core.DocFile{}, os.ErrNotExist
+		return platform.DocFile{}, os.ErrNotExist
 	}
-	return core.DocFile{Content: e.content, Stamp: e.stamp}, nil
+	return platform.DocFile{Content: e.content, Stamp: e.stamp}, nil
 }
 
-// Write 实现 core.DocReader：指纹对不上返回 core.ErrDocChanged。
-func (f *fakeDocs) Write(_, rel, text string, base core.DocStamp) (core.DocStamp, error) {
+// Write 实现 platform.DocReader：指纹对不上返回 platform.ErrDocChanged。
+func (f *fakeDocs) Write(_, rel, text string, base platform.DocStamp) (platform.DocStamp, error) {
 	e, ok := f.files[rel]
 	if !ok {
-		return core.DocStamp{}, os.ErrNotExist
+		return platform.DocStamp{}, os.ErrNotExist
 	}
 	if e.stamp != base {
-		return core.DocStamp{}, core.ErrDocChanged
+		return platform.DocStamp{}, platform.ErrDocChanged
 	}
 	return f.record(rel, text), nil
 }
 
-// WriteForce 实现 core.DocReader。
-func (f *fakeDocs) WriteForce(_, rel, text string) (core.DocStamp, error) {
+// WriteForce 实现 platform.DocReader。
+func (f *fakeDocs) WriteForce(_, rel, text string) (platform.DocStamp, error) {
 	if _, ok := f.files[rel]; !ok {
-		return core.DocStamp{}, os.ErrNotExist
+		return platform.DocStamp{}, os.ErrNotExist
 	}
 	return f.record(rel, text), nil
 }
 
 // record 记录一次写入并返回新指纹。
-func (f *fakeDocs) record(rel, text string) core.DocStamp {
+func (f *fakeDocs) record(rel, text string) platform.DocStamp {
 	stamp := f.put(rel, text)
 	f.writes = append(f.writes, rel+"|"+text)
 	return stamp
@@ -155,7 +155,7 @@ func TestDocsOpenErrors(t *testing.T) {
 	app.ensureDocsLoaded(pid)
 	before := docs.lists
 
-	docs.readErr["a.md"] = core.ErrDocTooLarge
+	docs.readErr["a.md"] = platform.ErrDocTooLarge
 	app.openDoc(pid, "a.md")
 	if !strings.Contains(state.openErr, "1 MiB") {
 		t.Errorf("过大文件的提示异常：%q", state.openErr)

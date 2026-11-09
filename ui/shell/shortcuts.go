@@ -5,8 +5,8 @@ import (
 
 	"github.com/egoist/mygo/ui"
 
-	"portal/core"
-	"portal/store"
+	"portal/internal/platform"
+	"portal/internal/storage"
 )
 
 // appShortcuts 注册全局快捷键：命令面板、聚焦当前列表过滤框、打开设置窗口、打开账号管理
@@ -37,7 +37,7 @@ func (a *App) appShortcuts(c *ui.Context) {
 // pageShortcuts 注册项目页共有的快捷键：切换页签（默认 ⌘1–⌘6，可自定义）。
 // 每帧无条件注册、只对动作设条件：注册发生在上一次构建、按键在下一次投递，
 // 把注册放进条件会吞掉状态刚变化后的第一次按键（既有教训）。
-func (a *App) pageShortcuts(c *ui.Context, p *store.Project, tab string) {
+func (a *App) pageShortcuts(c *ui.Context, p *storage.Project, tab string) {
 	for i, name := range tabNames {
 		if a.shortcut(c, navActionIDs[i]) && name != tab {
 			a.router.Push(projectRoute(p.ID, name))
@@ -50,7 +50,7 @@ func (a *App) pageShortcuts(c *ui.Context, p *store.Project, tab string) {
 // 「从清单中移除」只在概览页签生效：其它页签的焦点在任务、提交、引用列表上，
 // 此时按 ⌘⌫ 多半是想删列表里的条目，不该弹出删项目的确认框。
 // 与项目项的右键菜单一一对应；每帧无条件注册（既有教训）。
-func (a *App) projectShortcuts(c *ui.Context, p *store.Project, tab string) {
+func (a *App) projectShortcuts(c *ui.Context, p *storage.Project, tab string) {
 	pin := a.shortcut(c, actProjectPin)
 	copyPath := a.shortcut(c, actProjectCopyPath)
 	finder := a.shortcut(c, actProjectFinder)
@@ -63,11 +63,11 @@ func (a *App) projectShortcuts(c *ui.Context, p *store.Project, tab string) {
 	case copyPath:
 		a.copyProjectPath(c, *p)
 	case finder:
-		a.openIn(core.KindFinder, p.Path)
+		a.openIn(platform.KindFinder, p.Path)
 	case terminal:
-		a.openIn(core.KindTerminal, p.Path)
+		a.openIn(platform.KindTerminal, p.Path)
 	case editor:
-		a.openIn(core.KindEditor, p.Path)
+		a.openIn(platform.KindEditor, p.Path)
 	case remove && tab == tabNames[0]:
 		a.askRemove(p)
 	case remove:
@@ -77,7 +77,7 @@ func (a *App) projectShortcuts(c *ui.Context, p *store.Project, tab string) {
 
 // taskShortcuts 注册任务页快捷键（新建 / 编辑 / 运行 / 停止 / 清空，键位见 keymap.go）；
 // Esc 取消编辑。编辑态忽略除取消外的动作。
-func (a *App) taskShortcuts(c *ui.Context, p *store.Project, s *tasksState) {
+func (a *App) taskShortcuts(c *ui.Context, p *storage.Project, s *tasksState) {
 	newTask := a.shortcut(c, actTaskNew)
 	editTask := a.shortcut(c, actTaskEdit)
 	runKey := a.shortcut(c, actTaskRun)
@@ -138,7 +138,7 @@ func (a *App) docShortcuts(c *ui.Context, id string, s *docsState) {
 
 // serverTabShortcuts 注册服务器页快捷键：运行 / 停止远端命令、一键部署 / 停止部署。
 // 没有选中引用或命令为空时忽略（与按钮禁用一致）。
-func (a *App) serverTabShortcuts(c *ui.Context, p *store.Project, s *remoteState) {
+func (a *App) serverTabShortcuts(c *ui.Context, p *storage.Project, s *remoteState) {
 	runKey := a.shortcut(c, actServerRun)
 	deployKey := a.shortcut(c, actServerDeploy)
 	if !runKey && !deployKey {

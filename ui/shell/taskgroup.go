@@ -10,7 +10,7 @@ import (
 	"sort"
 	"strings"
 
-	"portal/store"
+	"portal/internal/storage"
 )
 
 // ungroupedTitle 是未分组任务的分段标题。
@@ -27,7 +27,7 @@ type taskListEntry struct {
 }
 
 // groupName 返回任务的分组名（去掉首尾空白，空白即未分组）。
-func groupName(task store.Task) string {
+func groupName(task storage.Task) string {
 	return strings.TrimSpace(task.Group)
 }
 
@@ -47,7 +47,7 @@ func groupTitle(group string) string {
 //   - collapsed：分组折叠状态，键是分组规范名；nil 表示全部展开。
 //
 // 返回：可直接交给 ui.List 渲染的行序列；没有任务时返回 nil。
-func taskGroupEntries(tasks []store.Task, collapsed map[string]bool) []taskListEntry {
+func taskGroupEntries(tasks []storage.Task, collapsed map[string]bool) []taskListEntry {
 	if len(tasks) == 0 {
 		return nil
 	}
@@ -131,7 +131,7 @@ func (s *tasksState) toggleGroup(group string) {
 //   - delta：-1 前移，1 后移。
 //
 // 返回：发生交换时返回 true；任务不存在或已到组内首 / 尾时返回 false。
-func moveTaskInGroup(p *store.Project, taskID string, delta int) bool {
+func moveTaskInGroup(p *storage.Project, taskID string, delta int) bool {
 	idx := -1
 	for i, task := range p.Tasks {
 		if task.ID == taskID {
@@ -155,7 +155,7 @@ func moveTaskInGroup(p *store.Project, taskID string, delta int) bool {
 
 // taskGroupNeighbors 报告任务在所属分组内是否还有前一项与后一项，
 // 供上移 / 下移按钮决定是否可用。
-func taskGroupNeighbors(tasks []store.Task, taskID string) (hasPrev, hasNext bool) {
+func taskGroupNeighbors(tasks []storage.Task, taskID string) (hasPrev, hasNext bool) {
 	idx := -1
 	for i, task := range tasks {
 		if task.ID == taskID {

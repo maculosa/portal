@@ -12,8 +12,8 @@ import (
 	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/ui"
 
-	"portal/core"
-	"portal/store"
+	"portal/internal/platform"
+	"portal/internal/storage"
 )
 
 // deployStep 是部署流水线的阶段。
@@ -67,7 +67,7 @@ type deployRun struct {
 	started    time.Time           // 开始时刻
 	ended      time.Time           // 结束时刻；进行中为零值
 	runErr     string              // 启动失败等非退出码原因
-	session    core.Session        // 当前阶段的会话（用于停止）
+	session    platform.Session    // 当前阶段的会话（用于停止）
 	showHidden bool                // 是否已展开被折叠的更早输出
 	stages     []deployStageTiming // 已结束阶段的耗时，结束后写入部署历史
 	stageAt    time.Time           // 当前阶段的开始时刻；零值表示没有阶段在计时
@@ -98,25 +98,25 @@ type deployPlan struct {
 	projectID  string
 	serverID   string
 	serverName string
-	projectDir string            // 本地项目根（构建的工作目录）
-	source     string            // 上传内容在项目内的相对目录（历史快照用）
-	local      string            // 上传内容的本地绝对目录
-	target     core.RemoteTarget // 远端目标（Dir 为基目录）
-	build      string            // 本地构建命令（可空）
-	excludes   []string          // 上传排除规则
-	delete     bool              // 上传时删除远端多余文件
-	post       string            // 远端发布后命令（可空）
-	health     string            // 远端健康检查命令（可空）
-	autoRoll   bool              // 健康检查失败时是否自动回滚
-	keep       int               // 远端保留的发布版本数；0 表示不清理
-	commit     string            // 部署时本地 HEAD 的短哈希（非 git 仓库为空）
-	commitMsg  string            // 部署时 HEAD 提交的标题
-	releaseID  string            // 本次发布的版本号（releases 下的目录名；回滚为空）
-	releaseDir string            // 远端发布目录：<基目录>/releases/<版本号>
-	currentDir string            // 远端 current 软链：<基目录>/current
-	batch      string            // 批量部署的批次号；单独部署为空
-	batchIndex int               // 本台在批次里的台号（1 起始）；0 表示不在批次里
-	batchTotal int               // 批次的目标服务器数；0 表示不在批次里
+	projectDir string                // 本地项目根（构建的工作目录）
+	source     string                // 上传内容在项目内的相对目录（历史快照用）
+	local      string                // 上传内容的本地绝对目录
+	target     platform.RemoteTarget // 远端目标（Dir 为基目录）
+	build      string                // 本地构建命令（可空）
+	excludes   []string              // 上传排除规则
+	delete     bool                  // 上传时删除远端多余文件
+	post       string                // 远端发布后命令（可空）
+	health     string                // 远端健康检查命令（可空）
+	autoRoll   bool                  // 健康检查失败时是否自动回滚
+	keep       int                   // 远端保留的发布版本数；0 表示不清理
+	commit     string                // 部署时本地 HEAD 的短哈希（非 git 仓库为空）
+	commitMsg  string                // 部署时 HEAD 提交的标题
+	releaseID  string                // 本次发布的版本号（releases 下的目录名；回滚为空）
+	releaseDir string                // 远端发布目录：<基目录>/releases/<版本号>
+	currentDir string                // 远端 current 软链：<基目录>/current
+	batch      string                // 批量部署的批次号；单独部署为空
+	batchIndex int                   // 本台在批次里的台号（1 起始）；0 表示不在批次里
+	batchTotal int                   // 批次的目标服务器数；0 表示不在批次里
 }
 
 // setReleaseAt 按给定时刻生成本次发布的版本号与相关远端目录。
@@ -403,36 +403,36 @@ func (a *App) advanceDeploy(plan *deployPlan, run *deployRun, step deployStep) {
 // runDeployBuild 执行本地构建阶段（在项目根）。
 func (a *App) runDeployBuild(plan *deployPlan, run *deployRun) {
 	a.deployStage(plan, run, deployBuild, plan.build, deployPrepare,
-		func(onLine func(string), onExit func(int, bool)) (core.Session, error) {
+		func(onLine func(string), onExit func(int, bool)) (platform.Session, error) {
 			return a.runner.Start(plan.projectDir, plan.build, nil, onLine, onExit)
 		})
 }
 
 // runDeployPrepare 在远端建好本次发布目录（顺便验证连接与权限，避免依赖 rsync 建目录）。
 func (a *App) runDeployPrepare(plan *deployPlan, run *deployRun) {
-	command := "mkdir -p " + core.QuoteRemotePath(plan.releaseDir)
+	command := "mkdir -p " + platform.QuoteRemotePath(plan.releaseDir)
 	a.deployStage(plan, run, deployPrepare, command, deploySync,
-		func(onLine func(string), onExit func(int, bool)) (core.Session, error) {
+		func(onLine func(string), onExit func(int, bool)) (platform.Session, error) {
 			return a.remote.Start(plan.target, command, onLine, onExit)
 		})
 }
 
 // runDeploySync 执行上传阶段：内容先进新版本目录，此时 current 仍指向旧版本。
 func (a *App) runDeploySync(plan *deployPlan, run *deployRun) {
-	opts := core.SyncOptions{Excludes: plan.excludes, DeleteExtraneous: plan.delete}
+	opts := platform.SyncOptions{Excludes: plan.excludes, DeleteExtraneous: plan.delete}
 	target := plan.target
 	target.Dir = plan.releaseDir
 	a.deployStage(plan, run, deploySync, deployEcho(plan), deploySwitch,
-		func(onLine func(string), onExit func(int, bool)) (core.Session, error) {
+		func(onLine func(string), onExit func(int, bool)) (platform.Session, error) {
 			return a.sync.Start(target, plan.local, opts, onLine, onExit)
 		})
 }
 
 // runDeploySwitch 把 current 软链切到本次发布目录；上传完整后才切换，失败时线上仍是旧版本。
 func (a *App) runDeploySwitch(plan *deployPlan, run *deployRun) {
-	command := "ln -sfn " + core.QuoteRemotePath(plan.releaseDir) + " " + core.QuoteRemotePath(plan.currentDir)
+	command := "ln -sfn " + platform.QuoteRemotePath(plan.releaseDir) + " " + platform.QuoteRemotePath(plan.currentDir)
 	a.deployStage(plan, run, deploySwitch, command, deployPost,
-		func(onLine func(string), onExit func(int, bool)) (core.Session, error) {
+		func(onLine func(string), onExit func(int, bool)) (platform.Session, error) {
 			return a.remote.Start(plan.target, command, onLine, onExit)
 		})
 }
@@ -442,7 +442,7 @@ func (a *App) runDeployPost(plan *deployPlan, run *deployRun) {
 	target := plan.target
 	target.Dir = plan.currentDir
 	a.deployStage(plan, run, deployPost, plan.post, deployHealth,
-		func(onLine func(string), onExit func(int, bool)) (core.Session, error) {
+		func(onLine func(string), onExit func(int, bool)) (platform.Session, error) {
 			return a.remote.Start(target, plan.post, onLine, onExit)
 		})
 }
@@ -452,7 +452,7 @@ func (a *App) runDeployHealth(plan *deployPlan, run *deployRun) {
 	target := plan.target
 	target.Dir = plan.currentDir
 	a.runDeployStage(plan, run, deployHealth, plan.health,
-		func(onLine func(string), onExit func(int, bool)) (core.Session, error) {
+		func(onLine func(string), onExit func(int, bool)) (platform.Session, error) {
 			return a.remote.Start(target, plan.health, onLine, onExit)
 		},
 		func(code int, stopped bool) {
@@ -480,7 +480,7 @@ func (a *App) rollbackAfterHealth(plan *deployPlan, run *deployRun, code int) {
 	target.Dir = "" // 基目录由脚本自己 cd，避免前置 cd 让 set -e 失效
 	reason := fmt.Sprintf("健康检查失败（退出码 %d），已自动回滚到上一版本", code)
 	a.runDeployStage(plan, run, deployRollback, "自动回滚：切换 current 到上一个发布版本",
-		func(onLine func(string), onExit func(int, bool)) (core.Session, error) {
+		func(onLine func(string), onExit func(int, bool)) (platform.Session, error) {
 			return a.remote.Start(target, script, onLine, onExit)
 		},
 		func(rollbackCode int, stopped bool) {
@@ -499,7 +499,7 @@ func (a *App) rollbackAfterHealth(plan *deployPlan, run *deployRun, code int) {
 func (a *App) runDeployPrune(plan *deployPlan, run *deployRun) {
 	command := deployPruneScript(plan.target.Dir, plan.keep)
 	a.runDeployStage(plan, run, deployPrune, command,
-		func(onLine func(string), onExit func(int, bool)) (core.Session, error) {
+		func(onLine func(string), onExit func(int, bool)) (platform.Session, error) {
 			return a.remote.Start(plan.target, command, onLine, onExit)
 		},
 		func(code int, stopped bool) {
@@ -528,7 +528,7 @@ func (a *App) runDeployPrune(plan *deployPlan, run *deployRun) {
 func deployPruneScript(base string, keep int) string {
 	return strings.Join([]string{
 		"set -e",
-		"cd " + core.QuoteRemotePath(base),
+		"cd " + platform.QuoteRemotePath(base),
 		`cur=$(basename "$(readlink current 2>/dev/null || true)")`,
 		`prev=$(ls -1 releases 2>/dev/null | sort | awk -v c="$cur" '$0 < c' | tail -n 1)`,
 		fmt.Sprintf("keep=%d", keep),
@@ -580,7 +580,7 @@ func (a *App) deployStage(plan *deployPlan, run *deployRun, step deployStep, com
 }
 
 // deployStart 是阶段启动函数：接线输出与退出回调，返回可停止的会话。
-type deployStart func(onLine func(line string), onExit func(code int, stopped bool)) (core.Session, error)
+type deployStart func(onLine func(line string), onExit func(code int, stopped bool)) (platform.Session, error)
 
 // runDeployStage 是阶段执行的公共外壳：写阶段标题与命令回显、计时、接线输出，
 // 结束后回主线程调用 done（参数为退出码与是否被用户停止）。
@@ -656,7 +656,7 @@ func (a *App) runDeployRollback(plan *deployPlan, run *deployRun) {
 	target := plan.target
 	target.Dir = "" // 基目录由脚本自己 cd，避免前置 cd 让 set -e 失效
 	a.deployStage(plan, run, deployRollback, "切换 current 到上一个发布版本", deployPost,
-		func(onLine func(string), onExit func(int, bool)) (core.Session, error) {
+		func(onLine func(string), onExit func(int, bool)) (platform.Session, error) {
 			return a.remote.Start(target, script, onLine, onExit)
 		})
 }
@@ -669,7 +669,7 @@ func (a *App) runDeployRollback(plan *deployPlan, run *deployRun) {
 func deployRollbackScript(base string) string {
 	return strings.Join([]string{
 		"set -e",
-		"cd " + core.QuoteRemotePath(base),
+		"cd " + platform.QuoteRemotePath(base),
 		`cur=$(basename "$(readlink current 2>/dev/null || true)")`,
 		`prev=$(ls -1 releases 2>/dev/null | sort | awk -v c="$cur" '$0 < c' | tail -n 1)`,
 		`if [ -z "$prev" ]; then echo "没有更早的发布版本可回滚" >&2; exit 3; fi`,
@@ -721,28 +721,28 @@ func (a *App) recordDeploy(plan *deployPlan, run *deployRun) {
 	if _, ok := projectRefOf(p, plan.serverID); !ok {
 		return
 	}
-	status, stage := store.DeployStatusSucceeded, ""
+	status, stage := storage.DeployStatusSucceeded, ""
 	switch run.status {
 	case statusStopped:
-		status = store.DeployStatusStopped
+		status = storage.DeployStatusStopped
 	case statusFailed:
-		status, stage = store.DeployStatusFailed, deployStepKey(run.step)
+		status, stage = storage.DeployStatusFailed, deployStepKey(run.step)
 	}
-	stages := make([]store.DeployStageRecord, 0, len(run.stages))
+	stages := make([]storage.DeployStageRecord, 0, len(run.stages))
 	for _, st := range run.stages {
-		stages = append(stages, store.DeployStageRecord{
+		stages = append(stages, storage.DeployStageRecord{
 			Step: deployStepKey(st.step), DurationMS: st.dur.Milliseconds(), Code: st.code,
 		})
 	}
-	a.store.AppendDeploy(store.DeployRecord{
-		ID: store.NewID(), ProjectID: plan.projectID, ServerID: plan.serverID,
+	a.store.AppendDeploy(storage.DeployRecord{
+		ID: storage.NewID(), ProjectID: plan.projectID, ServerID: plan.serverID,
 		ServerName: plan.serverName,
 		StartedAt:  run.started, EndedAt: run.ended,
 		Status: status, Stage: stage, Code: run.code, Message: run.runErr,
 		Release: plan.releaseID, Stages: stages,
 		Commit: plan.commit, CommitSubject: plan.commitMsg,
 		Batch: plan.batch, BatchIndex: plan.batchIndex, BatchTotal: plan.batchTotal,
-		Config: store.DeployConfig{
+		Config: storage.DeployConfig{
 			Dir: plan.target.Dir, Source: plan.source, Build: plan.build,
 			Post: plan.post, Excludes: slices.Clone(plan.excludes), Delete: plan.delete,
 			Health: plan.health, AutoRollback: plan.autoRoll, KeepReleases: plan.keep,

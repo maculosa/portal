@@ -5,8 +5,8 @@ import (
 
 	"github.com/egoist/mygo"
 
-	"portal/core"
-	"portal/store"
+	"portal/internal/platform"
+	"portal/internal/storage"
 )
 
 // AddProjectByPicker 打开目录选择器，把所选目录添加为项目。
@@ -107,7 +107,7 @@ func (a *App) RefreshProject() {
 }
 
 // probeState 返回项目最近一次的探测结果：found 表示已有结果，probing 表示正在探测。
-func (a *App) probeState(id string) (info core.Info, found, probing bool) {
+func (a *App) probeState(id string) (info platform.Info, found, probing bool) {
 	info, found = a.probes[id]
 	return info, found, a.probing[id]
 }
@@ -150,7 +150,7 @@ func (a *App) askConfirm(title, message, okLabel string, onOK func()) {
 }
 
 // askRemove 二次确认后移除项目。
-func (a *App) askRemove(p *store.Project) {
+func (a *App) askRemove(p *storage.Project) {
 	id, name := p.ID, p.Name
 	a.askConfirm("移除项目", "确定把「"+name+"」从清单中移除吗？本地文件不会被删除。", "移除", func() {
 		a.RemoveProject(id)
@@ -168,7 +168,7 @@ func (a *App) startProbe(id string) {
 	seq, path := a.probeSeq[id], p.Path
 	a.probing[id] = true
 
-	var info core.Info
+	var info platform.Info
 	a.asyncRun(func() error {
 		info = a.prober.Probe(path)
 		return nil

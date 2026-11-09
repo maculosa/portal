@@ -9,8 +9,8 @@ import (
 
 	"github.com/egoist/mygo/ui"
 
-	"portal/core"
-	"portal/store"
+	"portal/internal/platform"
+	"portal/internal/storage"
 )
 
 // serverNewRoute 是「新建服务器」的路由路径（与 /s/{id} 共用处理分支）。
@@ -74,7 +74,7 @@ type serverDraft struct {
 	// Tags 是标签草稿；新增与移除都随「保存」生效。
 	Tags []string
 	// Spec 是配置规格草稿（CPU / 内存 / 磁盘 / 带宽 / 系统 / 到期时间）。
-	Spec store.ServerSpec
+	Spec storage.ServerSpec
 	// Status 是状态草稿（下拉的显示名），保存时转回存储代码。
 	Status string
 }
@@ -126,7 +126,7 @@ func (a *App) serverDraftFor(id string) *serverDraft {
 // 面板类型的下拉显示名与存储代码一一对应。
 var (
 	panelKindNames = []string{"宝塔", "1Panel", "其他"}
-	panelKindCodes = []string{store.PanelKindBT, store.PanelKind1Panel, store.PanelKindOther}
+	panelKindCodes = []string{storage.PanelKindBT, storage.PanelKind1Panel, storage.PanelKindOther}
 )
 
 // panelKindName 返回类型代码在界面上的显示名；未知代码回落为「其他」。
@@ -142,15 +142,15 @@ func panelKindCode(name string) string {
 	if i := slices.Index(panelKindNames, name); i >= 0 {
 		return panelKindCodes[i]
 	}
-	return store.PanelKindOther
+	return storage.PanelKindOther
 }
 
 // panelKindDefaultName 返回类型代码的默认显示名（显示名留空时使用）。
 func panelKindDefaultName(kind string) string {
 	switch kind {
-	case store.PanelKindBT:
+	case storage.PanelKindBT:
 		return "宝塔面板"
-	case store.PanelKind1Panel:
+	case storage.PanelKind1Panel:
 		return "1Panel"
 	default:
 		return "面板"
@@ -487,7 +487,7 @@ func (a *App) sshRefFor(d *serverDraft) string {
 	if d.forID == "new" {
 		return ""
 	}
-	return store.SSHSecretRef(d.forID)
+	return storage.SSHSecretRef(d.forID)
 }
 
 // panelRefFor 返回面板草稿密码的钥匙串引用名；新建服务器尚未落盘时返回空串。
@@ -495,7 +495,7 @@ func (a *App) panelRefFor(d *serverDraft, p panelDraft) string {
 	if d.forID == "new" {
 		return ""
 	}
-	return store.PanelSecretRef(d.forID, p.ID)
+	return storage.PanelSecretRef(d.forID, p.ID)
 }
 
 // passwordRow 构建一行密码编辑：输入框 + 复制密码 + ⋯（清除密码收在 ⋯ 里，清除前二次确认）。
@@ -618,7 +618,7 @@ func (a *App) panelSummary(c *ui.Context, d *serverDraft, p *panelDraft) {
 				icon: externalIcon, text: "打开面板", label: "打开面板 " + name,
 				meaning: "在浏览器中打开 " + name,
 			}).Clicked() {
-				a.openIn(core.KindURL, normalizeAddr(p.URL))
+				a.openIn(platform.KindURL, normalizeAddr(p.URL))
 			}
 		}
 		if strings.TrimSpace(p.Account) != "" {
@@ -680,7 +680,7 @@ func (a *App) panelFields(c *ui.Context, d *serverDraft, p *panelDraft) {
 
 // addPanelDraft 追加一张空面板卡片（类型默认宝塔，ID 生成后固定）；新建的面板默认展开。
 func (a *App) addPanelDraft(d *serverDraft) {
-	d.Panels = append(d.Panels, panelDraft{ID: store.NewID(), Kind: panelKindNames[0], expanded: true})
+	d.Panels = append(d.Panels, panelDraft{ID: storage.NewID(), Kind: panelKindNames[0], expanded: true})
 }
 
 // removePanelDraft 从草稿里移除一张面板卡片；保存时才会清理它的钥匙串项。
@@ -894,7 +894,7 @@ func (a *App) serverDraftDirty(d *serverDraft) bool {
 
 // samePanelDrafts 报告面板草稿与已存面板是否一致：逐项比较 ID、类型代码、
 // 去空白的显示名与账号，以及规范化后的地址（顺序与保存时一致，按位比较）。
-func samePanelDrafts(drafts []panelDraft, saved []store.Panel) bool {
+func samePanelDrafts(drafts []panelDraft, saved []storage.Panel) bool {
 	if len(drafts) != len(saved) {
 		return false
 	}
@@ -954,7 +954,7 @@ func (a *App) saveServer(d *serverDraft) {
 	}
 
 	if d.forID == "new" {
-		srv := a.store.AddServer(store.Server{
+		srv := a.store.AddServer(storage.Server{
 			Name: d.Name, Host: d.Host, Port: port, User: d.User, Dir: d.Dir,
 			Notes: d.Notes, Panels: panels,
 			Vendor: d.Vendor, Region: d.Region, Company: d.Company,
@@ -969,7 +969,7 @@ func (a *App) saveServer(d *serverDraft) {
 	}
 
 	removed := a.removedPanelIDs(d)
-	a.store.UpdateServer(d.forID, func(srv *store.Server) {
+	a.store.UpdateServer(d.forID, func(srv *storage.Server) {
 		srv.Name, srv.Host, srv.Port, srv.User, srv.Dir = d.Name, d.Host, port, d.User, d.Dir
 		srv.Notes, srv.Panels = d.Notes, panels
 		srv.Vendor, srv.Region, srv.Company = d.Vendor, d.Region, d.Company
@@ -980,17 +980,17 @@ func (a *App) saveServer(d *serverDraft) {
 }
 
 // normalizePanels 把面板草稿整理成存储结构：去空白、地址补 scheme、类型转回代码。
-func normalizePanels(d *serverDraft) []store.Panel {
+func normalizePanels(d *serverDraft) []storage.Panel {
 	if len(d.Panels) == 0 {
 		return nil
 	}
-	panels := make([]store.Panel, 0, len(d.Panels))
+	panels := make([]storage.Panel, 0, len(d.Panels))
 	for i := range d.Panels {
 		p := &d.Panels[i]
 		p.Label = strings.TrimSpace(p.Label)
 		p.URL = normalizeAddr(p.URL)
 		p.Account = strings.TrimSpace(p.Account)
-		panels = append(panels, store.Panel{
+		panels = append(panels, storage.Panel{
 			ID: p.ID, Kind: panelKindCode(p.Kind), Label: p.Label, URL: p.URL, Account: p.Account,
 		})
 	}
@@ -1018,7 +1018,7 @@ func (a *App) writeSecretUpdates(d *serverDraft, serverID string, removedPanels 
 	writes := make([]secretWrite, 0, len(d.Panels)+1)
 	if d.SSHPassword != "" {
 		writes = append(writes, secretWrite{
-			ref: store.SSHSecretRef(serverID), password: d.SSHPassword, what: sshSecretWhat,
+			ref: storage.SSHSecretRef(serverID), password: d.SSHPassword, what: sshSecretWhat,
 			clear: func() { d.SSHPassword = "" },
 		})
 	}
@@ -1028,7 +1028,7 @@ func (a *App) writeSecretUpdates(d *serverDraft, serverID string, removedPanels 
 			continue
 		}
 		writes = append(writes, secretWrite{
-			ref: store.PanelSecretRef(serverID, p.ID), password: p.Password,
+			ref: storage.PanelSecretRef(serverID, p.ID), password: p.Password,
 			what:  panelSecretWhat(*p),
 			clear: func() { p.Password = "" },
 		})
@@ -1036,7 +1036,7 @@ func (a *App) writeSecretUpdates(d *serverDraft, serverID string, removedPanels 
 	if len(removedPanels) > 0 {
 		refs := make([]string, 0, len(removedPanels))
 		for _, id := range removedPanels {
-			refs = append(refs, store.PanelSecretRef(serverID, id))
+			refs = append(refs, storage.PanelSecretRef(serverID, id))
 		}
 		a.deleteSecrets(refs)
 	}
@@ -1085,8 +1085,8 @@ func (a *App) cancelServerEdit(creating bool) {
 }
 
 // referringProjects 返回引用了该服务器的项目。
-func (a *App) referringProjects(serverID string) []store.Project {
-	var out []store.Project
+func (a *App) referringProjects(serverID string) []storage.Project {
+	var out []storage.Project
 	projects := a.store.Projects()
 	for i := range projects {
 		if _, ok := projectRefOf(&projects[i], serverID); ok {
@@ -1121,9 +1121,9 @@ func (a *App) removeServer(id string) {
 		return
 	}
 	// 删除记录前收集钥匙串引用：记录删掉后就找不到它的面板了。
-	refs := []string{store.SSHSecretRef(id)}
+	refs := []string{storage.SSHSecretRef(id)}
 	for _, p := range srv.Panels {
-		refs = append(refs, store.PanelSecretRef(id, p.ID))
+		refs = append(refs, storage.PanelSecretRef(id, p.ID))
 	}
 	if !a.store.RemoveServer(id) {
 		return

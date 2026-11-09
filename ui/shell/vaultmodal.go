@@ -5,7 +5,7 @@ import (
 
 	"github.com/egoist/mygo/ui"
 
-	"portal/core"
+	"portal/internal/platform"
 )
 
 // vaultUnlockModal 在发起动作的窗口渲染解锁弹层：标题、待办说明、密码输入、
@@ -72,7 +72,7 @@ func (a *App) vaultUnlockOpenFor(origin string) bool {
 // vaultKeychainMasterAvailable 报告是否能用钥匙串里托管的主密码一键解锁。
 func (a *App) vaultKeychainMasterAvailable() bool {
 	k := a.keychain
-	return k != nil && k.Available() && k.Has(core.VaultMasterRef)
+	return k != nil && k.Available() && k.Has(platform.VaultMasterRef)
 }
 
 // submitVaultUnlock 在后台用输入的主密码解锁；成功后关闭弹层并执行一次待办。
@@ -112,7 +112,7 @@ func (a *App) unlockVaultFromKeychain() {
 	a.vaultUI.err = ""
 	var master string
 	a.asyncRun(func() error {
-		got, err := k.Get(core.VaultMasterRef)
+		got, err := k.Get(platform.VaultMasterRef)
 		if err != nil {
 			return err
 		}
@@ -121,7 +121,7 @@ func (a *App) unlockVaultFromKeychain() {
 	}, func(err error) {
 		if err != nil {
 			a.vaultUI.busy = false
-			if errors.Is(err, core.ErrNoSecret) {
+			if errors.Is(err, platform.ErrNoSecret) {
 				a.vaultUI.err = "钥匙串里没有主密码，请输入解锁"
 			} else {
 				a.vaultUI.err = vaultErrText(err)

@@ -6,8 +6,8 @@ import (
 	"path/filepath"
 	"time"
 
-	"portal/core"
-	"portal/store"
+	"portal/internal/platform"
+	"portal/internal/storage"
 )
 
 // exportKind 描述设置页的一个导出入口（服务器 / 账号 / 任务历史）：静态文案、
@@ -23,7 +23,7 @@ type exportKind struct {
 	total      int    // 当前可导出的条目数（设置页行尾小字）
 	// toggle 是这一行的会话级「包含密码」开关；历史没有密码，为 nil 时不显示开关。
 	toggle *bool
-	build  func(includeSecrets bool, lookup store.SecretLookup) (store.ExportResult, error)
+	build  func(includeSecrets bool, lookup storage.SecretLookup) (storage.ExportResult, error)
 }
 
 // exportKinds 返回设置页的导出入口（顺序即行序）。
@@ -49,7 +49,7 @@ func (a *App) exportKinds() []exportKind {
 			rowLabel: "任务历史", title: "导出任务历史", filePrefix: "portal-history",
 			unit: "条运行记录", countUnit: "条", emptyMsg: "还没有运行历史可导出",
 			total: a.store.HistoryRunCount(),
-			build: func(bool, store.SecretLookup) (store.ExportResult, error) {
+			build: func(bool, storage.SecretLookup) (storage.ExportResult, error) {
 				return a.store.ExportHistory()
 			},
 		},
@@ -61,8 +61,8 @@ func exportDefaultName(prefix string) string {
 	return prefix + "-" + time.Now().Format("2006-01-02") + ".json"
 }
 
-// secretLookup 把钥匙串适配成 store.SecretLookup（导出时的密码读取）。
-func (a *App) secretLookup() store.SecretLookup { return a.secrets.Get }
+// secretLookup 把钥匙串适配成 storage.SecretLookup（导出时的密码读取）。
+func (a *App) secretLookup() storage.SecretLookup { return a.secrets.Get }
 
 // exportLibrary 执行一次导出：后台弹「另存为」对话框、构建 JSON、写文件，
 // 回主线程提示结果；用户取消保存则静默。含密码时先经二次确认。
@@ -102,7 +102,7 @@ func (a *App) exportLibrary(kind exportKind, includeSecrets bool) {
 				}
 				// 捕获当次导出的目录，避免下次导出改写这条提示的落点。
 				dir := filepath.Dir(saved)
-				a.notifySettingsAction(msg, "打开所在文件夹", func() { a.openIn(core.KindFinder, dir) })
+				a.notifySettingsAction(msg, "打开所在文件夹", func() { a.openIn(platform.KindFinder, dir) })
 			}
 		})
 	}

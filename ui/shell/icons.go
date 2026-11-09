@@ -1,16 +1,13 @@
 package shell
 
 import (
-	"embed"
-
 	"github.com/egoist/mygo/ui"
+
+	"portal/assets"
 )
 
-// 图标是随二进制发布的静态资源（ui/shell/icons/*.svg），在编译期嵌入。
+// 图标是随二进制发布的静态资源（assets/icons/*.svg），在编译期嵌入。
 // 新增图标 = 放一个 <名>.svg + 在下面的具名变量与 allIcons 里各加一行。
-//
-//go:embed icons/*.svg
-var iconFS embed.FS
 
 // 应用用到的全部图标。资源风格：24×24 viewBox、fill="none" + stroke="currentColor"，
 // 描边宽度按渲染尺寸取值（图标栏 24px 用 1.7，设置分类列表 16px 用 2），
@@ -106,7 +103,7 @@ var allIcons = map[string]*ui.SVG{
 // 返回解析好的矢量图标。资源随二进制一起编译进来，读取或解析失败说明文件名写错
 // 或文件内容坏了，属于开发期错误，因此直接 panic（越早暴露越好）。
 func mustIcon(name string) *ui.SVG {
-	data, err := iconFS.ReadFile("icons/" + name + ".svg")
+	data, err := assets.Icons.ReadFile("icons/" + name + ".svg")
 	if err != nil {
 		panic("ui/shell: 缺少图标资源 " + name + ".svg：" + err.Error())
 	}

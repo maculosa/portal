@@ -8,8 +8,9 @@ import (
 
 	"github.com/egoist/mygo/ui"
 
-	"portal/core"
-	"portal/store"
+	"portal/internal/platform"
+	"portal/internal/storage"
+	"portal/internal/ui/design"
 )
 
 // notesDebounce 是备注停止输入后自动保存的等待时间。
@@ -17,24 +18,24 @@ const notesDebounce = 500 * time.Millisecond
 
 // openActions 是快捷打开的三个入口，按显示顺序排列。
 var openActions = []struct {
-	kind  core.OpenKind
+	kind  platform.OpenKind
 	label string
 }{
-	{core.KindFinder, "在访达中显示"},
-	{core.KindTerminal, "在终端中打开"},
-	{core.KindEditor, "用编辑器打开"},
+	{platform.KindFinder, "在访达中显示"},
+	{platform.KindTerminal, "在终端中打开"},
+	{platform.KindEditor, "用编辑器打开"},
 }
 
 // overview 构建项目概览页：状态摘要、项目信息与备注两栏。
 // 项目名与页签已上移到 pageHeader，这里不再重复标题，避免同一名字在一屏出现两次；
 // 「从清单中移除」收进页头的 ⋯ 菜单，页底不再常驻破坏性按钮。
-func (a *App) overview(c *ui.Context, p *store.Project) {
+func (a *App) overview(c *ui.Context, p *storage.Project) {
 	if _, found, probing := a.probeState(p.ID); !found && !probing {
 		a.startProbe(p.ID) // 首次进入该项目时自动探测
 	}
 	info, found, probing := a.probeState(p.ID)
 
-	ui.Column(c).Gap(spaceXL).Children(func() {
+	ui.Column(c).Gap(design.SpaceXL).Children(func() {
 		a.overviewSummary(c, p, info, found, probing)
 		if found && !info.PathExists {
 			a.missingBanner(c, p)
@@ -42,7 +43,7 @@ func (a *App) overview(c *ui.Context, p *store.Project) {
 		// 左栏是身份信息（只读为主，点编辑才出表单），右栏是随手的备注。
 		// 两栏按 3:2 分宽、按 Stretch 对齐高度：长路径有位置展开，备注也随信息卡一起到底，
 		// 不再是一高一矮的锯齿边。
-		ui.Row(c).Gap(spaceLG).AlignItems(ui.Stretch).Children(func() {
+		ui.Row(c).Gap(design.SpaceLG).AlignItems(ui.Stretch).Children(func() {
 			a.projectInfoCard(c, p).Grow(3).MinWidth(0)
 			a.notesCard(c, p).Grow(2).MinWidth(0)
 		})
@@ -56,9 +57,9 @@ func (a *App) overview(c *ui.Context, p *store.Project) {
 //   - c：当前帧上下文；
 //   - p：当前项目；
 //   - info / found / probing：探测结果与状态。
-func (a *App) overviewSummary(c *ui.Context, p *store.Project, info core.Info, found, probing bool) {
+func (a *App) overviewSummary(c *ui.Context, p *storage.Project, info platform.Info, found, probing bool) {
 	t := c.Theme()
-	ui.Row(c).Gap(spaceSM).AlignItems(ui.Center).Children(func() {
+	ui.Row(c).Gap(design.SpaceSM).AlignItems(ui.Center).Children(func() {
 		switch {
 		case probing && !found:
 			metricPill(c, "状态：探测中…", pillNormal)
@@ -77,7 +78,7 @@ func (a *App) overviewSummary(c *ui.Context, p *store.Project, info core.Info, f
 		}
 	})
 	if found && info.Err != "" {
-		ui.Text(c, info.Err).FontSize(fontCaption).TextColor(t.Warning)
+		ui.Text(c, info.Err).FontSize(design.FontCaption).TextColor(t.Warning)
 	}
 	ui.Divider(c)
 	a.quickActions(c, p)
@@ -96,7 +97,7 @@ const (
 
 // gitTone 给 Git 指标选语义色：「不是仓库」是中性事实，不该用强调色；
 // 干净用正常色，有未提交变更用警示色。
-func gitTone(info core.Info) pillTone {
+func gitTone(info platform.Info) pillTone {
 	switch {
 	case !info.IsGit:
 		return pillNormal
@@ -118,14 +119,14 @@ func metricPill(c *ui.Context, text string, tone pillTone) {
 	fg := t.TextMuted
 	switch tone {
 	case pillZero:
-		fg = textDisabled(t)
+		fg = design.TextDisabled(t)
 	case pillPositive:
 		fg = t.Success
 	case pillWarn:
 		fg = t.Warning
 	}
-	ui.Text(c, text).FontSize(fontCaption).TextColor(fg).
-		Padding(spaceXS, spaceSM).Radius(radiusMD).Background(trackColor(t)).Shrink(0)
+	ui.Text(c, text).FontSize(design.FontCaption).TextColor(fg).
+		Padding(design.SpaceXS, design.SpaceSM).Radius(design.RadiusMD).Background(design.TrackColor(t)).Shrink(0)
 }
 
 // metricCountPill 是计数指标的便捷写法：为零时自动降级，
@@ -148,7 +149,7 @@ func formatDay(t time.Time) string {
 
 // missingBanner 构建路径失效的警示条：只交代原因与移除入口在页头 ⋯ 里，
 // 不再在横幅内重复放按钮（同一动作不在两处出现）。
-func (a *App) missingBanner(c *ui.Context, p *store.Project) {
+func (a *App) missingBanner(c *ui.Context, p *storage.Project) {
 	t := c.Theme()
 	glassTile(ui.Row(c).Gap(12).AlignItems(ui.Center).Padding(10), t, glassCardRadius).
 		Border(1, t.Danger).Children(func() {
@@ -158,7 +159,7 @@ func (a *App) missingBanner(c *ui.Context, p *store.Project) {
 }
 
 // gitSummary 把 git 探测结果归纳为一行中文描述。
-func gitSummary(info core.Info) string {
+func gitSummary(info platform.Info) string {
 	switch {
 	case !info.IsGit:
 		return "Git：不是仓库"
@@ -172,7 +173,7 @@ func gitSummary(info core.Info) string {
 }
 
 // stacksSummary 把技术栈归纳为一行中文描述。
-func stacksSummary(info core.Info) string {
+func stacksSummary(info platform.Info) string {
 	if len(info.Stacks) == 0 {
 		return "技术栈：未识别"
 	}
@@ -180,11 +181,11 @@ func stacksSummary(info core.Info) string {
 }
 
 // quickActions 构建快捷打开入口：与状态同卡，标签和按钮排在一条基线上。
-func (a *App) quickActions(c *ui.Context, p *store.Project) {
+func (a *App) quickActions(c *ui.Context, p *storage.Project) {
 	t := c.Theme()
 	ui.Row(c).Gap(12).AlignItems(ui.Center).Children(func() {
 		// 小节标题只是分组提示，不能和卡片标题同重量，否则一屏里会冒出四个「标题」。
-		ui.Text(c, "快捷操作").FontSize(fontCaption).TextColor(t.TextMuted).Width(56)
+		ui.Text(c, "快捷操作").FontSize(design.FontCaption).TextColor(t.TextMuted).Width(56)
 		for _, action := range openActions {
 			if a.iconButton(c, buttonSpec{
 				icon: openKindIcon(action.kind), text: action.label,
@@ -200,8 +201,8 @@ func (a *App) quickActions(c *ui.Context, p *store.Project) {
 // openIn 在外部程序中打开路径；失败时提示原因。
 // 链接类地址只放行 http/https：面板与账号地址可能来自导入或备份恢复的数据，
 // 不能让 file://、smb:// 之类的协议直接交给系统处理程序。
-func (a *App) openIn(kind core.OpenKind, path string) {
-	if kind == core.KindURL && !isWebURL(path) {
+func (a *App) openIn(kind platform.OpenKind, path string) {
+	if kind == platform.KindURL && !isWebURL(path) {
 		a.notifyError("只能打开 http/https 链接")
 		return
 	}
@@ -224,12 +225,12 @@ func isWebURL(url string) bool {
 //   - p：当前项目。
 //
 // 返回卡片容器，调用方负责它的宽度与高度分配。
-func (a *App) projectInfoCard(c *ui.Context, p *store.Project) *ui.Element {
+func (a *App) projectInfoCard(c *ui.Context, p *storage.Project) *ui.Element {
 	t := c.Theme()
-	return glassCard(ui.Column(c).Gap(spaceMD).Padding(spaceMD), t).Children(func() {
+	return glassCard(ui.Column(c).Gap(design.SpaceMD).Padding(design.SpaceMD), t).Children(func() {
 		editing := a.metaEditing == p.ID
 		ui.Row(c).AlignItems(ui.Center).Children(func() {
-			ui.Text(c, "项目信息").FontSize(fontBody).FontWeight(600).TextColor(t.Text)
+			ui.Text(c, "项目信息").FontSize(design.FontBody).FontWeight(600).TextColor(t.Text)
 			ui.Spacer(c)
 			if editing {
 				if a.iconButton(c, buttonSpec{
@@ -260,15 +261,15 @@ func (a *App) projectInfoCard(c *ui.Context, p *store.Project) *ui.Element {
 // 参数：
 //   - c：当前帧上下文；
 //   - p：当前项目。
-func (a *App) projectMetaReadOnly(c *ui.Context, p *store.Project) {
+func (a *App) projectMetaReadOnly(c *ui.Context, p *storage.Project) {
 	t := c.Theme()
 	value := func(label, text string, span int) gridField {
 		return gridField{Label: label, Span: span, Build: func() {
 			if trimmed := strings.TrimSpace(text); trimmed != "" {
-				ui.Text(c, trimmed).FontSize(fontSmall).Wrap()
+				ui.Text(c, trimmed).FontSize(design.FontSmall).Wrap()
 				return
 			}
-			ui.Text(c, "未填写").FontSize(fontSmall).TextColor(t.TextMuted)
+			ui.Text(c, "未填写").FontSize(design.FontSmall).TextColor(t.TextMuted)
 		}}
 	}
 	formGrid(c,
@@ -287,7 +288,7 @@ func (a *App) projectMetaReadOnly(c *ui.Context, p *store.Project) {
 // 参数：
 //   - c：当前帧上下文；
 //   - p：当前项目。
-func (a *App) projectMetaForm(c *ui.Context, p *store.Project) {
+func (a *App) projectMetaForm(c *ui.Context, p *storage.Project) {
 	formGrid(c,
 		gridField{Label: "名称", Span: 6, Build: func() {
 			if ui.TextInput(c, &p.Name).Placeholder("项目名称").Label("项目名称").Changed() {
@@ -300,7 +301,7 @@ func (a *App) projectMetaForm(c *ui.Context, p *store.Project) {
 				Label("项目所属").FillWidth()
 			if sel.Changed() {
 				if owner := ownerChoiceValue(choice); owner != p.Owner {
-					a.store.Update(p.ID, func(q *store.Project) { q.Owner = owner })
+					a.store.Update(p.ID, func(q *storage.Project) { q.Owner = owner })
 					a.persist()
 				}
 			}
@@ -323,7 +324,7 @@ func (a *App) projectMetaForm(c *ui.Context, p *store.Project) {
 
 // tagChips 构建标签列表，每枚标签右侧的 × 用于移除。
 // 移除统一在遍历结束后执行，避免遍历期间改动切片。
-func (a *App) tagChips(c *ui.Context, p *store.Project) {
+func (a *App) tagChips(c *ui.Context, p *storage.Project) {
 	t := c.Theme()
 	if len(p.Tags) == 0 {
 		ui.Text(c, "暂无标签").FontSize(12).TextColor(t.TextMuted)
@@ -337,8 +338,8 @@ func (a *App) tagChips(c *ui.Context, p *store.Project) {
 				// × 是自绘图标按钮：给一点内边距与圆角，焦点环才不是贴着字形的一圈细方框，
 				// 点击区域也从 12px 字形扩大到可用手指/触控板点中的尺寸。
 				if a.iconOnlyButton(c, closeIcon, "", "移除标签 "+tag, "移除标签 "+tag).
-					Padding(spaceXXS, spaceXS).MinWidth(18).MinHeight(18).
-					Radius(radiusSM).Clicked() {
+					Padding(design.SpaceXXS, design.SpaceXS).MinWidth(18).MinHeight(18).
+					Radius(design.RadiusSM).Clicked() {
 					remove = i
 				}
 			})
@@ -350,7 +351,7 @@ func (a *App) tagChips(c *ui.Context, p *store.Project) {
 }
 
 // addTag 添加标签：忽略空串与重复，成功后清空输入草稿并落盘。
-func (a *App) addTag(p *store.Project, tag string) {
+func (a *App) addTag(p *storage.Project, tag string) {
 	tag = strings.TrimSpace(tag)
 	if tag == "" {
 		return
@@ -360,13 +361,13 @@ func (a *App) addTag(p *store.Project, tag string) {
 		a.notifyError("标签已存在：" + tag)
 		return
 	}
-	a.store.Update(p.ID, func(q *store.Project) { q.Tags = append(q.Tags, tag) })
+	a.store.Update(p.ID, func(q *storage.Project) { q.Tags = append(q.Tags, tag) })
 	a.persist()
 }
 
 // removeTag 移除指定下标的标签并落盘。
-func (a *App) removeTag(p *store.Project, index int) {
-	a.store.Update(p.ID, func(q *store.Project) {
+func (a *App) removeTag(p *storage.Project, index int) {
+	a.store.Update(p.ID, func(q *storage.Project) {
 		if index >= 0 && index < len(q.Tags) {
 			q.Tags = slices.Delete(q.Tags, index, index+1)
 		}
@@ -403,14 +404,14 @@ func notesAreaHeight(text string) float32 {
 //   - p：当前项目。
 //
 // 返回卡片容器，调用方负责它的宽度与高度分配。
-func (a *App) notesCard(c *ui.Context, p *store.Project) *ui.Element {
+func (a *App) notesCard(c *ui.Context, p *storage.Project) *ui.Element {
 	t := c.Theme()
 	a.syncNotes(p)
-	return glassCard(ui.Column(c).Gap(spaceSM).Padding(spaceMD), t).Children(func() {
+	return glassCard(ui.Column(c).Gap(design.SpaceSM).Padding(design.SpaceMD), t).Children(func() {
 		ui.Row(c).AlignItems(ui.Center).Children(func() {
-			ui.Text(c, "备注").FontSize(fontBody).FontWeight(600).TextColor(t.Text)
+			ui.Text(c, "备注").FontSize(design.FontBody).FontWeight(600).TextColor(t.Text)
 			ui.Spacer(c)
-			ui.Text(c, "停止输入后自动保存").FontSize(fontCaption).TextColor(t.TextMuted)
+			ui.Text(c, "停止输入后自动保存").FontSize(design.FontCaption).TextColor(t.TextMuted)
 		})
 		area := ui.TextArea(c, &a.notes.text).
 			Placeholder("记录这个项目的维护要点、环境差异、待办（支持 Markdown）").
@@ -421,7 +422,7 @@ func (a *App) notesCard(c *ui.Context, p *store.Project) *ui.Element {
 }
 
 // syncNotes 在切换到另一个项目时落盘旧草稿并装载新项目的备注。
-func (a *App) syncNotes(p *store.Project) {
+func (a *App) syncNotes(p *storage.Project) {
 	if a.notes.id == p.ID {
 		return
 	}
@@ -430,7 +431,7 @@ func (a *App) syncNotes(p *store.Project) {
 }
 
 // trackNotes 维护备注草稿：记录输入停止时间，失焦或静置 notesDebounce 后落盘。
-func (a *App) trackNotes(c *ui.Context, p *store.Project, area *ui.Element) {
+func (a *App) trackNotes(c *ui.Context, p *storage.Project, area *ui.Element) {
 	if a.notes.text != a.notes.seen {
 		a.notes.seen = a.notes.text
 		a.notes.at = time.Now()
@@ -454,9 +455,9 @@ func (a *App) trackNotes(c *ui.Context, p *store.Project, area *ui.Element) {
 }
 
 // saveNotes 把备注草稿写回项目并落盘。
-func (a *App) saveNotes(p *store.Project) {
+func (a *App) saveNotes(p *storage.Project) {
 	text := a.notes.text
-	a.store.Update(p.ID, func(q *store.Project) { q.Notes = text })
+	a.store.Update(p.ID, func(q *storage.Project) { q.Notes = text })
 	a.notes.seen = text
 	a.persist()
 }

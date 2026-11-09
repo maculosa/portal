@@ -10,7 +10,7 @@ import (
 	"strings"
 	"time"
 
-	"portal/store"
+	"portal/internal/storage"
 )
 
 // scheduleCheckInterval 是定时任务的检查间隔：20 秒足够精确到分钟，开销可忽略。
@@ -104,9 +104,9 @@ func (a *App) runDueTasks(now time.Time) int {
 // 返回：
 //   - 第一个值：是否应该启动；
 //   - 第二个值：写回的新基准时间。
-func taskScheduleDue(task store.Task, last, now time.Time) (bool, time.Time) {
+func taskScheduleDue(task storage.Task, last, now time.Time) (bool, time.Time) {
 	switch task.ScheduleMode {
-	case store.ScheduleInterval:
+	case storage.ScheduleInterval:
 		if task.ScheduleEvery <= 0 {
 			return false, last
 		}
@@ -117,7 +117,7 @@ func taskScheduleDue(task store.Task, last, now time.Time) (bool, time.Time) {
 			return true, now
 		}
 		return false, last
-	case store.ScheduleDaily:
+	case storage.ScheduleDaily:
 		hour, minute, ok := parseDailyAt(task.ScheduleDailyAt)
 		if !ok {
 			return false, last
@@ -157,9 +157,9 @@ func parseDailyAt(at string) (hour, minute int, ok bool) {
 //   - task：任务定义。
 //
 // 返回：如「每 30 分钟」「每天 09:30」，不定时时为空串。
-func scheduleSummary(task store.Task) string {
+func scheduleSummary(task storage.Task) string {
 	switch task.ScheduleMode {
-	case store.ScheduleInterval:
+	case storage.ScheduleInterval:
 		if task.ScheduleEvery <= 0 {
 			return ""
 		}
@@ -167,7 +167,7 @@ func scheduleSummary(task store.Task) string {
 			return "每 " + strconv.Itoa(task.ScheduleEvery/60) + " 小时"
 		}
 		return "每 " + strconv.Itoa(task.ScheduleEvery) + " 分钟"
-	case store.ScheduleDaily:
+	case storage.ScheduleDaily:
 		if _, _, ok := parseDailyAt(task.ScheduleDailyAt); !ok {
 			return ""
 		}
@@ -188,9 +188,9 @@ var taskScheduleOptions = []string{"不定时", "每隔一段时间", "每天固
 // 返回：下拉显示文本；未知值按「不定时」处理。
 func scheduleModeLabel(mode string) string {
 	switch mode {
-	case store.ScheduleInterval:
+	case storage.ScheduleInterval:
 		return taskScheduleOptions[1]
-	case store.ScheduleDaily:
+	case storage.ScheduleDaily:
 		return taskScheduleOptions[2]
 	default:
 		return taskScheduleOptions[0]
@@ -202,13 +202,13 @@ func scheduleModeLabel(mode string) string {
 // 参数：
 //   - label：下拉显示文本。
 //
-// 返回：store.ScheduleInterval / store.ScheduleDaily，或空串表示不定时。
+// 返回：storage.ScheduleInterval / storage.ScheduleDaily，或空串表示不定时。
 func scheduleModeValue(label string) string {
 	switch label {
 	case taskScheduleOptions[1]:
-		return store.ScheduleInterval
+		return storage.ScheduleInterval
 	case taskScheduleOptions[2]:
-		return store.ScheduleDaily
+		return storage.ScheduleDaily
 	default:
 		return ""
 	}
@@ -222,10 +222,10 @@ func scheduleModeValue(label string) string {
 //   - everyDraft：间隔分钟输入框的原始文本。
 //
 // 返回：计划合法时返回 true。
-func (a *App) normalizeTaskSchedule(draft *store.Task, everyDraft string) bool {
+func (a *App) normalizeTaskSchedule(draft *storage.Task, everyDraft string) bool {
 	draft.ScheduleDailyAt = strings.TrimSpace(draft.ScheduleDailyAt)
 	switch draft.ScheduleMode {
-	case store.ScheduleInterval:
+	case storage.ScheduleInterval:
 		minutes, err := strconv.Atoi(strings.TrimSpace(everyDraft))
 		if err != nil || minutes < 1 || minutes > 7*24*60 {
 			a.notifyError("定时间隔需为 1–10080 分钟")
@@ -233,7 +233,7 @@ func (a *App) normalizeTaskSchedule(draft *store.Task, everyDraft string) bool {
 		}
 		draft.ScheduleEvery, draft.ScheduleDailyAt = minutes, ""
 		return true
-	case store.ScheduleDaily:
+	case storage.ScheduleDaily:
 		if _, _, ok := parseDailyAt(draft.ScheduleDailyAt); !ok {
 			a.notifyError("每天运行时间需为 HH:MM，例如 09:30")
 			return false

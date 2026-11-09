@@ -9,7 +9,7 @@ import (
 	"strings"
 	"testing"
 
-	"portal/store"
+	"portal/internal/storage"
 )
 
 // fakeNotify 记录发过的系统通知，供用例断言内容。
@@ -90,7 +90,7 @@ func TestTaskNotifyOffPersists(t *testing.T) {
 		t.Fatalf("关闭后不应通知，得到 %d 条", len(rec.titles))
 	}
 
-	reloaded, err := store.Load(dir)
+	reloaded, err := storage.Load(dir)
 	if err != nil {
 		t.Fatalf("重新加载：%v", err)
 	}

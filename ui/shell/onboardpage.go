@@ -1,10 +1,10 @@
 package shell
 
 import (
-	"embed"
-
 	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/ui"
+
+	"portal/assets"
 )
 
 // 引导窗口尺寸与步骤数。
@@ -17,11 +17,7 @@ const (
 	onboardRightW = 442 // 860 - 左栏 380 - 左右边距(14*2) - 栏间缝(10)
 )
 
-// 引导插图：embed 嵌入 PNG，init 时解码为 Bitmap 供 ui.Image 渲染。
-//
-//go:embed onboard_imgs/onboard_*.png
-var onboardImgFS embed.FS
-
+// 引导插图：assets 包在编译期嵌入 PNG，init 时解码为 Bitmap 供 ui.Image 渲染。
 var (
 	onboardWelcomeBmp  *ui.Bitmap
 	onboardProjectsBmp *ui.Bitmap
@@ -40,13 +36,13 @@ func init() {
 
 // decodeOnboardImg 按前缀匹配嵌入的 PNG 文件并解码为 Bitmap。
 func decodeOnboardImg(prefix string) *ui.Bitmap {
-	entries, err := onboardImgFS.ReadDir("onboard_imgs")
+	entries, err := assets.Onboard.ReadDir("onboard")
 	if err != nil {
 		panic("ui/shell: 读取引导插图目录失败：" + err.Error())
 	}
 	for _, e := range entries {
 		if len(e.Name()) > len(prefix) && e.Name()[:len(prefix)+1] == prefix+"_" {
-			data, err := onboardImgFS.ReadFile("onboard_imgs/" + e.Name())
+			data, err := assets.Onboard.ReadFile("onboard/" + e.Name())
 			if err != nil {
 				continue
 			}

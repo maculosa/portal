@@ -3,14 +3,15 @@ package shell
 import (
 	"github.com/egoist/mygo/plugins/glass"
 	"github.com/egoist/mygo/ui"
+	"portal/internal/ui/design"
 )
 
 // 玻璃外观的尺寸：只收敛圆角，不把整页做成大圆角气泡。
 // 结构面板（图标栏 / 侧栏）用 Regular 磨砂；内容区改用近实底，保证正文可读。
 // 数值来自 tokens.go，避免两处圆角各自漂移。
 const (
-	glassPaneRadius = radius2XL
-	glassCardRadius = radiusXL
+	glassPaneRadius = design.Radius2XL
+	glassCardRadius = design.RadiusXL
 )
 
 // glassBackdrop 构建窗口根背景：极光渐变 + 几团柔光。
@@ -73,7 +74,7 @@ func glassPane(e *ui.Element, radius float32) *ui.Element {
 
 // contentPane 把内容区做成近实底面板：保留一点点背景色相，但不让光斑穿过正文。
 func contentPane(e *ui.Element, t *ui.Theme) *ui.Element {
-	return e.Radius(glassPaneRadius).Clip().Background(contentSurface(t)).Border(1, t.Border)
+	return e.Radius(glassPaneRadius).Clip().Background(design.ContentSurface(t)).Border(1, t.Border)
 }
 
 // glassPaneTinted 是带一层透明色染的玻璃面板：用于需要强调的区块（如引导页插图区）。
@@ -84,7 +85,7 @@ func glassPaneTinted(e *ui.Element, radius float32, tint ui.Color) *ui.Element {
 // glassTile 是一块轻卡片底：叠在内容面板上时用中性面 + 描边分层，
 // 不再用第二层玻璃（玻璃叠玻璃会发灰、也看不清边界）。
 func glassTile(e *ui.Element, t *ui.Theme, radius float32) *ui.Element {
-	return e.Radius(radius).Background(cardSurface(t)).Border(1, t.Border)
+	return e.Radius(radius).Background(design.CardSurface(t)).Border(1, t.Border)
 }
 
 // glassCard 把元素变成内容区里的一张卡片，带一圈描边。

@@ -9,12 +9,12 @@ package shell
 import (
 	"testing"
 
-	"portal/store"
+	"portal/internal/storage"
 )
 
 // TestTaskGroupEntries 验证分组按名称排序、未分组置后、组内保持保存顺序与折叠。
 func TestTaskGroupEntries(t *testing.T) {
-	tasks := []store.Task{
+	tasks := []storage.Task{
 		{ID: "t1", Name: "构建", Group: "后端"},
 		{ID: "t2", Name: "部署", Group: " 前端 "},
 		{ID: "t3", Name: "杂项"},
@@ -44,7 +44,7 @@ func TestTaskGroupEntries(t *testing.T) {
 
 // TestMoveTaskInGroup 验证组内上移 / 下移跳过其他分组，并在组内首尾停住。
 func TestMoveTaskInGroup(t *testing.T) {
-	p := &store.Project{Tasks: []store.Task{
+	p := &storage.Project{Tasks: []storage.Task{
 		{ID: "a", Group: "g"},
 		{ID: "b", Group: "other"},
 		{ID: "c", Group: "g"},
@@ -110,12 +110,12 @@ func TestTaskGroupSaveAndPersist(t *testing.T) {
 	app.cancelTaskEdit(pid)
 
 	// 追加同组任务后上移，顺序应交换并落盘
-	second := store.Task{ID: store.NewID(), Name: "测试", Command: "make test", Group: "后端"}
-	app.store.Update(pid, func(p *store.Project) { p.Tasks = append(p.Tasks, second) })
+	second := storage.Task{ID: storage.NewID(), Name: "测试", Command: "make test", Group: "后端"}
+	app.store.Update(pid, func(p *storage.Project) { p.Tasks = append(p.Tasks, second) })
 	app.persist()
 	app.moveTask(pid, second.ID, -1)
 
-	reloaded, err := store.Load(dir)
+	reloaded, err := storage.Load(dir)
 	if err != nil {
 		t.Fatalf("重新加载：%v", err)
 	}
@@ -129,9 +129,9 @@ func TestTaskGroupSaveAndPersist(t *testing.T) {
 func TestBatchFollowsGroupOrder(t *testing.T) {
 	app, pid := tasksTestApp(t, &fakeRunner{hold: true})
 	// 保存顺序是「未分组 → b → a」，展示顺序应为 a、b、未分组
-	ungrouped := addGroupedTask(t, app, pid, store.Task{Name: "未分组", Command: "sleep 1"})
-	groupB := addGroupedTask(t, app, pid, store.Task{Name: "b 组", Command: "sleep 1", Group: "b"})
-	groupA := addGroupedTask(t, app, pid, store.Task{Name: "a 组", Command: "sleep 1", Group: "a"})
+	ungrouped := addGroupedTask(t, app, pid, storage.Task{Name: "未分组", Command: "sleep 1"})
+	groupB := addGroupedTask(t, app, pid, storage.Task{Name: "b 组", Command: "sleep 1", Group: "b"})
+	groupA := addGroupedTask(t, app, pid, storage.Task{Name: "a 组", Command: "sleep 1", Group: "a"})
 
 	s := app.taskStateOf(pid)
 	s.batchSel = map[string]bool{ungrouped: true, groupB: true, groupA: true}
@@ -147,10 +147,10 @@ func TestBatchFollowsGroupOrder(t *testing.T) {
 }
 
 // addGroupedTask 直接把带分组的任务追加到项目里并返回它的 ID。
-func addGroupedTask(t *testing.T, app *App, projectID string, task store.Task) string {
+func addGroupedTask(t *testing.T, app *App, projectID string, task storage.Task) string {
 	t.Helper()
-	task.ID = store.NewID()
-	if !app.store.Update(projectID, func(p *store.Project) { p.Tasks = append(p.Tasks, task) }) {
+	task.ID = storage.NewID()
+	if !app.store.Update(projectID, func(p *storage.Project) { p.Tasks = append(p.Tasks, task) }) {
 		t.Fatalf("项目 %s 不存在", projectID)
 	}
 	return task.ID
@@ -170,7 +170,7 @@ func entryKeys(entries []taskListEntry) []string {
 }
 
 // taskIDs 返回任务切片里的 ID 顺序。
-func taskIDs(tasks []store.Task) []string {
+func taskIDs(tasks []storage.Task) []string {
 	ids := make([]string, 0, len(tasks))
 	for _, task := range tasks {
 		ids = append(ids, task.ID)

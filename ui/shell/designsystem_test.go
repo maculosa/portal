@@ -10,7 +10,7 @@ import (
 
 	"github.com/egoist/mygo/ui"
 
-	"portal/store"
+	"portal/internal/storage"
 )
 
 // TestPlaceGridFields 验证 12 列栅格的排布：放不下换行、越界列数被收敛。
@@ -271,8 +271,8 @@ func TestNotesAreaHeight(t *testing.T) {
 // TestAccountDraftDirty 验证账号脏标记：干净的副本算干净，新建与各类改动算脏。
 func TestAccountDraftDirty(t *testing.T) {
 	app, s := testApp(t, config{})
-	cred := store.Credential{ID: "c1", Account: "admin", Notes: "仅后台使用"}
-	acc := s.AddAccount(store.Account{ID: "a1", Name: "前台", URL: "admin.example.com", Credentials: []store.Credential{cred}})
+	cred := storage.Credential{ID: "c1", Account: "admin", Notes: "仅后台使用"}
+	acc := s.AddAccount(storage.Account{ID: "a1", Name: "前台", URL: "admin.example.com", Credentials: []storage.Credential{cred}})
 
 	draft := app.draftOfAccount(*acc)
 	if app.accountDraftDirty(draft) {

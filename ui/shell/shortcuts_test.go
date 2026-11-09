@@ -6,7 +6,7 @@ import (
 
 	"github.com/egoist/mygo/ui"
 
-	"portal/core"
+	"portal/internal/platform"
 )
 
 // TestTabShortcuts 验证 ⌘1–⌘6 切换页签，当前页签再按为空操作。
@@ -89,7 +89,7 @@ func TestShortcutLabelsOnButtons(t *testing.T) {
 	// Git 页：刷新在工具栏，只有图标。
 	git := &fakeGit{
 		commits:  fakeCommits(1),
-		branches: []core.Branch{{Name: "main", Local: true, Current: true}},
+		branches: []platform.Branch{{Name: "main", Local: true, Current: true}},
 	}
 	app4, id4 := gitTestApp(t, git)
 	tt4 := gitView(t, app4, id4)
@@ -153,7 +153,7 @@ func TestTaskShortcuts(t *testing.T) {
 func TestGitShortcuts(t *testing.T) {
 	git := &fakeGit{
 		commits:  fakeCommits(1),
-		branches: []core.Branch{{Name: "main", Local: true, Current: true}},
+		branches: []platform.Branch{{Name: "main", Local: true, Current: true}},
 	}
 	app, id := gitTestApp(t, git)
 	tt := gitView(t, app, id)

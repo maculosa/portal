@@ -8,12 +8,12 @@ import (
 	"testing"
 	"time"
 
-	"portal/core"
-	"portal/store"
+	"portal/internal/platform"
+	"portal/internal/storage"
 )
 
 // shellVaultParams 是测试用的低成本 Argon2 参数（与 core 包测试一致）。
-var shellVaultParams = core.KDFParams{Time: 1, MemoryKiB: 8 * 1024, Threads: 1}
+var shellVaultParams = platform.KDFParams{Time: 1, MemoryKiB: 8 * 1024, Threads: 1}
 
 // shellVaultMaster 是测试密码库的主密码。
 const shellVaultMaster = "correct horse battery staple"
@@ -21,7 +21,7 @@ const shellVaultMaster = "correct horse battery staple"
 // createShellVault 在 dir 下创建密码库文件。
 func createShellVault(t *testing.T, dir, master string, entries map[string]string) {
 	t.Helper()
-	if _, err := core.CreateVault(filepath.Join(dir, vaultFileName), master, entries, shellVaultParams); err != nil {
+	if _, err := platform.CreateVault(filepath.Join(dir, vaultFileName), master, entries, shellVaultParams); err != nil {
 		t.Fatalf("CreateVault: %v", err)
 	}
 }
@@ -29,7 +29,7 @@ func createShellVault(t *testing.T, dir, master string, entries map[string]strin
 // setShellVaultCustody 把「主密码交给钥匙串保管」写进同一数据目录的设置。
 func setShellVaultCustody(t *testing.T, dir string, on bool) {
 	t.Helper()
-	s, err := store.Load(dir)
+	s, err := storage.Load(dir)
 	if err != nil {
 		t.Fatalf("Load: %v", err)
 	}
@@ -77,10 +77,10 @@ func TestVaultStartupOpensLocked(t *testing.T) {
 	if !app.secrets.Available() {
 		t.Error("锁定态的路由也应可用（由界面提示解锁）")
 	}
-	if _, err := app.secrets.Get("ref"); !errors.Is(err, core.ErrVaultLocked) {
+	if _, err := app.secrets.Get("ref"); !errors.Is(err, platform.ErrVaultLocked) {
 		t.Errorf("锁定时读取应返回 ErrVaultLocked，得到 %v", err)
 	}
-	if err := app.secrets.Set("ref", "next"); !errors.Is(err, core.ErrVaultLocked) {
+	if err := app.secrets.Set("ref", "next"); !errors.Is(err, platform.ErrVaultLocked) {
 		t.Errorf("锁定时写入应返回 ErrVaultLocked，得到 %v", err)
 	}
 }
@@ -98,16 +98,16 @@ func TestVaultStartupBrokenFile(t *testing.T) {
 	if app.vault != nil {
 		t.Fatal("损坏的文件不应得到密码库句柄")
 	}
-	if !errors.Is(app.vaultBroken, core.ErrVaultFormat) {
+	if !errors.Is(app.vaultBroken, platform.ErrVaultFormat) {
 		t.Fatalf("应记录格式错误，得到 %v", app.vaultBroken)
 	}
 	if app.secretRouter == nil {
 		t.Fatal("损坏时也应创建路由，避免回退钥匙串")
 	}
-	if _, err := app.secrets.Get("ref"); !errors.Is(err, core.ErrVaultFormat) {
+	if _, err := app.secrets.Get("ref"); !errors.Is(err, platform.ErrVaultFormat) {
 		t.Errorf("损坏时读取应返回 ErrVaultFormat，得到 %v", err)
 	}
-	if err := app.secrets.Set("ref", "pw"); !errors.Is(err, core.ErrVaultFormat) {
+	if err := app.secrets.Set("ref", "pw"); !errors.Is(err, platform.ErrVaultFormat) {
 		t.Errorf("损坏时写入应返回 ErrVaultFormat，得到 %v", err)
 	}
 	if app.secrets.Has("ref") {
@@ -121,7 +121,7 @@ func TestVaultStartupCustodyUnlock(t *testing.T) {
 	createShellVault(t, dir, shellVaultMaster, map[string]string{"ref": "pw"})
 	setShellVaultCustody(t, dir, true)
 	keychain := &fakeSecrets{}
-	keychain.seed(core.VaultMasterRef, shellVaultMaster)
+	keychain.seed(platform.VaultMasterRef, shellVaultMaster)
 
 	app, _ := testAppDir(t, dir, config{secrets: keychain})
 	if app.vault == nil {
@@ -141,7 +141,7 @@ func TestVaultStartupCustodyWrongMaster(t *testing.T) {
 	createShellVault(t, dir, shellVaultMaster, nil)
 	setShellVaultCustody(t, dir, true)
 	keychain := &fakeSecrets{}
-	keychain.seed(core.VaultMasterRef, "wrong master")
+	keychain.seed(platform.VaultMasterRef, "wrong master")
 
 	app, _ := testAppDir(t, dir, config{secrets: keychain})
 	if app.vault == nil || !app.vault.Locked() {
@@ -157,7 +157,7 @@ func TestVaultStartupCustodyDisabled(t *testing.T) {
 	dir := t.TempDir()
 	createShellVault(t, dir, shellVaultMaster, nil)
 	keychain := &fakeSecrets{}
-	keychain.seed(core.VaultMasterRef, shellVaultMaster)
+	keychain.seed(platform.VaultMasterRef, shellVaultMaster)
 
 	app, _ := testAppDir(t, dir, config{secrets: keychain})
 	if app.vault == nil || !app.vault.Locked() {

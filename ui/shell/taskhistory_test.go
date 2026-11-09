@@ -10,7 +10,7 @@ import (
 	"testing"
 	"time"
 
-	"portal/store"
+	"portal/internal/storage"
 )
 
 // TestTaskHistoryRecordedAndViewed 验证任务结束后写入历史，并能在历史面板查看与复制。
@@ -28,7 +28,7 @@ func TestTaskHistoryRecordedAndViewed(t *testing.T) {
 		t.Fatalf("运行结束应写入 1 条历史，得到 %d", len(runs))
 	}
 	rec := runs[0]
-	if rec.TaskName != "构建" || rec.Command != "make build" || rec.Status != store.RunStatusExited || rec.Code != 0 {
+	if rec.TaskName != "构建" || rec.Command != "make build" || rec.Status != storage.RunStatusExited || rec.Code != 0 {
 		t.Errorf("历史记录字段异常：%+v", rec)
 	}
 	if got := strings.Join(rec.Lines, ","); got != "building…,done" {
@@ -105,14 +105,14 @@ func TestTaskHistoryShowsTruncationHint(t *testing.T) {
 	app, pid := tasksTestApp(t, &fakeRunner{})
 	taskID := addTask(t, app, pid, "构建", "make build")
 	now := time.Now()
-	app.store.AppendRun(store.RunRecord{
+	app.store.AppendRun(storage.RunRecord{
 		ProjectID: pid,
 		TaskID:    taskID,
 		TaskName:  "构建",
 		Command:   "make build",
 		StartedAt: now,
 		EndedAt:   now.Add(2 * time.Second),
-		Status:    store.RunStatusExited,
+		Status:    storage.RunStatusExited,
 		Lines:     []string{"tail line"},
 		Dropped:   12,
 	})
@@ -179,13 +179,13 @@ func TestTaskHistoryFilter(t *testing.T) {
 	app, pid := tasksTestApp(t, &fakeRunner{})
 	taskID := addTask(t, app, pid, "构建", "make a")
 	now := time.Now()
-	app.store.AppendRun(store.RunRecord{
+	app.store.AppendRun(storage.RunRecord{
 		ProjectID: pid, TaskID: taskID, TaskName: "构建", Command: "make a",
-		StartedAt: now, EndedAt: now, Status: store.RunStatusExited, Lines: []string{"all good"},
+		StartedAt: now, EndedAt: now, Status: storage.RunStatusExited, Lines: []string{"all good"},
 	})
-	app.store.AppendRun(store.RunRecord{
+	app.store.AppendRun(storage.RunRecord{
 		ProjectID: pid, TaskID: taskID, TaskName: "构建", Command: "make b",
-		StartedAt: now.Add(time.Second), EndedAt: now.Add(time.Second), Status: store.RunStatusExited,
+		StartedAt: now.Add(time.Second), EndedAt: now.Add(time.Second), Status: storage.RunStatusExited,
 		Lines: []string{"compile failed"},
 	})
 	tt := taskView(t, app, pid)
@@ -252,7 +252,7 @@ func TestTaskHistoryDeleteRun(t *testing.T) {
 		t.Errorf("应回到历史空态：%q", tt.Texts())
 	}
 
-	reloaded, err := store.Load(dir)
+	reloaded, err := storage.Load(dir)
 	if err != nil {
 		t.Fatalf("重新加载：%v", err)
 	}
@@ -297,7 +297,7 @@ func TestTaskHistoryClearAll(t *testing.T) {
 		t.Errorf("清空后应有提示：%q", tt.Texts())
 	}
 
-	reloaded, err := store.Load(dir)
+	reloaded, err := storage.Load(dir)
 	if err != nil {
 		t.Fatalf("重新加载：%v", err)
 	}

@@ -9,7 +9,7 @@ package shell
 import (
 	"testing"
 
-	"portal/store"
+	"portal/internal/storage"
 )
 
 // addBatchTask 给项目追加一个任务并返回任务 ID。
@@ -23,8 +23,8 @@ import (
 // 返回：新任务 ID；项目不存在时直接失败。
 func addBatchTask(t *testing.T, app *App, projectID, name, command string, retries int) string {
 	t.Helper()
-	task := store.Task{ID: store.NewID(), Name: name, Command: command, RetryCount: retries}
-	if !app.store.Update(projectID, func(p *store.Project) { p.Tasks = append(p.Tasks, task) }) {
+	task := storage.Task{ID: storage.NewID(), Name: name, Command: command, RetryCount: retries}
+	if !app.store.Update(projectID, func(p *storage.Project) { p.Tasks = append(p.Tasks, task) }) {
 		t.Fatalf("项目 %s 不存在", projectID)
 	}
 	return task.ID

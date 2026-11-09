@@ -10,7 +10,7 @@ import (
 
 	"github.com/egoist/mygo/ui"
 
-	"portal/store"
+	"portal/internal/storage"
 )
 
 // taskView 打开项目的任务页并返回无窗口测试器。
@@ -443,7 +443,7 @@ func TestTasksSurviveRestart(t *testing.T) {
 // startApp 用指定数据目录启动一次应用，模拟一次冷启动。
 func startApp(t *testing.T, dataDir string, runner *fakeRunner) *App {
 	t.Helper()
-	s, err := store.Load(dataDir)
+	s, err := storage.Load(dataDir)
 	if err != nil {
 		t.Fatalf("加载数据目录：%v", err)
 	}

@@ -6,7 +6,11 @@
 
 package shell
 
-import "github.com/egoist/mygo/ui"
+import (
+	"github.com/egoist/mygo/ui"
+
+	"portal/internal/ui/design"
+)
 
 // formGridColumns 是表单栅格的列数。
 const formGridColumns = 12
@@ -108,7 +112,7 @@ func formGrid(c *ui.Context, fields ...gridField) *ui.Element {
 	width, _ := c.Size()
 	placed := placeGridFields(effectiveSpans(fields, float32(width) < formGridNarrowWidth))
 
-	grid := ui.Grid(c).FillWidth().ColumnTracks(tracks...).GapX(spaceLG).GapY(spaceXL)
+	grid := ui.Grid(c).FillWidth().ColumnTracks(tracks...).GapX(design.SpaceLG).GapY(design.SpaceXL)
 	grid.Children(func() {
 		for i, f := range fields {
 			p := placed[i]
@@ -133,9 +137,9 @@ func labeledField(c *ui.Context, f gridField) *ui.Element {
 		return ui.Field(c, f.Label, f.Build)
 	}
 	t := c.Theme()
-	return ui.Column(c).Gap(spaceXS).Children(func() {
+	return ui.Column(c).Gap(design.SpaceXS).Children(func() {
 		if f.Label != "" {
-			ui.Text(c, f.Label).FontSize(fontSmall).TextColor(t.TextMuted)
+			ui.Text(c, f.Label).FontSize(design.FontSmall).TextColor(t.TextMuted)
 		}
 		if f.Build != nil {
 			f.Build()

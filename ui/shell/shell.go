@@ -12,8 +12,8 @@ import (
 	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/ui"
 
-	"portal/core"
-	"portal/store"
+	"portal/internal/platform"
+	"portal/internal/storage"
 )
 
 // defaultSidebarWidth 是模块侧栏的默认宽度（DIP）。侧栏与内容区同处一张卡片，
@@ -48,32 +48,32 @@ const accountTabIndex = 5
 
 // App 是应用的全部状态与外部依赖。
 type App struct {
-	store  *store.Store // 数据与持久化
-	router *ui.Router   // 导航：路由路径即状态
+	store  *storage.Store // 数据与持久化
+	router *ui.Router     // 导航：路由路径即状态
 
-	picker      core.Picker          // 选择本地文件夹
-	opener      core.Opener          // 在外部程序中打开
-	prober      core.Prober          // 项目探测
-	git         core.GitReader       // 只读 git 查询
-	runner      core.Runner          // 任务进程启停
-	docs        core.DocReader       // 项目文档扫描与读写
-	remote      core.RemoteRunner    // 远端命令执行（经系统 ssh）
-	sshTerminal core.SSHTerminal     // 在终端中打开 ssh 会话
-	secrets     core.SecretStore     // 生效的密码存储：未创建密码库时即系统钥匙串
-	sync        core.SyncEngine      // 部署上传（rsync）
-	nutstore    core.NutstoreBackend // 坚果云备份（WebDAV）
+	picker      platform.Picker          // 选择本地文件夹
+	opener      platform.Opener          // 在外部程序中打开
+	prober      platform.Prober          // 项目探测
+	git         platform.GitReader       // 只读 git 查询
+	runner      platform.Runner          // 任务进程启停
+	docs        platform.DocReader       // 项目文档扫描与读写
+	remote      platform.RemoteRunner    // 远端命令执行（经系统 ssh）
+	sshTerminal platform.SSHTerminal     // 在终端中打开 ssh 会话
+	secrets     platform.SecretStore     // 生效的密码存储：未创建密码库时即系统钥匙串
+	sync        platform.SyncEngine      // 部署上传（rsync）
+	nutstore    platform.NutstoreBackend // 坚果云备份（WebDAV）
 
-	keychain     core.SecretStore   // 系统钥匙串：密码库未创建时的存储，也是托管主密码的来源
-	secretRouter *core.SecretRouter // 钥匙串 / 密码库路由；未创建密码库时为 nil
-	vault        *core.Vault        // 本地加密密码库；nil 表示未创建
-	vaultBroken  error              // 启动时读取密码库失败的原因（损坏 / 不可读）
-	clipboard    clipboardAPI       // 系统剪贴板；测试注入内存实现
-	clip         *clipboardGuard    // 复制密码后的 30 秒清除守卫
-	vaultUI      vaultUIState       // 解锁弹层与解锁后的待执行动作
-	vaultStop    chan struct{}      // 闲置检查循环的停止信号；nil 表示未启动
-	vaultParams  core.KDFParams     // 创建密码库使用的 Argon2id 参数
-	vaultMaster  []byte             // 解锁期间记住的主密码（托管 / 轮换用），锁定时清零
-	vaultForm    vaultFormState     // 设置页「密码库」分类的表单与会话状态
+	keychain     platform.SecretStore   // 系统钥匙串：密码库未创建时的存储，也是托管主密码的来源
+	secretRouter *platform.SecretRouter // 钥匙串 / 密码库路由；未创建密码库时为 nil
+	vault        *platform.Vault        // 本地加密密码库；nil 表示未创建
+	vaultBroken  error                  // 启动时读取密码库失败的原因（损坏 / 不可读）
+	clipboard    clipboardAPI           // 系统剪贴板；测试注入内存实现
+	clip         *clipboardGuard        // 复制密码后的 30 秒清除守卫
+	vaultUI      vaultUIState           // 解锁弹层与解锁后的待执行动作
+	vaultStop    chan struct{}          // 闲置检查循环的停止信号；nil 表示未启动
+	vaultParams  platform.KDFParams     // 创建密码库使用的 Argon2id 参数
+	vaultMaster  []byte                 // 解锁期间记住的主密码（托管 / 轮换用），锁定时清零
+	vaultForm    vaultFormState         // 设置页「密码库」分类的表单与会话状态
 
 	win         *mygo.Window // 主窗口引用，创建后由 SetWindow 回填
 	settingsWin *mygo.Window // 设置窗口引用；nil 表示未打开（关闭后清空）
@@ -103,7 +103,7 @@ type App struct {
 	remotePaneW     float32                  // 服务器页引用列表宽度（可拖拽，退出时写回设置）
 	accountPaneW    float32                  // 账号页列表宽度（可拖拽，退出时写回设置）
 	sidebarW        float32                  // 模块侧栏宽度（分栏线可拖拽，退出时写回设置）
-	probes          map[string]core.Info     // 项目 ID → 最近一次探测结果
+	probes          map[string]platform.Info // 项目 ID → 最近一次探测结果
 	probing         map[string]bool          // 项目 ID → 探测进行中
 	probeSeq        map[string]int           // 项目 ID → 探测代号，用于丢弃过期结果
 	gitStates       map[string]*gitState     // 项目 ID → Git 页状态
@@ -113,8 +113,8 @@ type App struct {
 	docSearch       docSearchState           // 文档正文搜索索引（进程内缓存）
 	remoteStates    map[string]*remoteState  // 项目 ID → 服务器页状态
 	accountStates   map[string]*accountState // 项目 ID → 账号页状态
-	termApps        []core.AppChoice         // 探测到的终端候选（设置页与默认解析共用）
-	editorApps      []core.AppChoice         // 探测到的编辑器候选
+	termApps        []platform.AppChoice     // 探测到的终端候选（设置页与默认解析共用）
+	editorApps      []platform.AppChoice     // 探测到的编辑器候选
 	remoteTests     map[string]*remoteTest   // 服务器 ID → 最近一次连接测试（只在内存里）
 	pending         string                   // 待显示的一次性提示，下一帧作为 toast 显示
 	pendingKind     toastKind                // 提示的类型：决定色标与停留时长
@@ -161,31 +161,31 @@ type windowOpener func()
 
 // config 组装 App 时可替换的依赖；零值表示使用系统实现。
 type config struct {
-	picker      core.Picker
-	opener      core.Opener
-	prober      core.Prober
-	gitReader   core.GitReader
-	runner      core.Runner
-	docs        core.DocReader
-	remote      core.RemoteRunner
-	sshTerminal core.SSHTerminal
-	secrets     core.SecretStore
-	sync        core.SyncEngine
+	picker      platform.Picker
+	opener      platform.Opener
+	prober      platform.Prober
+	gitReader   platform.GitReader
+	runner      platform.Runner
+	docs        platform.DocReader
+	remote      platform.RemoteRunner
+	sshTerminal platform.SSHTerminal
+	secrets     platform.SecretStore
+	sync        platform.SyncEngine
 	confirm     confirmFunc
 	fileSaver   fileSaver
-	nutstore    core.NutstoreBackend // 坚果云备份（WebDAV）；缺省用真实实现
-	settingsWin windowOpener         // 打开设置窗口；缺省用真实实现
-	terms       []core.AppChoice     // 终端候选；测试注入固定列表，缺省时真实探测
-	editors     []core.AppChoice     // 编辑器候选；同上
-	clipboard   clipboardAPI         // 剪贴板；缺省用系统实现，测试注入内存实现
-	notify      notifyFunc           // 系统通知；缺省用 osascript，测试注入记录器
-	vaultParams core.KDFParams       // 创建密码库的 Argon2id 参数；零值用生产默认
+	nutstore    platform.NutstoreBackend // 坚果云备份（WebDAV）；缺省用真实实现
+	settingsWin windowOpener             // 打开设置窗口；缺省用真实实现
+	terms       []platform.AppChoice     // 终端候选；测试注入固定列表，缺省时真实探测
+	editors     []platform.AppChoice     // 编辑器候选；同上
+	clipboard   clipboardAPI             // 剪贴板；缺省用系统实现，测试注入内存实现
+	notify      notifyFunc               // 系统通知；缺省用 osascript，测试注入记录器
+	vaultParams platform.KDFParams       // 创建密码库的 Argon2id 参数；零值用生产默认
 }
 
 // New 加载 dir 下的数据并组装应用（生产入口）。
 // dir 不存在或不可读时返回错误；数据文件损坏会被降级处理并通过首帧 toast 提示。
 func New(dir string) (*App, error) {
-	s, err := store.Load(dir)
+	s, err := storage.Load(dir)
 	if err != nil {
 		return nil, err
 	}
@@ -193,7 +193,7 @@ func New(dir string) (*App, error) {
 }
 
 // newApp 用已加载的数据与依赖组装应用，并恢复上次打开的项目。
-func newApp(s *store.Store, cfg config) *App {
+func newApp(s *storage.Store, cfg config) *App {
 	if cfg.picker == nil {
 		cfg.picker = &dialogPicker{}
 	}
@@ -202,7 +202,7 @@ func newApp(s *store.Store, cfg config) *App {
 	}
 	// 应用候选：缺省时真实探测一次（供默认选择与界面选择器共用）。
 	if cfg.terms == nil || cfg.editors == nil {
-		terms, editors := core.DetectApps()
+		terms, editors := platform.DetectApps()
 		if cfg.terms == nil {
 			cfg.terms = terms
 		}
@@ -213,34 +213,34 @@ func newApp(s *store.Store, cfg config) *App {
 	// 选择解析：每次打开时读最新设置并解析，切换应用后立即生效。
 	chooser := appChooser{settings: s.Settings, terms: cfg.terms, editors: cfg.editors}
 	if cfg.opener == nil {
-		cfg.opener = core.NewOpener(chooser)
+		cfg.opener = platform.NewOpener(chooser)
 	}
 	if cfg.prober == nil {
-		cfg.prober = core.NewProber()
+		cfg.prober = platform.NewProber()
 	}
 	if cfg.gitReader == nil {
-		cfg.gitReader = core.NewGit()
+		cfg.gitReader = platform.NewGit()
 	}
 	if cfg.runner == nil {
-		cfg.runner = core.NewRunner()
+		cfg.runner = platform.NewRunner()
 	}
 	if cfg.docs == nil {
-		cfg.docs = core.NewDocs()
+		cfg.docs = platform.NewDocs()
 	}
 	if cfg.remote == nil {
-		cfg.remote = core.NewRemote()
+		cfg.remote = platform.NewRemote()
 	}
 	if cfg.sshTerminal == nil {
-		cfg.sshTerminal = core.NewSSHTerminal(chooser)
+		cfg.sshTerminal = platform.NewSSHTerminal(chooser)
 	}
 	if cfg.secrets == nil {
-		cfg.secrets = core.NewSecrets()
+		cfg.secrets = platform.NewSecrets()
 	}
 	if cfg.sync == nil {
-		cfg.sync = core.NewSync()
+		cfg.sync = platform.NewSync()
 	}
 	if cfg.nutstore == nil {
-		cfg.nutstore = core.NewNutstore()
+		cfg.nutstore = platform.NewNutstore()
 	}
 	a := &App{
 		store:           s,
@@ -269,7 +269,7 @@ func newApp(s *store.Store, cfg config) *App {
 		sidebarW:        sidebarPaneWidth(s),
 		modulePaths:     map[string]string{},
 		collapsedGroups: map[string]bool{},
-		probes:          map[string]core.Info{},
+		probes:          map[string]platform.Info{},
 		probing:         map[string]bool{},
 		probeSeq:        map[string]int{},
 		gitStates:       map[string]*gitState{},
@@ -297,8 +297,8 @@ func newApp(s *store.Store, cfg config) *App {
 	}
 	a.notifySystem = cfg.notify
 	a.vaultParams = cfg.vaultParams
-	if a.vaultParams == (core.KDFParams{}) {
-		a.vaultParams = core.DefaultKDFParams // 生产参数：64 MiB / 3 次 / 4 线程
+	if a.vaultParams == (platform.KDFParams{}) {
+		a.vaultParams = platform.DefaultKDFParams // 生产参数：64 MiB / 3 次 / 4 线程
 	}
 	a.openVaultAtStartup() // 有密码库时改用密码库路由（锁定态启动）
 	return a
@@ -378,16 +378,16 @@ func (a *App) resetSession() {
 	a.docStates = map[string]*docsState{}
 	a.remoteStates = map[string]*remoteState{}
 	a.accountStates = map[string]*accountState{}
-	a.probes = map[string]core.Info{}
+	a.probes = map[string]platform.Info{}
 	a.probing = map[string]bool{}
 	a.probeSeq = map[string]int{}
 	a.remoteTests = map[string]*remoteTest{}
 }
 
 // startPath 返回启动时的路由：有项目时进入最近打开的一个，否则显示欢迎页。
-func startPath(s *store.Store) string {
+func startPath(s *storage.Store) string {
 	projects := s.Projects()
-	var best *store.Project
+	var best *storage.Project
 	for i := range projects {
 		if best == nil || projects[i].LastOpenedAt.After(best.LastOpenedAt) {
 			best = &projects[i]

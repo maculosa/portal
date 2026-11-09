@@ -6,15 +6,15 @@ import (
 
 	"github.com/egoist/mygo/ui"
 
-	"portal/store"
+	"portal/internal/storage"
 )
 
 // serverStatusNames 与 serverStatusCodes 一一对应：状态下拉的显示名与存储代码。
 var (
 	serverStatusNames = []string{"运行中", "维护中", "已停止", "已下线"}
 	serverStatusCodes = []string{
-		store.ServerStatusRunning, store.ServerStatusMaintenance,
-		store.ServerStatusStopped, store.ServerStatusRetired,
+		storage.ServerStatusRunning, storage.ServerStatusMaintenance,
+		storage.ServerStatusStopped, storage.ServerStatusRetired,
 	}
 )
 
@@ -31,7 +31,7 @@ func serverStatusCode(name string) string {
 	if i := slices.Index(serverStatusNames, name); i >= 0 {
 		return serverStatusCodes[i]
 	}
-	return store.ServerStatusRunning
+	return storage.ServerStatusRunning
 }
 
 // normalizeServerStatus 把已存的任意状态值规范成已知代码（空与未知回落「运行中」）。
@@ -39,17 +39,17 @@ func normalizeServerStatus(code string) string {
 	if slices.Contains(serverStatusCodes, code) {
 		return code
 	}
-	return store.ServerStatusRunning
+	return storage.ServerStatusRunning
 }
 
 // serverStatusColor 返回状态显示名对应的语义色（列表卡片与表单共用）。
 func serverStatusColor(t *ui.Theme, name string) ui.Color {
 	switch serverStatusCode(name) {
-	case store.ServerStatusMaintenance:
+	case storage.ServerStatusMaintenance:
 		return t.Warning
-	case store.ServerStatusStopped:
+	case storage.ServerStatusStopped:
 		return t.TextMuted
-	case store.ServerStatusRetired:
+	case storage.ServerStatusRetired:
 		return t.Danger
 	default:
 		return t.Success
@@ -109,7 +109,7 @@ func normalizeServerTags(tags []string) []string {
 }
 
 // normalizeServerSpec 整理配置规格：逐项去空白。
-func normalizeServerSpec(spec store.ServerSpec) store.ServerSpec {
+func normalizeServerSpec(spec storage.ServerSpec) storage.ServerSpec {
 	spec.CPU = strings.TrimSpace(spec.CPU)
 	spec.Memory = strings.TrimSpace(spec.Memory)
 	spec.Disk = strings.TrimSpace(spec.Disk)

@@ -10,8 +10,8 @@ import (
 	"testing"
 	"time"
 
-	"portal/core"
-	"portal/store"
+	"portal/internal/platform"
+	"portal/internal/storage"
 )
 
 // 本文件是部署流水线的真实进程集成测试：不用假件，跑真实的 shell / ssh / rsync。
@@ -49,10 +49,10 @@ func realDeployApp(t *testing.T, host, build string) (*App, string, string) {
 	projDir := mkProject(t, "real-deploy")
 	app.AddProject(projDir)
 	pid := app.store.Projects()[0].ID
-	srv := app.store.AddServer(store.Server{Name: "验证机", Host: host, Dir: "/tmp/portal-verify"})
+	srv := app.store.AddServer(storage.Server{Name: "验证机", Host: host, Dir: "/tmp/portal-verify"})
 	sid := srv.ID
-	app.store.Update(pid, func(p *store.Project) {
-		p.Servers = []store.ProjectServer{{
+	app.store.Update(pid, func(p *storage.Project) {
+		p.Servers = []storage.ProjectServer{{
 			ServerID: sid, Dir: "/tmp/portal-verify",
 			Build: build, Source: "dist", Post: "true",
 		}}
@@ -131,9 +131,9 @@ func TestDeployRealSyncArgv(t *testing.T) {
 	}
 	var lines []string
 	done := make(chan int, 1)
-	_, err := core.NewSync().Start(
-		core.RemoteTarget{Host: "nope.invalid", Dir: "/tmp/portal-verify"},
-		src, core.SyncOptions{Excludes: []string{"node_modules"}},
+	_, err := platform.NewSync().Start(
+		platform.RemoteTarget{Host: "nope.invalid", Dir: "/tmp/portal-verify"},
+		src, platform.SyncOptions{Excludes: []string{"node_modules"}},
 		func(line string) { lines = append(lines, line) },
 		func(code int, stopped bool) { done <- code })
 	if err != nil {

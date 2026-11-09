@@ -9,8 +9,8 @@ import (
 	"strings"
 	"testing"
 
-	"portal/core"
-	"portal/store"
+	"portal/internal/platform"
+	"portal/internal/storage"
 )
 
 // deployTestApp 构造带假本地/远端/上传执行器的应用、一个项目与一台已引用的服务器，
@@ -23,10 +23,10 @@ func deployTestApp(t *testing.T, runner *fakeRunner, remote *fakeRemote, sync *f
 	app, s := testApp(t, cfg)
 	app.AddProject(mkProject(t, "deploy-proj"))
 	pid := s.Projects()[0].ID
-	srv := s.AddServer(store.Server{Name: "生产 web 1", Host: "dev-box"})
+	srv := s.AddServer(storage.Server{Name: "生产 web 1", Host: "dev-box"})
 	sid := srv.ID
-	app.store.Update(pid, func(p *store.Project) {
-		p.Servers = []store.ProjectServer{{
+	app.store.Update(pid, func(p *storage.Project) {
+		p.Servers = []storage.ProjectServer{{
 			ServerID: sid, Dir: "/srv/app",
 			Build: "npm run build", Source: "dist", Post: "systemctl --user restart portal",
 		}}
@@ -119,7 +119,7 @@ func TestDeploySkipsEmptySteps(t *testing.T) {
 	remote := &fakeRemote{}
 	sync := &fakeSync{}
 	app, pid, sid := deployTestApp(t, runner, remote, sync, config{})
-	app.store.Update(pid, func(p *store.Project) { p.Servers[0].Build, p.Servers[0].Post = "", "" })
+	app.store.Update(pid, func(p *storage.Project) { p.Servers[0].Build, p.Servers[0].Post = "", "" })
 
 	app.startDeploy(pid, sid)
 
@@ -194,7 +194,7 @@ func TestDeployStop(t *testing.T) {
 	remote := &fakeRemote{}
 	sync := &fakeSync{hold: true}
 	app, pid, sid := deployTestApp(t, runner, remote, sync, config{})
-	app.store.Update(pid, func(p *store.Project) { p.Servers[0].Build, p.Servers[0].Post = "", "" })
+	app.store.Update(pid, func(p *storage.Project) { p.Servers[0].Build, p.Servers[0].Post = "", "" })
 
 	app.startDeploy(pid, sid)
 	run := deployRunOf(app, pid, sid)
@@ -223,7 +223,7 @@ func TestDeployStop(t *testing.T) {
 func TestDeployRejectsNoRemoteDir(t *testing.T) {
 	runner, remote, sync := &fakeRunner{}, &fakeRemote{}, &fakeSync{}
 	app, pid, sid := deployTestApp(t, runner, remote, sync, config{})
-	app.store.Update(pid, func(p *store.Project) { p.Servers[0].Dir = "" }) // 服务器默认目录也为空
+	app.store.Update(pid, func(p *storage.Project) { p.Servers[0].Dir = "" }) // 服务器默认目录也为空
 
 	app.startDeploy(pid, sid)
 
@@ -243,7 +243,7 @@ func TestDeployRejectsNoRemoteDir(t *testing.T) {
 func TestDeployMissingSourceFailsBeforeSync(t *testing.T) {
 	runner, remote, sync := &fakeRunner{}, &fakeRemote{}, &fakeSync{}
 	app, pid, sid := deployTestApp(t, runner, remote, sync, config{})
-	app.store.Update(pid, func(p *store.Project) { p.Servers[0].Source = "nope" })
+	app.store.Update(pid, func(p *storage.Project) { p.Servers[0].Source = "nope" })
 
 	app.startDeploy(pid, sid)
 
@@ -267,7 +267,7 @@ func TestDeployPrepareFailureStops(t *testing.T) {
 	runner, sync := &fakeRunner{}, &fakeSync{}
 	remote := &fakeRemote{code: 1}
 	app, pid, sid := deployTestApp(t, runner, remote, sync, config{})
-	app.store.Update(pid, func(p *store.Project) { p.Servers[0].Build, p.Servers[0].Post = "", "" })
+	app.store.Update(pid, func(p *storage.Project) { p.Servers[0].Build, p.Servers[0].Post = "", "" })
 
 	app.startDeploy(pid, sid)
 
@@ -288,7 +288,7 @@ func TestDeployPostFailure(t *testing.T) {
 	runner, sync := &fakeRunner{}, &fakeSync{}
 	remote := &fakeRemote{codes: []int{0, 0, 1}} // 建目录、切版本成功，发布失败
 	app, pid, sid := deployTestApp(t, runner, remote, sync, config{})
-	app.store.Update(pid, func(p *store.Project) { p.Servers[0].Build = "" })
+	app.store.Update(pid, func(p *storage.Project) { p.Servers[0].Build = "" })
 
 	app.startDeploy(pid, sid)
 
@@ -312,7 +312,7 @@ func TestDeployDeleteConfirmation(t *testing.T) {
 		messages = append(messages, title+"|"+message)
 		return false // 取消
 	}})
-	app.store.Update(pid, func(p *store.Project) { p.Servers[0].DeleteExtraneous = true })
+	app.store.Update(pid, func(p *storage.Project) { p.Servers[0].DeleteExtraneous = true })
 
 	app.startDeploy(pid, sid)
 	if sync.started != 0 || runner.started != 0 || remote.started != 0 {
@@ -326,7 +326,7 @@ func TestDeployDeleteConfirmation(t *testing.T) {
 	// 确认后执行，且上传带 --delete
 	app2, pid2, sid2 := deployTestApp(t, &fakeRunner{}, &fakeRemote{}, sync,
 		config{confirm: func(string, string) bool { return true }})
-	app2.store.Update(pid2, func(p *store.Project) { p.Servers[0].DeleteExtraneous = true })
+	app2.store.Update(pid2, func(p *storage.Project) { p.Servers[0].DeleteExtraneous = true })
 	app2.startDeploy(pid2, sid2)
 	if len(sync.opts) != 1 || !sync.opts[0].DeleteExtraneous {
 		t.Errorf("确认后上传应带 --delete：%+v", sync.opts)
@@ -338,7 +338,7 @@ func TestDeployIgnoresRepeat(t *testing.T) {
 	runner, remote := &fakeRunner{}, &fakeRemote{}
 	sync := &fakeSync{hold: true}
 	app, pid, sid := deployTestApp(t, runner, remote, sync, config{})
-	app.store.Update(pid, func(p *store.Project) { p.Servers[0].Build, p.Servers[0].Post = "", "" })
+	app.store.Update(pid, func(p *storage.Project) { p.Servers[0].Build, p.Servers[0].Post = "", "" })
 
 	app.startDeploy(pid, sid)
 	app.startDeploy(pid, sid)
@@ -392,7 +392,7 @@ func TestRollbackSwitchesRelease(t *testing.T) {
 	if len(runs) != 1 {
 		t.Fatalf("回滚应写入 1 条历史，得到 %d", len(runs))
 	}
-	if runs[0].Status != store.DeployStatusSucceeded || runs[0].Release != "" {
+	if runs[0].Status != storage.DeployStatusSucceeded || runs[0].Release != "" {
 		t.Errorf("回滚记录应为成功且不带版本号：%+v", runs[0])
 	}
 	if want := []string{"rollback", "post"}; !slices.Equal(deploySteps(runs[0]), want) {
@@ -447,7 +447,7 @@ func TestDeployStageStartError(t *testing.T) {
 	remote := &fakeRemote{}
 	sync := &fakeSync{startErr: os.ErrNotExist}
 	app, pid, sid := deployTestApp(t, runner, remote, sync, config{})
-	app.store.Update(pid, func(p *store.Project) { p.Servers[0].Build, p.Servers[0].Post = "", "" })
+	app.store.Update(pid, func(p *storage.Project) { p.Servers[0].Build, p.Servers[0].Post = "", "" })
 
 	app.startDeploy(pid, sid)
 
@@ -467,7 +467,7 @@ func TestDeployHealthFailureAutoRollback(t *testing.T) {
 	// prepare / switch / post 成功，健康检查失败，回滚成功
 	remote := &fakeRemote{codes: []int{0, 0, 0, 1, 0}}
 	app, pid, sid := deployTestApp(t, runner, remote, &fakeSync{}, config{})
-	app.store.Update(pid, func(p *store.Project) {
+	app.store.Update(pid, func(p *storage.Project) {
 		p.Servers[0].Health = "curl -fsS http://127.0.0.1:8080/health"
 		p.Servers[0].AutoRollback = true
 	})
@@ -492,7 +492,7 @@ func TestDeployHealthFailureAutoRollback(t *testing.T) {
 	}
 
 	runs := app.store.DeployRuns(pid, sid)
-	if len(runs) != 1 || runs[0].Status != store.DeployStatusFailed ||
+	if len(runs) != 1 || runs[0].Status != storage.DeployStatusFailed ||
 		runs[0].Stage != "health" || runs[0].Code != 1 {
 		t.Fatalf("历史应记录健康检查失败：%+v", runs)
 	}
@@ -508,7 +508,7 @@ func TestDeployHealthFailureNoRollback(t *testing.T) {
 	runner := &fakeRunner{}
 	remote := &fakeRemote{codes: []int{0, 0, 0, 1}}
 	app, pid, sid := deployTestApp(t, runner, remote, &fakeSync{}, config{})
-	app.store.Update(pid, func(p *store.Project) {
+	app.store.Update(pid, func(p *storage.Project) {
 		p.Servers[0].Health = "curl -fsS http://127.0.0.1:8080/health"
 	})
 
@@ -531,7 +531,7 @@ func TestDeployPruneRunsAfterSuccess(t *testing.T) {
 	runner := &fakeRunner{}
 	remote := &fakeRemote{codes: []int{0, 0, 0, 0}}
 	app, pid, sid := deployTestApp(t, runner, remote, &fakeSync{}, config{})
-	app.store.Update(pid, func(p *store.Project) { p.Servers[0].KeepReleases = 3 })
+	app.store.Update(pid, func(p *storage.Project) { p.Servers[0].KeepReleases = 3 })
 
 	app.startDeploy(pid, sid)
 
@@ -556,7 +556,7 @@ func TestDeployPruneFailureKeepsSuccess(t *testing.T) {
 	runner := &fakeRunner{}
 	remote := &fakeRemote{codes: []int{0, 0, 0, 1}}
 	app, pid, sid := deployTestApp(t, runner, remote, &fakeSync{}, config{})
-	app.store.Update(pid, func(p *store.Project) { p.Servers[0].KeepReleases = 2 })
+	app.store.Update(pid, func(p *storage.Project) { p.Servers[0].KeepReleases = 2 })
 
 	app.startDeploy(pid, sid)
 
@@ -569,14 +569,14 @@ func TestDeployPruneFailureKeepsSuccess(t *testing.T) {
 		t.Errorf("输出应给出清理失败警告：%q", lines)
 	}
 	runs := app.store.DeployRuns(pid, sid)
-	if len(runs) != 1 || runs[0].Status != store.DeployStatusSucceeded {
+	if len(runs) != 1 || runs[0].Status != storage.DeployStatusSucceeded {
 		t.Errorf("历史应仍为成功：%+v", runs)
 	}
 }
 
 // TestDeployRecordsCommit 验证部署记录关联本地 HEAD 的提交号与标题。
 func TestDeployRecordsCommit(t *testing.T) {
-	git := &fakeGit{commits: []core.Commit{{Short: "abc1234", Subject: "feat: 上线新首页"}}}
+	git := &fakeGit{commits: []platform.Commit{{Short: "abc1234", Subject: "feat: 上线新首页"}}}
 	app, pid, sid := deployTestApp(t, &fakeRunner{}, &fakeRemote{}, &fakeSync{}, config{gitReader: git})
 
 	app.startDeploy(pid, sid)

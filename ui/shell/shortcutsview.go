@@ -2,6 +2,7 @@ package shell
 
 import (
 	"github.com/egoist/mygo/ui"
+	"portal/internal/ui/design"
 )
 
 // 快捷键行按 12 列栅格分配：动作名 5 列、键位 3 列、重置 1 列、录制提示 3 列。
@@ -15,7 +16,7 @@ const (
 
 // shortcutRowGrid 返回一条快捷键行的栅格容器（4 段轨道，跨行对齐）。
 func shortcutRowGrid(c *ui.Context) *ui.Element {
-	return ui.Grid(c).FillWidth().GapX(spaceMD).AlignItems(ui.Center).ColumnTracks(
+	return ui.Grid(c).FillWidth().GapX(design.SpaceMD).AlignItems(ui.Center).ColumnTracks(
 		ui.Fr(shortcutActionSpan), ui.Fr(shortcutKeySpan),
 		ui.Fr(shortcutResetSpan), ui.Fr(shortcutHintSpan),
 	)
@@ -42,7 +43,7 @@ func (a *App) shortcutSubs() []settingsSub {
 
 // shortcutGroupRows 构建一个分组里的全部动作行（顺序同注册表）。
 func (a *App) shortcutGroupRows(c *ui.Context, group string) {
-	ui.Column(c).Gap(spaceXS).Children(func() {
+	ui.Column(c).Gap(design.SpaceXS).Children(func() {
 		for _, act := range shortcutActions() {
 			if act.group == group {
 				a.shortcutRow(c, act)
@@ -70,7 +71,7 @@ func (a *App) shortcutRow(c *ui.Context, act shortcutAction) {
 			label, hint = "按下组合键…", "正在录制"+act.label+"的快捷键，Esc 取消"
 		}
 		btn := ui.Button(c, label).Key("shortcut-"+act.id).Label(hint).
-			Padding(spaceXS, spaceMD).Radius(radiusMD).Background(t.Surface)
+			Padding(design.SpaceXS, design.SpaceMD).Radius(design.RadiusMD).Background(t.Surface)
 		if recording {
 			// 录制中：聚焦并接管按键（应用快捷键此时都被抑制，见 App.shortcut）。
 			btn.Focusable().Focus()
@@ -84,15 +85,15 @@ func (a *App) shortcutRow(c *ui.Context, act shortcutAction) {
 		if a.customShortcut(act.id) {
 			if ui.ButtonBase(c).Key("reset-" + act.id).Label("重置" + act.label + "的快捷键").
 				Tooltip("恢复" + act.label + "的默认快捷键").
-				Padding(spaceXS).Radius(radiusFull).Children(func() {
-				ui.Icon(c, resetIcon).FontSize(iconInline).TextColor(t.TextMuted)
+				Padding(design.SpaceXS).Radius(design.RadiusFull).Children(func() {
+				ui.Icon(c, resetIcon).FontSize(design.IconInline).TextColor(t.TextMuted)
 			}).Clicked() {
 				a.resetShortcut(act.id)
 			}
 		}
 
 		if recording {
-			ui.Text(c, "按 Esc 取消").FontSize(fontCaption).TextColor(t.TextMuted).SingleLine()
+			ui.Text(c, "按 Esc 取消").FontSize(design.FontCaption).TextColor(t.TextMuted).SingleLine()
 		}
 	})
 }
@@ -102,7 +103,7 @@ func (a *App) shortcutRow(c *ui.Context, act shortcutAction) {
 func (a *App) shortcutHead(c *ui.Context) {
 	t := c.Theme()
 	if a.shortcutRecord != "" {
-		ui.Text(c, "录制中：按下新组合键，Esc 取消").FontSize(fontCaption).TextColor(t.Accent).SingleLine()
+		ui.Text(c, "录制中：按下新组合键，Esc 取消").FontSize(design.FontCaption).TextColor(t.Accent).SingleLine()
 	}
 	if !a.hasCustomShortcuts() {
 		return

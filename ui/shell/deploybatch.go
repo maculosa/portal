@@ -14,7 +14,7 @@ import (
 	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/ui"
 
-	"portal/store"
+	"portal/internal/storage"
 )
 
 // deployBatch 是一次批量部署的批次状态（一个项目同一时刻只允许一个批次）。
@@ -84,7 +84,7 @@ func batchStatusColor(t *ui.Theme, b *deployBatch) ui.Color {
 
 // deployBatchRow 构建批量部署行：空闲时是策略勾选与启动按钮，
 // 进行中显示批次进度与「停止批量」，结束后保留一行汇总。
-func (a *App) deployBatchRow(c *ui.Context, p *store.Project, s *remoteState) {
+func (a *App) deployBatchRow(c *ui.Context, p *storage.Project, s *remoteState) {
 	t := c.Theme()
 	b := s.batch
 	ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {

@@ -7,7 +7,7 @@ import (
 	"github.com/egoist/mygo/ui"
 )
 
-// 动作 ID：持久化键（store.Settings.Shortcuts）与各注册点引用；
+// 动作 ID：持久化键（storage.Settings.Shortcuts）与各注册点引用；
 // 改动会让用户已有的自定义项失效，因此保持稳定、只增不改。
 const (
 	actAppSettings = "app.settings" // 打开设置（图标栏之外的 ⌘,）

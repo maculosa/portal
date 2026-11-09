@@ -6,7 +6,7 @@ import (
 	"strings"
 	"testing"
 
-	"portal/store"
+	"portal/internal/storage"
 )
 
 // TestSaveServerWritesSecrets 验证保存把 SSH 与面板密码写入钥匙串：
@@ -44,10 +44,10 @@ func TestSaveServerWritesSecrets(t *testing.T) {
 	if len(got.Panels) != 2 || got.Panels[0].URL != "http://1.2.3.4:8888/abc" {
 		t.Errorf("面板地址应补 scheme：%+v", got.Panels)
 	}
-	if got.Panels[0].Kind != store.PanelKindBT || got.Panels[1].Kind != store.PanelKind1Panel {
+	if got.Panels[0].Kind != storage.PanelKindBT || got.Panels[1].Kind != storage.PanelKind1Panel {
 		t.Errorf("面板类型应转回代码：%+v", got.Panels)
 	}
-	if !slices.Contains(s.Servers()[0].Panels, store.Panel{ID: "p2", Kind: store.PanelKind1Panel}) {
+	if !slices.Contains(s.Servers()[0].Panels, storage.Panel{ID: "p2", Kind: storage.PanelKind1Panel}) {
 		t.Errorf("第二个面板应原样落盘：%+v", got.Panels)
 	}
 }
@@ -55,7 +55,7 @@ func TestSaveServerWritesSecrets(t *testing.T) {
 // TestSaveServerNotesAndPanelsOnExisting 验证编辑已有服务器时备注与面板随保存落盘。
 func TestSaveServerNotesAndPanelsOnExisting(t *testing.T) {
 	app, s := testApp(t, config{})
-	srv := s.AddServer(store.Server{Name: "旧名", Host: "h"})
+	srv := s.AddServer(storage.Server{Name: "旧名", Host: "h"})
 	sid := srv.ID
 
 	d := app.serverDraftFor(sid)
@@ -68,7 +68,7 @@ func TestSaveServerNotesAndPanelsOnExisting(t *testing.T) {
 	if got.Notes != "备注一" {
 		t.Errorf("备注未落盘：%q", got.Notes)
 	}
-	if len(got.Panels) != 1 || got.Panels[0].Kind != store.PanelKindOther || got.Panels[0].URL != "https://x:1/ent" {
+	if len(got.Panels) != 1 || got.Panels[0].Kind != storage.PanelKindOther || got.Panels[0].URL != "https://x:1/ent" {
 		t.Errorf("面板未落盘：%+v", got.Panels)
 	}
 }
@@ -97,8 +97,8 @@ func TestSaveSecretsFailureKeepsDraft(t *testing.T) {
 func TestSaveServerCleansRemovedPanelSecret(t *testing.T) {
 	secrets := &fakeSecrets{}
 	app, s := testApp(t, config{secrets: secrets})
-	srv := s.AddServer(store.Server{Name: "机", Host: "h", Panels: []store.Panel{
-		{ID: "p1", Kind: store.PanelKindBT}, {ID: "p2", Kind: store.PanelKindOther},
+	srv := s.AddServer(storage.Server{Name: "机", Host: "h", Panels: []storage.Panel{
+		{ID: "p1", Kind: storage.PanelKindBT}, {ID: "p2", Kind: storage.PanelKindOther},
 	}})
 	sid := srv.ID
 
@@ -119,8 +119,8 @@ func TestSaveServerCleansRemovedPanelSecret(t *testing.T) {
 func TestRemoveServerCleansSecrets(t *testing.T) {
 	secrets := &fakeSecrets{}
 	app, s := testApp(t, config{secrets: secrets})
-	srv := s.AddServer(store.Server{Name: "机", Host: "h", Panels: []store.Panel{
-		{ID: "p1", Kind: store.PanelKindBT}, {ID: "p2", Kind: store.PanelKindOther},
+	srv := s.AddServer(storage.Server{Name: "机", Host: "h", Panels: []storage.Panel{
+		{ID: "p1", Kind: storage.PanelKindBT}, {ID: "p2", Kind: storage.PanelKindOther},
 	}})
 	sid := srv.ID
 	app.removeServer(sid)
@@ -148,8 +148,8 @@ func TestClearSecret(t *testing.T) {
 // TestServerDraftLoadsNotesAndPanels 验证草稿装载备注与面板：类型代码转显示名，未知代码回落。
 func TestServerDraftLoadsNotesAndPanels(t *testing.T) {
 	app, s := testApp(t, config{})
-	srv := s.AddServer(store.Server{Name: "机", Host: "h", Notes: "备注", Panels: []store.Panel{
-		{ID: "p1", Kind: store.PanelKind1Panel, Label: "面板一", URL: "http://a", Account: "u"},
+	srv := s.AddServer(storage.Server{Name: "机", Host: "h", Notes: "备注", Panels: []storage.Panel{
+		{ID: "p1", Kind: storage.PanelKind1Panel, Label: "面板一", URL: "http://a", Account: "u"},
 		{ID: "p2", Kind: "unknown-code"},
 	}})
 

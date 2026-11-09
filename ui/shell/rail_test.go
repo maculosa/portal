@@ -6,7 +6,7 @@ import (
 
 	"github.com/egoist/mygo/ui"
 
-	"portal/store"
+	"portal/internal/storage"
 )
 
 // railView 打开窗口并返回无窗口测试器（启动模块由恢复的路由决定）。
@@ -38,7 +38,7 @@ func TestModuleRailSwitch(t *testing.T) {
 	app, s := testApp(t, config{})
 	app.AddProject(mkProject(t, "proj"))
 	pid := s.Projects()[0].ID
-	srv := s.AddServer(store.Server{Name: "生产 web 1", Host: "dev-box"})
+	srv := s.AddServer(storage.Server{Name: "生产 web 1", Host: "dev-box"})
 	tt := railView(t, app)
 
 	projectPath := projectRoute(pid, tabNames[0])
@@ -88,8 +88,8 @@ func TestModuleRailRemembersPath(t *testing.T) {
 	app, s := testApp(t, config{})
 	app.AddProject(mkProject(t, "proj"))
 	pid := s.Projects()[0].ID
-	first := s.AddServer(store.Server{Name: "生产 web 1", Host: "dev-box"})
-	second := s.AddServer(store.Server{Name: "测试机 2", Host: "10.0.0.8"})
+	first := s.AddServer(storage.Server{Name: "生产 web 1", Host: "dev-box"})
+	second := s.AddServer(storage.Server{Name: "测试机 2", Host: "10.0.0.8"})
 	tt := railView(t, app)
 
 	if err := tt.Click("切换到服务器"); err != nil {
@@ -122,7 +122,7 @@ func TestModuleRailRemembersPath(t *testing.T) {
 // TestModuleRailFollowsRoute 验证模块跟随路由：直接进入服务器页时自动切到服务器模块。
 func TestModuleRailFollowsRoute(t *testing.T) {
 	app, s := testApp(t, config{})
-	srv := s.AddServer(store.Server{Name: "生产 web 1", Host: "dev-box"})
+	srv := s.AddServer(storage.Server{Name: "生产 web 1", Host: "dev-box"})
 	tt := railView(t, app)
 
 	app.router.Push(serverRoute(srv.ID))
@@ -139,10 +139,10 @@ func TestModuleRailFollowsRoute(t *testing.T) {
 // IP 为空时只显示状态。
 func TestServerSidebarCard(t *testing.T) {
 	app, s := testApp(t, config{})
-	s.AddServer(store.Server{
-		Name: "生产 web 1", Host: "8.140.53.83", Status: store.ServerStatusMaintenance,
+	s.AddServer(storage.Server{
+		Name: "生产 web 1", Host: "8.140.53.83", Status: storage.ServerStatusMaintenance,
 	})
-	s.AddServer(store.Server{Name: "无地址", Status: store.ServerStatusStopped}) // 外部改动数据才能出现
+	s.AddServer(storage.Server{Name: "无地址", Status: storage.ServerStatusStopped}) // 外部改动数据才能出现
 	tt := railView(t, app)
 
 	if err := tt.Click("切换到服务器"); err != nil {
@@ -175,9 +175,9 @@ func TestServerSidebarCard(t *testing.T) {
 // TestServerSidebarGroupsByCompany 验证按公司分组：公司名排序、「未填公司」最后；搜索时平铺。
 func TestServerSidebarGroupsByCompany(t *testing.T) {
 	app, s := testApp(t, config{})
-	s.AddServer(store.Server{Name: "front-1", Host: "10.0.0.1", Company: "跃莱"})
-	s.AddServer(store.Server{Name: "api-2", Host: "10.0.0.2", Company: "宸阳"})
-	s.AddServer(store.Server{Name: "spare", Host: "10.0.0.3"})
+	s.AddServer(storage.Server{Name: "front-1", Host: "10.0.0.1", Company: "跃莱"})
+	s.AddServer(storage.Server{Name: "api-2", Host: "10.0.0.2", Company: "宸阳"})
+	s.AddServer(storage.Server{Name: "spare", Host: "10.0.0.3"})
 	tt := railView(t, app)
 
 	if err := tt.Click("切换到服务器"); err != nil {
@@ -218,11 +218,11 @@ func TestServerSidebarGroupsByCompany(t *testing.T) {
 // 无结果有可读占位。
 func TestServerSidebarSearch(t *testing.T) {
 	app, s := testApp(t, config{})
-	s.AddServer(store.Server{
+	s.AddServer(storage.Server{
 		Name: "生产 web 1", Host: "dev-box", Vendor: "阿里云", Region: "华东1（杭州）",
 		Company: "宸阳", Tags: []string{"生产", "核心"},
 	})
-	s.AddServer(store.Server{Name: "测试机 2", Host: "10.0.0.8", Vendor: "腾讯云", Company: "跃莱"})
+	s.AddServer(storage.Server{Name: "测试机 2", Host: "10.0.0.8", Vendor: "腾讯云", Company: "跃莱"})
 	tt := railView(t, app)
 
 	if err := tt.Click("切换到服务器"); err != nil {
@@ -272,7 +272,7 @@ func TestServerSidebarSearch(t *testing.T) {
 // TestServerSidebarCreate 验证服务器侧栏底部「新建服务器」进入新建页。
 func TestServerSidebarCreate(t *testing.T) {
 	app, s := testApp(t, config{})
-	s.AddServer(store.Server{Name: "生产 web 1", Host: "dev-box"})
+	s.AddServer(storage.Server{Name: "生产 web 1", Host: "dev-box"})
 	tt := railView(t, app)
 
 	if err := tt.Click("切换到服务器"); err != nil {
@@ -305,10 +305,10 @@ func TestServerMenuPanelGroup(t *testing.T) {
 	secrets := &fakeSecrets{}
 	opener := &fakeOpener{}
 	app, s := testApp(t, config{secrets: secrets, opener: opener})
-	srv := s.AddServer(store.Server{Name: "生产机", Host: "dev-box", Panels: []store.Panel{
-		{ID: "p1", Kind: store.PanelKindBT, URL: "1.2.3.4:8888/abc", Account: "admin"},
+	srv := s.AddServer(storage.Server{Name: "生产机", Host: "dev-box", Panels: []storage.Panel{
+		{ID: "p1", Kind: storage.PanelKindBT, URL: "1.2.3.4:8888/abc", Account: "admin"},
 	}})
-	secrets.seed(store.PanelSecretRef(srv.ID, "p1"), "panel-pwd")
+	secrets.seed(storage.PanelSecretRef(srv.ID, "p1"), "panel-pwd")
 	tt := serverMenuView(t, app)
 
 	if err := tt.RightClick("生产机"); err != nil {
@@ -359,11 +359,11 @@ func TestServerMenuPanelGroup(t *testing.T) {
 func TestServerMenuPanelGroupMultiple(t *testing.T) {
 	secrets := &fakeSecrets{}
 	app, s := testApp(t, config{secrets: secrets})
-	srv := s.AddServer(store.Server{Name: "生产机", Host: "dev-box", Panels: []store.Panel{
-		{ID: "p1", Kind: store.PanelKindBT, URL: "https://1.2.3.4:8888/abc", Account: "admin"},
-		{ID: "p2", Kind: store.PanelKind1Panel},
+	srv := s.AddServer(storage.Server{Name: "生产机", Host: "dev-box", Panels: []storage.Panel{
+		{ID: "p1", Kind: storage.PanelKindBT, URL: "https://1.2.3.4:8888/abc", Account: "admin"},
+		{ID: "p2", Kind: storage.PanelKind1Panel},
 	}})
-	secrets.seed(store.PanelSecretRef(srv.ID, "p1"), "panel-pwd")
+	secrets.seed(storage.PanelSecretRef(srv.ID, "p1"), "panel-pwd")
 	tt := serverMenuView(t, app)
 
 	if err := tt.RightClick("生产机"); err != nil {
@@ -403,7 +403,7 @@ func TestServerMenuPanelGroupMultiple(t *testing.T) {
 // TestServerMenuNoPanels 验证没有面板时只保留禁用的「打开面板」提示，不出现复制项。
 func TestServerMenuNoPanels(t *testing.T) {
 	app, s := testApp(t, config{})
-	s.AddServer(store.Server{Name: "生产机", Host: "dev-box"})
+	s.AddServer(storage.Server{Name: "生产机", Host: "dev-box"})
 	tt := serverMenuView(t, app)
 
 	if err := tt.RightClick("生产机"); err != nil {

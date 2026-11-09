@@ -6,7 +6,7 @@ import (
 	"path/filepath"
 	"time"
 
-	"portal/core"
+	"portal/internal/platform"
 )
 
 const (
@@ -87,15 +87,15 @@ type vaultFormState struct {
 // vaultErrText 把密码库错误映射为界面文案；不拼接任何密码内容。
 func vaultErrText(err error) string {
 	switch {
-	case errors.Is(err, core.ErrVaultAuth):
+	case errors.Is(err, platform.ErrVaultAuth):
 		return "主密码不正确或密码库文件已损坏"
-	case errors.Is(err, core.ErrVaultFormat):
+	case errors.Is(err, platform.ErrVaultFormat):
 		return "密码库文件格式不正确或版本不受支持"
-	case errors.Is(err, core.ErrVaultLocked):
+	case errors.Is(err, platform.ErrVaultLocked):
 		return "密码库已锁定，请先解锁"
-	case errors.Is(err, core.ErrVaultNotExist):
+	case errors.Is(err, platform.ErrVaultNotExist):
 		return "密码库文件不存在"
-	case errors.Is(err, core.ErrVaultNotConfigured):
+	case errors.Is(err, platform.ErrVaultNotConfigured):
 		return "密码库尚未创建"
 	default:
 		return err.Error()
@@ -118,16 +118,16 @@ func (a *App) clearVaultMaster() {
 // openVaultAtStartup 打开数据目录里的密码库并接好钥匙串 / 密码库路由：
 // 文件不存在时沿用钥匙串；存在但损坏或不可读时进入 broken 路由，绝不回退钥匙串。
 func (a *App) openVaultAtStartup() {
-	v, err := core.OpenVault(filepath.Join(a.store.Dir(), vaultFileName))
+	v, err := platform.OpenVault(filepath.Join(a.store.Dir(), vaultFileName))
 	switch {
 	case err == nil:
 		a.vault = v
-	case errors.Is(err, core.ErrVaultNotExist):
+	case errors.Is(err, platform.ErrVaultNotExist):
 		return // 未创建密码库：旧行为（直接用钥匙串）
 	default:
 		a.vaultBroken = err
 	}
-	a.secretRouter = core.NewSecretRouter(a.keychain, a.vault, a.vaultBroken)
+	a.secretRouter = platform.NewSecretRouter(a.keychain, a.vault, a.vaultBroken)
 	a.secrets = a.secretRouter
 	if a.vault != nil {
 		a.autoUnlockFromKeychain()
@@ -141,12 +141,12 @@ func (a *App) autoUnlockFromKeychain() {
 		return
 	}
 	k := a.keychain
-	if k == nil || !k.Available() || !k.Has(core.VaultMasterRef) {
+	if k == nil || !k.Available() || !k.Has(platform.VaultMasterRef) {
 		return
 	}
 	var master string
 	a.asyncRun(func() error {
-		got, err := k.Get(core.VaultMasterRef)
+		got, err := k.Get(platform.VaultMasterRef)
 		if err != nil {
 			return err
 		}

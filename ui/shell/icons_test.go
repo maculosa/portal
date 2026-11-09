@@ -4,6 +4,8 @@ import (
 	"io/fs"
 	"strings"
 	"testing"
+
+	"portal/assets"
 )
 
 // TestIconAssets 验证静态图标资源：代码引用的图标都已装载且尺寸为 24×24，
@@ -18,7 +20,7 @@ func TestIconAssets(t *testing.T) {
 			t.Errorf("图标 %s 的尺寸应为 24×24，得到 %v×%v", name, w, h)
 		}
 	}
-	entries, err := fs.ReadDir(iconFS, "icons")
+	entries, err := fs.ReadDir(assets.Icons, "icons")
 	if err != nil {
 		t.Fatalf("读取图标目录：%v", err)
 	}

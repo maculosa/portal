@@ -7,8 +7,8 @@ import (
 
 	"github.com/egoist/mygo/ui"
 
-	"portal/core"
-	"portal/store"
+	"portal/internal/platform"
+	"portal/internal/storage"
 )
 
 // accountLibState 是「账号管理」模块的会话状态。
@@ -62,7 +62,7 @@ func (a *App) accountLibPage(c *ui.Context, r *ui.Route, id string) {
 // 参数：
 //   - c：当前帧上下文；
 //   - acc：当前账号。
-func (a *App) accountLibHeader(c *ui.Context, acc store.Account) {
+func (a *App) accountLibHeader(c *ui.Context, acc storage.Account) {
 	ui.Row(c).FillWidth().AlignItems(ui.Center).Children(func() {
 		ui.Text(c, acc.Name).FontSize(20).Bold().SingleLine().Grow(1)
 		overflowMenu(c, "更多账号操作", "更多账号操作", func(m *ui.Menu) {
@@ -134,7 +134,7 @@ func (a *App) libShortcuts(c *ui.Context, id string) {
 
 // accountMenu 构建账号列表项的右键菜单：菜单项与页面快捷键一一对应
 // （打开域名、复制域名、编辑、复制为新账号、置顶 / 取消置顶、删除账号）。
-func (a *App) accountMenu(c *ui.Context, m *ui.Menu, acc store.Account) {
+func (a *App) accountMenu(c *ui.Context, m *ui.Menu, acc storage.Account) {
 	empty := strings.TrimSpace(acc.URL) == ""
 	if m.Item("打开域名").Shortcut(a.menuShortcut(actAccountOpenURL)).Disabled(empty).Chosen() {
 		a.openAccountURL(acc.ID)
@@ -168,7 +168,7 @@ func (a *App) openAccountURL(id string) {
 	if !ok || strings.TrimSpace(acc.URL) == "" {
 		return
 	}
-	a.openIn(core.KindURL, normalizeAddr(acc.URL))
+	a.openIn(platform.KindURL, normalizeAddr(acc.URL))
 }
 
 // copyAccountURL 把账号域名写入剪贴板并提示；没有域名时忽略。
@@ -219,12 +219,12 @@ func (a *App) takeDuplicateDraft() *accountDraft {
 // duplicateDraft 把账号投影成「复制为新账号」的草稿：服务名（保持原名）、域名、
 // 关联服务器、凭据的登录账号与备注；账号 ID 与凭据 ID 全部换新、密码留空、
 // SecretRef 清空——钥匙串引用按凭据 ID 推导，沿用旧值会让两个账号共用同一条钥匙串条目。
-func (a *App) duplicateDraft(acc store.Account) *accountDraft {
-	d := &accountDraft{ID: store.NewID(), Name: acc.Name, URL: acc.URL}
+func (a *App) duplicateDraft(acc storage.Account) *accountDraft {
+	d := &accountDraft{ID: storage.NewID(), Name: acc.Name, URL: acc.URL}
 	d.ServerID, d.ServerLabel, d.serverMissing = a.resolveAccountServer(acc.ServerID)
 	for _, cred := range acc.Credentials {
 		d.Credentials = append(d.Credentials, credentialDraft{
-			ID: store.NewID(), Account: cred.Account, Notes: cred.Notes,
+			ID: storage.NewID(), Account: cred.Account, Notes: cred.Notes,
 		})
 	}
 	return d
@@ -254,7 +254,7 @@ func (a *App) toggleAccountPin(id string) {
 
 // accountLibDetail 构建账号详情：定义式清单、关联项目、凭据清单与动作行。
 // 账号名与删除入口在页头（见 accountLibHeader），这里不再重复。
-func (a *App) accountLibDetail(c *ui.Context, acc store.Account) {
+func (a *App) accountLibDetail(c *ui.Context, acc storage.Account) {
 	ui.Column(c).Gap(10).Children(func() {
 		ui.Column(c).Gap(6).Children(func() {
 			accountField(c, "域名", acc.URL, "未填域名")
@@ -266,7 +266,7 @@ func (a *App) accountLibDetail(c *ui.Context, acc store.Account) {
 			if a.iconButton(c, buttonSpec{
 				icon: externalIcon, text: "打开域名", meaning: "在浏览器中打开账号对应的域名",
 			}).Disabled(strings.TrimSpace(acc.URL) == "").Clicked() {
-				a.openIn(core.KindURL, normalizeAddr(acc.URL))
+				a.openIn(platform.KindURL, normalizeAddr(acc.URL))
 			}
 			if a.iconButton(c, buttonSpec{
 				icon: editIcon, action: actAccountEdit, text: "编辑", meaning: "编辑这个账号",
@@ -279,13 +279,13 @@ func (a *App) accountLibDetail(c *ui.Context, acc store.Account) {
 
 // accountRefView 是「关联项目」块里的一行：项目与它的引用（含子目录）。
 type accountRefView struct {
-	project store.Project
-	ref     store.ProjectAccount
+	project storage.Project
+	ref     storage.ProjectAccount
 }
 
 // accountRefsBlock 构建「关联项目」块：每个引用一行——项目名、子目录（改动即落盘）与
 // 移除关联；「＋ 关联项目」展开候选面板（未被引用的项目，点击即关联）。
-func (a *App) accountRefsBlock(c *ui.Context, acc store.Account) {
+func (a *App) accountRefsBlock(c *ui.Context, acc storage.Account) {
 	t := c.Theme()
 	refs := a.accountRefViews(acc.ID)
 	ui.Column(c).Gap(6).Children(func() {
@@ -343,7 +343,7 @@ func (a *App) accountRefViews(accountID string) []accountRefView {
 }
 
 // accountRefCandidates 构建候选项目面板：点击即把账号关联到该项目。
-func (a *App) accountRefCandidates(c *ui.Context, acc store.Account) {
+func (a *App) accountRefCandidates(c *ui.Context, acc storage.Account) {
 	t := c.Theme()
 	cands := a.projectsWithoutRef(acc.ID)
 	glassCard(ui.Column(c).Gap(4).Padding(8), t).Children(func() {
@@ -370,10 +370,10 @@ func (a *App) accountRefCandidates(c *ui.Context, acc store.Account) {
 }
 
 // projectsWithoutRef 返回还没有引用某账号的项目。
-func (a *App) projectsWithoutRef(accountID string) []store.Project {
-	var out []store.Project
+func (a *App) projectsWithoutRef(accountID string) []storage.Project {
+	var out []storage.Project
 	for _, p := range a.store.Projects() {
-		if !slices.ContainsFunc(p.Accounts, func(r store.ProjectAccount) bool { return r.AccountID == accountID }) {
+		if !slices.ContainsFunc(p.Accounts, func(r storage.ProjectAccount) bool { return r.AccountID == accountID }) {
 			out = append(out, p)
 		}
 	}

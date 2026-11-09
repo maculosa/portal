@@ -6,7 +6,7 @@ import (
 
 	"github.com/egoist/mygo/ui"
 
-	"portal/store"
+	"portal/internal/storage"
 )
 
 // TestWelcomeCopyMentionsVault 验证欢迎页把密码存储说成「本地加密库」，
@@ -61,7 +61,7 @@ func TestAboutVaultStateFollowsLock(t *testing.T) {
 }
 
 // shellProjectView 给应用加一个项目、进入它的概览页，并返回无窗口测试器。
-func shellProjectView(t *testing.T, app *App, s *store.Store) *ui.Tester {
+func shellProjectView(t *testing.T, app *App, s *storage.Store) *ui.Tester {
 	t.Helper()
 	app.AddProject(mkProject(t, "proj"))
 	app.router.Push(projectRoute(s.Projects()[0].ID, tabNames[0]))
