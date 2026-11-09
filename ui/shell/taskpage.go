@@ -10,6 +10,7 @@ import (
 	"portal/internal/platform"
 	"portal/internal/storage"
 	"portal/internal/ui/design"
+	"portal/internal/ui/widget"
 )
 
 // 任务页的固定尺寸（DIP）。
@@ -135,7 +136,7 @@ func (a *App) taskList(c *ui.Context, p *storage.Project, s *tasksState) {
 	}
 
 	var list *ui.Element
-	withNeutralSelection(c, func() {
+	widget.WithNeutralSelection(c, func() {
 		list = ui.List(c, &s.list, len(entries), func(i int) {
 			if entries[i].header {
 				taskGroupHeader(c, s, entries[i])
@@ -176,7 +177,7 @@ func taskGroupHeader(c *ui.Context, s *tasksState, entry taskListEntry) {
 	}
 	item := ui.ButtonBase(c).FillWidth().Justify(ui.Start).AlignItems(ui.Center).
 		Padding(4, 8).Label("折叠或展开" + entry.title)
-	glassBar(item, t)
+	widget.GlassBar(item, t)
 	item.Children(func() {
 		ui.Row(c).Gap(6).AlignItems(ui.Center).Children(func() {
 			ui.Icon(c, arrow).FontSize(design.FontMicro).TextColor(t.TextMuted).Shrink(0)
@@ -223,7 +224,7 @@ func (a *App) taskRow(c *ui.Context, task storage.Task, run *execRun, s *tasksSt
 // 探测失败（文件损坏等）时显示一行说明，不影响任务列表。
 func (a *App) suggestionCard(c *ui.Context, projectID string, s *tasksState) {
 	t := c.Theme()
-	glassCard(ui.Column(c).Gap(8).Padding(12), t).Children(func() {
+	widget.Card(ui.Column(c).Gap(8).Padding(12), t).Children(func() {
 		ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
 			ui.Text(c, "建议（探测到）").FontSize(12).FontWeight(600).SingleLine()
 			ui.Spacer(c)
@@ -449,7 +450,7 @@ func (a *App) taskHistoryList(c *ui.Context, p *storage.Project, task storage.Ta
 	t := c.Theme()
 	all := a.store.TaskRuns(p.ID, task.ID)
 	records := filterRunRecords(all, s.histQuery)
-	glassCard(ui.Column(c).Grow(1).Gap(6).Padding(10), t).Children(func() {
+	widget.Card(ui.Column(c).Grow(1).Gap(6).Padding(10), t).Children(func() {
 		ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
 			ui.Text(c, "运行历史").FontSize(12).FontWeight(600)
 			ui.Spacer(c)
@@ -483,7 +484,7 @@ func (a *App) taskHistoryList(c *ui.Context, p *storage.Project, task storage.Ta
 		s.histList.Key = func(i int) any { return records[i].ID }
 		s.histList.Label = func(i int) string { return historyRowText(records[i]) }
 		var list *ui.Element
-		withNeutralSelection(c, func() {
+		widget.WithNeutralSelection(c, func() {
 			list = ui.List(c, &s.histList, len(records), func(i int) {
 				a.taskHistoryRow(c, records[i])
 			})
@@ -519,7 +520,7 @@ func (a *App) taskHistoryRow(c *ui.Context, rec storage.RunRecord) {
 // taskHistoryRun 渲染一条历史记录的完整输出：返回历史、状态、复制与逐行输出。
 func (a *App) taskHistoryRun(c *ui.Context, rec storage.RunRecord, s *tasksState) {
 	t := c.Theme()
-	glassCard(ui.Column(c).Grow(1).Gap(6).Padding(10), t).Children(func() {
+	widget.Card(ui.Column(c).Grow(1).Gap(6).Padding(10), t).Children(func() {
 		ui.Row(c).Gap(10).AlignItems(ui.Center).Children(func() {
 			if a.iconButton(c, buttonSpec{
 				icon: arrowLeftIcon, text: "返回历史", meaning: "回到运行记录列表",

@@ -8,6 +8,7 @@ import (
 	"github.com/egoist/mygo/ui"
 
 	"portal/internal/storage"
+	"portal/internal/ui/widget"
 )
 
 // serverTabPage 构建项目页的「服务器」页签：左侧引用列表，右侧命令区与实时输出。
@@ -60,7 +61,7 @@ func (a *App) remoteRefList(c *ui.Context, p *storage.Project, s *remoteState) {
 	s.list.Label = func(i int) string { return a.remoteRefName(p.Servers[i]) }
 
 	var list *ui.Element
-	withNeutralSelection(c, func() {
+	widget.WithNeutralSelection(c, func() {
 		list = ui.List(c, &s.list, len(p.Servers), func(i int) {
 			ref := p.Servers[i]
 			srv, ok := a.store.ServerByID(ref.ServerID)
@@ -140,7 +141,7 @@ func remoteRowIndex(refs []storage.ProjectServer, serverID string) int {
 func (a *App) remoteCandidates(c *ui.Context, p *storage.Project, s *remoteState) {
 	t := c.Theme()
 	cands := a.unreferencedServers(p)
-	glassCard(ui.Column(c).Gap(4).Padding(8), t).Children(func() {
+	widget.Card(ui.Column(c).Gap(4).Padding(8), t).Children(func() {
 		if len(cands) == 0 {
 			ui.Text(c, "全局库里没有更多可引用的服务器").FontSize(12).TextColor(t.TextMuted)
 			if a.iconButton(c, buttonSpec{

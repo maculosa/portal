@@ -8,6 +8,7 @@ import (
 
 	"portal/internal/storage"
 	"portal/internal/ui/design"
+	"portal/internal/ui/widget"
 )
 
 // View 构建窗口界面：可拖拽的顶部窗口条（隐藏标题栏时） + 模块图标栏 + 「侧栏 + 页面」合并卡片。
@@ -18,7 +19,7 @@ func (a *App) View(c *ui.Context) {
 	a.flushPending(c)
 	a.rememberModulePath()
 	a.appShortcuts(c)
-	glassBackdrop(c).Children(func() {
+	widget.GlassBackdrop(c).Children(func() {
 		a.titleBarStrip(c)
 		ui.Row(c).Grow(1).MinHeight(0).AlignItems(ui.Stretch).Padding(4, 8, 8, 8).Gap(8).Children(func() {
 			a.moduleRail(c)
@@ -26,7 +27,7 @@ func (a *App) View(c *ui.Context) {
 		})
 	})
 	// 提示落在顶部，不压住页面底部的动作条。
-	glassToastViewport(c)
+	widget.GlassToastViewport(c)
 	// 命令面板（⌘K）盖在页面之上、解锁弹层之下。
 	a.commandPalette(c)
 	// 敏感操作（复制 / 保存 / 清除）在锁定态触发的解锁弹层挂在主窗口最上层。
@@ -39,7 +40,7 @@ func (a *App) View(c *ui.Context) {
 // shellCard 把模块侧栏与内容区合进同一张卡片：外框只有一次圆角、底色与描边，
 // 中间是一条可按住拖动的分栏线。
 func (a *App) shellCard(c *ui.Context) {
-	contentPane(ui.Column(c).Grow(1).MinWidth(0).MinHeight(0), c.Theme()).Children(func() {
+	widget.ContentPane(ui.Column(c).Grow(1).MinWidth(0).MinHeight(0), c.Theme()).Children(func() {
 		a.sideSplit(c, func() { a.sidebar(c) }, func() { a.contentPage(c) })
 	})
 }
@@ -333,7 +334,7 @@ func (a *App) welcomeEmpty(c *ui.Context, t *ui.Theme) {
 
 // welcomeCard 构建欢迎页里的一张功能卡片：图标 + 标题 + 描述。
 func welcomeCard(c *ui.Context, t *ui.Theme, icon *ui.SVG, title, desc string) {
-	glassCard(ui.Column(c).Width(220).Gap(8).Padding(16), t).Children(func() {
+	widget.Card(ui.Column(c).Width(220).Gap(8).Padding(16), t).Children(func() {
 		ui.Icon(c, icon).FontSize(20).TextColor(t.Accent)
 		ui.Text(c, title).FontSize(14).Bold()
 		ui.Text(c, desc).FontSize(12).TextColor(t.TextMuted).Wrap()

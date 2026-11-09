@@ -501,20 +501,6 @@ func (k toastKind) typeName() string {
 	}
 }
 
-// toastTypeLabel 返回类型的中文名，用作色标的无障碍名。
-func toastTypeLabel(typ string) string {
-	switch typ {
-	case "success":
-		return "成功"
-	case "warning":
-		return "警告"
-	case "error":
-		return "错误"
-	default:
-		return "提示"
-	}
-}
-
 // toastActionTimeout 是带按钮提示的停留时长：用户需要时间够到按钮。
 const toastActionTimeout = 8 * time.Second
 
@@ -522,8 +508,7 @@ const toastActionTimeout = 8 * time.Second
 const toastDwellTimeout = 6 * time.Second
 
 // showToast 把一条提示交给 MyGo 的 toast 队列：带按钮的停留更久，
-// 警告与错误也比普通提示久；类型写进 Type，供 glassToastViewport 画色标。
-//
+// 警告与错误也比普通提示久；类型写进 Type，供 widget.GlassToastViewport 画色标。
 // 参数：
 //   - c：当前帧上下文；
 //   - msg：提示正文；

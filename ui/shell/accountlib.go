@@ -9,6 +9,7 @@ import (
 
 	"portal/internal/platform"
 	"portal/internal/storage"
+	"portal/internal/ui/widget"
 )
 
 // accountLibState 是「账号管理」模块的会话状态。
@@ -346,7 +347,7 @@ func (a *App) accountRefViews(accountID string) []accountRefView {
 func (a *App) accountRefCandidates(c *ui.Context, acc storage.Account) {
 	t := c.Theme()
 	cands := a.projectsWithoutRef(acc.ID)
-	glassCard(ui.Column(c).Gap(4).Padding(8), t).Children(func() {
+	widget.Card(ui.Column(c).Gap(4).Padding(8), t).Children(func() {
 		if len(a.store.Projects()) == 0 {
 			ui.Text(c, "还没有项目，先到「项目」模块添加").FontSize(12).TextColor(t.TextMuted)
 			return

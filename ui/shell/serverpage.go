@@ -11,6 +11,7 @@ import (
 
 	"portal/internal/platform"
 	"portal/internal/storage"
+	"portal/internal/ui/widget"
 )
 
 // serverNewRoute 是「新建服务器」的路由路径（与 /s/{id} 共用处理分支）。
@@ -330,7 +331,7 @@ func (a *App) serverHeader(c *ui.Context, d *serverDraft, creating bool) {
 }
 
 // pageWidth 是明细内容列的限宽（滚动区另有左右 28 内边距）：超过它的窗宽只增加页边距。
-// 字段宽度不再用固定像素，改由 formGrid 的 12 列按比例分配。
+// 字段宽度不再用固定像素，改由 widget.FormGrid 的 12 列按比例分配。
 const pageWidth float32 = 880
 
 // serverForm 构建「连接」分区：名称、IP、端口、用户与远端目录。
@@ -339,8 +340,8 @@ const pageWidth float32 = 880
 func (a *App) serverForm(c *ui.Context, d *serverDraft) {
 	t := c.Theme()
 	sectionHead(c, "连接", "这台机器怎么连", t.TextMuted)
-	formGrid(c,
-		gridField{Label: "名称", Span: 5, Input: true, Build: func() {
+	widget.FormGrid(c,
+		widget.FormField{Label: "名称", Span: 5, Input: true, Build: func() {
 			input := ui.TextInput(c, &d.Name).Placeholder("如「生产 web 1」").Label("服务器名称").FillWidth()
 			// 只有新建页（草稿 forID 为 new）在出现时抢焦点：
 			// 从侧边栏点开已有服务器时，焦点留在页面上，避免误改名称。
@@ -349,21 +350,21 @@ func (a *App) serverForm(c *ui.Context, d *serverDraft) {
 			}
 			fieldHint(c, "留空保存时以 IP 为名")
 		}},
-		gridField{Label: "IP", Span: 5, Input: true, Build: func() {
+		widget.FormField{Label: "IP", Span: 5, Input: true, Build: func() {
 			ui.TextInput(c, &d.Host).Placeholder("~/.ssh/config 别名或 user@host").
 				Label("服务器 IP").FillWidth()
 			fieldHint(c, "支持 ~/.ssh/config 别名")
 		}},
 		// 端口是纯数字，只给它两列：拉成和名称一样宽会让人误以为要填长内容。
-		gridField{Label: "端口", Span: 2, Input: true, Build: func() {
+		widget.FormField{Label: "端口", Span: 2, Input: true, Build: func() {
 			ui.TextInput(c, &d.Port).Placeholder("22").Label("服务器端口").FillWidth()
 			fieldHint(c, "留空用 ssh 默认")
 		}},
-		gridField{Label: "用户", Span: 3, Input: true, Build: func() {
+		widget.FormField{Label: "用户", Span: 3, Input: true, Build: func() {
 			ui.TextInput(c, &d.User).Placeholder("deploy").Label("服务器用户").FillWidth()
 			fieldHint(c, "留空用 IP 里的用户")
 		}},
-		gridField{Label: "远端目录", Span: 7, Input: true, Build: func() {
+		widget.FormField{Label: "远端目录", Span: 7, Input: true, Build: func() {
 			ui.TextInput(c, &d.Dir).Placeholder("~/apps/portal").Label("远端目录").
 				Font("monospace").FillWidth()
 			fieldHint(c, "留空用登录目录")
@@ -379,9 +380,9 @@ func (a *App) serverCredential(c *ui.Context, d *serverDraft) {
 		hint, color = "当前平台不支持系统钥匙串，密码请用系统工具管理", t.Warning
 	}
 	sectionHead(c, "凭据", hint, color)
-	formGrid(c,
+	widget.FormGrid(c,
 		// 这一行带两个动作按钮，整行摆放，说明垫到控件下而不是挤在右边。
-		gridField{Label: "SSH 密码", Span: 12, Input: true, Build: func() {
+		widget.FormField{Label: "SSH 密码", Span: 12, Input: true, Build: func() {
 			a.passwordRow(c, &d.SSHPassword, a.sshRefFor(d), sshSecretWhat)
 			fieldHint(c, "输入后随「保存」生效")
 		}},
@@ -394,25 +395,25 @@ func (a *App) serverCredential(c *ui.Context, d *serverDraft) {
 func (a *App) serverAsset(c *ui.Context, d *serverDraft) {
 	t := c.Theme()
 	sectionHead(c, "归属", "所属公司、云厂商与地区，便于按来源区分", t.TextMuted)
-	formGrid(c,
-		gridField{Label: "状态", Span: 5, Input: true, Build: func() {
+	widget.FormGrid(c,
+		widget.FormField{Label: "状态", Span: 5, Input: true, Build: func() {
 			ui.Select(c, &d.Status, serverStatusNames).Label("服务器状态").FillWidth()
 		}},
-		gridField{Label: "所属公司", Span: 5, Input: true, Build: func() {
+		widget.FormField{Label: "所属公司", Span: 5, Input: true, Build: func() {
 			// 取值来自设置页维护的归属清单；旧值不在清单时并入选项，不丢数据。
 			choice := ownerChoiceLabel(d.Company)
 			ui.Combobox(c, &choice, ownerOptions(a.store.Owners(), d.Company)).FillWidth()
 			d.Company = ownerChoiceValue(choice) // 选中即同步进草稿；保存才生效
 		}},
 		// 厂商与地区同属「开放取值 + 建议」：都用建议输入框，空时显示灰色示例。
-		gridField{Label: "云厂商", Span: 5, Input: true, Build: func() {
+		widget.FormField{Label: "云厂商", Span: 5, Input: true, Build: func() {
 			ui.Autocomplete(c, &d.Vendor, cloudVendors).Placeholder("如「阿里云」").FillWidth()
 		}},
-		gridField{Label: "地区", Span: 5, Input: true, Build: func() {
+		widget.FormField{Label: "地区", Span: 5, Input: true, Build: func() {
 			ui.Autocomplete(c, &d.Region, commonRegions).
 				Placeholder("如「华东1（杭州）」").FillWidth()
 		}},
-		gridField{Label: "标签", Span: 12, Input: true, Build: func() {
+		widget.FormField{Label: "标签", Span: 12, Input: true, Build: func() {
 			ui.TokenField(c, &d.Tags, a.serverTagSuggestions()).Label("服务器标签").FillWidth()
 			fieldHint(c, "输入后回车添加，点标签上的 × 移除")
 		}},
@@ -424,21 +425,21 @@ func (a *App) serverAsset(c *ui.Context, d *serverDraft) {
 // 都是宽松短文本（不校验数字），全部可空，单位写在控件下的小字里。
 func (a *App) serverSpec(c *ui.Context, d *serverDraft) {
 	sectionHead(c, "配置", "规格与到期时间，留空即不记录", c.Theme().TextMuted)
-	num := func(label string, value *string, example, unit string) gridField {
-		return gridField{Label: label, Span: 3, Input: true, Build: func() {
+	num := func(label string, value *string, example, unit string) widget.FormField {
+		return widget.FormField{Label: label, Span: 3, Input: true, Build: func() {
 			ui.TextInput(c, value).Placeholder(example).FillWidth()
 			fieldHint(c, unit)
 		}}
 	}
-	formGrid(c,
+	widget.FormGrid(c,
 		num("CPU", &d.Spec.CPU, "2", "核"),
 		num("内存", &d.Spec.Memory, "4", "GB"),
 		num("磁盘", &d.Spec.Disk, "80", "GB"),
 		num("带宽", &d.Spec.Bandwidth, "5", "Mbps"),
-		gridField{Label: "操作系统", Span: 6, Input: true, Build: func() {
+		widget.FormField{Label: "操作系统", Span: 6, Input: true, Build: func() {
 			ui.TextInput(c, &d.Spec.OS).Placeholder("CentOS 7.9").FillWidth()
 		}},
-		gridField{Label: "到期时间", Span: 6, Input: true, Build: func() {
+		widget.FormField{Label: "到期时间", Span: 6, Input: true, Build: func() {
 			ui.TextInput(c, &d.Spec.Expiry).Placeholder("2026-12-31").FillWidth()
 		}},
 	)
@@ -550,7 +551,7 @@ func (a *App) panelCards(c *ui.Context, d *serverDraft) {
 	for i := range d.Panels {
 		p := &d.Panels[i]
 		index := i // 闭包捕获当帧的下标
-		glassCard(ui.Column(c).Key(p.ID).Gap(8).Padding(10), t).Children(func() {
+		widget.Card(ui.Column(c).Key(p.ID).Gap(8).Padding(10), t).Children(func() {
 			a.panelSummary(c, d, p)
 			if !p.expanded {
 				return
@@ -657,22 +658,22 @@ func (a *App) panelSummary(c *ui.Context, d *serverDraft, p *panelDraft) {
 // 面板卡片比服务器页窄，字段按 12 列栅格两两成行，地址整行。
 func (a *App) panelFields(c *ui.Context, d *serverDraft, p *panelDraft) {
 	name := panelName(*p)
-	formGrid(c,
-		gridField{Label: "类型", Span: 4, Input: true, Build: func() {
+	widget.FormGrid(c,
+		widget.FormField{Label: "类型", Span: 4, Input: true, Build: func() {
 			ui.Select(c, &p.Kind, panelKindNames).Label("面板类型 " + name).FillWidth()
 		}},
-		gridField{Label: "显示名", Span: 8, Input: true, Build: func() {
+		widget.FormField{Label: "显示名", Span: 8, Input: true, Build: func() {
 			ui.TextInput(c, &p.Label).Placeholder("留空用类型默认名").
 				Label("面板显示名 " + name).FillWidth()
 		}},
-		gridField{Label: "地址", Span: 12, Input: true, Build: func() {
+		widget.FormField{Label: "地址", Span: 12, Input: true, Build: func() {
 			ui.TextInput(c, &p.URL).Placeholder("如 1.2.3.4:8888/abc").
 				Label("面板地址 " + name).Font("monospace").FillWidth()
 		}},
-		gridField{Label: "账号", Span: 5, Input: true, Build: func() {
+		widget.FormField{Label: "账号", Span: 5, Input: true, Build: func() {
 			ui.TextInput(c, &p.Account).Placeholder("可空").Label("面板账号 " + name).FillWidth()
 		}},
-		gridField{Label: "密码", Span: 7, Input: true, Build: func() {
+		widget.FormField{Label: "密码", Span: 7, Input: true, Build: func() {
 			a.passwordRow(c, &p.Password, a.panelRefFor(d, *p), panelSecretWhat(*p))
 		}},
 	)

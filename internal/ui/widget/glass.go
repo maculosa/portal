@@ -1,4 +1,10 @@
-package shell
+// 文件：glass.go
+// 功能：液态玻璃外观的基础构件：窗口背景、结构玻璃、内容面板、卡片底、
+//       中性选中色、顶部提示层与吸顶磨砂条。
+// 作者：Portal
+// 日期：2026-11-05
+
+package widget
 
 import (
 	"github.com/egoist/mygo/plugins/glass"
@@ -8,15 +14,15 @@ import (
 
 // 玻璃外观的尺寸：只收敛圆角，不把整页做成大圆角气泡。
 // 结构面板（图标栏 / 侧栏）用 Regular 磨砂；内容区改用近实底，保证正文可读。
-// 数值来自 tokens.go，避免两处圆角各自漂移。
+// 数值来自 design 令牌，避免两处圆角各自漂移。
 const (
-	glassPaneRadius = design.Radius2XL
-	glassCardRadius = design.RadiusXL
+	GlassPaneRadius = design.Radius2XL
+	GlassCardRadius = design.RadiusXL
 )
 
-// glassBackdrop 构建窗口根背景：极光渐变 + 几团柔光。
+// GlassBackdrop 构建窗口根背景：极光渐变 + 几团柔光。
 // 玻璃面板从它上面取样，透出的就是这层光。
-func glassBackdrop(c *ui.Context) *ui.Element {
+func GlassBackdrop(c *ui.Context) *ui.Element {
 	return ui.Column(c).Fill().Draw(func(p *ui.Painter, r ui.Rect) {
 		paintAurora(p, r, c.Theme().Dark)
 	})
@@ -66,37 +72,37 @@ func auroraBlob(p *ui.Painter, r ui.Rect, x, y, size float32, core, glow ui.Colo
 	p.Shadow(box, radius, 0, 0, size*0.55, 0, glow)
 }
 
-// glassPane 把元素变成一块结构玻璃：Regular 磨砂，用于图标栏、侧栏与独立设置窗。
-// 内容区不要用它——正文需要稳定的近实底，见 contentPane。
-func glassPane(e *ui.Element, radius float32) *ui.Element {
+// GlassPane 把元素变成一块结构玻璃：Regular 磨砂，用于图标栏、侧栏与独立设置窗。
+// 内容区不要用它——正文需要稳定的近实底，见 ContentPane。
+func GlassPane(e *ui.Element, radius float32) *ui.Element {
 	return e.Radius(radius).Clip().Material(glass.Glass{Tint: ui.RGBA(255, 255, 255, 0.16)})
 }
 
-// contentPane 把内容区做成近实底面板：保留一点点背景色相，但不让光斑穿过正文。
-func contentPane(e *ui.Element, t *ui.Theme) *ui.Element {
-	return e.Radius(glassPaneRadius).Clip().Background(design.ContentSurface(t)).Border(1, t.Border)
+// ContentPane 把内容区做成近实底面板：保留一点点背景色相，但不让光斑穿过正文。
+func ContentPane(e *ui.Element, t *ui.Theme) *ui.Element {
+	return e.Radius(GlassPaneRadius).Clip().Background(design.ContentSurface(t)).Border(1, t.Border)
 }
 
-// glassPaneTinted 是带一层透明色染的玻璃面板：用于需要强调的区块（如引导页插图区）。
-func glassPaneTinted(e *ui.Element, radius float32, tint ui.Color) *ui.Element {
+// GlassPaneTinted 是带一层透明色染的玻璃面板：用于需要强调的区块（如引导页插图区）。
+func GlassPaneTinted(e *ui.Element, radius float32, tint ui.Color) *ui.Element {
 	return e.Radius(radius).Clip().Material(glass.Glass{Tint: tint})
 }
 
-// glassTile 是一块轻卡片底：叠在内容面板上时用中性面 + 描边分层，
+// Tile 是一块轻卡片底：叠在内容面板上时用中性面 + 描边分层，
 // 不再用第二层玻璃（玻璃叠玻璃会发灰、也看不清边界）。
-func glassTile(e *ui.Element, t *ui.Theme, radius float32) *ui.Element {
+func Tile(e *ui.Element, t *ui.Theme, radius float32) *ui.Element {
 	return e.Radius(radius).Background(design.CardSurface(t)).Border(1, t.Border)
 }
 
-// glassCard 把元素变成内容区里的一张卡片，带一圈描边。
-func glassCard(e *ui.Element, t *ui.Theme) *ui.Element {
-	return glassTile(e, t, glassCardRadius)
+// Card 把元素变成内容区里的一张卡片，带一圈描边。
+func Card(e *ui.Element, t *ui.Theme) *ui.Element {
+	return Tile(e, t, GlassCardRadius)
 }
 
-// withNeutralSelection 在构建列表 / 表格 / 侧栏时临时把「选中」用的 Accent 换成中性选中色。
+// WithNeutralSelection 在构建列表 / 表格 / 侧栏时临时把「选中」用的 Accent 换成中性选中色。
 // mygo 的 List / Table / Sidebar 把选中行直接画成 Accent 实底，没有单独的选中令牌；
 // 只在这几个控件的构建期间替换，主按钮与链接仍是蓝色。
-func withNeutralSelection(c *ui.Context, fn func()) {
+func WithNeutralSelection(c *ui.Context, fn func()) {
 	saved := c.Theme()
 	t := *saved
 	t.Accent, t.AccentHover, t.AccentPressed = t.Selection, t.Selection, t.Selection
@@ -106,10 +112,10 @@ func withNeutralSelection(c *ui.Context, fn func()) {
 	fn()
 }
 
-// glassToastViewport 把提示放在窗口顶部中央：液态玻璃布局里内容底部常有动作条
+// GlassToastViewport 把提示放在窗口顶部中央：液态玻璃布局里内容底部常有动作条
 // （保存 / 清理 / 上一步），提示落在底部会盖住它们；顶部的浮层也更像通知。
 // 布局与配色沿用 MyGo 默认提示，只是换了位置。
-func glassToastViewport(c *ui.Context) {
+func GlassToastViewport(c *ui.Context) {
 	t := c.Theme()
 	fill, text := t.Inverse, t.InverseText
 	top := c.TitleBar().Height + t.Space(3)
@@ -134,7 +140,7 @@ func glassToastViewport(c *ui.Context) {
 				// 无障碍名写出类型，读屏用户也能听出这条提示是成功还是失败。
 				if color, ok := toastMarkerColor(t, ts.Type); ok {
 					ui.Box(c).Width(3).Height(t.Space(4.5)).Radius(t.Space(1.5)).
-						Background(color).Shrink(0).Label(toastTypeLabel(ts.Type)).PassThrough()
+						Background(color).Shrink(0).Label(ToastTypeLabel(ts.Type)).PassThrough()
 				}
 				// 文字同样要穿透：MyGo 的命中表按元素逐个收集，只让父级穿透
 				// 仍然会把点击记在文字上，导致下面的页头按钮点不到。
@@ -157,6 +163,25 @@ func glassToastViewport(c *ui.Context) {
 	})
 }
 
+// ToastTypeLabel 返回提示类型的中文名，用作色标的无障碍名。
+//
+// 参数：
+//   - typ：ui.Toast.Type 的取值（success / warning / error），其余按普通提示处理。
+//
+// 返回：成功 / 警告 / 错误 / 提示。
+func ToastTypeLabel(typ string) string {
+	switch typ {
+	case "success":
+		return "成功"
+	case "warning":
+		return "警告"
+	case "error":
+		return "错误"
+	default:
+		return "提示"
+	}
+}
+
 // toastMarkerColor 返回提示左侧色标的颜色；普通信息不画色标（ok 为 false）。
 func toastMarkerColor(t *ui.Theme, typ string) (ui.Color, bool) {
 	switch typ {
@@ -171,13 +196,13 @@ func toastMarkerColor(t *ui.Theme, typ string) (ui.Color, bool) {
 	}
 }
 
-// glassBar 把吸顶标题行变成一条磨砂条：滚动内容从下面经过时被磨砂遮住。
-func glassBar(e *ui.Element, t *ui.Theme) *ui.Element {
+// GlassBar 把吸顶标题行变成一条磨砂条：滚动内容从下面经过时被磨砂遮住。
+func GlassBar(e *ui.Element, t *ui.Theme) *ui.Element {
 	return e.Material(glass.Glass{}).BorderWidth(0, 0, 1, 0).BorderColor(t.Border)
 }
 
-// glassHairline 返回玻璃卡片边缘的细描边：浅色用白色高光，深色用低透明白。
-func glassHairline(t *ui.Theme) ui.Color {
+// GlassHairline 返回玻璃卡片边缘的细描边：浅色用白色高光，深色用低透明白。
+func GlassHairline(t *ui.Theme) ui.Color {
 	if t.Dark {
 		return ui.RGBA(255, 255, 255, 0.14)
 	}

@@ -11,6 +11,7 @@ import (
 	"portal/internal/platform"
 	"portal/internal/storage"
 	"portal/internal/ui/design"
+	"portal/internal/ui/widget"
 )
 
 // unowned 是没有归属（Owner 为空）的项目所在分组的标题。
@@ -63,7 +64,7 @@ func sidebarPaneWidth(s *storage.Store) float32 {
 // 两圈圆角才同心；留白与内容区其他卡片的内边距一致。
 const (
 	sidebarPadding    float32 = design.SpaceMD
-	sidebarListRadius float32 = glassPaneRadius - sidebarPadding
+	sidebarListRadius float32 = widget.GlassPaneRadius - sidebarPadding
 )
 
 // sidebarShell 构建模块侧栏的外壳：它不再是独立的悬浮面板，而是合并卡片里分栏线左侧那一栏。
@@ -82,21 +83,21 @@ func (a *App) projectSidebar(c *ui.Context) {
 
 		selected := a.sidebarSelection()
 		var list *ui.Element
-		withNeutralSelection(c, func() {
+		widget.WithNeutralSelection(c, func() {
 			list = ui.Sidebar(c, &selected, func() {
 				if len(a.store.Projects()) == 0 {
 					// 空态自己带主按钮：此时底部的「添加项目」不再重复渲染。
-					emptyState(c, emptyStateOptions{
+					widget.EmptyState(c, widget.EmptyOptions{
 						Title:   "还没有项目",
 						Detail:  "把 Finder 里的文件夹拖进窗口，或点下面的按钮选择目录。",
-						Primary: stateAction{Label: "选择文件夹", OnClick: a.AddProjectByPicker},
+						Primary: widget.StateAction{Label: "选择文件夹", OnClick: a.AddProjectByPicker},
 						Compact: true,
 					})
 					return
 				}
 				pinned, groups := a.projectDisplay()
 				if len(pinned) == 0 && len(groups) == 0 {
-					emptyState(c, emptyStateOptions{
+					widget.EmptyState(c, widget.EmptyOptions{
 						Title:   "没有匹配的项目",
 						Detail:  "换个关键词试试。",
 						Compact: true,
@@ -199,14 +200,14 @@ func (a *App) serverSidebar(c *ui.Context) {
 
 		selected := a.sidebarSelection()
 		var list *ui.Element
-		withNeutralSelection(c, func() {
+		widget.WithNeutralSelection(c, func() {
 			list = ui.Sidebar(c, &selected, func() {
 				if len(a.store.Servers()) == 0 {
 					// 空态自己带主按钮：此时底部的「新建服务器」不再重复渲染。
-					emptyState(c, emptyStateOptions{
+					widget.EmptyState(c, widget.EmptyOptions{
 						Title:  "还没有服务器",
 						Detail: "把远端主机加进来，就能在这里 SSH 执行命令、一键部署。",
-						Primary: stateAction{Label: "新建服务器", OnClick: func() {
+						Primary: widget.StateAction{Label: "新建服务器", OnClick: func() {
 							a.router.Push(serverNewRoute)
 							a.invalidate()
 						}},
@@ -216,7 +217,7 @@ func (a *App) serverSidebar(c *ui.Context) {
 				}
 				pinned, groups := a.serverDisplay()
 				if len(pinned) == 0 && len(groups) == 0 {
-					emptyState(c, emptyStateOptions{
+					widget.EmptyState(c, widget.EmptyOptions{
 						Title:   "没有匹配的服务器",
 						Detail:  "换个关键词试试。",
 						Compact: true,
@@ -317,7 +318,7 @@ func (a *App) serverSidebarCard(c *ui.Context, srv storage.Server, chosen bool) 
 	t := c.Theme()
 	item := ui.SidebarItem(c, serverRoute(srv.ID), nil, srv.Name)
 	item.MinHeight(design.RowLoose) // 两行卡片：按侧栏最宽松的一档行高对齐
-	focusRing(item, design.RadiusMD)
+	widget.FocusRing(item, design.RadiusMD)
 	if bg := pinnedCardBackground(t, !srv.PinnedAt.IsZero(), chosen); bg != ui.Transparent {
 		item.Background(bg)
 	}
@@ -485,14 +486,14 @@ func (a *App) accountSidebar(c *ui.Context) {
 
 		selected := a.sidebarSelection()
 		var list *ui.Element
-		withNeutralSelection(c, func() {
+		widget.WithNeutralSelection(c, func() {
 			list = ui.Sidebar(c, &selected, func() {
 				if len(a.store.Accounts()) == 0 {
 					// 空态自己带主按钮：此时底部的「新建账号」不再重复渲染。
-					emptyState(c, emptyStateOptions{
+					widget.EmptyState(c, widget.EmptyOptions{
 						Title:  "还没有账号",
 						Detail: "把域名、后台与登录凭据集中记在这里，密码存本地加密库。",
-						Primary: stateAction{Label: "新建账号", OnClick: func() {
+						Primary: widget.StateAction{Label: "新建账号", OnClick: func() {
 							a.router.Push(accountNewRoute)
 							a.invalidate()
 						}},
@@ -502,7 +503,7 @@ func (a *App) accountSidebar(c *ui.Context) {
 				}
 				accounts := a.matchedAccounts()
 				if len(accounts) == 0 {
-					emptyState(c, emptyStateOptions{
+					widget.EmptyState(c, widget.EmptyOptions{
 						Title:   "没有匹配的账号",
 						Detail:  "换个关键词试试。",
 						Compact: true,
@@ -543,7 +544,7 @@ func (a *App) accountSidebarCard(c *ui.Context, acc storage.Account) {
 	t := c.Theme()
 	item := ui.SidebarItem(c, accountRoute(acc.ID), nil, acc.Name)
 	item.MinHeight(design.RowComfortable) // 侧栏普通行：与项目项同一档行高
-	focusRing(item, design.RadiusMD)
+	widget.FocusRing(item, design.RadiusMD)
 	item.Wrap().GapY(4)
 	chosen := a.sidebarSelection() == accountRoute(acc.ID)
 	if bg := pinnedCardBackground(t, !acc.PinnedAt.IsZero(), chosen); bg != ui.Transparent {
@@ -715,7 +716,7 @@ func (a *App) sidebarItem(c *ui.Context, p storage.Project, duplicate bool) {
 	t := c.Theme()
 	item := ui.SidebarItem(c, projectRoute(p.ID, tabNames[0]), nil, p.Name)
 	item.MinHeight(design.RowComfortable) // 侧栏普通行：与账号项同一档行高
-	focusRing(item, design.RadiusMD)
+	widget.FocusRing(item, design.RadiusMD)
 	if duplicate {
 		item.Wrap().GapY(4)
 	}

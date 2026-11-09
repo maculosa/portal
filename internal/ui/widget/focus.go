@@ -4,11 +4,11 @@
 // 作者：Portal
 // 日期：2026-11-05
 
-package shell
+package widget
 
 import "github.com/egoist/mygo/ui"
 
-// focusRing 关闭框架默认焦点环，改由本函数统一绘制：只有「键盘聚焦」时画环，
+// FocusRing 关闭框架默认焦点环，改由本函数统一绘制：只有「键盘聚焦」时画环，
 // 鼠标点进来的焦点不画，避免整屏都是蓝框。
 //
 // 参数：
@@ -16,7 +16,7 @@ import "github.com/egoist/mygo/ui"
 //   - radius：元素自身的圆角，焦点环会跟着圆角走。
 //
 // 返回：同一个元素，便于链式调用。
-func focusRing(e *ui.Element, radius float32) *ui.Element {
+func FocusRing(e *ui.Element, radius float32) *ui.Element {
 	e.FocusRing(false)
 	e.DrawOver(func(p *ui.Painter, r ui.Rect) {
 		if !e.FocusVisible() {

@@ -9,6 +9,7 @@ import (
 
 	"portal/internal/platform"
 	"portal/internal/storage"
+	"portal/internal/ui/widget"
 )
 
 // 预览的排版参数。
@@ -73,10 +74,10 @@ func (a *App) docListPane(c *ui.Context, p *storage.Project, s *docsState) {
 		}
 
 		var list *ui.Element
-		withNeutralSelection(c, func() {
+		widget.WithNeutralSelection(c, func() {
 			list = ui.List(c, &s.list, len(items), func(i int) {
 				if items[i].title != "" { // 分节标题行，随列表滚动并吸顶
-					glassBar(ui.Text(c, items[i].title).FontSize(11).TextColor(t.TextMuted).
+					widget.GlassBar(ui.Text(c, items[i].title).FontSize(11).TextColor(t.TextMuted).
 						Padding(4, 8).FillWidth(), t)
 					return
 				}

@@ -4,7 +4,7 @@
 // 作者：Portal
 // 日期：2026-11-05
 
-package shell
+package widget
 
 import (
 	"github.com/egoist/mygo/ui"
@@ -26,8 +26,8 @@ type gridPlacement struct {
 	Span int // 跨列数（1..12）
 }
 
-// gridField 是一张 12 列表单里的一个字段。
-type gridField struct {
+// FormField 是一张 12 列表单里的一个字段。
+type FormField struct {
 	Label string // 字段名，显示在控件上方
 	Span  int    // 占用的列数：整行 12、半行 6、成对短字段 5、四分之一 3
 	Input bool   // 可编辑字段：交给 ui.Field 渲染，保留「点 label 聚焦控件」
@@ -74,7 +74,7 @@ func placeGridFields(spans []int) []gridPlacement {
 //   - narrow：是否处于窄窗模式。
 //
 // 返回：与 fields 等长的列数列表。
-func effectiveSpans(fields []gridField, narrow bool) []int {
+func effectiveSpans(fields []FormField, narrow bool) []int {
 	spans := make([]int, len(fields))
 	if !narrow {
 		for i, f := range fields {
@@ -96,7 +96,7 @@ func effectiveSpans(fields []gridField, narrow bool) []int {
 	return spans
 }
 
-// formGrid 构建一张 12 列表单：字段按 Span 自动换行，列间距 16、行间距 20。
+// FormGrid 构建一张 12 列表单：字段按 Span 自动换行，列间距 16、行间距 20。
 // 窗口窄于 formGridNarrowWidth 时自动回落为两列或整行，页面代码无需判断。
 //
 // 参数：
@@ -104,7 +104,7 @@ func effectiveSpans(fields []gridField, narrow bool) []int {
 //   - fields：按顺序排列的字段。
 //
 // 返回：栅格容器元素。
-func formGrid(c *ui.Context, fields ...gridField) *ui.Element {
+func FormGrid(c *ui.Context, fields ...FormField) *ui.Element {
 	tracks := make([]ui.Track, formGridColumns)
 	for i := range tracks {
 		tracks[i] = ui.Fr(1)
@@ -132,7 +132,7 @@ func formGrid(c *ui.Context, fields ...gridField) *ui.Element {
 //   - f：字段定义；Label 为空时不渲染 label，Build 为空时只渲染 label。
 //
 // 返回：表单项容器。
-func labeledField(c *ui.Context, f gridField) *ui.Element {
+func labeledField(c *ui.Context, f FormField) *ui.Element {
 	if f.Input {
 		return ui.Field(c, f.Label, f.Build)
 	}

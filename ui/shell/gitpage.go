@@ -10,6 +10,7 @@ import (
 	"portal/internal/platform"
 	"portal/internal/storage"
 	"portal/internal/ui/design"
+	"portal/internal/ui/widget"
 )
 
 // Git 页的固定尺寸（DIP）。
@@ -99,7 +100,7 @@ func (a *App) gitBranches(c *ui.Context, id string, s *gitState) {
 		}
 
 		var list *ui.Element
-		withNeutralSelection(c, func() {
+		widget.WithNeutralSelection(c, func() {
 			list = ui.List(c, &s.branchList, len(items), func(i int) {
 				if items[i].title != "" { // 分节标题行，点击折叠 / 展开，随列表滚动并吸顶
 					gitSectionHeader(c, s, items[i].title)
@@ -126,7 +127,7 @@ func gitSectionHeader(c *ui.Context, s *gitState, title string) {
 	// ButtonBase 默认内容居中，这里显式左对齐（标题靠左，纵向保持居中）。
 	item := ui.ButtonBase(c).FillWidth().Justify(ui.Start).AlignItems(ui.Center).
 		Padding(4, 8).Label("折叠或展开" + title)
-	glassBar(item, t)
+	widget.GlassBar(item, t)
 	item.Children(func() {
 		ui.Row(c).Gap(6).AlignItems(ui.Center).Children(func() {
 			ui.Icon(c, arrow).FontSize(design.FontMicro).TextColor(t.TextMuted).Shrink(0)
@@ -212,7 +213,7 @@ func (a *App) gitLogTable(c *ui.Context, id string, s *gitState) {
 	s.logList.Label = func(i int) string { return commits[i].Subject }
 
 	var table *ui.Element
-	withNeutralSelection(c, func() {
+	widget.WithNeutralSelection(c, func() {
 		table = ui.Table(c, &s.logList, columns, len(commits), func(row, col int) {
 			commit := commits[row]
 			switch col {
@@ -241,7 +242,7 @@ func (a *App) gitLogTable(c *ui.Context, id string, s *gitState) {
 // gitDetail 构建提交详情面板。
 func (a *App) gitDetail(c *ui.Context, s *gitState) {
 	t := c.Theme()
-	glassCard(ui.Column(c).Height(detailHeight).Padding(12), t).Children(func() {
+	widget.Card(ui.Column(c).Height(detailHeight).Padding(12), t).Children(func() {
 		switch {
 		case s.selected == "":
 			ui.Text(c, "选择一条提交查看详情").TextColor(t.TextMuted)

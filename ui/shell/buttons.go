@@ -213,33 +213,6 @@ func paletteCategoryIcon(category string) *ui.SVG {
 	return helpIcon
 }
 
-// plainIconButton 构建没有快捷键的「图标 + 文字」按钮，供空态、错误态等
-// 拿不到 App 的通用组件使用。
-//
-// 参数：
-//   - c：当前帧上下文；
-//   - ic：左侧图标；
-//   - text：可见文字，同时是无障碍名；
-//   - tip：气泡说明，空时用 text；
-//   - primary：是否主色按钮。
-//
-// 返回可直接链式 .Clicked 的按钮。
-func plainIconButton(c *ui.Context, ic *ui.SVG, text, tip string, primary bool) *ui.Element {
-	if tip == "" {
-		tip = text
-	}
-	b := ui.Button(c, "")
-	if primary {
-		b = ui.PrimaryButton(c, "")
-	}
-	b.Label(text).Gap(design.SpaceXXS).Tooltip(tip)
-	b.Children(func() {
-		ui.Icon(c, ic).FontSize(design.IconInline).Shrink(0)
-		ui.Text(c, text).SingleLine()
-	})
-	return b
-}
-
 // openKindIcon 返回「用某个外部程序打开」动作对应的图标。
 //
 // 参数：

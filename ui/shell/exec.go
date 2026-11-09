@@ -12,6 +12,7 @@ import (
 	"portal/internal/platform"
 	"portal/internal/storage"
 	"portal/internal/ui/design"
+	"portal/internal/ui/widget"
 )
 
 // 运行与输出组件的共用参数与上限（任务页与服务器页共用）。
@@ -378,7 +379,7 @@ func outputPanel(c *ui.Context, run *execRun, label string) {
 // outputHintPanel 渲染输出面板的空态提示。
 func outputHintPanel(c *ui.Context, hint string) {
 	t := c.Theme()
-	glassCard(ui.Column(c).Grow(1).Padding(8), t).Children(func() {
+	widget.Card(ui.Column(c).Grow(1).Padding(8), t).Children(func() {
 		ui.Text(c, hint).FontSize(12).TextColor(t.TextMuted)
 	})
 }
@@ -397,7 +398,7 @@ func outputHintPanel(c *ui.Context, hint string) {
 func outputTextPanel(c *ui.Context, out *outputBuffer, list *ui.ListState, showHidden *bool,
 	lines []string, label string) {
 	t := c.Theme()
-	glassCard(ui.Column(c).Grow(1).Padding(8), t).Children(func() {
+	widget.Card(ui.Column(c).Grow(1).Padding(8), t).Children(func() {
 		if !*showHidden {
 			if hidden := out.hiddenCount(); hidden > 0 {
 				// 这条提示是自绘的可点行，用 ButtonBase 而不是 Row：它能 Tab 到、

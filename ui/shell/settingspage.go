@@ -10,6 +10,7 @@ import (
 
 	"portal/internal/platform"
 	"portal/internal/ui/design"
+	"portal/internal/ui/widget"
 )
 
 // appAutoLabel 是设置页里「自动」选项的显示文本：按识别顺序取第一项。
@@ -140,19 +141,19 @@ func (a *App) settingsView(c *ui.Context) {
 		c.Shortcut(0, ui.KeyEscape) {
 		a.closeSettingsWindow()
 	}
-	glassBackdrop(c).Children(func() {
+	widget.GlassBackdrop(c).Children(func() {
 		ui.Column(c).Grow(1).MinHeight(0).Children(func() {
 			a.settingsTitleBarStrip(c)
 			ui.Row(c).Grow(1).MinHeight(0).AlignItems(ui.Stretch).Padding(10, 12, 12).Gap(10).Children(func() {
 				a.settingsNav(c)
-				contentPane(ui.Scroll(c).Grow(1).MinWidth(0).Padding(24, 28).Clip(), c.Theme()).
+				widget.ContentPane(ui.Scroll(c).Grow(1).MinWidth(0).Padding(24, 28).Clip(), c.Theme()).
 					Children(func() {
 						a.settingsSectionBody(c)
 					})
 			})
 		})
 	})
-	glassToastViewport(c)
+	widget.GlassToastViewport(c)
 	// 设置窗口里发起的敏感操作在锁定态会弹出解锁层（盖在内容之上）。
 	a.vaultUnlockModal(c, vaultOriginSettings)
 	// 设置里的动作（切换应用、增删归属、导出、备份、打开数据目录）产生的提示显示在本窗口。
@@ -187,22 +188,22 @@ func (a *App) settingsNav(c *ui.Context) {
 		a.settingsSection = sections[0].id // 首次打开落在第一个分类
 	}
 	var sb *ui.Element
-	withNeutralSelection(c, func() {
+	widget.WithNeutralSelection(c, func() {
 		sb = ui.Sidebar(c, &a.settingsSection, func() {
 			for _, sec := range sections {
 				// 文本是分类名；无障碍名加前缀，避免与右侧内容里的同名文字混淆。
 				item := ui.SidebarItem(c, sec.id, sec.icon, sec.label).Label("设置分类：" + sec.label)
 				item.MinHeight(design.RowComfortable)
-				focusRing(item, design.RadiusMD)
+				widget.FocusRing(item, design.RadiusMD)
 			}
 			// 首次引导：独立入口，点击直接打开引导窗口。
 			onboard := ui.SidebarItem(c, "onboard", aboutIcon, "首次引导").Label("设置分类：首次引导")
 			onboard.MinHeight(design.RowComfortable)
-			focusRing(onboard, design.RadiusMD)
+			widget.FocusRing(onboard, design.RadiusMD)
 		})
 	})
 	sb.Width(settingsNavWidthFor(c)).Label("设置分类")
-	glassPane(sb, glassPaneRadius).Border(1, glassHairline(c.Theme()))
+	widget.GlassPane(sb, widget.GlassPaneRadius).Border(1, widget.GlassHairline(c.Theme()))
 	// 点击「首次引导」时关闭设置窗口并打开引导窗口。
 	if sb.Changed() && a.settingsSection == "onboard" {
 		a.postMain(func() {
@@ -256,7 +257,7 @@ func (a *App) settingsSectionBody(c *ui.Context) {
 
 // appSettingBody 构建「个人偏好 · 默认应用」的控件：终端与编辑器各占半行。
 func (a *App) appSettingBody(c *ui.Context) {
-	formGrid(c, a.appSettingField(c, platform.AppTerminal), a.appSettingField(c, platform.AppEditor))
+	widget.FormGrid(c, a.appSettingField(c, platform.AppTerminal), a.appSettingField(c, platform.AppEditor))
 }
 
 // notifySettingBody 构建「个人偏好 · 任务通知」的开关：默认开启，改动即时落盘。
@@ -271,7 +272,7 @@ func (a *App) notifySettingBody(c *ui.Context) {
 // 显示值每帧由已存设置推导，选择后立即应用并落盘。
 func (a *App) themeSettingBody(c *ui.Context) {
 	value := themeLabel(themeChoice(a.store.Settings().Theme))
-	formGrid(c, gridField{Label: "主题", Span: 6, Input: true, Build: func() {
+	widget.FormGrid(c, widget.FormField{Label: "主题", Span: 6, Input: true, Build: func() {
 		if ui.Select(c, &value, themeOptions).Label("主题").FillWidth().Changed() {
 			a.setTheme(themeChoiceOfLabel(value))
 		}
@@ -314,11 +315,11 @@ func (a *App) aboutSettingBody(c *ui.Context) {
 			FontSize(12).TextColor(t.TextMuted)
 		ui.Text(c, a.aboutVaultStateText()).FontSize(12).TextColor(t.TextMuted)
 		// 路径是只读信息：label 在上、值在下，长路径有整行可省略显示。
-		formGrid(c,
-			gridField{Label: "数据位置", Span: 12, Build: func() {
+		widget.FormGrid(c,
+			widget.FormField{Label: "数据位置", Span: 12, Build: func() {
 				ui.Text(c, path).FontSize(12).TextColor(t.TextMuted).SingleLine().Ellipsis("…")
 			}},
-			gridField{Label: "密码库", Span: 12, Build: func() {
+			widget.FormField{Label: "密码库", Span: 12, Build: func() {
 				ui.Text(c, vaultPath).FontSize(12).TextColor(t.TextMuted).SingleLine().Ellipsis("…")
 			}},
 		)
@@ -369,14 +370,14 @@ const settingsRowLabelWidth = 64
 // 每天自动备份与云端备份列表。账号与密码按 12 列栅格半行/整行摆放。
 func (a *App) nutstoreSettingRows(c *ui.Context) {
 	t := c.Theme()
-	formGrid(c,
-		gridField{Label: "账号", Span: 5, Input: true, Build: func() {
+	widget.FormGrid(c,
+		widget.FormField{Label: "账号", Span: 5, Input: true, Build: func() {
 			if ui.TextInput(c, &a.nutstoreAccount).Placeholder("坚果云注册邮箱").
 				Label("坚果云账号").FillWidth().Changed() {
 				a.saveNutstoreAccount() // 改动即落盘（与项目名称等输入同一约定）
 			}
 		}},
-		gridField{Label: "应用密码", Span: 7, Input: true, Build: func() {
+		widget.FormField{Label: "应用密码", Span: 7, Input: true, Build: func() {
 			a.nutstorePasswordRow(c)
 		}},
 	)
@@ -693,12 +694,12 @@ func (a *App) exportSettingRow(c *ui.Context, kind exportKind) {
 
 // appSettingField 构建一项应用设置：label 在上、下拉在下，说明垫在控件下方。
 // 下拉的显示值每帧由设置推导（设置是唯一来源），选择后立即落盘。
-func (a *App) appSettingField(c *ui.Context, kind platform.AppKind) gridField {
+func (a *App) appSettingField(c *ui.Context, kind platform.AppKind) widget.FormField {
 	label := kindAppLabel(kind)
 	options := append([]string{appAutoLabel}, appNames(a.appList(kind))...)
 	value := a.appSettingLabel(kind)
 
-	return gridField{Label: label, Span: 6, Input: true, Build: func() {
+	return widget.FormField{Label: label, Span: 6, Input: true, Build: func() {
 		sel := ui.Select(c, &value, options).Label(label + "应用").FillWidth()
 		if sel.Changed() {
 			a.applyAppSetting(kind, value)

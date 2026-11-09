@@ -5,6 +5,7 @@ import (
 
 	"github.com/egoist/mygo/plugins/glass"
 	"github.com/egoist/mygo/ui"
+	"portal/internal/ui/widget"
 )
 
 // 模块标识：与 modulePaths 的键、navModules 的 id 一致。
@@ -107,7 +108,7 @@ func (a *App) moduleRail(c *ui.Context) {
 	ui.Column(c).Width(railWidthFor(c)).Padding(railPanelPadY, railPanelPadX).Gap(railItemGap).
 		AlignItems(ui.Center).
 		Radius(railPanelRadius).Material(glass.Glass{}).
-		Border(1, glassHairline(t)).Shrink(0).
+		Border(1, widget.GlassHairline(t)).Shrink(0).
 		DragWindow().Children(func() {
 		for _, m := range navModules {
 			selected := m.id == cur

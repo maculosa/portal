@@ -14,6 +14,7 @@ import (
 	"github.com/egoist/mygo/ui"
 
 	"portal/internal/storage"
+	"portal/internal/ui/widget"
 )
 
 // deployHistoryBlock 构建部署历史：正在查看某条记录时显示它的输出，否则显示记录列表。
@@ -33,7 +34,7 @@ func (a *App) deployHistoryBlock(c *ui.Context, p *storage.Project, s *remoteSta
 func (a *App) deployHistoryList(c *ui.Context, p *storage.Project, s *remoteState, srv *storage.Server) {
 	t := c.Theme()
 	records := a.store.DeployRuns(p.ID, srv.ID)
-	glassCard(ui.Column(c).Grow(1).Gap(6).Padding(10), t).Children(func() {
+	widget.Card(ui.Column(c).Grow(1).Gap(6).Padding(10), t).Children(func() {
 		ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
 			ui.Text(c, "部署历史").FontSize(12).FontWeight(600)
 			ui.Spacer(c)
@@ -51,7 +52,7 @@ func (a *App) deployHistoryList(c *ui.Context, p *storage.Project, s *remoteStat
 		s.deployHistList.Key = func(i int) any { return records[i].ID }
 		s.deployHistList.Label = func(i int) string { return deployRowText(records[i]) }
 		var list *ui.Element
-		withNeutralSelection(c, func() {
+		widget.WithNeutralSelection(c, func() {
 			list = ui.List(c, &s.deployHistList, len(records), func(i int) {
 				a.deployHistoryRow(c, records[i])
 			})
@@ -80,7 +81,7 @@ func (a *App) deployHistoryRow(c *ui.Context, rec storage.DeployRecord) {
 // deployHistoryRecord 渲染一条历史记录：返回、重试、复制、删除，以及逐行输出。
 func (a *App) deployHistoryRecord(c *ui.Context, rec storage.DeployRecord, s *remoteState) {
 	t := c.Theme()
-	glassCard(ui.Column(c).Grow(1).Gap(6).Padding(10), t).Children(func() {
+	widget.Card(ui.Column(c).Grow(1).Gap(6).Padding(10), t).Children(func() {
 		ui.Row(c).Gap(10).AlignItems(ui.Center).Children(func() {
 			if a.iconButton(c, buttonSpec{
 				icon: arrowLeftIcon, text: "返回历史", meaning: "回到部署历史列表",

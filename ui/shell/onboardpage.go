@@ -5,6 +5,7 @@ import (
 	"github.com/egoist/mygo/ui"
 
 	"portal/assets"
+	"portal/internal/ui/widget"
 )
 
 // 引导窗口尺寸与步骤数。
@@ -60,7 +61,7 @@ func decodeOnboardImg(prefix string) *ui.Bitmap {
 func (a *App) onboardView(c *ui.Context) {
 	applyGlassTheme(c)
 	t := c.Theme()
-	glassBackdrop(c).Children(func() {
+	widget.GlassBackdrop(c).Children(func() {
 		ui.Column(c).Grow(1).MinHeight(0).Children(func() {
 			a.onboardTitleBarStrip(c)
 			ui.Row(c).Grow(1).MinHeight(0).AlignItems(ui.Stretch).Padding(0, 14, 14).Gap(10).Children(func() {
@@ -69,13 +70,13 @@ func (a *App) onboardView(c *ui.Context) {
 			})
 		})
 	})
-	glassToastViewport(c)
+	widget.GlassToastViewport(c)
 }
 
 // onboardLeftPanel 左侧插图区：强调色染的玻璃面板 + 步骤指示 + 插图。
 func (a *App) onboardLeftPanel(c *ui.Context, t *ui.Theme) {
-	glassPaneTinted(ui.Column(c).Width(onboardLeftW).Shrink(0), glassPaneRadius, t.Accent.Alpha(0.10)).
-		Border(1, glassHairline(t)).Children(func() {
+	widget.GlassPaneTinted(ui.Column(c).Width(onboardLeftW).Shrink(0), widget.GlassPaneRadius, t.Accent.Alpha(0.10)).
+		Border(1, widget.GlassHairline(t)).Children(func() {
 		// 顶部步骤指示圆点。
 		a.onboardStepDots(c, t)
 		// 居中插图。
@@ -111,8 +112,8 @@ func (a *App) onboardIllustration(c *ui.Context) {
 
 // onboardRightPanel 右侧内容区：标题 + 描述 + 功能要点。
 func (a *App) onboardRightPanel(c *ui.Context, t *ui.Theme) {
-	glassPane(ui.Column(c).Width(onboardRightW).Shrink(0), glassPaneRadius).
-		Border(1, glassHairline(t)).Children(func() {
+	widget.GlassPane(ui.Column(c).Width(onboardRightW).Shrink(0), widget.GlassPaneRadius).
+		Border(1, widget.GlassHairline(t)).Children(func() {
 		ui.Column(c).Grow(1).MinHeight(0).Padding(32, 36, 24, 24).Children(func() {
 			switch a.onboardStep {
 			case 0:
@@ -345,7 +346,7 @@ func (a *App) replayOnboard() {
 
 // onboardFeatureCard 构建欢迎页里的一张功能卡片。
 func onboardFeatureCard(c *ui.Context, t *ui.Theme, icon *ui.SVG, title, desc string) {
-	glassTile(ui.Column(c).Width(180).Gap(6).Padding(14), t, glassCardRadius).
+	widget.Tile(ui.Column(c).Width(180).Gap(6).Padding(14), t, widget.GlassCardRadius).
 		Children(func() {
 			ui.Icon(c, icon).FontSize(18).TextColor(t.Accent)
 			ui.Text(c, title).FontSize(13).Bold()
@@ -355,7 +356,7 @@ func onboardFeatureCard(c *ui.Context, t *ui.Theme, icon *ui.SVG, title, desc st
 
 // onboardFeatureList 构建功能要点列表（带勾选标记）。
 func onboardFeatureList(c *ui.Context, t *ui.Theme, items ...string) {
-	glassTile(ui.Column(c).Gap(10).Padding(16), t, glassCardRadius).
+	widget.Tile(ui.Column(c).Gap(10).Padding(16), t, widget.GlassCardRadius).
 		Children(func() {
 			for _, item := range items {
 				ui.Row(c).Gap(10).AlignItems(ui.Center).Children(func() {

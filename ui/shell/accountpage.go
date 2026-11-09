@@ -9,6 +9,7 @@ import (
 
 	"portal/internal/platform"
 	"portal/internal/storage"
+	"portal/internal/ui/widget"
 )
 
 // defaultAccountPaneWidth 是账号页列表的默认宽度（DIP），可拖拽调整。
@@ -151,7 +152,7 @@ func (a *App) accountList(c *ui.Context, p *storage.Project, s *accountState) {
 	s.list.Label = func(i int) string { return a.refAccountName(p, i) }
 
 	var list *ui.Element
-	withNeutralSelection(c, func() {
+	widget.WithNeutralSelection(c, func() {
 		list = ui.List(c, &s.list, len(p.Accounts), func(i int) {
 			a.accountRefRow(c, p.Accounts[i])
 		})
@@ -214,7 +215,7 @@ func refRowIndex(refs []storage.ProjectAccount, accountID string) int {
 func (a *App) accountCandidates(c *ui.Context, p *storage.Project, s *accountState) {
 	t := c.Theme()
 	cands := a.unreferencedAccounts(p)
-	glassCard(ui.Column(c).Gap(4).Padding(8), t).Children(func() {
+	widget.Card(ui.Column(c).Gap(4).Padding(8), t).Children(func() {
 		if len(cands) == 0 {
 			ui.Text(c, "全局账号库里没有更多可引用的账号").FontSize(12).TextColor(t.TextMuted)
 			return
@@ -515,20 +516,20 @@ func (a *App) accountEditForm(c *ui.Context, p *storage.Project, s *accountState
 // 字段按 12 列栅格排：服务名与域名成对（域名给更多列），服务器独占一行，凭据整行；
 // editing 为真表示编辑已有账号（复制密码 / 清除可用，空行丢弃规则一致）。
 func (a *App) accountFormFields(c *ui.Context, d *accountDraft, editing bool) {
-	formGrid(c,
-		gridField{Label: "服务名", Span: 5, Input: true, Build: func() {
+	widget.FormGrid(c,
+		widget.FormField{Label: "服务名", Span: 5, Input: true, Build: func() {
 			// 新建 / 编辑账号时表单刚出现，焦点落在服务名上便于直接输入。
 			ui.TextInput(c, &d.Name).Placeholder("如「前台」「宝塔」").
 				Label("账号服务名").FillWidth().AutoFocus()
 		}},
-		gridField{Label: "域名", Span: 7, Input: true, Build: func() {
+		widget.FormField{Label: "域名", Span: 7, Input: true, Build: func() {
 			ui.TextInput(c, &d.URL).Placeholder("如 https://admin.example.com").
 				Label("账号域名").Font("monospace").FillWidth()
 		}},
-		gridField{Label: "服务器", Span: 5, Input: true, Build: func() {
+		widget.FormField{Label: "服务器", Span: 5, Input: true, Build: func() {
 			a.accountServerSelect(c, d)
 		}},
-		gridField{Label: "凭据", Span: 12, Input: true, Build: func() {
+		widget.FormField{Label: "凭据", Span: 12, Input: true, Build: func() {
 			a.accountCredentialsEditor(c, d, editing)
 		}},
 	)

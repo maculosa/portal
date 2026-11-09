@@ -11,6 +11,7 @@ import (
 	"portal/internal/platform"
 	"portal/internal/storage"
 	"portal/internal/ui/design"
+	"portal/internal/ui/widget"
 )
 
 // notesDebounce 是备注停止输入后自动保存的等待时间。
@@ -151,7 +152,7 @@ func formatDay(t time.Time) string {
 // 不再在横幅内重复放按钮（同一动作不在两处出现）。
 func (a *App) missingBanner(c *ui.Context, p *storage.Project) {
 	t := c.Theme()
-	glassTile(ui.Row(c).Gap(12).AlignItems(ui.Center).Padding(10), t, glassCardRadius).
+	widget.Tile(ui.Row(c).Gap(12).AlignItems(ui.Center).Padding(10), t, widget.GlassCardRadius).
 		Border(1, t.Danger).Children(func() {
 		ui.Text(c, "目录不存在，可能已被移动或删除；可在右上角 ⋯ 里从清单中移除").
 			TextColor(t.Danger).Grow(1)
@@ -227,7 +228,7 @@ func isWebURL(url string) bool {
 // 返回卡片容器，调用方负责它的宽度与高度分配。
 func (a *App) projectInfoCard(c *ui.Context, p *storage.Project) *ui.Element {
 	t := c.Theme()
-	return glassCard(ui.Column(c).Gap(design.SpaceMD).Padding(design.SpaceMD), t).Children(func() {
+	return widget.Card(ui.Column(c).Gap(design.SpaceMD).Padding(design.SpaceMD), t).Children(func() {
 		editing := a.metaEditing == p.ID
 		ui.Row(c).AlignItems(ui.Center).Children(func() {
 			ui.Text(c, "项目信息").FontSize(design.FontBody).FontWeight(600).TextColor(t.Text)
@@ -263,8 +264,8 @@ func (a *App) projectInfoCard(c *ui.Context, p *storage.Project) *ui.Element {
 //   - p：当前项目。
 func (a *App) projectMetaReadOnly(c *ui.Context, p *storage.Project) {
 	t := c.Theme()
-	value := func(label, text string, span int) gridField {
-		return gridField{Label: label, Span: span, Build: func() {
+	value := func(label, text string, span int) widget.FormField {
+		return widget.FormField{Label: label, Span: span, Build: func() {
 			if trimmed := strings.TrimSpace(text); trimmed != "" {
 				ui.Text(c, trimmed).FontSize(design.FontSmall).Wrap()
 				return
@@ -272,7 +273,7 @@ func (a *App) projectMetaReadOnly(c *ui.Context, p *storage.Project) {
 			ui.Text(c, "未填写").FontSize(design.FontSmall).TextColor(t.TextMuted)
 		}}
 	}
-	formGrid(c,
+	widget.FormGrid(c,
 		value("描述", p.Description, 12),
 		value("所属", ownerChoiceLabel(p.Owner), 6),
 		value("标签", strings.Join(p.Tags, " · "), 6),
@@ -289,13 +290,13 @@ func (a *App) projectMetaReadOnly(c *ui.Context, p *storage.Project) {
 //   - c：当前帧上下文；
 //   - p：当前项目。
 func (a *App) projectMetaForm(c *ui.Context, p *storage.Project) {
-	formGrid(c,
-		gridField{Label: "名称", Span: 6, Build: func() {
+	widget.FormGrid(c,
+		widget.FormField{Label: "名称", Span: 6, Build: func() {
 			if ui.TextInput(c, &p.Name).Placeholder("项目名称").Label("项目名称").Changed() {
 				a.bumpAndSave(p.ID)
 			}
 		}},
-		gridField{Label: "所属", Span: 6, Build: func() {
+		widget.FormField{Label: "所属", Span: 6, Build: func() {
 			choice := ownerChoiceLabel(p.Owner)
 			sel := ui.Combobox(c, &choice, ownerOptions(a.store.Owners(), p.Owner)).
 				Label("项目所属").FillWidth()
@@ -306,13 +307,13 @@ func (a *App) projectMetaForm(c *ui.Context, p *storage.Project) {
 				}
 			}
 		}},
-		gridField{Label: "描述", Span: 12, Build: func() {
+		widget.FormField{Label: "描述", Span: 12, Build: func() {
 			if ui.TextInput(c, &p.Description).Placeholder("一句话描述这个项目").Label("项目描述").
 				FillWidth().Changed() {
 				a.bumpAndSave(p.ID)
 			}
 		}},
-		gridField{Label: "标签", Span: 12, Build: func() {
+		widget.FormField{Label: "标签", Span: 12, Build: func() {
 			a.tagChips(c, p)
 			if input := ui.TextInput(c, &a.tagDraft).Placeholder("输入标签后回车添加").
 				Label("添加标签").FillWidth(); input.Submitted() {
@@ -407,7 +408,7 @@ func notesAreaHeight(text string) float32 {
 func (a *App) notesCard(c *ui.Context, p *storage.Project) *ui.Element {
 	t := c.Theme()
 	a.syncNotes(p)
-	return glassCard(ui.Column(c).Gap(design.SpaceSM).Padding(design.SpaceMD), t).Children(func() {
+	return widget.Card(ui.Column(c).Gap(design.SpaceSM).Padding(design.SpaceMD), t).Children(func() {
 		ui.Row(c).AlignItems(ui.Center).Children(func() {
 			ui.Text(c, "备注").FontSize(design.FontBody).FontWeight(600).TextColor(t.Text)
 			ui.Spacer(c)

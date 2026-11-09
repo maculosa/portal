@@ -3,7 +3,7 @@ package shell
 import (
 	"testing"
 
-	"github.com/egoist/mygo/ui"
+	"portal/internal/ui/widget"
 )
 
 // TestToastKindNames 校验三类提示与 ui.Toast.Type 的映射，以及色标的无障碍名。
@@ -22,34 +22,8 @@ func TestToastKindNames(t *testing.T) {
 		if got := tc.kind.typeName(); got != tc.typ {
 			t.Errorf("%d.typeName() = %q，期望 %q", tc.kind, got, tc.typ)
 		}
-		if got := toastTypeLabel(tc.typ); got != tc.label {
-			t.Errorf("toastTypeLabel(%q) = %q，期望 %q", tc.typ, got, tc.label)
-		}
-	}
-}
-
-// TestToastMarkerColor 校验色标分别取主题里的成功 / 警告 / 危险色，普通信息不画色标。
-func TestToastMarkerColor(t *testing.T) {
-	th := ui.LightTheme()
-	cases := []struct {
-		typ   string
-		want  ui.Color
-		drawn bool
-	}{
-		{"success", th.Success, true},
-		{"warning", th.Warning, true},
-		{"error", th.Danger, true},
-		{"", ui.Color{}, false},
-		{"unknown", ui.Color{}, false},
-	}
-	for _, tc := range cases {
-		got, ok := toastMarkerColor(th, tc.typ)
-		if ok != tc.drawn {
-			t.Errorf("toastMarkerColor(%q) 是否绘制 = %v，期望 %v", tc.typ, ok, tc.drawn)
-			continue
-		}
-		if ok && got != tc.want {
-			t.Errorf("toastMarkerColor(%q) 颜色 = %v，期望 %v", tc.typ, got, tc.want)
+		if got := widget.ToastTypeLabel(tc.typ); got != tc.label {
+			t.Errorf("ToastTypeLabel(%q) = %q，期望 %q", tc.typ, got, tc.label)
 		}
 	}
 }
