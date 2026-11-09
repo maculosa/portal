@@ -15,6 +15,7 @@ import (
 	"github.com/egoist/mygo/ui"
 
 	"portal/internal/storage"
+	"portal/internal/ui/widget"
 )
 
 // deployBatch 是一次批量部署的批次状态（一个项目同一时刻只允许一个批次）。
@@ -110,7 +111,7 @@ func (a *App) deployBatchRow(c *ui.Context, p *storage.Project, s *remoteState) 
 			a.startDeployBatch(p.ID)
 		}
 		if b == nil {
-			fieldHint(c, "按引用顺序依次部署全部服务器")
+			widget.FieldHint(c, "按引用顺序依次部署全部服务器")
 		}
 	})
 }

@@ -1,9 +1,13 @@
+// 文件：gitpage.go
+// 功能：Git 页的分支面板、提交日志与详情。
+// 作者：Portal
+// 日期：2026-11-09
+
 package shell
 
 import (
 	"fmt"
 	"strings"
-	"time"
 
 	"github.com/egoist/mygo/ui"
 
@@ -11,6 +15,7 @@ import (
 	"portal/internal/storage"
 	"portal/internal/ui/design"
 	"portal/internal/ui/widget"
+	"portal/ui/shell/git"
 )
 
 // Git 页的固定尺寸（DIP）。
@@ -78,40 +83,40 @@ func (a *App) gitBranches(c *ui.Context, id string, s *gitState) {
 		}
 		ui.TextInput(c, &s.branchFilter).Placeholder("过滤分支").Label("过滤分支")
 
-		items := branchItemsFiltered(s.branches, s.branchFilter, s.collapsedSections)
+		items := git.BranchItemsFiltered(s.branches, s.branchFilter, s.collapsedSections)
 		if len(items) == 0 {
 			ui.Text(c, "没有匹配的分支").FontSize(12).TextColor(t.TextMuted)
 			return
 		}
-		s.branchRow = branchItemIndex(items, s.branch)
+		s.branchRow = git.BranchItemIndex(items, s.branch)
 		s.branchList.Selected = &s.branchRow
-		s.branchList.Header = func(i int) bool { return items[i].title != "" }
+		s.branchList.Header = func(i int) bool { return items[i].Title != "" }
 		s.branchList.Key = func(i int) any {
-			if items[i].title != "" {
-				return "header:" + items[i].title
+			if items[i].Title != "" {
+				return "header:" + items[i].Title
 			}
-			return items[i].branch.Name
+			return items[i].Branch.Name
 		}
 		s.branchList.Label = func(i int) string {
-			if items[i].title != "" {
-				return items[i].title
+			if items[i].Title != "" {
+				return items[i].Title
 			}
-			return items[i].branch.Name
+			return items[i].Branch.Name
 		}
 
 		var list *ui.Element
 		widget.WithNeutralSelection(c, func() {
 			list = ui.List(c, &s.branchList, len(items), func(i int) {
-				if items[i].title != "" { // 分节标题行，点击折叠 / 展开，随列表滚动并吸顶
-					gitSectionHeader(c, s, items[i].title)
+				if items[i].Title != "" { // 分节标题行，点击折叠 / 展开，随列表滚动并吸顶
+					gitSectionHeader(c, s, items[i].Title)
 					return
 				}
-				a.gitBranchRow(c, items[i].branch)
+				a.gitBranchRow(c, items[i].Branch)
 			})
 		})
 		list.Grow(1).Label("分支列表")
-		if list.Changed() && s.branchRow >= 0 && items[s.branchRow].title == "" {
-			a.showGitBranch(id, items[s.branchRow].branch.Name)
+		if list.Changed() && s.branchRow >= 0 && items[s.branchRow].Title == "" {
+			a.showGitBranch(id, items[s.branchRow].Branch.Name)
 		}
 	})
 }
@@ -207,7 +212,7 @@ func (a *App) gitLogTable(c *ui.Context, id string, s *gitState) {
 		{Title: "作者", Width: 110},
 		{Title: "时间", Width: 110, Align: ui.End},
 	}
-	s.logRow = commitRowIndex(commits, s.selected)
+	s.logRow = git.CommitRowIndex(commits, s.selected)
 	s.logList.Selected = &s.logRow
 	s.logList.Key = func(i int) any { return commits[i].Hash }
 	s.logList.Label = func(i int) string { return commits[i].Subject }
@@ -295,184 +300,4 @@ func (a *App) gitDetailBody(c *ui.Context, d platform.CommitDetail) {
 			})
 		}
 	})
-}
-
-// branchItem 是分支面板中的一行：分节标题（title 非空）或一个分支。
-type branchItem struct {
-	title  string
-	branch platform.Branch
-}
-
-// branchItems 生成分支面板的行：本地与远程各自带一个分节标题。
-func branchItems(branches []platform.Branch) []branchItem {
-	return branchItemsFiltered(branches, "", nil)
-}
-
-// branchItemsFiltered 生成分支面板的行：先按过滤词筛选分支（名称子串，大小写不敏感），
-// 再按本地 / 远程分节排布；折叠的分节只保留标题行（点击标题可再展开）。
-func branchItemsFiltered(branches []platform.Branch, filter string, collapsed map[string]bool) []branchItem {
-	rows := branchRows(filterBranches(branches, filter))
-	locals := 0
-	for _, b := range rows {
-		if b.Local {
-			locals++
-		}
-	}
-	var items []branchItem
-	if locals > 0 {
-		items = append(items, branchItem{title: "本地"})
-		if !collapsed["本地"] {
-			for _, b := range rows[:locals] {
-				items = append(items, branchItem{branch: b})
-			}
-		}
-	}
-	if len(rows) > locals {
-		items = append(items, branchItem{title: "远程"})
-		if !collapsed["远程"] {
-			for _, b := range rows[locals:] {
-				items = append(items, branchItem{branch: b})
-			}
-		}
-	}
-	return items
-}
-
-// filterBranches 按名称子串过滤分支（大小写不敏感）；过滤词为空时原样返回。
-func filterBranches(branches []platform.Branch, filter string) []platform.Branch {
-	needle := strings.ToLower(strings.TrimSpace(filter))
-	if needle == "" {
-		return branches
-	}
-	var out []platform.Branch
-	for _, b := range branches {
-		if strings.Contains(strings.ToLower(b.Name), needle) {
-			out = append(out, b)
-		}
-	}
-	return out
-}
-
-// branchRows 排布分支面板的展示顺序：本地在前、远程在后，各自保持 git 的时间倒序。
-func branchRows(branches []platform.Branch) []platform.Branch {
-	rows := make([]platform.Branch, 0, len(branches))
-	for _, b := range branches {
-		if b.Local {
-			rows = append(rows, b)
-		}
-	}
-	for _, b := range branches {
-		if !b.Local {
-			rows = append(rows, b)
-		}
-	}
-	return rows
-}
-
-// branchItemIndex 返回正在查看的分支在面板中的行号；空名字表示跟随当前 HEAD。
-func branchItemIndex(items []branchItem, branch string) int {
-	for i, item := range items {
-		if item.title != "" {
-			continue
-		}
-		if branch == "" && item.branch.Current {
-			return i
-		}
-		if branch != "" && item.branch.Name == branch {
-			return i
-		}
-	}
-	return -1
-}
-
-// commitRowIndex 返回选中提交在列表中的行号；不在列表里（或被过滤掉）时返回 -1。
-func commitRowIndex(commits []platform.Commit, hash string) int {
-	if hash == "" {
-		return -1
-	}
-	for i, commit := range commits {
-		if commit.Hash == hash {
-			return i
-		}
-	}
-	return -1
-}
-
-// currentBranchLabel 返回工具行显示的分支文案。
-func currentBranchLabel(s *gitState) string {
-	if s.branch != "" {
-		return "分支：" + s.branch
-	}
-	for _, b := range s.branches {
-		if b.Current {
-			return "分支：" + b.Name
-		}
-	}
-	return "分支：HEAD"
-}
-
-// logEmptyHint 返回提交表的空态文案。
-func logEmptyHint(s *gitState) string {
-	switch {
-	case s.loading:
-		return "正在读取…"
-	case s.err != "":
-		return "读取失败，可点击刷新重试"
-	case s.query != "":
-		return "没有匹配的提交（只过滤已加载的提交）"
-	default:
-		return "没有提交"
-	}
-}
-
-// filesSummary 汇总变更文件数量与增删行数。
-func filesSummary(files []platform.FileChange) string {
-	adds, dels, binary := 0, 0, 0
-	for _, f := range files {
-		adds += f.Adds
-		dels += f.Dels
-		if f.Binary {
-			binary++
-		}
-	}
-	summary := fmt.Sprintf("共 %d 个文件 +%d −%d", len(files), adds, dels)
-	if binary > 0 {
-		summary += fmt.Sprintf("（其中 %d 个二进制）", binary)
-	}
-	return summary
-}
-
-// fileStatText 返回单个文件的行数文案。
-func fileStatText(f platform.FileChange) string {
-	if f.Binary {
-		return "二进制"
-	}
-	return fmt.Sprintf("+%d −%d", f.Adds, f.Dels)
-}
-
-// relativeTime 把时间显示为相对当前的中文描述；零值返回空串。
-func relativeTime(t time.Time) string {
-	if t.IsZero() {
-		return ""
-	}
-	switch d := time.Since(t); {
-	case d < time.Minute:
-		return "刚刚"
-	case d < time.Hour:
-		return fmt.Sprintf("%d 分钟前", int(d.Minutes()))
-	case d < 24*time.Hour:
-		return fmt.Sprintf("%d 小时前", int(d.Hours()))
-	case d < 30*24*time.Hour:
-		return fmt.Sprintf("%d 天前", int(d.Hours()/24))
-	default:
-		return t.Format("2006-01-02")
-	}
-}
-
-// absoluteTime 返回详情面板使用的绝对时间。
-func absoluteTime(t time.Time) string {
-	if t.IsZero() {
-		return "时间未知"
-	}
-	return t.Format("2006-01-02 15:04:05")
 }

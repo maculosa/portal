@@ -1,0 +1,169 @@
+// 文件：sidebaraccounts.go
+// 功能：账号侧栏：账号卡片、匹配过滤与拖拽入口。
+// 作者：Portal
+// 日期：2026-11-09
+
+package shell
+
+import (
+	"strings"
+
+	"github.com/egoist/mygo/ui"
+
+	"portal/internal/storage"
+	"portal/internal/ui/design"
+	"portal/internal/ui/widget"
+)
+
+// accountSidebar 构建账号模块侧栏：搜索框、账号列表与底部「＋ 新建账号」。
+func (a *App) accountSidebar(c *ui.Context) {
+	sidebarShell(c).Children(func() {
+		search := ui.TextInput(c, &a.accountQuery).Placeholder("搜索账号").Label("搜索账号")
+		a.takeSidebarSearchFocus(search)
+
+		selected := a.sidebarSelection()
+		var list *ui.Element
+		widget.WithNeutralSelection(c, func() {
+			list = ui.Sidebar(c, &selected, func() {
+				if len(a.store.Accounts()) == 0 {
+					// 空态自己带主按钮：此时底部的「新建账号」不再重复渲染。
+					widget.EmptyState(c, widget.EmptyOptions{
+						Title:  "还没有账号",
+						Detail: "把域名、后台与登录凭据集中记在这里，密码存本地加密库。",
+						Primary: widget.StateAction{Label: "新建账号", OnClick: func() {
+							a.router.Push(accountNewRoute)
+							a.invalidate()
+						}},
+						Compact: true,
+					})
+					return
+				}
+				accounts := a.matchedAccounts()
+				if len(accounts) == 0 {
+					widget.EmptyState(c, widget.EmptyOptions{
+						Title:   "没有匹配的账号",
+						Detail:  "换个关键词试试。",
+						Compact: true,
+					})
+					return
+				}
+				for _, acc := range accounts {
+					a.accountSidebarCard(c, acc)
+				}
+			})
+		})
+		list.Grow(1).Radius(sidebarListRadius).Label("导航")
+		// 拖到列表空白（卡片之外）：把账号移到所在段末尾；搜索态不挂（与卡片一致）。
+		if strings.TrimSpace(a.accountQuery) == "" {
+			if dragged, ok := ui.Drop[string](list); ok {
+				a.moveAccountToSectionEnd(dragged)
+			}
+		}
+		if list.Changed() {
+			a.openSidebarPath(selected)
+		}
+
+		if a.iconButton(c, buttonSpec{
+			icon: plusIcon, action: actAccountNew, text: "新建账号",
+			meaning: "新建一个账号条目", primary: true,
+		}).Clicked() {
+			a.router.Push(accountNewRoute)
+			a.invalidate()
+		}
+	})
+}
+
+// accountSidebarCard 构建账号列表卡片：第一行服务名（超长省略号），
+// 第二行域名（灰，空显示「未填域名」占位）；做法与服务器卡片一致。
+// 卡片带右键菜单：打开域名 / 复制域名 / 编辑 / 置顶 / 删除，菜单项显示对应快捷键；
+// 置顶且未选中的卡片铺强调色淡底做区隔。
+func (a *App) accountSidebarCard(c *ui.Context, acc storage.Account) {
+	t := c.Theme()
+	item := ui.SidebarItem(c, accountRoute(acc.ID), nil, acc.Name)
+	item.MinHeight(design.RowComfortable) // 侧栏普通行：与项目项同一档行高
+	widget.FocusRing(item, design.RadiusMD)
+	item.Wrap().GapY(4)
+	chosen := a.sidebarSelection() == accountRoute(acc.ID)
+	if bg := pinnedCardBackground(t, !acc.PinnedAt.IsZero(), chosen); bg != ui.Transparent {
+		item.Background(bg)
+	}
+	item.Children(func() {
+		value, _ := accountValue(acc.URL, "未填域名")
+		ui.Row(c).WidthPercent(100).Children(func() {
+			sidebarSubtext(chosen, ui.Text(c, value).FontSize(design.FontCaption).SingleLine(), t.TextMuted)
+		})
+	})
+	item.ContextMenu(func(m *ui.Menu) { a.accountMenu(c, m, acc) })
+	a.accountCardDrag(item, acc)
+}
+
+// pinnedCardBackground 返回列表卡片（项目 / 账号）的置顶区隔底色：
+// 置顶且未选中时铺强调色淡底，其余情况透明（选中态用框架的实色高亮，两种底色不叠加）。
+func pinnedCardBackground(t *ui.Theme, pinned, chosen bool) ui.Color {
+	if !pinned || chosen {
+		return ui.Transparent
+	}
+	return t.Accent.Alpha(0.08)
+}
+
+// accountCardDrag 给账号卡片挂拖拽排序：按住拖动、落到别的卡片上换位置。
+// 不额外画落点指示：框架的拖拽副本（半透明、跟随指针）本身画在最上层，
+// 目标卡片会被它盖住，描边或指示条都看不到；副本停在哪就落在哪。
+// 搜索过滤时完全不挂（过滤视图里的顺序没有明确语义）。
+func (a *App) accountCardDrag(item *ui.Element, acc storage.Account) {
+	if strings.TrimSpace(a.accountQuery) != "" {
+		return
+	}
+	item.Drag(acc.ID)
+	if dragged, ok := ui.Drop[string](item); ok {
+		a.moveAccountTo(dragged, acc.ID)
+	}
+}
+
+// matchedAccounts 返回命中搜索词的账号（置顶的在前）；匹配 服务名 / 域名 / 凭据账号 /
+// 凭据备注（大小写不敏感），搜索词为空时返回全部。
+func (a *App) matchedAccounts() []storage.Account {
+	query := strings.ToLower(strings.TrimSpace(a.accountQuery))
+	accounts := a.store.Accounts()
+	if query == "" {
+		return accountsInListOrder(accounts)
+	}
+	var out []storage.Account
+	for _, acc := range accounts {
+		if accountMatches(acc, query) {
+			out = append(out, acc)
+		}
+	}
+	return accountsInListOrder(out)
+}
+
+// accountsInListOrder 返回账号管理列表的顺序：置顶的在前、普通在后；
+// 两段内部都保持库内顺序（即用户拖拽维护的手工顺序，最近置顶靠「置顶时移到库首」体现）。
+func accountsInListOrder(accounts []storage.Account) []storage.Account {
+	out := make([]storage.Account, 0, len(accounts))
+	for _, acc := range accounts {
+		if !acc.PinnedAt.IsZero() {
+			out = append(out, acc)
+		}
+	}
+	for _, acc := range accounts {
+		if acc.PinnedAt.IsZero() {
+			out = append(out, acc)
+		}
+	}
+	return out
+}
+
+// accountMatches 报告账号是否命中（已转小写的）搜索词。
+func accountMatches(acc storage.Account, query string) bool {
+	fields := []string{acc.Name, acc.URL}
+	for _, cred := range acc.Credentials {
+		fields = append(fields, cred.Account, cred.Notes)
+	}
+	for _, field := range fields {
+		if strings.Contains(strings.ToLower(field), query) {
+			return true
+		}
+	}
+	return false
+}

@@ -1,3 +1,8 @@
+// 文件：servers.go
+// 功能：服务器运行状态、远端执行与输出操作。
+// 作者：Portal
+// 日期：2026-11-09
+
 package shell
 
 import (
@@ -239,117 +244,6 @@ func (a *App) startRemoteRun(projectID, serverID, command string) {
 	pushRemoteHistory(s, serverID, command)
 }
 
-// askRemoveRemoteRef 移除项目对服务器的引用：引用上没有配置时直接移除；
-// 已有远端目录或部署参数时先二次确认——这些配置会随引用一并丢弃。
-func (a *App) askRemoveRemoteRef(p *storage.Project, srv *storage.Server) {
-	i := projectRefIndex(p, srv.ID)
-	if i < 0 {
-		return
-	}
-	if !projectRefHasConfig(p.Servers[i]) {
-		a.removeRemoteRef(p.ID, srv.ID)
-		return
-	}
-	a.askConfirm("移除引用", "移除后，这台服务器在本项目的远端目录与部署参数会一并删除。", "移除", func() {
-		a.removeRemoteRef(p.ID, srv.ID)
-	})
-}
-
-// projectRefHasConfig 报告项目引用上是否有远端目录或部署参数（决定移除引用是否需要确认）。
-func projectRefHasConfig(ref storage.ProjectServer) bool {
-	return strings.TrimSpace(ref.Dir) != "" || strings.TrimSpace(ref.Build) != "" ||
-		strings.TrimSpace(ref.Source) != "" || len(ref.Excludes) > 0 ||
-		ref.DeleteExtraneous || strings.TrimSpace(ref.Post) != ""
-}
-
-// removeRemoteRef 从项目里移除对某台服务器的引用，并断开它的连接。
-func (a *App) removeRemoteRef(projectID, serverID string) {
-	if run := a.remoteStateOf(projectID).runs[serverID]; run != nil && run.session != nil {
-		run.session.Stop()
-	}
-	if run := a.remoteStateOf(projectID).deploys[serverID]; run != nil && run.session != nil {
-		run.session.Stop() // 正在部署时一并中断，避免继续写远端
-	}
-	removed := a.store.Update(projectID, func(p *storage.Project) {
-		p.Servers = slices.DeleteFunc(p.Servers, func(r storage.ProjectServer) bool {
-			return r.ServerID == serverID
-		})
-	})
-	if !removed {
-		return
-	}
-	a.persist()
-	s := a.remoteStateOf(projectID)
-	delete(s.runs, serverID)
-	delete(s.deploys, serverID)
-	s.deployHistID = ""
-	if a.store.RemoveRefDeploys(projectID, serverID) > 0 {
-		a.saveDeployHistory() // 引用没了，历史也无法再从界面进入，一并清理
-	}
-	if s.selected == serverID {
-		s.selected = ""
-	}
-	a.notifySuccess("已移除引用")
-}
-
-// addRemoteRef 把一台服务器加入项目的引用并选中它。
-func (a *App) addRemoteRef(projectID, serverID string) {
-	name := serverID
-	if srv, ok := a.store.ServerByID(serverID); ok {
-		name = srv.Name
-	}
-	added := a.store.Update(projectID, func(p *storage.Project) {
-		p.Servers = append(p.Servers, storage.ProjectServer{ServerID: serverID})
-	})
-	if !added {
-		return
-	}
-	a.persist()
-	s := a.remoteStateOf(projectID)
-	s.adding, s.selected = false, serverID
-	a.notifySuccess("已引用服务器：" + name)
-}
-
-// unreferencedServers 返回全局库里还没有被项目引用的服务器。
-func (a *App) unreferencedServers(p *storage.Project) []storage.Server {
-	var out []storage.Server
-	for _, srv := range a.store.Servers() {
-		if _, ok := projectRefOf(p, srv.ID); !ok {
-			out = append(out, srv)
-		}
-	}
-	return out
-}
-
-// hasDanglingRefs 报告项目是否引用了已删除的服务器。
-func (a *App) hasDanglingRefs(p *storage.Project) bool {
-	for _, ref := range p.Servers {
-		if _, ok := a.store.ServerByID(ref.ServerID); !ok {
-			return true
-		}
-	}
-	return false
-}
-
-// cleanDanglingRefs 清理项目里指向已删除服务器的引用。
-func (a *App) cleanDanglingRefs(projectID string) {
-	cleaned := a.store.Update(projectID, func(p *storage.Project) {
-		p.Servers = slices.DeleteFunc(p.Servers, func(r storage.ProjectServer) bool {
-			_, ok := a.store.ServerByID(r.ServerID)
-			return !ok
-		})
-	})
-	if !cleaned {
-		return
-	}
-	a.persist()
-	s := a.remoteStateOf(projectID)
-	if _, ok := a.store.ServerByID(s.selected); !ok {
-		s.selected = ""
-	}
-	a.notifySuccess("已清理已移除服务器的引用")
-}
-
 // remoteStatusMarker 返回远端执行的状态标记：ssh 连接失败（退出码 255）用 !。
 func remoteStatusMarker(t *ui.Theme, run *execRun) (string, ui.Color) {
 	if isConnectFailure(run) {
@@ -410,90 +304,6 @@ func pushRemoteHistory(s *remoteState, serverID, command string) {
 	s.history[serverID] = h
 }
 
-// testConnection 在远端跑固定命令并记录往返耗时；结果只存在内存里。
-// 同一台服务器重复触发被忽略；超时或退出码非 0 都记为失败原因。
-func (a *App) testConnection(serverID string) {
-	srv, ok := a.store.ServerByID(serverID)
-	if !ok {
-		return
-	}
-	if t := a.remoteTests[serverID]; t != nil && t.running {
-		return
-	}
-	target := remoteTargetOf(srv, "")
-	a.remoteTests[serverID] = &remoteTest{running: true}
-
-	var (
-		elapsed time.Duration
-		fail    string
-	)
-	a.asyncRun(func() error {
-		started := time.Now()
-		done := make(chan string, 1) // 失败说明；空串表示成功
-		session, err := a.remote.Start(target, remoteTestCommand,
-			func(string) {}, // 输出不展示，只看往返与退出码
-			func(code int, stopped bool) {
-				if code == 0 {
-					done <- ""
-					return
-				}
-				done <- fmt.Sprintf("退出码 %d", code)
-			})
-		if err != nil {
-			return err
-		}
-		select {
-		case fail = <-done:
-		case <-time.After(remoteTestTimeout):
-			session.Stop()
-			fail = "超时未响应"
-		}
-		elapsed = time.Since(started)
-		return nil
-	}, func(err error) {
-		if err != nil {
-			fail = err.Error()
-		}
-		a.remoteTests[serverID] = &remoteTest{at: time.Now(), elapsed: elapsed, err: fail}
-		if fail == "" {
-			a.notifySuccess("连接正常 · " + elapsedText(elapsed))
-			return
-		}
-		a.notifyError("连接失败：" + fail + "。确认 ssh 免密可用，或用「在终端中打开」输密码")
-	})
-}
-
-// openServerTerminal 在终端新窗口里打开到该服务器的 ssh 会话（可输密码、可交互）。
-func (a *App) openServerTerminal(serverID string) {
-	srv, ok := a.store.ServerByID(serverID)
-	if !ok {
-		return
-	}
-	if err := a.sshTerminal.OpenSSH(remoteTargetOf(srv, "")); err != nil {
-		a.notifyError("打开终端失败：" + err.Error())
-	}
-}
-
-// stopRemotes 断开指定项目里正在执行的远端命令。
-func (a *App) stopRemotes(projectID string) {
-	s := a.remoteStates[projectID]
-	if s == nil {
-		return
-	}
-	for _, run := range s.runs {
-		if run.session != nil {
-			run.session.Stop()
-		}
-	}
-}
-
-// stopAllRemotes 断开所有项目里正在执行的远端命令（退出应用前调用）。
-func (a *App) stopAllRemotes() {
-	for id := range a.remoteStates {
-		a.stopRemotes(id)
-	}
-}
-
 // dangerousPatterns 命中的命令在执行前需要二次确认。
 var dangerousPatterns = []*regexp.Regexp{
 	regexp.MustCompile(`\brm\s+-[a-z]*[rf]`),     // rm -rf、rm -f、rm -r
@@ -504,14 +314,4 @@ var dangerousPatterns = []*regexp.Regexp{
 	regexp.MustCompile(`\breboot\b`),
 	regexp.MustCompile(`\bkill\s+-9\b`),
 	regexp.MustCompile(`\bsystemctl\s+(stop|restart|disable)\b`),
-}
-
-// isDangerousCommand 报告命令是否命中危险模式。
-func isDangerousCommand(command string) bool {
-	for _, re := range dangerousPatterns {
-		if re.MatchString(command) {
-			return true
-		}
-	}
-	return false
 }
