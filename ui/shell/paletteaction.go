@@ -181,7 +181,7 @@ func (a *App) paletteDeployActions(projectID string) []paletteAction {
 				a.invalidate()
 				a.askConfirm("部署到「"+serverName+"」",
 					"把「"+projectName+"」的最新文件同步到这台服务器。", "开始部署",
-					func() { a.startDeploy(projectID, serverID) })
+					func() { a.remoteCtl.StartDeploy(projectID, serverID) })
 			},
 		})
 	}

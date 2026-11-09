@@ -30,7 +30,7 @@ func TestDeployHistoryRecordsSuccess(t *testing.T) {
 	sync := &fakeSync{lines: []string{"sending incremental file list"}}
 	app, pid, sid := deployTestApp(t, runner, remote, sync, config{})
 
-	app.startDeploy(pid, sid)
+	app.remoteCtl.StartDeploy(pid, sid)
 
 	runs := app.store.DeployRuns(pid, sid)
 	if len(runs) != 1 {
@@ -66,7 +66,7 @@ func TestDeployHistoryRecordsFailure(t *testing.T) {
 	runner := &fakeRunner{code: 1}
 	app, pid, sid := deployTestApp(t, runner, &fakeRemote{}, &fakeSync{}, config{})
 
-	app.startDeploy(pid, sid)
+	app.remoteCtl.StartDeploy(pid, sid)
 
 	runs := app.store.DeployRuns(pid, sid)
 	if len(runs) != 1 {
@@ -88,8 +88,8 @@ func TestDeployHistoryRecordsStop(t *testing.T) {
 	app, pid, sid := deployTestApp(t, runner, remote, sync, config{})
 	app.store.Update(pid, func(p *storage.Project) { p.Servers[0].Build, p.Servers[0].Post = "", "" })
 
-	app.startDeploy(pid, sid)
-	app.stopDeploy(pid, sid)
+	app.remoteCtl.StartDeploy(pid, sid)
+	app.remoteCtl.StopDeploy(pid, sid)
 	sync.finish(-1, true)
 
 	runs := app.store.DeployRuns(pid, sid)
@@ -111,14 +111,14 @@ func TestRetryDeployUsesRecordedConfig(t *testing.T) {
 	runner := &fakeRunner{code: 1} // 首次因构建失败
 	app, pid, sid := deployTestApp(t, runner, &fakeRemote{}, &fakeSync{}, config{})
 
-	app.startDeploy(pid, sid)
+	app.remoteCtl.StartDeploy(pid, sid)
 	rec := app.store.DeployRuns(pid, sid)[0]
 	app.store.Update(pid, func(p *storage.Project) {
 		p.Servers[0].Build, p.Servers[0].Source, p.Servers[0].Post = "", "", ""
 	})
 	runner.code = 0 // 重试时让构建成功
 
-	app.retryDeploy(pid, sid, rec.ID)
+	app.remoteCtl.RetryDeploy(pid, sid, rec.ID)
 
 	if len(runner.calls) != 2 {
 		t.Fatalf("重试应再次执行构建，得到 %d 次", len(runner.calls))
@@ -142,8 +142,8 @@ func TestDeployHistorySkipsRemovedRef(t *testing.T) {
 	app, pid, sid := deployTestApp(t, &fakeRunner{}, &fakeRemote{}, sync, config{})
 	app.store.Update(pid, func(p *storage.Project) { p.Servers[0].Build, p.Servers[0].Post = "", "" })
 
-	app.startDeploy(pid, sid)
-	app.removeRemoteRef(pid, sid)
+	app.remoteCtl.StartDeploy(pid, sid)
+	app.remoteCtl.RemoveRemoteRef(pid, sid)
 	sync.finish(-1, true)
 
 	if got := app.store.DeployHistoryCount(); got != 0 {
@@ -167,7 +167,7 @@ func TestServerTabDeployHistoryFromUI(t *testing.T) {
 	if err := tt.Click("部署历史"); err != nil {
 		t.Fatalf("切到部署历史：%v", err)
 	}
-	if got := app.remoteStateOf(pid).outView; got != outViewDeployHistory {
+	if got := app.remoteCtl.StateOf(pid).OutView; got != outViewDeployHistory {
 		t.Errorf("应切到部署历史，得到 %d", got)
 	}
 	if !tt.HasText("共 1 次，保留最近 20 次") {

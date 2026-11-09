@@ -29,12 +29,12 @@ func (a *App) Flush() {
 	a.stopVaultAutoLock() // 先停闲置检查，避免退出过程中再锁一次
 	a.lockVault("")       // 锁定密码库并清掉本次复制的剪贴板内容
 	a.flushNotes()
-	a.taskCtl.StopAll()       // 不留残留的 dev server
-	a.stopTaskSchedulerLoop() // 先停定时检查，避免退出过程中再拉起任务
-	a.stopAllRemotes()        // 不留残留的 ssh 连接
-	a.stopAllDeploys()        // 中断进行中的部署
-	a.stopAutoBackupLoop()    // 停掉自动备份的检查循环
-	a.docCtl.FlushAll()       // 未保存的文档草稿在退出前落盘
+	a.taskCtl.StopAll()          // 不留残留的 dev server
+	a.stopTaskSchedulerLoop()    // 先停定时检查，避免退出过程中再拉起任务
+	a.remoteCtl.StopAllRemotes() // 不留残留的 ssh 连接
+	a.remoteCtl.StopAllDeploys() // 中断进行中的部署
+	a.stopAutoBackupLoop()       // 停掉自动备份的检查循环
+	a.docCtl.FlushAll()          // 未保存的文档草稿在退出前落盘
 	a.store.SetGitBranchWidth(a.gitPaneW)
 	a.store.SetTaskPaneWidth(a.taskPaneW)
 	a.store.SetDocPaneWidth(a.docPaneW)
@@ -48,8 +48,8 @@ func (a *App) Flush() {
 // 正在运行的任务 / 远端命令 / 部署一并停掉——它们绑定的项目可能已经不在了。
 func (a *App) resetSession() {
 	a.taskCtl.StopAll()
-	a.stopAllRemotes()
-	a.stopAllDeploys()
+	a.remoteCtl.StopAllRemotes()
+	a.remoteCtl.StopAllDeploys()
 
 	a.serverCtl.Reset()
 	a.accountLib = accountLibState{}
@@ -66,7 +66,7 @@ func (a *App) resetSession() {
 	a.gitCtl.Reset()
 	a.taskCtl.Reset()
 	a.docCtl.Reset()
-	a.remoteStates = map[string]*remoteState{}
+	a.remoteCtl.Reset()
 	a.accountStates = map[string]*accountState{}
 	a.probes = map[string]platform.Info{}
 	a.probing = map[string]bool{}

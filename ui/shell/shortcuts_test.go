@@ -220,7 +220,7 @@ func TestServerTabShortcuts(t *testing.T) {
 	tt := serverTabView(t, app, pid)
 
 	// ⌘R：命令非空时运行
-	app.remoteStateOf(pid).cmd = "uname -a"
+	app.remoteCtl.StateOf(pid).Cmd = "uname -a"
 	tt.Key(ui.Cmd, ui.KeyR)
 	if len(remote.calls) != 1 {
 		t.Errorf("⌘R 应运行远端命令：%+v", remote.calls)
@@ -228,7 +228,7 @@ func TestServerTabShortcuts(t *testing.T) {
 
 	// ⌘D：一键部署
 	tt.Key(ui.Cmd, ui.KeyD)
-	if run := deployRunOf(app, pid, sid); run == nil || run.status != exec.StatusExited {
+	if run := deployRunOf(app, pid, sid); run == nil || run.Status != exec.StatusExited {
 		t.Fatalf("⌘D 应触发部署：%+v", run)
 	}
 }

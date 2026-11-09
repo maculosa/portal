@@ -14,13 +14,14 @@ import (
 	"portal/internal/storage"
 	"portal/internal/ui/widget"
 	"portal/ui/shell/exec"
+	remotepkg "portal/ui/shell/remote"
 	taskpkg "portal/ui/shell/tasks"
 )
 
 // remoteCommandBlock 构建「远端命令」小节：标题行右侧紧贴运行状态，
 // 下面是远端目录、命令行与最近历史。
-func (a *App) remoteCommandBlock(c *ui.Context, p *storage.Project, s *remoteState, srv *storage.Server) {
-	run := s.runs[srv.ID]
+func (a *App) remoteCommandBlock(c *ui.Context, p *storage.Project, s *remotepkg.State, srv *storage.Server) {
+	run := s.Runs[srv.ID]
 	_, color := remoteStatusMarker(c.Theme(), run)
 	widget.SectionHead(c, "远端命令", remoteStatusText(run), color)
 	a.remoteCommandRow(c, p, s, srv)
@@ -29,70 +30,70 @@ func (a *App) remoteCommandBlock(c *ui.Context, p *storage.Project, s *remoteSta
 
 // deployBlock 构建「部署」小节：标题行右侧紧贴部署状态，下一行是一键部署 / 停止与
 // 参数折叠；参数区展开后就地编辑并落盘（与远端目录同一做法）。
-func (a *App) deployBlock(c *ui.Context, p *storage.Project, s *remoteState, srv *storage.Server) {
-	run := s.deploys[srv.ID]
-	running := run != nil && run.status == exec.StatusRunning
+func (a *App) deployBlock(c *ui.Context, p *storage.Project, s *remotepkg.State, srv *storage.Server) {
+	run := s.Deploys[srv.ID]
+	running := run != nil && run.Status == exec.StatusRunning
 	widget.SectionHead(c, "部署", deployStatusText(run), deployStatusColor(c.Theme(), run))
 	ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
 		if running {
 			if a.iconOnlyButton(c, stopIcon, actServerDeploy, "停止部署", "停止正在进行的部署").Clicked() {
-				a.stopDeploy(p.ID, srv.ID)
+				a.remoteCtl.StopDeploy(p.ID, srv.ID)
 			}
 		} else {
 			if a.primaryIconOnlyButton(c, rocketIcon, actServerDeploy, "一键部署",
 				"构建、上传、切换、发布并做健康检查").Clicked() {
-				a.startDeploy(p.ID, srv.ID)
+				a.remoteCtl.StartDeploy(p.ID, srv.ID)
 			}
 			if a.iconOnlyButton(c, undoIcon, "", "回滚上一版", "把线上版本回滚到上一个版本").Clicked() {
-				a.askRollback(p.ID, srv.ID)
+				a.remoteCtl.AskRollback(p.ID, srv.ID)
 			}
 		}
 		toggle := "部署参数"
 		toggleMeaning := "展开部署参数"
-		if s.showDeploy {
+		if s.ShowDeploy {
 			toggleMeaning = "收起部署参数"
 		}
 		// 前一个按钮在运行 / 空闲之间切换，用 Key 固定参数按钮的身份，避免丢点击。
 		if a.iconOnlyButton(c, slidersIcon, "", toggle, toggleMeaning).
 			Key("deploy-toggle").Clicked() {
-			s.showDeploy = !s.showDeploy
+			s.ShowDeploy = !s.ShowDeploy
 		}
 		ui.Spacer(c)
 		widget.FieldHint(c, "构建 → 上传 → 切换 → 发布 → 健康检查，可在参数里配置")
 	})
-	if len(p.Servers) >= 2 || (s.batch != nil && !s.batch.done) {
+	if len(p.Servers) >= 2 || (s.Batch != nil && !s.Batch.Done) {
 		a.deployBatchRow(c, p, s)
 	}
-	if s.showDeploy {
+	if s.ShowDeploy {
 		a.deployParams(c, p, s, srv)
 	}
 }
 
 // remoteOutputBlock 构建输出区：标题行放分段控件（命令输出 / 部署输出 / 部署历史），
 // 下方是共用输出面板；部署开始时自动切到部署输出（在启动部署处切换）。
-func (a *App) remoteOutputBlock(c *ui.Context, p *storage.Project, s *remoteState, srv *storage.Server) {
+func (a *App) remoteOutputBlock(c *ui.Context, p *storage.Project, s *remotepkg.State, srv *storage.Server) {
 	ui.Row(c).Gap(10).AlignItems(ui.Center).Children(func() {
 		ui.Text(c, "输出").FontSize(13).FontWeight(600).Shrink(0)
-		ui.Segmented(c, &s.outView, "命令输出", "部署输出", "部署历史").Label("输出内容")
+		ui.Segmented(c, &s.OutView, "命令输出", "部署输出", "部署历史").Label("输出内容")
 	})
-	switch s.outView {
+	switch s.OutView {
 	case outViewDeployHistory:
 		a.deployHistoryBlock(c, p, s, srv)
 	case outViewDeploy:
-		deployOutputPanel(c, s.deploys[srv.ID])
+		deployOutputPanel(c, s.Deploys[srv.ID])
 	default:
-		outputPanel(c, s.runs[srv.ID], "命令输出")
+		outputPanel(c, s.Runs[srv.ID], "命令输出")
 	}
 }
 
 // deployParams 构建部署参数区：构建命令、上传内容、排除规则、删除开关与发布后命令。
-func (a *App) deployParams(c *ui.Context, p *storage.Project, s *remoteState, srv *storage.Server) {
-	i := projectRefIndex(p, srv.ID)
+func (a *App) deployParams(c *ui.Context, p *storage.Project, s *remotepkg.State, srv *storage.Server) {
+	i := remotepkg.RefIndex(p, srv.ID)
 	if i < 0 {
 		return
 	}
 	ref := &p.Servers[i]
-	s.syncExcludesDraft(srv.ID, ref)
+	s.SyncExcludesDraft(srv.ID, ref)
 	ui.Column(c).Padding(10).Radius(c.Theme().Radius).Border(1, c.Theme().Border).Children(func() {
 		ui.Form(c, func() {
 			// 注意：Field 的内容列是垂直布局，TextInput 必须用 FillWidth 撑宽；
@@ -110,10 +111,10 @@ func (a *App) deployParams(c *ui.Context, p *storage.Project, s *remoteState, sr
 				}
 			})
 			ui.Field(c, "排除规则", func() {
-				area := ui.TextArea(c, &s.excludesDraft).Placeholder("每行一条，如 node_modules、*.log").
+				area := ui.TextArea(c, &s.ExcludesDraft).Placeholder("每行一条，如 node_modules、*.log").
 					Font("monospace").Height(60).Grow(1)
 				if area.Changed() {
-					ref.Excludes = taskpkg.ParseEnvLines(s.excludesDraft)
+					ref.Excludes = taskpkg.ParseEnvLines(s.ExcludesDraft)
 					a.persist()
 				}
 			})
@@ -143,33 +144,15 @@ func (a *App) deployParams(c *ui.Context, p *storage.Project, s *remoteState, sr
 				}
 			})
 			ui.Field(c, "保留版本数", func() {
-				s.syncKeepDraft(srv.ID, ref)
-				if ui.NumberInput(c, &s.keepDraft, 0, 100, 1).Changed() {
-					ref.KeepReleases = int(s.keepDraft)
+				s.SyncKeepDraft(srv.ID, ref)
+				if ui.NumberInput(c, &s.KeepDraft, 0, 100, 1).Changed() {
+					ref.KeepReleases = int(s.KeepDraft)
 					a.persist()
 				}
 				widget.FieldHint(c, "0 表示不清理；当前版本与上一个版本始终保留")
 			})
 		})
 	})
-}
-
-// syncExcludesDraft 把排除规则草稿与当前服务器的引用同步（切换服务器时重载）。
-func (s *remoteState) syncExcludesDraft(serverID string, ref *storage.ProjectServer) {
-	if s.excludesFor == serverID {
-		return
-	}
-	s.excludesFor = serverID
-	s.excludesDraft = strings.Join(ref.Excludes, "\n")
-}
-
-// syncKeepDraft 把保留版本数草稿与当前服务器的引用同步（切换服务器时重载）。
-func (s *remoteState) syncKeepDraft(serverID string, ref *storage.ProjectServer) {
-	if s.keepFor == serverID {
-		return
-	}
-	s.keepFor = serverID
-	s.keepDraft = float64(ref.KeepReleases)
 }
 
 // remoteToolbar 构建顶部信息条：服务器名、目标文本、连接徽章，以及
@@ -190,7 +173,7 @@ func (a *App) remoteToolbar(c *ui.Context, p *storage.Project, srv *storage.Serv
 		}
 		overflowMenu(c, "更多远端操作", "更多远端操作", func(m *ui.Menu) {
 			if m.Item("移除引用").Chosen() {
-				a.askRemoveRemoteRef(p, srv)
+				a.remoteCtl.AskRemoveRemoteRef(p, srv)
 			}
 		})
 	})
@@ -209,29 +192,29 @@ func remoteTargetText(srv *storage.Server) string {
 }
 
 // remoteCommandRow 构建命令行：单行输入（回车即运行）、运行 / 停止、清空与复制。
-func (a *App) remoteCommandRow(c *ui.Context, p *storage.Project, s *remoteState, srv *storage.Server) {
-	run := s.runs[srv.ID]
+func (a *App) remoteCommandRow(c *ui.Context, p *storage.Project, s *remotepkg.State, srv *storage.Server) {
+	run := s.Runs[srv.ID]
 	running := run != nil && run.Status == exec.StatusRunning
 	// 目标为空（外部改动数据）时不允许运行：ssh 无目标可用。
-	ready := strings.TrimSpace(s.cmd) != "" && strings.TrimSpace(srv.Host) != ""
+	ready := strings.TrimSpace(s.Cmd) != "" && strings.TrimSpace(srv.Host) != ""
 	ui.Column(c).Gap(6).Children(func() {
 		a.remoteDirInput(c, p, srv)
 		ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
-			input := ui.TextInput(c, &s.cmd).Placeholder("回车即运行").Label("远端命令").Font("monospace").Grow(1)
+			input := ui.TextInput(c, &s.Cmd).Placeholder("回车即运行").Label("远端命令").Font("monospace").Grow(1)
 			if input.Submitted() && ready {
-				a.runRemote(p.ID, srv.ID)
+				a.remoteCtl.RunRemote(p.ID, srv.ID)
 			}
 			if running {
 				if a.iconOnlyButton(c, stopIcon, actServerRun, "停止", "停止远端命令").Clicked() {
-					a.stopRemote(p.ID, srv.ID)
+					a.remoteCtl.StopRemote(p.ID, srv.ID)
 				}
 			} else if a.iconOnlyButton(c, playIcon, actServerRun, "运行", "在服务器上运行远端命令").
 				Disabled(!ready).Clicked() {
 				// 次要样式：页面的唯一主色按钮留给「一键部署」。
-				a.runRemote(p.ID, srv.ID)
+				a.remoteCtl.RunRemote(p.ID, srv.ID)
 			}
 			if a.iconOnlyButton(c, eraserIcon, "", "清空", "清空远端命令输出").Clicked() {
-				a.clearRemoteOutput(p.ID, srv.ID)
+				a.remoteCtl.ClearRemoteOutput(p.ID, srv.ID)
 			}
 			if a.iconOnlyButton(c, copyIcon, "", "复制", "复制远端命令输出到剪贴板").Clicked() {
 				a.copyRemoteOutput(c, p.ID, srv.ID)
@@ -243,7 +226,7 @@ func (a *App) remoteCommandRow(c *ui.Context, p *storage.Project, s *remoteState
 // remoteDirInput 构建项目在这台服务器上的远端目录输入：留空时用服务器的默认目录。
 // 就地写入项目引用并落盘（与项目名称的编辑方式一致）。
 func (a *App) remoteDirInput(c *ui.Context, p *storage.Project, srv *storage.Server) {
-	i := projectRefIndex(p, srv.ID)
+	i := remotepkg.RefIndex(p, srv.ID)
 	if i < 0 {
 		return
 	}
@@ -264,9 +247,9 @@ func dirOrLogin(dir string) string {
 }
 
 // remoteHistoryRow 构建历史下拉：每台服务器最近执行的命令，选中即填入命令输入。
-func (a *App) remoteHistoryRow(c *ui.Context, s *remoteState, serverID string) {
+func (a *App) remoteHistoryRow(c *ui.Context, s *remotepkg.State, serverID string) {
 	t := c.Theme()
-	hist := s.history[serverID]
+	hist := s.History[serverID]
 	ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
 		ui.Text(c, "最近").FontSize(12).TextColor(t.TextMuted)
 		if len(hist) == 0 {
@@ -275,8 +258,8 @@ func (a *App) remoteHistoryRow(c *ui.Context, s *remoteState, serverID string) {
 			ui.Select(c, &none, []string{none}).Label("历史命令").Disabled(true)
 			return
 		}
-		if ui.Select(c, &s.historySel, hist).Label("历史命令").Changed() {
-			s.cmd = s.historySel
+		if ui.Select(c, &s.HistorySel, hist).Label("历史命令").Changed() {
+			s.Cmd = s.HistorySel
 		}
 	})
 }

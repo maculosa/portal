@@ -39,14 +39,14 @@ func TestBatchSequential(t *testing.T) {
 	sync := &fakeSync{}
 	app, pid, sid1, sid2 := batchTestApp(t, &fakeRemote{}, sync, config{})
 
-	app.startDeployBatch(pid)
+	app.remoteCtl.StartDeployBatch(pid)
 
-	s := app.remoteStateOf(pid)
-	b := s.batch
-	if b == nil || !b.done {
+	s := app.remoteCtl.StateOf(pid)
+	b := s.Batch
+	if b == nil || !b.Done {
 		t.Fatalf("批次应已结束：%+v", b)
 	}
-	if b.total != 2 || b.succeeded != 2 || b.failed != 0 {
+	if b.Total != 2 || b.Succeeded != 2 || b.Failed != 0 {
 		t.Fatalf("批次结果不符：%+v", b)
 	}
 	if !strings.Contains(batchStatusText(b), "成功 2/2") {
@@ -54,7 +54,7 @@ func TestBatchSequential(t *testing.T) {
 	}
 	for _, sid := range []string{sid1, sid2} {
 		run := deployRunOf(app, pid, sid)
-		if run == nil || run.status != exec.StatusExited || run.step != deployDone {
+		if run == nil || run.Status != exec.StatusExited || run.Step != deployDone {
 			t.Fatalf("服务器 %s 应部署成功：%+v", sid, run)
 		}
 	}
@@ -65,8 +65,8 @@ func TestBatchSequential(t *testing.T) {
 		!strings.HasPrefix(sync.targets[1].Dir, "/srv/two/releases/") {
 		t.Errorf("上传顺序或目标目录不符：%+v", sync.targets)
 	}
-	if s.selected != sid2 {
-		t.Errorf("批次应跟随到最后一台，得到 %q", s.selected)
+	if s.Selected != sid2 {
+		t.Errorf("批次应跟随到最后一台，得到 %q", s.Selected)
 	}
 }
 
@@ -75,10 +75,10 @@ func TestBatchStopOnFail(t *testing.T) {
 	app, pid, sid1, sid2 := batchTestApp(t, &fakeRemote{}, &fakeSync{}, config{})
 	app.store.Update(pid, func(p *storage.Project) { p.Servers[0].Source = "nope" }) // 本地内容不存在
 
-	app.startDeployBatch(pid)
+	app.remoteCtl.StartDeployBatch(pid)
 
-	b := app.remoteStateOf(pid).batch
-	if b == nil || !b.done || b.failed != 1 || b.succeeded != 0 || b.stopped {
+	b := app.remoteCtl.StateOf(pid).Batch
+	if b == nil || !b.Done || b.Failed != 1 || b.Succeeded != 0 || b.Stopped {
 		t.Fatalf("失败即停后批次结果不符：%+v", b)
 	}
 	if deployRunOf(app, pid, sid2) != nil {
@@ -96,17 +96,17 @@ func TestBatchStopOnFail(t *testing.T) {
 // TestBatchContinueOnFail 验证勾选「失败后继续下一台」时，第一台失败后照常部署第二台。
 func TestBatchContinueOnFail(t *testing.T) {
 	app, pid, _, sid2 := batchTestApp(t, &fakeRemote{}, &fakeSync{}, config{})
-	s := app.remoteStateOf(pid)
-	s.batchContinue = true
+	s := app.remoteCtl.StateOf(pid)
+	s.BatchContinue = true
 	app.store.Update(pid, func(p *storage.Project) { p.Servers[0].Source = "nope" })
 
-	app.startDeployBatch(pid)
+	app.remoteCtl.StartDeployBatch(pid)
 
-	b := s.batch
-	if b == nil || !b.done || b.failed != 1 || b.succeeded != 1 {
+	b := s.Batch
+	if b == nil || !b.Done || b.Failed != 1 || b.Succeeded != 1 {
 		t.Fatalf("继续下一台后批次结果不符：%+v", b)
 	}
-	if run := deployRunOf(app, pid, sid2); run == nil || run.status != exec.StatusExited {
+	if run := deployRunOf(app, pid, sid2); run == nil || run.Status != exec.StatusExited {
 		t.Fatalf("第二台应部署成功：%+v", run)
 	}
 	if got := app.store.DeployRuns(pid, sid2); len(got) != 1 ||
@@ -121,9 +121,9 @@ func TestBatchPreflightAborts(t *testing.T) {
 	app, pid, sid1, _ := batchTestApp(t, remote, sync, config{})
 	app.store.Update(pid, func(p *storage.Project) { p.Servers[1].ServerID = "gone" }) // 引用已删除的服务器
 
-	app.startDeployBatch(pid)
+	app.remoteCtl.StartDeployBatch(pid)
 
-	if app.remoteStateOf(pid).batch != nil {
+	if app.remoteCtl.StateOf(pid).Batch != nil {
 		t.Error("预检失败不应创建批次")
 	}
 	if deployRunOf(app, pid, sid1) != nil {
@@ -142,23 +142,23 @@ func TestBatchStopClearsQueue(t *testing.T) {
 	sync := &fakeSync{hold: true}
 	app, pid, sid1, sid2 := batchTestApp(t, &fakeRemote{}, sync, config{})
 
-	app.startDeployBatch(pid)
-	s := app.remoteStateOf(pid)
-	b := s.batch
-	if b == nil || b.done || b.current != sid1 || b.index != 1 || len(b.plans) != 2 {
+	app.remoteCtl.StartDeployBatch(pid)
+	s := app.remoteCtl.StateOf(pid)
+	b := s.Batch
+	if b == nil || b.Done || b.Current != sid1 || b.Index != 1 || len(b.Plans) != 2 {
 		t.Fatalf("批次应停在第一台：%+v", b)
 	}
 
-	app.stopDeployBatch(pid)
+	app.remoteCtl.StopDeployBatch(pid)
 	if sync.stops != 1 {
 		t.Errorf("应停止当前上传，得到 %d 次", sync.stops)
 	}
-	if len(b.plans) != 1 {
-		t.Errorf("剩余队列应被清空：%+v", b.plans)
+	if len(b.Plans) != 1 {
+		t.Errorf("剩余队列应被清空：%+v", b.Plans)
 	}
 	sync.finish(-1, true)
 
-	if !b.done || !b.stopped {
+	if !b.Done || !b.Stopped {
 		t.Fatalf("批次应标记已停止并结束：%+v", b)
 	}
 	if deployRunOf(app, pid, sid2) != nil {
@@ -175,9 +175,9 @@ func TestBatchConflict(t *testing.T) {
 	app, pid, sid1, _ := batchTestApp(t, &fakeRemote{}, sync, config{})
 
 	// 单台部署进行中时不能开始批量
-	app.startDeploy(pid, sid1)
-	app.startDeployBatch(pid)
-	if app.remoteStateOf(pid).batch != nil {
+	app.remoteCtl.StartDeploy(pid, sid1)
+	app.remoteCtl.StartDeployBatch(pid)
+	if app.remoteCtl.StateOf(pid).Batch != nil {
 		t.Error("有部署进行中时不应开始批次")
 	}
 	if !strings.Contains(app.pending, "有部署正在进行") {
@@ -186,19 +186,19 @@ func TestBatchConflict(t *testing.T) {
 
 	// 结束单台部署后开始批量，再单独部署 / 回滚都被拒绝
 	sync.finish(0, false)
-	app.startDeployBatch(pid)
-	if b := app.remoteStateOf(pid).batch; b == nil || b.done {
+	app.remoteCtl.StartDeployBatch(pid)
+	if b := app.remoteCtl.StateOf(pid).Batch; b == nil || b.Done {
 		t.Fatalf("批次应已开始：%+v", b)
 	}
 	started := sync.started
-	app.startDeploy(pid, sid1)
+	app.remoteCtl.StartDeploy(pid, sid1)
 	if sync.started != started {
 		t.Error("批次进行中不应开始单台部署")
 	}
 	if !strings.Contains(app.pending, "批量部署进行中") {
 		t.Errorf("应提示批量在运行：%q", app.pending)
 	}
-	app.startRollback(pid, sid1)
+	app.remoteCtl.StartRollback(pid, sid1)
 	if sync.started != started {
 		t.Error("批次进行中不应回滚")
 	}
@@ -208,9 +208,9 @@ func TestBatchConflict(t *testing.T) {
 func TestBatchHistoryTag(t *testing.T) {
 	app, pid, sid1, sid2 := batchTestApp(t, &fakeRemote{}, &fakeSync{}, config{})
 
-	app.startDeployBatch(pid)
+	app.remoteCtl.StartDeployBatch(pid)
 
-	b := app.remoteStateOf(pid).batch
+	b := app.remoteCtl.StateOf(pid).Batch
 	if b == nil {
 		t.Fatal("应创建批次")
 	}
@@ -219,13 +219,13 @@ func TestBatchHistoryTag(t *testing.T) {
 	if len(first) != 1 || len(second) != 1 {
 		t.Fatalf("每台应各写入 1 条历史：%d / %d", len(first), len(second))
 	}
-	if first[0].Batch != b.id || first[0].BatchIndex != 1 || first[0].BatchTotal != 2 {
+	if first[0].Batch != b.ID || first[0].BatchIndex != 1 || first[0].BatchTotal != 2 {
 		t.Errorf("第一台的批次信息不符：%+v", first[0])
 	}
-	if second[0].Batch != b.id || second[0].BatchIndex != 2 || second[0].BatchTotal != 2 {
+	if second[0].Batch != b.ID || second[0].BatchIndex != 2 || second[0].BatchTotal != 2 {
 		t.Errorf("第二台的批次信息不符：%+v", second[0])
 	}
-	if text := deployBatchText(second[0]); !strings.Contains(text, b.id) ||
+	if text := deployBatchText(second[0]); !strings.Contains(text, b.ID) ||
 		!strings.Contains(text, "第 2 台") {
 		t.Errorf("详情应显示批次与台号：%q", text)
 	}

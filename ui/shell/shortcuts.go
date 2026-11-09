@@ -10,6 +10,7 @@ import (
 	"portal/ui/shell/doc"
 	"portal/ui/shell/exec"
 	"portal/ui/shell/git"
+	remotepkg "portal/ui/shell/remote"
 	taskpkg "portal/ui/shell/tasks"
 )
 
@@ -142,29 +143,29 @@ func (a *App) docShortcuts(c *ui.Context, id string, s *doc.State) {
 
 // serverTabShortcuts 注册服务器页快捷键：运行 / 停止远端命令、一键部署 / 停止部署。
 // 没有选中引用或命令为空时忽略（与按钮禁用一致）。
-func (a *App) serverTabShortcuts(c *ui.Context, p *storage.Project, s *remoteState) {
+func (a *App) serverTabShortcuts(c *ui.Context, p *storage.Project, s *remotepkg.State) {
 	runKey := a.shortcut(c, actServerRun)
 	deployKey := a.shortcut(c, actServerDeploy)
 	if !runKey && !deployKey {
 		return
 	}
-	ref, ok := projectRefOf(p, s.selected)
+	ref, ok := remotepkg.ProjectRefOf(p, s.Selected)
 	if !ok {
 		return
 	}
 	serverID := ref.ServerID
 	switch {
 	case runKey:
-		if run := s.runs[serverID]; run != nil && run.Status == exec.StatusRunning {
-			a.stopRemote(p.ID, serverID)
-		} else if strings.TrimSpace(s.cmd) != "" {
-			a.runRemote(p.ID, serverID)
+		if run := s.Runs[serverID]; run != nil && run.Status == exec.StatusRunning {
+			a.remoteCtl.StopRemote(p.ID, serverID)
+		} else if strings.TrimSpace(s.Cmd) != "" {
+			a.remoteCtl.RunRemote(p.ID, serverID)
 		}
 	case deployKey:
-		if run := s.deploys[serverID]; run != nil && run.status == exec.StatusRunning {
-			a.stopDeploy(p.ID, serverID)
+		if run := s.Deploys[serverID]; run != nil && run.Status == exec.StatusRunning {
+			a.remoteCtl.StopDeploy(p.ID, serverID)
 		} else {
-			a.startDeploy(p.ID, serverID)
+			a.remoteCtl.StartDeploy(p.ID, serverID)
 		}
 	}
 }

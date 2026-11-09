@@ -13,17 +13,18 @@ import (
 	"portal/internal/storage"
 	"portal/internal/ui/widget"
 	"portal/ui/shell/exec"
+	remotepkg "portal/ui/shell/remote"
 )
 
 // serverTabPage 构建项目页的「服务器」页签：左侧引用列表，右侧命令区与实时输出。
 // 与任务页一样自管滚动，外层不再套 Scroll。
 func (a *App) serverTabPage(c *ui.Context, p *storage.Project) {
-	s := a.remoteStateOf(p.ID)
+	s := a.remoteCtl.StateOf(p.ID)
 	a.serverTabShortcuts(c, p, s)
-	if s.selected == "" && len(p.Servers) > 0 {
-		s.selected = p.Servers[0].ServerID // 首次进入选中第一个引用，右侧直接可用
+	if s.Selected == "" && len(p.Servers) > 0 {
+		s.Selected = p.Servers[0].ServerID // 首次进入选中第一个引用，右侧直接可用
 	}
-	if s.runningCount() > 0 {
+	if s.RunningCount() > 0 {
 		c.After(time.Second) // 有命令在运行时每秒重绘一次，让耗时持续走动
 	}
 	ui.Split(c, &a.remotePaneW,
@@ -33,7 +34,7 @@ func (a *App) serverTabPage(c *ui.Context, p *storage.Project) {
 }
 
 // remoteListPane 构建左侧面板：引用列表与「＋ 引用服务器」入口。
-func (a *App) remoteListPane(c *ui.Context, p *storage.Project, s *remoteState) {
+func (a *App) remoteListPane(c *ui.Context, p *storage.Project, s *remotepkg.State) {
 	t := c.Theme()
 	ui.Column(c).Fill().Gap(8).Padding(4, 10).Children(func() {
 		ui.Text(c, "本项目引用的服务器").FontSize(12).TextColor(t.TextMuted)
@@ -42,34 +43,34 @@ func (a *App) remoteListPane(c *ui.Context, p *storage.Project, s *remoteState) 
 			if a.iconButton(c, buttonSpec{
 				icon: plusIcon, text: "引用服务器", meaning: "从全局服务器库里引用一台服务器",
 			}).Clicked() {
-				s.adding = !s.adding
+				s.Adding = !s.Adding
 			}
-			if a.hasDanglingRefs(p) && a.iconButton(c, buttonSpec{
+			if a.remoteCtl.HasDanglingRefs(p) && a.iconButton(c, buttonSpec{
 				icon: unlinkIcon, text: "清理已移除的引用", meaning: "移除指向已删除服务器的引用",
 			}).Clicked() {
-				a.cleanDanglingRefs(p.ID)
+				a.remoteCtl.CleanDanglingRefs(p.ID)
 			}
 		})
-		if s.adding {
+		if s.Adding {
 			a.remoteCandidates(c, p, s)
 		}
 	})
 }
 
 // remoteRefList 构建引用列表：状态标记 + 名称，点选查看，双击即运行。
-func (a *App) remoteRefList(c *ui.Context, p *storage.Project, s *remoteState) {
+func (a *App) remoteRefList(c *ui.Context, p *storage.Project, s *remotepkg.State) {
 	t := c.Theme()
-	s.listRow = remoteRowIndex(p.Servers, s.selected)
-	s.list.Selected = &s.listRow
-	s.list.Key = func(i int) any { return p.Servers[i].ServerID }
-	s.list.Label = func(i int) string { return a.remoteRefName(p.Servers[i]) }
+	s.ListRow = remoteRowIndex(p.Servers, s.Selected)
+	s.List.Selected = &s.ListRow
+	s.List.Key = func(i int) any { return p.Servers[i].ServerID }
+	s.List.Label = func(i int) string { return a.remoteRefName(p.Servers[i]) }
 
 	var list *ui.Element
 	widget.WithNeutralSelection(c, func() {
-		list = ui.List(c, &s.list, len(p.Servers), func(i int) {
+		list = ui.List(c, &s.List, len(p.Servers), func(i int) {
 			ref := p.Servers[i]
 			srv, ok := a.store.ServerByID(ref.ServerID)
-			a.remoteRefRow(c, ref, srv, ok, s.runs[ref.ServerID])
+			a.remoteRefRow(c, ref, srv, ok, s.Runs[ref.ServerID])
 		})
 	})
 	list.Grow(1).Label("服务器列表")
@@ -78,12 +79,12 @@ func (a *App) remoteRefList(c *ui.Context, p *storage.Project, s *remoteState) {
 			ui.Text(c, "还没有引用服务器，点「引用服务器」添加").FontSize(12).TextColor(t.TextMuted).Padding(10)
 		}
 	})
-	if list.Changed() && s.listRow >= 0 && s.listRow < len(p.Servers) {
-		a.followBatchSwitch(p.ID, p.Servers[s.listRow].ServerID) // 手动切服务器即停止批次跟随
-		s.selected = p.Servers[s.listRow].ServerID
+	if list.Changed() && s.ListRow >= 0 && s.ListRow < len(p.Servers) {
+		s.FollowBatchSwitch(p.Servers[s.ListRow].ServerID) // 手动切服务器即停止批次跟随
+		s.Selected = p.Servers[s.ListRow].ServerID
 	}
-	if list.Submitted() && s.listRow >= 0 && s.listRow < len(p.Servers) {
-		a.runRemote(p.ID, p.Servers[s.listRow].ServerID)
+	if list.Submitted() && s.ListRow >= 0 && s.ListRow < len(p.Servers) {
+		a.remoteCtl.RunRemote(p.ID, p.Servers[s.ListRow].ServerID)
 	}
 }
 
@@ -142,9 +143,9 @@ func remoteRowIndex(refs []storage.ProjectServer, serverID string) int {
 }
 
 // remoteCandidates 构建可引用的服务器清单，点击即加入引用。
-func (a *App) remoteCandidates(c *ui.Context, p *storage.Project, s *remoteState) {
+func (a *App) remoteCandidates(c *ui.Context, p *storage.Project, s *remotepkg.State) {
 	t := c.Theme()
-	cands := a.unreferencedServers(p)
+	cands := a.remoteCtl.UnreferencedServers(p)
 	widget.Card(ui.Column(c).Gap(4).Padding(8), t).Children(func() {
 		if len(cands) == 0 {
 			ui.Text(c, "全局库里没有更多可引用的服务器").FontSize(12).TextColor(t.TextMuted)
@@ -161,7 +162,7 @@ func (a *App) remoteCandidates(c *ui.Context, p *storage.Project, s *remoteState
 				icon: serverIcon, text: srv.Name, label: "引用 " + srv.Name,
 				meaning: "把 " + srv.Name + " 引用到本项目",
 			}).Clicked() {
-				a.addRemoteRef(p.ID, srv.ID)
+				a.remoteCtl.AddRemoteRef(p.ID, srv.ID)
 			}
 		}
 	})
@@ -169,10 +170,10 @@ func (a *App) remoteCandidates(c *ui.Context, p *storage.Project, s *remoteState
 
 // remoteDetailPane 构建右侧面板：顶部信息条、远端命令与部署两个小节、输出区；
 // 没有选中引用时给出引导，服务器已删除时提供清理入口。
-func (a *App) remoteDetailPane(c *ui.Context, p *storage.Project, s *remoteState) {
+func (a *App) remoteDetailPane(c *ui.Context, p *storage.Project, s *remotepkg.State) {
 	t := c.Theme()
 	ui.Column(c).Fill().Gap(10).Padding(4, 10).Children(func() {
-		ref, ok := projectRefOf(p, s.selected)
+		ref, ok := remotepkg.ProjectRefOf(p, s.Selected)
 		if !ok {
 			// 一条引用都没有时，引导指向「引用服务器」入口而不是空列表。
 			if len(p.Servers) == 0 {
@@ -206,17 +207,7 @@ func (a *App) removedRefPane(c *ui.Context, projectID string) {
 		if a.iconButton(c, buttonSpec{
 			icon: unlinkIcon, text: "清理引用", meaning: "移除这条已失效的服务器引用",
 		}).Clicked() {
-			a.cleanDanglingRefs(projectID)
+			a.remoteCtl.CleanDanglingRefs(projectID)
 		}
 	})
-}
-
-// projectRefIndex 返回项目里对某台服务器的引用下标；未引用时返回 -1。
-func projectRefIndex(p *storage.Project, serverID string) int {
-	for i, ref := range p.Servers {
-		if ref.ServerID == serverID {
-			return i
-		}
-	}
-	return -1
 }

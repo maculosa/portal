@@ -15,6 +15,7 @@ import (
 	"portal/internal/storage"
 	"portal/ui/shell/doc"
 	"portal/ui/shell/git"
+	remotepkg "portal/ui/shell/remote"
 	serverpkg "portal/ui/shell/server"
 	taskpkg "portal/ui/shell/tasks"
 )
@@ -110,8 +111,8 @@ type App struct {
 	taskCtl         *taskpkg.Controller      // 任务页状态与运行流程
 	docCtl          *doc.Controller          // 文档页状态与读写流程
 	serverCtl       *serverpkg.Controller    // 服务器模块的草稿、页签与连接测试
+	remoteCtl       *remotepkg.Controller    // 项目服务器页的远端执行与部署
 	docSearch       docSearchState           // 文档正文搜索索引（进程内缓存）
-	remoteStates    map[string]*remoteState  // 项目 ID → 服务器页状态
 	accountStates   map[string]*accountState // 项目 ID → 账号页状态
 	termApps        []platform.AppChoice     // 探测到的终端候选（设置页与默认解析共用）
 	editorApps      []platform.AppChoice     // 探测到的编辑器候选
@@ -261,7 +262,7 @@ func newApp(s *storage.Store, cfg config) *App {
 		gitPaneW:        gitPaneWidth(s),
 		taskPaneW:       taskPaneWidth(s),
 		docPaneW:        docPaneWidth(s),
-		remotePaneW:     remotePaneWidth(s),
+		remotePaneW:     remotepkg.PaneWidth(s),
 		accountPaneW:    accountPaneWidth(s),
 		sidebarW:        sidebarPaneWidth(s),
 		modulePaths:     map[string]string{},
@@ -269,7 +270,6 @@ func newApp(s *storage.Store, cfg config) *App {
 		probes:          map[string]platform.Info{},
 		probing:         map[string]bool{},
 		probeSeq:        map[string]int{},
-		remoteStates:    map[string]*remoteState{},
 		accountStates:   map[string]*accountState{},
 		termApps:        cfg.terms,
 		editorApps:      cfg.editors,
@@ -279,6 +279,7 @@ func newApp(s *storage.Store, cfg config) *App {
 	a.taskCtl = taskpkg.NewController(a)
 	a.docCtl = doc.NewController(a)
 	a.serverCtl = serverpkg.NewController(a)
+	a.remoteCtl = remotepkg.NewController(a)
 	if a.openSettings == nil {
 		a.openSettings = a.showSettingsWindow // 生产：创建真实的设置窗口
 	}

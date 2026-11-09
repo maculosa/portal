@@ -31,9 +31,9 @@ func TestRunRemoteOutputAndStatus(t *testing.T) {
 	remote := &fakeRemote{lines: []string{"Already up to date."}, code: 0}
 	app, pid, sid := remoteTestApp(t, remote, config{})
 
-	st := app.remoteStateOf(pid)
-	st.cmd = "git pull"
-	app.runRemote(pid, sid)
+	st := app.remoteCtl.StateOf(pid)
+	st.Cmd = "git pull"
+	app.remoteCtl.RunRemote(pid, sid)
 
 	if remote.started != 1 {
 		t.Fatalf("应启动一次远端执行，得到 %d", remote.started)
@@ -46,17 +46,17 @@ func TestRunRemoteOutputAndStatus(t *testing.T) {
 		t.Errorf("命令为 %q，期望 git pull", remote.cmds[0])
 	}
 
-	run := st.runs[sid]
+	run := st.Runs[sid]
 	if want := []string{"$ git pull", "Already up to date."}; !slices.Equal(run.Out.LinesSnapshot(), want) {
 		t.Errorf("输出为 %q，期望 %q", run.Out.LinesSnapshot(), want)
 	}
 	if run.Status != exec.StatusExited || run.Code != 0 {
 		t.Errorf("状态为 %v/%d，期望已退出且退出码 0", run.Status, run.Code)
 	}
-	if st.selected != sid {
-		t.Errorf("运行后应选中该服务器，得到 %q", st.selected)
+	if st.Selected != sid {
+		t.Errorf("运行后应选中该服务器，得到 %q", st.Selected)
 	}
-	if got := st.history[sid]; !slices.Equal(got, []string{"git pull"}) {
+	if got := st.History[sid]; !slices.Equal(got, []string{"git pull"}) {
 		t.Errorf("历史为 %q，期望 [git pull]", got)
 	}
 }
@@ -67,9 +67,9 @@ func TestRunRemoteDirFallback(t *testing.T) {
 	app, pid, sid := remoteTestApp(t, remote, config{})
 	app.store.Update(pid, func(p *storage.Project) { p.Servers[0].Dir = "" })
 
-	st := app.remoteStateOf(pid)
-	st.cmd = "uname -a"
-	app.runRemote(pid, sid)
+	st := app.remoteCtl.StateOf(pid)
+	st.Cmd = "uname -a"
+	app.remoteCtl.RunRemote(pid, sid)
 
 	if got := remote.calls[0]; got.Dir != "~/apps" {
 		t.Errorf("目录为 %q，期望回落为 ~/apps", got.Dir)
@@ -81,14 +81,14 @@ func TestStopRemote(t *testing.T) {
 	remote := &fakeRemote{hold: true}
 	app, pid, sid := remoteTestApp(t, remote, config{})
 
-	st := app.remoteStateOf(pid)
-	st.cmd = "sleep 30"
-	app.runRemote(pid, sid)
-	if got := st.runs[sid].Status; got != exec.StatusRunning {
+	st := app.remoteCtl.StateOf(pid)
+	st.Cmd = "sleep 30"
+	app.remoteCtl.RunRemote(pid, sid)
+	if got := st.Runs[sid].Status; got != exec.StatusRunning {
 		t.Fatalf("运行中状态应为 running，得到 %v", got)
 	}
 
-	app.stopRemote(pid, sid)
+	app.remoteCtl.StopRemote(pid, sid)
 	if remote.stops != 1 {
 		t.Errorf("应调用一次停止，得到 %d", remote.stops)
 	}
@@ -97,7 +97,7 @@ func TestStopRemote(t *testing.T) {
 	}
 
 	remote.finish(-1, true) // 假远端报告被停止
-	if got := st.runs[sid].Status; got != exec.StatusStopped {
+	if got := st.Runs[sid].Status; got != exec.StatusStopped {
 		t.Errorf("状态应为已停止，得到 %v", got)
 	}
 }
@@ -107,10 +107,10 @@ func TestRunRemoteIgnoresRepeat(t *testing.T) {
 	remote := &fakeRemote{hold: true}
 	app, pid, sid := remoteTestApp(t, remote, config{})
 
-	st := app.remoteStateOf(pid)
-	st.cmd = "uname -a"
-	app.runRemote(pid, sid)
-	app.runRemote(pid, sid)
+	st := app.remoteCtl.StateOf(pid)
+	st.Cmd = "uname -a"
+	app.remoteCtl.RunRemote(pid, sid)
+	app.remoteCtl.RunRemote(pid, sid)
 	if remote.started != 1 {
 		t.Errorf("重复运行应被忽略，得到启动 %d 次", remote.started)
 	}
@@ -138,10 +138,10 @@ func TestRunRemoteConcurrentLimit(t *testing.T) {
 		}
 	})
 
-	st := app.remoteStateOf(pid)
-	st.cmd = "uname -a"
+	st := app.remoteCtl.StateOf(pid)
+	st.Cmd = "uname -a"
 	for _, id := range ids {
-		app.runRemote(pid, id)
+		app.remoteCtl.RunRemote(pid, id)
 	}
 	if remote.started != remoteMaxConcurrent {
 		t.Errorf("并发上限 %d，实际启动 %d 次", remoteMaxConcurrent, remote.started)
@@ -155,31 +155,31 @@ func TestRunRemoteConcurrentLimit(t *testing.T) {
 func TestRemoteHistory(t *testing.T) {
 	remote := &fakeRemote{}
 	app, pid, sid := remoteTestApp(t, remote, config{})
-	st := app.remoteStateOf(pid)
+	st := app.remoteCtl.StateOf(pid)
 
 	run := func(cmd string) {
-		st.cmd = cmd
-		app.runRemote(pid, sid)
+		st.Cmd = cmd
+		app.remoteCtl.RunRemote(pid, sid)
 	}
 	run("uname -a")
 	run("df -h")
 	run("uname -a") // 重复命令应置顶而不是新增
-	if got := st.history[sid]; !slices.Equal(got, []string{"uname -a", "df -h"}) {
+	if got := st.History[sid]; !slices.Equal(got, []string{"uname -a", "df -h"}) {
 		t.Errorf("历史为 %q，期望 [uname -a df -h]", got)
 	}
 
 	for i := 0; i < remoteHistoryLimit+2; i++ {
 		run("cmd-" + string(rune('a'+i)))
 	}
-	if got := len(st.history[sid]); got != remoteHistoryLimit {
+	if got := len(st.History[sid]); got != remoteHistoryLimit {
 		t.Errorf("历史应保留 %d 条，得到 %d", remoteHistoryLimit, got)
 	}
 
 	// 重跑：把历史里的命令填回输入框再执行。
-	st.cmd = st.history[sid][0]
+	st.Cmd = st.History[sid][0]
 	before := remote.started
-	app.runRemote(pid, sid)
-	if remote.started != before+1 || remote.cmds[len(remote.cmds)-1] != st.cmd {
+	app.remoteCtl.RunRemote(pid, sid)
+	if remote.started != before+1 || remote.cmds[len(remote.cmds)-1] != st.Cmd {
 		t.Errorf("重跑应再次执行历史命令，得到 %q", remote.cmds[len(remote.cmds)-1])
 	}
 }
@@ -196,14 +196,14 @@ func TestDangerousCommandConfirm(t *testing.T) {
 		return false // 拒绝
 	}})
 
-	st := app.remoteStateOf(pid)
-	st.cmd = "rm -rf /tmp/x"
-	app.runRemote(pid, sid)
+	st := app.remoteCtl.StateOf(pid)
+	st.Cmd = "rm -rf /tmp/x"
+	app.remoteCtl.RunRemote(pid, sid)
 	if remote.started != 0 {
 		t.Errorf("取消确认后不应执行，得到启动 %d 次", remote.started)
 	}
-	if len(st.history[sid]) != 0 || st.runs[sid] != nil {
-		t.Errorf("取消确认后不应写历史或建运行状态：history=%q runs=%v", st.history[sid], st.runs[sid])
+	if len(st.History[sid]) != 0 || st.Runs[sid] != nil {
+		t.Errorf("取消确认后不应写历史或建运行状态：history=%q runs=%v", st.History[sid], st.Runs[sid])
 	}
 	if len(titles) != 1 || !strings.Contains(titles[0], "生产 web 1") {
 		t.Errorf("确认标题应含服务器名，得到 %q", titles)
@@ -215,9 +215,9 @@ func TestDangerousCommandConfirmed(t *testing.T) {
 	remote := &fakeRemote{}
 	app, pid, sid := remoteTestApp(t, remote, config{confirm: func(string, string) bool { return true }})
 
-	st := app.remoteStateOf(pid)
-	st.cmd = "systemctl restart portal"
-	app.runRemote(pid, sid)
+	st := app.remoteCtl.StateOf(pid)
+	st.Cmd = "systemctl restart portal"
+	app.remoteCtl.RunRemote(pid, sid)
 	if remote.started != 1 || remote.cmds[0] != "systemctl restart portal" {
 		t.Errorf("确认后应执行原命令，得到 %v", remote.cmds)
 	}
@@ -232,9 +232,9 @@ func TestNormalCommandSkipsConfirm(t *testing.T) {
 		return false
 	}})
 
-	st := app.remoteStateOf(pid)
-	st.cmd = "uname -a"
-	app.runRemote(pid, sid)
+	st := app.remoteCtl.StateOf(pid)
+	st.Cmd = "uname -a"
+	app.remoteCtl.RunRemote(pid, sid)
 	if called {
 		t.Error("普通命令不应弹确认")
 	}
@@ -280,9 +280,9 @@ func TestFlushStopsRemotes(t *testing.T) {
 	remote := &fakeRemote{hold: true}
 	app, pid, sid := remoteTestApp(t, remote, config{})
 
-	st := app.remoteStateOf(pid)
-	st.cmd = "sleep 30"
-	app.runRemote(pid, sid)
+	st := app.remoteCtl.StateOf(pid)
+	st.Cmd = "sleep 30"
+	app.remoteCtl.RunRemote(pid, sid)
 	app.remotePaneW = 300
 	app.Flush()
 

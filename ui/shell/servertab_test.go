@@ -77,8 +77,8 @@ func TestServerTabRunAndOutput(t *testing.T) {
 	app, pid, sid := serverTabApp(t, remote, config{})
 	tt := serverTabView(t, app, pid)
 
-	st := app.remoteStateOf(pid)
-	st.cmd = "git pull"
+	st := app.remoteCtl.StateOf(pid)
+	st.Cmd = "git pull"
 	if err := tt.Click("运行"); err != nil {
 		t.Fatalf("点击运行：%v", err)
 	}
@@ -90,7 +90,7 @@ func TestServerTabRunAndOutput(t *testing.T) {
 	if len(remote.calls) != 1 || remote.calls[0].Dir != "/srv/app" {
 		t.Errorf("应以项目引用的目录执行：%+v", remote.calls)
 	}
-	if got := st.history[sid]; len(got) != 1 || got[0] != "git pull" {
+	if got := st.History[sid]; len(got) != 1 || got[0] != "git pull" {
 		t.Errorf("历史应记录命令：%q", got)
 	}
 
@@ -118,12 +118,12 @@ func TestServerTabHistorySelect(t *testing.T) {
 	app, pid, _ := serverTabApp(t, remote, config{})
 	tt := serverTabView(t, app, pid)
 
-	st := app.remoteStateOf(pid)
-	st.cmd = "第一命令"
+	st := app.remoteCtl.StateOf(pid)
+	st.Cmd = "第一命令"
 	if err := tt.Click("运行"); err != nil {
 		t.Fatalf("点击运行：%v", err)
 	}
-	st.cmd = "" // 清空输入，避免与下拉项文本重名
+	st.Cmd = "" // 清空输入，避免与下拉项文本重名
 
 	if err := tt.Click("历史命令"); err != nil {
 		t.Fatalf("展开历史下拉：%v", err)
@@ -131,8 +131,8 @@ func TestServerTabHistorySelect(t *testing.T) {
 	if err := tt.Click("第一命令"); err != nil {
 		t.Fatalf("选择历史命令：%v", err)
 	}
-	if st.cmd != "第一命令" {
-		t.Fatalf("选中历史应填入命令输入，得到 %q", st.cmd)
+	if st.Cmd != "第一命令" {
+		t.Fatalf("选中历史应填入命令输入，得到 %q", st.Cmd)
 	}
 
 	before := remote.started
@@ -150,8 +150,8 @@ func TestServerTabStatusMarker(t *testing.T) {
 	app, pid, _ := serverTabApp(t, remote, config{})
 	tt := serverTabView(t, app, pid)
 
-	st := app.remoteStateOf(pid)
-	st.cmd = "uname -a"
+	st := app.remoteCtl.StateOf(pid)
+	st.Cmd = "uname -a"
 	if err := tt.Click("运行"); err != nil {
 		t.Fatalf("点击运行：%v", err)
 	}
@@ -174,9 +174,9 @@ func TestServerTabRemoveRef(t *testing.T) {
 	app.confirm = func(string, string) bool { return true }
 	tt := serverTabView(t, app, pid)
 
-	st := app.remoteStateOf(pid)
-	st.cmd = "sleep 30"
-	app.runRemote(pid, sid)
+	st := app.remoteCtl.StateOf(pid)
+	st.Cmd = "sleep 30"
+	app.remoteCtl.RunRemote(pid, sid)
 	if err := tt.Click("更多远端操作"); err != nil {
 		t.Fatalf("打开远端操作菜单：%v", err)
 	}
@@ -234,7 +234,7 @@ func TestServerTabEmptyHostDisablesRun(t *testing.T) {
 	})
 	tt := serverTabView(t, app, pid)
 
-	app.remoteStateOf(pid).cmd = "uname -a"
+	app.remoteCtl.StateOf(pid).Cmd = "uname -a"
 	if err := tt.Click("运行"); err != nil {
 		t.Fatalf("点击运行：%v", err)
 	}
@@ -305,14 +305,14 @@ func TestServerTabDeployRunsFromUI(t *testing.T) {
 	}
 
 	run := deployRunOf(app, pid, sid)
-	if run == nil || run.status != exec.StatusExited || run.step != deployDone {
+	if run == nil || run.Status != exec.StatusExited || run.Step != deployDone {
 		t.Fatalf("部署应完成：%+v", run)
 	}
 	if runner.started != 1 || len(sync.targets) != 1 || len(remote.cmds) != 3 {
 		t.Errorf("四个远端相关阶段都应执行：runner=%d sync=%d remote=%d",
 			runner.started, len(sync.targets), len(remote.cmds))
 	}
-	if got := app.remoteStateOf(pid).outView; got != 1 {
+	if got := app.remoteCtl.StateOf(pid).OutView; got != 1 {
 		t.Errorf("部署应自动切到部署输出，得到 %d", got)
 	}
 	for _, want := range []string{"== 构建 ==", "built", "== 上传 ==", "sending incremental file list", "部署成功"} {
@@ -454,7 +454,7 @@ func TestServerTabDeploySwitchOutput(t *testing.T) {
 	if err := tt.Click("部署输出"); err != nil {
 		t.Fatalf("切到部署输出：%v", err)
 	}
-	if got := app.remoteStateOf(pid).outView; got != 1 {
+	if got := app.remoteCtl.StateOf(pid).OutView; got != 1 {
 		t.Errorf("应切到部署输出，得到 %d", got)
 	}
 	if !tt.HasText("还没有部署过，点「一键部署」开始") {
@@ -463,7 +463,7 @@ func TestServerTabDeploySwitchOutput(t *testing.T) {
 	if err := tt.Click("命令输出"); err != nil {
 		t.Fatalf("切回命令输出：%v", err)
 	}
-	if got := app.remoteStateOf(pid).outView; got != 0 {
+	if got := app.remoteCtl.StateOf(pid).OutView; got != 0 {
 		t.Errorf("应切回命令输出，得到 %d", got)
 	}
 }
@@ -519,7 +519,7 @@ func TestServerTabSectionHeads(t *testing.T) {
 	}
 
 	// 运行后状态仍在「远端命令」小节（耗时随机器而变，这里只断言状态文案在场）
-	app.remoteStateOf(pid).cmd = "uname -a"
+	app.remoteCtl.StateOf(pid).Cmd = "uname -a"
 	if err := tt.Click("运行"); err != nil {
 		t.Fatalf("点击运行：%v", err)
 	}

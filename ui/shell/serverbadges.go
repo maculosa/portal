@@ -12,6 +12,7 @@ import (
 
 	"github.com/egoist/mygo/ui"
 
+	remotepkg "portal/ui/shell/remote"
 	serverpkg "portal/ui/shell/server"
 )
 
@@ -104,7 +105,7 @@ func (a *App) refsList(c *ui.Context, serverID string) {
 	}
 	ui.Column(c).Gap(4).AlignItems(ui.Start).Children(func() {
 		for _, p := range refs {
-			ref, _ := projectRefOf(&p, serverID)
+			ref, _ := remotepkg.ProjectRefOf(&p, serverID)
 			label := p.Name
 			if ref.Dir != "" {
 				label += "（" + ref.Dir + "）"

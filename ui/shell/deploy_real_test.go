@@ -13,6 +13,7 @@ import (
 	"portal/internal/platform"
 	"portal/internal/storage"
 	"portal/ui/shell/exec"
+	remotepkg "portal/ui/shell/remote"
 )
 
 // 本文件是部署流水线的真实进程集成测试：不用假件，跑真实的 shell / ssh / rsync。
@@ -25,17 +26,17 @@ import (
 // 不依赖网络可达性，也不需要真机。
 
 // waitDeploy 等待部署离开进行中状态（真实执行是异步的：退出回调在命令结束后才回来）。
-func waitDeploy(t *testing.T, app *App, pid, sid string) *deployRun {
+func waitDeploy(t *testing.T, app *App, pid, sid string) *remotepkg.DeployRun {
 	t.Helper()
 	deadline := time.Now().Add(15 * time.Second)
 	for time.Now().Before(deadline) {
-		run := app.remoteStateOf(pid).deploys[sid]
-		if run != nil && run.status != exec.StatusRunning {
+		run := app.remoteCtl.StateOf(pid).Deploys[sid]
+		if run != nil && run.Status != exec.StatusRunning {
 			return run
 		}
 		time.Sleep(20 * time.Millisecond)
 	}
-	t.Fatalf("部署未在 15 秒内结束，当前状态：%s", deployStatusText(app.remoteStateOf(pid).deploys[sid]))
+	t.Fatalf("部署未在 15 秒内结束，当前状态：%s", deployStatusText(app.remoteCtl.StateOf(pid).Deploys[sid]))
 	return nil
 }
 
@@ -68,12 +69,12 @@ func realDeployApp(t *testing.T, host, build string) (*App, string, string) {
 func TestDeployRealBuildFailure(t *testing.T) {
 	app, pid, sid := realDeployApp(t, "nope.invalid", "echo 开始构建; exit 1")
 
-	app.startDeploy(pid, sid)
+	app.remoteCtl.StartDeploy(pid, sid)
 	run := waitDeploy(t, app, pid, sid)
 
-	if run.step != deployBuild || run.status != exec.StatusFailed || run.code != 1 {
+	if run.Step != deployBuild || run.Status != exec.StatusFailed || run.Code != 1 {
 		t.Fatalf("应停在构建失败：step=%v status=%v code=%d\n%s",
-			run.step, run.status, run.code, strings.Join(run.out.LinesSnapshot(), "\n"))
+			run.Step, run.Status, run.Code, strings.Join(run.Out.LinesSnapshot(), "\n"))
 	}
 	if got := deployStatusText(run); !strings.Contains(got, "部署失败：构建（退出码 1）") {
 		t.Errorf("状态文案不符：%q", got)
@@ -81,7 +82,7 @@ func TestDeployRealBuildFailure(t *testing.T) {
 	if !strings.Contains(app.pending, "部署失败：构建（退出码 1）") {
 		t.Errorf("应提示失败阶段：%q", app.pending)
 	}
-	lines := run.out.LinesSnapshot()
+	lines := run.Out.LinesSnapshot()
 	for _, want := range []string{"== 构建 ==", "$ echo 开始构建; exit 1", "开始构建"} {
 		if !slices.Contains(lines, want) {
 			t.Errorf("输出缺少 %q：%q", want, lines)
@@ -99,14 +100,14 @@ func TestDeployRealBuildFailure(t *testing.T) {
 func TestDeployRealPrepareFailure(t *testing.T) {
 	app, pid, sid := realDeployApp(t, "nope.invalid", "") // 无构建命令，从准备阶段开始
 
-	app.startDeploy(pid, sid)
+	app.remoteCtl.StartDeploy(pid, sid)
 	run := waitDeploy(t, app, pid, sid)
 
-	if run.step != deployPrepare || run.status != exec.StatusFailed || run.code != 255 {
+	if run.Step != deployPrepare || run.Status != exec.StatusFailed || run.Code != 255 {
 		t.Fatalf("应停在准备失败（ssh 255）：step=%v status=%v code=%d\n%s",
-			run.step, run.status, run.code, strings.Join(run.out.LinesSnapshot(), "\n"))
+			run.Step, run.Status, run.Code, strings.Join(run.Out.LinesSnapshot(), "\n"))
 	}
-	lines := run.out.LinesSnapshot()
+	lines := run.Out.LinesSnapshot()
 	hasPrepareCmd := slices.ContainsFunc(lines, func(line string) bool {
 		return strings.HasPrefix(line, "$ mkdir -p '/tmp/portal-verify/releases/")
 	})

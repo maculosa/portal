@@ -12,6 +12,7 @@ import (
 	"portal/internal/platform"
 	"portal/internal/storage"
 	"portal/ui/shell/exec"
+	remotepkg "portal/ui/shell/remote"
 )
 
 // deployTestApp 构造带假本地/远端/上传执行器的应用、一个项目与一台已引用的服务器，
@@ -40,8 +41,8 @@ func deployTestApp(t *testing.T, runner *fakeRunner, remote *fakeRemote, sync *f
 }
 
 // deployRunOf 返回某台服务器的部署状态（不存在时返回 nil）。
-func deployRunOf(app *App, pid, sid string) *deployRun {
-	return app.remoteStateOf(pid).deploys[sid]
+func deployRunOf(app *App, pid, sid string) *remotepkg.DeployRun {
+	return app.remoteCtl.StateOf(pid).Deploys[sid]
 }
 
 // TestDeployPipelineOrder 验证五阶段顺序执行（构建 → 准备 → 上传 → 切换 → 发布）、
@@ -52,16 +53,16 @@ func TestDeployPipelineOrder(t *testing.T) {
 	sync := &fakeSync{lines: []string{"sending incremental file list"}}
 	app, pid, sid := deployTestApp(t, runner, remote, sync, config{})
 
-	app.startDeploy(pid, sid)
+	app.remoteCtl.StartDeploy(pid, sid)
 
 	run := deployRunOf(app, pid, sid)
-	if run == nil || run.status != exec.StatusExited || run.step != deployDone {
+	if run == nil || run.Status != exec.StatusExited || run.Step != deployDone {
 		t.Fatalf("部署应全部完成：%+v", run)
 	}
 	if !strings.HasPrefix(app.pending, "部署完成：生产 web 1") {
 		t.Errorf("完成应提示：%q", app.pending)
 	}
-	if got := app.remoteStateOf(pid).outView; got != 1 {
+	if got := app.remoteCtl.StateOf(pid).OutView; got != 1 {
 		t.Errorf("部署时应切到部署输出，得到 %d", got)
 	}
 
@@ -94,7 +95,7 @@ func TestDeployPipelineOrder(t *testing.T) {
 	}
 
 	// 输出：阶段标题按顺序出现，且含各阶段输出
-	lines := run.out.LinesSnapshot()
+	lines := run.Out.LinesSnapshot()
 	order := []string{"== 构建 ==", "$ npm run build", "building…",
 		"== 准备远端目录 ==", "== 上传 ==", "== 切换版本 ==", "== 发布 ==",
 		"$ systemctl --user restart portal"}
@@ -122,10 +123,10 @@ func TestDeploySkipsEmptySteps(t *testing.T) {
 	app, pid, sid := deployTestApp(t, runner, remote, sync, config{})
 	app.store.Update(pid, func(p *storage.Project) { p.Servers[0].Build, p.Servers[0].Post = "", "" })
 
-	app.startDeploy(pid, sid)
+	app.remoteCtl.StartDeploy(pid, sid)
 
 	run := deployRunOf(app, pid, sid)
-	if run.status != exec.StatusExited || run.step != deployDone {
+	if run.Status != exec.StatusExited || run.Step != deployDone {
 		t.Fatalf("应部署成功：%+v", run)
 	}
 	if runner.started != 0 {
@@ -136,7 +137,7 @@ func TestDeploySkipsEmptySteps(t *testing.T) {
 		!strings.HasPrefix(remote.cmds[1], "ln -sfn '/srv/app/releases/") {
 		t.Errorf("远端只应建目录并切换版本，得到 %q", remote.cmds)
 	}
-	lines := run.out.LinesSnapshot()
+	lines := run.Out.LinesSnapshot()
 	for _, gone := range []string{"== 构建 ==", "== 发布 =="} {
 		if slices.Contains(lines, gone) {
 			t.Errorf("跳过的阶段不应出现标题 %q：%q", gone, lines)
@@ -154,10 +155,10 @@ func TestDeployBuildFailureStops(t *testing.T) {
 	sync := &fakeSync{}
 	app, pid, sid := deployTestApp(t, runner, remote, sync, config{})
 
-	app.startDeploy(pid, sid)
+	app.remoteCtl.StartDeploy(pid, sid)
 
 	run := deployRunOf(app, pid, sid)
-	if run.status != exec.StatusFailed || run.step != deployBuild || run.code != 1 {
+	if run.Status != exec.StatusFailed || run.Step != deployBuild || run.Code != 1 {
 		t.Fatalf("应停在构建失败：%+v", run)
 	}
 	if sync.started != 0 || remote.started != 0 {
@@ -175,10 +176,10 @@ func TestDeploySyncFailureStops(t *testing.T) {
 	sync := &fakeSync{code: 23}
 	app, pid, sid := deployTestApp(t, runner, remote, sync, config{})
 
-	app.startDeploy(pid, sid)
+	app.remoteCtl.StartDeploy(pid, sid)
 
 	run := deployRunOf(app, pid, sid)
-	if run.status != exec.StatusFailed || run.step != deploySync || run.code != 23 {
+	if run.Status != exec.StatusFailed || run.Step != deploySync || run.Code != 23 {
 		t.Fatalf("应停在上传失败：%+v", run)
 	}
 	if len(remote.cmds) != 1 || !strings.HasPrefix(remote.cmds[0], "mkdir -p '/srv/app/releases/") {
@@ -197,16 +198,16 @@ func TestDeployStop(t *testing.T) {
 	app, pid, sid := deployTestApp(t, runner, remote, sync, config{})
 	app.store.Update(pid, func(p *storage.Project) { p.Servers[0].Build, p.Servers[0].Post = "", "" })
 
-	app.startDeploy(pid, sid)
+	app.remoteCtl.StartDeploy(pid, sid)
 	run := deployRunOf(app, pid, sid)
-	if run.step != deploySync || run.status != exec.StatusRunning {
+	if run.Step != deploySync || run.Status != exec.StatusRunning {
 		t.Fatalf("应停在上传阶段：%+v", run)
 	}
 	if !strings.Contains(deployStatusText(run), "部署中：上传…") {
 		t.Errorf("状态文案不符：%q", deployStatusText(run))
 	}
 
-	app.stopDeploy(pid, sid)
+	app.remoteCtl.StopDeploy(pid, sid)
 	if sync.stops != 1 {
 		t.Errorf("应停止上传进程，得到 %d 次", sync.stops)
 	}
@@ -215,7 +216,7 @@ func TestDeployStop(t *testing.T) {
 	}
 
 	sync.finish(-1, true)
-	if run.status != exec.StatusStopped {
+	if run.Status != exec.StatusStopped {
 		t.Errorf("应标记已停止：%+v", run)
 	}
 }
@@ -226,7 +227,7 @@ func TestDeployRejectsNoRemoteDir(t *testing.T) {
 	app, pid, sid := deployTestApp(t, runner, remote, sync, config{})
 	app.store.Update(pid, func(p *storage.Project) { p.Servers[0].Dir = "" }) // 服务器默认目录也为空
 
-	app.startDeploy(pid, sid)
+	app.remoteCtl.StartDeploy(pid, sid)
 
 	if deployRunOf(app, pid, sid) != nil {
 		t.Error("拒绝启动时不应创建部署状态")
@@ -246,10 +247,10 @@ func TestDeployMissingSourceFailsBeforeSync(t *testing.T) {
 	app, pid, sid := deployTestApp(t, runner, remote, sync, config{})
 	app.store.Update(pid, func(p *storage.Project) { p.Servers[0].Source = "nope" })
 
-	app.startDeploy(pid, sid)
+	app.remoteCtl.StartDeploy(pid, sid)
 
 	run := deployRunOf(app, pid, sid)
-	if run.status != exec.StatusFailed || run.step != deploySync {
+	if run.Status != exec.StatusFailed || run.Step != deploySync {
 		t.Fatalf("应停在上传前：%+v", run)
 	}
 	if runner.started != 1 || remote.started != 1 {
@@ -270,10 +271,10 @@ func TestDeployPrepareFailureStops(t *testing.T) {
 	app, pid, sid := deployTestApp(t, runner, remote, sync, config{})
 	app.store.Update(pid, func(p *storage.Project) { p.Servers[0].Build, p.Servers[0].Post = "", "" })
 
-	app.startDeploy(pid, sid)
+	app.remoteCtl.StartDeploy(pid, sid)
 
 	run := deployRunOf(app, pid, sid)
-	if run.status != exec.StatusFailed || run.step != deployPrepare || run.code != 1 {
+	if run.Status != exec.StatusFailed || run.Step != deployPrepare || run.Code != 1 {
 		t.Fatalf("应停在准备失败：%+v", run)
 	}
 	if sync.started != 0 {
@@ -291,10 +292,10 @@ func TestDeployPostFailure(t *testing.T) {
 	app, pid, sid := deployTestApp(t, runner, remote, sync, config{})
 	app.store.Update(pid, func(p *storage.Project) { p.Servers[0].Build = "" })
 
-	app.startDeploy(pid, sid)
+	app.remoteCtl.StartDeploy(pid, sid)
 
 	run := deployRunOf(app, pid, sid)
-	if run.status != exec.StatusFailed || run.step != deployPost || run.code != 1 {
+	if run.Status != exec.StatusFailed || run.Step != deployPost || run.Code != 1 {
 		t.Fatalf("应停在发布失败：%+v", run)
 	}
 	if sync.started != 1 {
@@ -315,7 +316,7 @@ func TestDeployDeleteConfirmation(t *testing.T) {
 	}})
 	app.store.Update(pid, func(p *storage.Project) { p.Servers[0].DeleteExtraneous = true })
 
-	app.startDeploy(pid, sid)
+	app.remoteCtl.StartDeploy(pid, sid)
 	if sync.started != 0 || runner.started != 0 || remote.started != 0 {
 		t.Fatalf("取消确认后不应执行：sync=%d runner=%d remote=%d", sync.started, runner.started, remote.started)
 	}
@@ -328,7 +329,7 @@ func TestDeployDeleteConfirmation(t *testing.T) {
 	app2, pid2, sid2 := deployTestApp(t, &fakeRunner{}, &fakeRemote{}, sync,
 		config{confirm: func(string, string) bool { return true }})
 	app2.store.Update(pid2, func(p *storage.Project) { p.Servers[0].DeleteExtraneous = true })
-	app2.startDeploy(pid2, sid2)
+	app2.remoteCtl.StartDeploy(pid2, sid2)
 	if len(sync.opts) != 1 || !sync.opts[0].DeleteExtraneous {
 		t.Errorf("确认后上传应带 --delete：%+v", sync.opts)
 	}
@@ -341,8 +342,8 @@ func TestDeployIgnoresRepeat(t *testing.T) {
 	app, pid, sid := deployTestApp(t, runner, remote, sync, config{})
 	app.store.Update(pid, func(p *storage.Project) { p.Servers[0].Build, p.Servers[0].Post = "", "" })
 
-	app.startDeploy(pid, sid)
-	app.startDeploy(pid, sid)
+	app.remoteCtl.StartDeploy(pid, sid)
+	app.remoteCtl.StartDeploy(pid, sid)
 	if sync.started != 1 {
 		t.Errorf("重复部署应被忽略，启动 %d 次", sync.started)
 	}
@@ -354,7 +355,7 @@ func TestFlushStopsDeploys(t *testing.T) {
 	sync := &fakeSync{hold: true}
 	app, pid, sid := deployTestApp(t, runner, remote, sync, config{})
 
-	app.startDeploy(pid, sid)
+	app.remoteCtl.StartDeploy(pid, sid)
 	app.Flush()
 	if sync.stops != 1 {
 		t.Errorf("退出应中断部署，得到 %d 次停止", sync.stops)
@@ -369,10 +370,10 @@ func TestRollbackSwitchesRelease(t *testing.T) {
 	app, pid, sid := deployTestApp(t, runner, remote, sync,
 		config{confirm: func(string, string) bool { return true }})
 
-	app.askRollback(pid, sid)
+	app.remoteCtl.AskRollback(pid, sid)
 
 	run := deployRunOf(app, pid, sid)
-	if run == nil || run.status != exec.StatusExited || run.step != deployDone {
+	if run == nil || run.Status != exec.StatusExited || run.Step != deployDone {
 		t.Fatalf("回滚应成功：%+v", run)
 	}
 	if runner.started != 0 || sync.started != 0 {
@@ -414,7 +415,7 @@ func TestDeployRollbackScript(t *testing.T) {
 	if err := os.Symlink(filepath.Join(base, "releases", "20260202-000000"), current); err != nil {
 		t.Fatal(err)
 	}
-	script := deployRollbackScript(base)
+	script := remotepkg.RollbackScript(base)
 
 	out, err := osexec.Command("sh", "-c", script).CombinedOutput()
 	if err != nil {
@@ -450,10 +451,10 @@ func TestDeployStageStartError(t *testing.T) {
 	app, pid, sid := deployTestApp(t, runner, remote, sync, config{})
 	app.store.Update(pid, func(p *storage.Project) { p.Servers[0].Build, p.Servers[0].Post = "", "" })
 
-	app.startDeploy(pid, sid)
+	app.remoteCtl.StartDeploy(pid, sid)
 
 	run := deployRunOf(app, pid, sid)
-	if run.status != exec.StatusFailed || run.step != deploySync {
+	if run.Status != exec.StatusFailed || run.Step != deploySync {
 		t.Fatalf("应停在上传启动失败：%+v", run)
 	}
 	if !strings.Contains(deployStatusText(run), "部署失败：启动失败：") {
@@ -473,14 +474,14 @@ func TestDeployHealthFailureAutoRollback(t *testing.T) {
 		p.Servers[0].AutoRollback = true
 	})
 
-	app.startDeploy(pid, sid)
+	app.remoteCtl.StartDeploy(pid, sid)
 
 	run := deployRunOf(app, pid, sid)
-	if run == nil || run.status != exec.StatusFailed || run.step != deployHealth || run.code != 1 {
+	if run == nil || run.Status != exec.StatusFailed || run.Step != deployHealth || run.Code != 1 {
 		t.Fatalf("应停在健康检查失败：%+v", run)
 	}
-	if !strings.Contains(run.runErr, "已自动回滚到上一版本") {
-		t.Errorf("失败原因应说明已自动回滚：%q", run.runErr)
+	if !strings.Contains(run.Err, "已自动回滚到上一版本") {
+		t.Errorf("失败原因应说明已自动回滚：%q", run.Err)
 	}
 	if len(remote.cmds) != 5 {
 		t.Fatalf("应依次执行准备 / 切换 / 发布 / 检查 / 回滚，得到 %d 条：%q", len(remote.cmds), remote.cmds)
@@ -513,14 +514,14 @@ func TestDeployHealthFailureNoRollback(t *testing.T) {
 		p.Servers[0].Health = "curl -fsS http://127.0.0.1:8080/health"
 	})
 
-	app.startDeploy(pid, sid)
+	app.remoteCtl.StartDeploy(pid, sid)
 
 	run := deployRunOf(app, pid, sid)
-	if run == nil || run.status != exec.StatusFailed || run.step != deployHealth {
+	if run == nil || run.Status != exec.StatusFailed || run.Step != deployHealth {
 		t.Fatalf("应停在健康检查失败：%+v", run)
 	}
-	if run.runErr != "" {
-		t.Errorf("未自动回滚时不应写原因：%q", run.runErr)
+	if run.Err != "" {
+		t.Errorf("未自动回滚时不应写原因：%q", run.Err)
 	}
 	if len(remote.cmds) != 4 {
 		t.Errorf("不应执行回滚，得到 %d 条命令：%q", len(remote.cmds), remote.cmds)
@@ -534,10 +535,10 @@ func TestDeployPruneRunsAfterSuccess(t *testing.T) {
 	app, pid, sid := deployTestApp(t, runner, remote, &fakeSync{}, config{})
 	app.store.Update(pid, func(p *storage.Project) { p.Servers[0].KeepReleases = 3 })
 
-	app.startDeploy(pid, sid)
+	app.remoteCtl.StartDeploy(pid, sid)
 
 	run := deployRunOf(app, pid, sid)
-	if run == nil || run.status != exec.StatusExited {
+	if run == nil || run.Status != exec.StatusExited {
 		t.Fatalf("清理成功时部署应成功：%+v", run)
 	}
 	if len(remote.cmds) != 4 {
@@ -559,13 +560,13 @@ func TestDeployPruneFailureKeepsSuccess(t *testing.T) {
 	app, pid, sid := deployTestApp(t, runner, remote, &fakeSync{}, config{})
 	app.store.Update(pid, func(p *storage.Project) { p.Servers[0].KeepReleases = 2 })
 
-	app.startDeploy(pid, sid)
+	app.remoteCtl.StartDeploy(pid, sid)
 
 	run := deployRunOf(app, pid, sid)
-	if run == nil || run.status != exec.StatusExited {
+	if run == nil || run.Status != exec.StatusExited {
 		t.Fatalf("清理失败不应改变部署结果：%+v", run)
 	}
-	lines := run.out.FullSnapshot()
+	lines := run.Out.FullSnapshot()
 	if !slices.Contains(lines, "警告：清理旧版本失败（退出码 1），线上版本不受影响") {
 		t.Errorf("输出应给出清理失败警告：%q", lines)
 	}
@@ -580,7 +581,7 @@ func TestDeployRecordsCommit(t *testing.T) {
 	git := &fakeGit{commits: []platform.Commit{{Short: "abc1234", Subject: "feat: 上线新首页"}}}
 	app, pid, sid := deployTestApp(t, &fakeRunner{}, &fakeRemote{}, &fakeSync{}, config{gitReader: git})
 
-	app.startDeploy(pid, sid)
+	app.remoteCtl.StartDeploy(pid, sid)
 
 	runs := app.store.DeployRuns(pid, sid)
 	if len(runs) != 1 {
@@ -612,7 +613,7 @@ func TestDeployPruneScript(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	out, err := osexec.Command("sh", "-c", deployPruneScript(base, 2)).CombinedOutput()
+	out, err := osexec.Command("sh", "-c", remotepkg.PruneScript(base, 2)).CombinedOutput()
 	if err != nil {
 		t.Fatalf("清理脚本应成功：%v\n%s", err, out)
 	}
