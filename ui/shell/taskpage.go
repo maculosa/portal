@@ -248,7 +248,7 @@ func (a *App) taskRow(c *ui.Context, task storage.Task, run *exec.Run, s *taskpk
 			ui.Text(c, task.Name).SingleLine().Grow(1)
 		})
 		meta := listStatusText(run)
-		if sched := scheduleSummary(task); sched != "" {
+		if sched := taskpkg.ScheduleSummary(task); sched != "" {
 			if meta != "" {
 				meta += " · "
 			}

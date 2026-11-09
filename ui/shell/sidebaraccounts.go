@@ -13,6 +13,7 @@ import (
 	"portal/internal/storage"
 	"portal/internal/ui/design"
 	"portal/internal/ui/widget"
+	accpkg "portal/ui/shell/account"
 )
 
 // accountSidebar 构建账号模块侧栏：搜索框、账号列表与底部「＋ 新建账号」。
@@ -88,7 +89,7 @@ func (a *App) accountSidebarCard(c *ui.Context, acc storage.Account) {
 		item.Background(bg)
 	}
 	item.Children(func() {
-		value, _ := accountValue(acc.URL, "未填域名")
+		value, _ := accpkg.AccountValue(acc.URL, "未填域名")
 		ui.Row(c).WidthPercent(100).Children(func() {
 			sidebarSubtext(chosen, ui.Text(c, value).FontSize(design.FontCaption).SingleLine(), t.TextMuted)
 		})

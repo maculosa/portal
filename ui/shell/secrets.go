@@ -2,7 +2,6 @@ package shell
 
 import (
 	"errors"
-	"fmt"
 	"slices"
 	"strings"
 
@@ -15,25 +14,6 @@ const sshSecretWhat = "SSH 密码"
 
 // panelSecretWhat 返回面板密码在提示里的名字，如「宝塔面板的密码」。
 func panelSecretWhat(p serverpkg.PanelDraft) string { return serverpkg.PanelName(p) + "的密码" }
-
-// accountCredentialName 返回凭据在界面上的名字：登录账号，留空时用序号（「第 2 个账号」）。
-func accountCredentialName(accountName string, index int) string {
-	if name := strings.TrimSpace(accountName); name != "" {
-		return name
-	}
-	return fmt.Sprintf("第 %d 个账号", index+1)
-}
-
-// accountCredentialWhat 返回凭据密码在提示里的名字，如「「前台」admin 的密码」；
-// 服务名留空时省略前缀（如「admin 的密码」）。
-func accountCredentialWhat(serviceName, accountName string, index int) string {
-	name := accountCredentialName(accountName, index)
-	service := strings.TrimSpace(serviceName)
-	if service == "" {
-		return name + "的密码"
-	}
-	return "「" + service + "」" + name + "的密码"
-}
 
 // secretWrite 是本次保存要写入钥匙串的一项密码。
 type secretWrite struct {

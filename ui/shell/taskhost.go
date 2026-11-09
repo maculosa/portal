@@ -24,6 +24,10 @@ func (a *App) PostMain(fn func()) {
 	a.postMain(fn)
 }
 
+// StartTaskScheduler 启动定时任务的检查循环（应用启动时调用一次）；
+// 具体循环与到期判定位于 tasks 子包的 Controller。
+func (a *App) StartTaskScheduler() { a.taskCtl.StartScheduler() }
+
 // Invalidate 请求窗口重绘。
 func (a *App) Invalidate() {
 	a.invalidate()

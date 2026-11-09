@@ -47,8 +47,3 @@ func (a *App) NotifyWarn(msg string) {
 func (a *App) AskConfirm(title, message, okLabel string, onOK func()) {
 	a.askConfirm(title, message, okLabel, onOK)
 }
-
-// InvalidateDocSearch 丢弃全局文档正文索引，下次搜索时重建。
-func (a *App) InvalidateDocSearch() {
-	a.invalidateDocSearch()
-}

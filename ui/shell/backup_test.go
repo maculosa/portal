@@ -15,6 +15,7 @@ import (
 
 	"portal/internal/platform"
 	"portal/internal/storage"
+	backuppkg "portal/ui/shell/backup"
 )
 
 // fakeNutstore 是内存里的坚果云实现：记录调用、按需注入失败，不发真实网络请求。
@@ -87,7 +88,7 @@ func (f *fakeNutstore) Delete(auth platform.NutstoreAuth, dir, name string) erro
 func (f *fakeNutstore) uploads() []string {
 	var out []string
 	for _, c := range f.calls {
-		if name, ok := strings.CutPrefix(c, "upload:"+nutstoreDir+"/"); ok {
+		if name, ok := strings.CutPrefix(c, "upload:"+backuppkg.NutstoreDir+"/"); ok {
 			out = append(out, name)
 		}
 	}
@@ -154,13 +155,13 @@ func vaultBackupApp(t *testing.T, entries map[string]string, cfg config) (*App, 
 
 // seedBackupFiles 往假云端放一份元数据 + 同日密码库（内容由调用方提供）。
 func seedBackupFiles(nut *fakeNutstore, day time.Time, meta, vault []byte) (metaName, vaultName string) {
-	metaName = backupFileName(day)
-	vaultName = vaultBackupName(day)
+	metaName = backuppkg.FileName(day)
+	vaultName = backuppkg.VaultBackupName(day)
 	if nut.files == nil {
 		nut.files = map[string][]byte{}
 	}
-	nut.files[nutstoreDir+"/"+metaName] = meta
-	nut.files[nutstoreDir+"/"+vaultName] = vault
+	nut.files[backuppkg.NutstoreDir+"/"+metaName] = meta
+	nut.files[backuppkg.NutstoreDir+"/"+vaultName] = vault
 	return metaName, vaultName
 }
 
@@ -197,7 +198,7 @@ func TestNutstoreCardRenders(t *testing.T) {
 	if len(nut.uploads()) != 0 {
 		t.Errorf("未配置时不应上传：%v", nut.uploads())
 	}
-	if app.backup.running {
+	if app.backupCtl.State().Running {
 		t.Error("未配置时不应进入备份状态")
 	}
 }
@@ -228,13 +229,13 @@ func TestNutstoreAccountAndPasswordSaved(t *testing.T) {
 	if want := storage.NutstoreSecretRef + "=app-pwd"; !slices.Contains(sec.sets, want) {
 		t.Errorf("应写入钥匙串：期望 %q，得到 %v", want, sec.sets)
 	}
-	if app.backup.passwordDraft != "" {
+	if app.backupCtl.State().PasswordDraft != "" {
 		t.Error("保存后应清空密码草稿")
 	}
 	if !tt.HasText("应用密码已保存") {
 		t.Errorf("应有保存提示：%q", tt.Texts())
 	}
-	if !app.nutstoreReady() {
+	if !app.backupCtl.NutstoreReady() {
 		t.Error("账号与密码齐备后应视为已配置")
 	}
 }
@@ -257,7 +258,7 @@ func TestBackupNowUploads(t *testing.T) {
 	if err := tt.Click("立即备份到坚果云"); err != nil {
 		t.Fatalf("点击立即备份：%v", err)
 	}
-	want := backupFileName(time.Now())
+	want := backuppkg.FileName(time.Now())
 	if got := nut.uploads(); len(got) != 1 || got[0] != want {
 		t.Fatalf("应只上传一次元数据 %q：%v", want, got)
 	}
@@ -265,7 +266,7 @@ func TestBackupNowUploads(t *testing.T) {
 		t.Errorf("应带配置的凭据：%+v", nut.auths)
 	}
 
-	uploaded := string(nut.files[nutstoreDir+"/"+want])
+	uploaded := string(nut.files[backuppkg.NutstoreDir+"/"+want])
 	var doc storage.BackupDoc
 	if err := json.Unmarshal([]byte(uploaded), &doc); err != nil {
 		t.Fatalf("上传内容应是备份 JSON：%v", err)
@@ -309,8 +310,8 @@ func TestBackupUploadsVaultCiphertext(t *testing.T) {
 	if err := tt.Click("立即备份到坚果云"); err != nil {
 		t.Fatalf("点击立即备份：%v", err)
 	}
-	wantMeta := backupFileName(time.Now())
-	wantVault := vaultBackupName(time.Now())
+	wantMeta := backuppkg.FileName(time.Now())
+	wantVault := backuppkg.VaultBackupName(time.Now())
 	if got := nut.uploads(); len(got) != 2 || got[0] != wantMeta || got[1] != wantVault {
 		t.Fatalf("应依次上传元数据与密码库：%v", got)
 	}
@@ -319,7 +320,7 @@ func TestBackupUploadsVaultCiphertext(t *testing.T) {
 	if err != nil {
 		t.Fatalf("读取本地密码库：%v", err)
 	}
-	remote := nut.files[nutstoreDir+"/"+wantVault]
+	remote := nut.files[backuppkg.NutstoreDir+"/"+wantVault]
 	if !bytes.Equal(remote, local) {
 		t.Error("上传的密码库应与本地文件逐字节一致")
 	}
@@ -328,7 +329,7 @@ func TestBackupUploadsVaultCiphertext(t *testing.T) {
 	}
 
 	var doc storage.BackupDoc
-	if err := json.Unmarshal(nut.files[nutstoreDir+"/"+wantMeta], &doc); err != nil {
+	if err := json.Unmarshal(nut.files[backuppkg.NutstoreDir+"/"+wantMeta], &doc); err != nil {
 		t.Fatalf("上传内容应是备份 JSON：%v", err)
 	}
 	if doc.Version != storage.BackupVersion || doc.IncludeSecrets || len(doc.Secrets) != 0 {
@@ -366,23 +367,23 @@ func TestBackupKeepsSevenEach(t *testing.T) {
 		}
 		return n
 	}
-	if got := count(backupFilePrefix, backupFileSuffix); got != backupKeep {
-		t.Errorf("云端应保留 %d 份元数据，得到 %d", backupKeep, got)
+	if got := count(backuppkg.BackupFilePrefix, backuppkg.BackupFileSuffix); got != backuppkg.BackupKeep {
+		t.Errorf("云端应保留 %d 份元数据，得到 %d", backuppkg.BackupKeep, got)
 	}
-	if got := count(vaultFilePrefix, vaultFileSuffix); got != backupKeep {
-		t.Errorf("云端应保留 %d 份密码库，得到 %d", backupKeep, got)
+	if got := count(backuppkg.VaultFilePrefix, backuppkg.VaultFileSuffix); got != backuppkg.BackupKeep {
+		t.Errorf("云端应保留 %d 份密码库，得到 %d", backuppkg.BackupKeep, got)
 	}
 	for _, gone := range [][]string{metas[:2], vaults[:2]} {
 		for _, name := range gone {
-			if _, ok := nut.files[nutstoreDir+"/"+name]; ok {
+			if _, ok := nut.files[backuppkg.NutstoreDir+"/"+name]; ok {
 				t.Errorf("最旧的 %q 应被删除", name)
 			}
 		}
 	}
-	if _, ok := nut.files[nutstoreDir+"/"+metas[2]]; !ok {
+	if _, ok := nut.files[backuppkg.NutstoreDir+"/"+metas[2]]; !ok {
 		t.Errorf("第 3 旧的 %q 应保留", metas[2])
 	}
-	if _, ok := nut.files[nutstoreDir+"/"+vaults[2]]; !ok {
+	if _, ok := nut.files[backuppkg.NutstoreDir+"/"+vaults[2]]; !ok {
 		t.Errorf("第 3 旧的 %q 应保留", vaults[2])
 	}
 }
@@ -401,15 +402,15 @@ func TestAutoBackupPausedWhenLocked(t *testing.T) {
 		t.Fatal("自动备份开关应已打开")
 	}
 
-	app.checkAutoBackup()
+	app.backupCtl.CheckAutoBackup()
 	if got := nut.uploads(); len(got) != 0 {
 		t.Fatalf("锁定态不应自动备份：%v", got)
 	}
-	if !strings.Contains(app.backupStatusText(), "自动备份暂停") {
-		t.Errorf("状态小字应说明自动备份暂停：%q", app.backupStatusText())
+	if !strings.Contains(app.backupCtl.StatusText(), "自动备份暂停") {
+		t.Errorf("状态小字应说明自动备份暂停：%q", app.backupCtl.StatusText())
 	}
 
-	app.backupNow()
+	app.backupCtl.BackupNow()
 	if !app.vaultUI.unlockOpen || app.vaultUI.origin != vaultOriginSettings {
 		t.Fatalf("手动备份应先弹设置窗口的解锁弹层：%+v", app.vaultUI)
 	}
@@ -436,12 +437,12 @@ func TestAutoBackupWithCustodyRuns(t *testing.T) {
 	app.saveNutstoreAccount()
 	s.SetNutstoreAutoBackup(true)
 
-	app.checkAutoBackup()
+	app.backupCtl.CheckAutoBackup()
 	if got := nut.uploads(); len(got) != 2 {
 		t.Fatalf("托管解锁后应自动上传元数据与密码库：%v", got)
 	}
-	if strings.Contains(app.backupStatusText(), "自动备份暂停") {
-		t.Errorf("解锁态不应提示自动备份暂停：%q", app.backupStatusText())
+	if strings.Contains(app.backupCtl.StatusText(), "自动备份暂停") {
+		t.Errorf("解锁态不应提示自动备份暂停：%q", app.backupCtl.StatusText())
 	}
 }
 
@@ -466,8 +467,8 @@ func TestBackupListAndRestore(t *testing.T) {
 	name := "portal-backup-2026-10-13.json"
 
 	nut := &fakeNutstore{
-		files:    map[string][]byte{nutstoreDir + "/" + name: backup.Data},
-		modified: map[string]time.Time{nutstoreDir + "/" + name: time.Date(2026, 10, 13, 10, 0, 0, 0, time.UTC)},
+		files:    map[string][]byte{backuppkg.NutstoreDir + "/" + name: backup.Data},
+		modified: map[string]time.Time{backuppkg.NutstoreDir + "/" + name: time.Date(2026, 10, 13, 10, 0, 0, 0, time.UTC)},
 	}
 	dir := t.TempDir()
 	app, s := testAppDir(t, dir, config{nutstore: nut, secrets: &fakeSecrets{}})
@@ -559,8 +560,8 @@ func TestRestoreKeepsTaskHistory(t *testing.T) {
 	name := "portal-backup-2026-10-13.json"
 
 	nut := &fakeNutstore{
-		files:    map[string][]byte{nutstoreDir + "/" + name: backup.Data},
-		modified: map[string]time.Time{nutstoreDir + "/" + name: time.Date(2026, 10, 13, 10, 0, 0, 0, time.UTC)},
+		files:    map[string][]byte{backuppkg.NutstoreDir + "/" + name: backup.Data},
+		modified: map[string]time.Time{backuppkg.NutstoreDir + "/" + name: time.Date(2026, 10, 13, 10, 0, 0, 0, time.UTC)},
 	}
 	dir := t.TempDir()
 	app, s := testAppDir(t, dir, config{nutstore: nut, secrets: &fakeSecrets{}})
@@ -649,8 +650,8 @@ func TestRestoreWithVault(t *testing.T) {
 	if err := s.Save(); err != nil {
 		t.Fatal(err)
 	}
-	app.backup.list = backupEntries([]platform.RemoteFile{{Name: vaultName}, {Name: metaName}})
-	app.backup.listLoaded = true
+	app.backupCtl.State().List = backuppkg.Entries([]platform.RemoteFile{{Name: vaultName}, {Name: metaName}})
+	app.backupCtl.State().ListLoaded = true
 
 	app.confirm = func(_, msg string) bool {
 		if !strings.Contains(msg, "加密密码库") || !strings.Contains(msg, vaultFileName+".pre-restore.bak") {
@@ -658,7 +659,7 @@ func TestRestoreWithVault(t *testing.T) {
 		}
 		return true
 	}
-	app.restoreBackup(metaName)
+	app.backupCtl.Restore(metaName)
 
 	if got := s.Servers(); len(got) != 1 || got[0].Host != "backup-host" {
 		t.Errorf("元数据应恢复成云端的数据：%+v", got)
@@ -735,10 +736,10 @@ func TestRestoreVaultWrongMaster(t *testing.T) {
 	if err := s.Save(); err != nil {
 		t.Fatal(err)
 	}
-	app.backup.list = backupEntries([]platform.RemoteFile{{Name: vaultName}, {Name: metaName}})
+	app.backupCtl.State().List = backuppkg.Entries([]platform.RemoteFile{{Name: vaultName}, {Name: metaName}})
 
 	app.confirm = func(string, string) bool { return true }
-	app.restoreBackup(metaName)
+	app.backupCtl.Restore(metaName)
 
 	if !strings.Contains(app.settingsPending, "不同的主密码") {
 		t.Errorf("应提示主密码不匹配：%q", app.settingsPending)
@@ -787,18 +788,18 @@ func TestRestoreV1PlaintextBackup(t *testing.T) {
 		t.Fatal(err)
 	}
 	name := "portal-backup-2026-10-13.json"
-	nut := &fakeNutstore{files: map[string][]byte{nutstoreDir + "/" + name: data}}
+	nut := &fakeNutstore{files: map[string][]byte{backuppkg.NutstoreDir + "/" + name: data}}
 	app, s := testAppDir(t, t.TempDir(), config{nutstore: nut, secrets: &fakeSecrets{}})
 	app.nutstoreAccount = "me@example.com"
 	app.saveNutstoreAccount()
 	if err := app.secrets.Set(storage.NutstoreSecretRef, "app-pwd"); err != nil {
 		t.Fatal(err)
 	}
-	app.backup.list = backupEntries([]platform.RemoteFile{{Name: name}})
-	app.backup.listLoaded = true
+	app.backupCtl.State().List = backuppkg.Entries([]platform.RemoteFile{{Name: name}})
+	app.backupCtl.State().ListLoaded = true
 
 	app.confirm = func(string, string) bool { return true }
-	app.restoreBackup(name)
+	app.backupCtl.Restore(name)
 
 	if got := s.Servers(); len(got) != 1 || got[0].Host != "legacy-host" {
 		t.Errorf("应恢复旧备份的数据：%+v", got)
@@ -817,13 +818,13 @@ func TestRestoreV1PlaintextBackup(t *testing.T) {
 func TestRestoreNoVaultConfirmMentionsLegacy(t *testing.T) {
 	app, _, tt, nut, _ := configuredBackupApp(t)
 	day := time.Date(2026, 10, 13, 10, 0, 0, 0, time.UTC)
-	name := backupFileName(day)
+	name := backuppkg.FileName(day)
 	// 恢复前会先下载并预检备份，因此这里要给一份合法的旧版（v1，含明文密码）备份。
 	legacy := []byte(`{"format":"portal-backup","version":1,` +
 		`"createdAt":"2026-10-13T10:00:00Z","includeSecrets":true,` +
 		`"document":{"version":2,"settings":{},"projects":[]},"secrets":{"k":"v"}}`)
-	nut.files = map[string][]byte{nutstoreDir + "/" + name: legacy}
-	nut.modified = map[string]time.Time{nutstoreDir + "/" + name: day}
+	nut.files = map[string][]byte{backuppkg.NutstoreDir + "/" + name: legacy}
+	nut.modified = map[string]time.Time{backuppkg.NutstoreDir + "/" + name: day}
 	if err := tt.Click("查看云端备份"); err != nil {
 		t.Fatalf("点击查看云端备份：%v", err)
 	}
@@ -849,9 +850,9 @@ func TestRestoreNoVaultConfirmMentionsLegacy(t *testing.T) {
 func TestRestoreBrokenBackupNoConfirm(t *testing.T) {
 	app, s, tt, nut, _ := configuredBackupApp(t)
 	day := time.Date(2026, 10, 13, 10, 0, 0, 0, time.UTC)
-	name := backupFileName(day)
-	nut.files = map[string][]byte{nutstoreDir + "/" + name: []byte("not a backup")}
-	nut.modified = map[string]time.Time{nutstoreDir + "/" + name: day}
+	name := backuppkg.FileName(day)
+	nut.files = map[string][]byte{backuppkg.NutstoreDir + "/" + name: []byte("not a backup")}
+	nut.modified = map[string]time.Time{backuppkg.NutstoreDir + "/" + name: day}
 	if err := tt.Click("查看坚果云上的备份"); err != nil {
 		t.Fatalf("点击查看云端备份：%v", err)
 	}
@@ -870,7 +871,7 @@ func TestRestoreBrokenBackupNoConfirm(t *testing.T) {
 	if got := s.Servers(); len(got) != 0 {
 		t.Errorf("预检失败时本地数据不应变化：%+v", got)
 	}
-	if app.backup.restoring {
+	if app.backupCtl.State().Restoring {
 		t.Error("失败后应退出恢复中状态")
 	}
 }
@@ -882,8 +883,8 @@ func TestBackupListShowsVault(t *testing.T) {
 	day := time.Date(2026, 10, 14, 10, 0, 0, 0, time.UTC)
 	metaName, vaultName := seedBackupFiles(nut, day, []byte("{}"), []byte("vault"))
 	nut.modified = map[string]time.Time{
-		nutstoreDir + "/" + metaName:  day,
-		nutstoreDir + "/" + vaultName: day.Add(time.Minute),
+		backuppkg.NutstoreDir + "/" + metaName:  day,
+		backuppkg.NutstoreDir + "/" + vaultName: day.Add(time.Minute),
 	}
 
 	if err := tt.Click("查看坚果云上的备份"); err != nil {
@@ -915,7 +916,7 @@ func TestBackupFailureSurfacesAuthError(t *testing.T) {
 	if st.LastBackupAt.IsZero() || st.LastBackupOK {
 		t.Errorf("应记下失败状态：%+v", st)
 	}
-	if app.backup.running {
+	if app.backupCtl.State().Running {
 		t.Error("失败后不应停在进行中")
 	}
 }
@@ -948,7 +949,7 @@ func TestNutstoreErrText(t *testing.T) {
 		{errors.New("某种未知错误"), "某种未知错误"},
 	}
 	for _, tc := range cases {
-		if got := app.nutstoreErrText(tc.err); !strings.Contains(got, tc.want) {
+		if got := app.backupCtl.ErrText(tc.err); !strings.Contains(got, tc.want) {
 			t.Errorf("nutstoreErrText(%v) = %q，应含 %q", tc.err, got, tc.want)
 		}
 	}
@@ -974,7 +975,7 @@ func TestNeedAutoBackup(t *testing.T) {
 		{"超过 24 小时", true, "me@example.com", true, now.Add(-25 * time.Hour), true},
 	}
 	for _, tc := range cases {
-		got := needAutoBackup(tc.enabled, tc.account, tc.password, tc.last, now)
+		got := backuppkg.NeedAutoBackup(tc.enabled, tc.account, tc.password, tc.last, now)
 		if got != tc.want {
 			t.Errorf("%s：needAutoBackup = %v，期望 %v", tc.name, got, tc.want)
 		}
@@ -992,7 +993,7 @@ func TestBackupEntriesGroups(t *testing.T) {
 		{Name: "portal-vault-2026-10-12.portalvault"},
 		{Name: "portal-vault-2026-10-13.portalvault"}, // 没有同日元数据，忽略
 	}
-	got := backupEntries(files)
+	got := backuppkg.Entries(files)
 	if len(got) != 2 {
 		t.Fatalf("应聚合成 2 份备份，得到 %d：%+v", len(got), got)
 	}

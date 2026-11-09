@@ -14,6 +14,7 @@ import (
 	"github.com/egoist/mygo/ui"
 
 	"portal/internal/platform"
+	"portal/internal/storage"
 )
 
 // SaveDebounce 是草稿停止输入后落盘的等待时间（与备注一致）。
@@ -23,6 +24,10 @@ const SaveDebounce = 500 * time.Millisecond
 type Host interface {
 	// AsyncRun 在后台执行 work，完成（或失败）后在主线程调用 apply。
 	AsyncRun(work func() error, apply func(error))
+	// Invalidate 请求窗口重绘。
+	Invalidate()
+	// Projects 返回全部项目的只读视图（正文索引构建用）。
+	Projects() []storage.Project
 	// ProjectPath 返回项目在磁盘上的目录；项目不存在时 ok 为 false。
 	ProjectPath(id string) (path string, ok bool)
 	// DocReader 返回文档扫描与读写句柄。
@@ -35,14 +40,13 @@ type Host interface {
 	NotifyError(msg string)
 	// AskConfirm 弹出二次确认；用户确认后执行 onOK。
 	AskConfirm(title, message, okLabel string, onOK func())
-	// InvalidateDocSearch 丢弃全局文档正文索引，下次搜索时重建。
-	InvalidateDocSearch()
 }
 
 // Controller 管理各项目的文档页状态与读写流程。
 type Controller struct {
 	host   Host              // 宿主能力
 	states map[string]*State // 项目 ID → 文档页状态
+	search SearchState       // 全局正文索引（命令面板按内容检索）
 }
 
 // NewController 创建控制器。
@@ -279,7 +283,7 @@ func (c *Controller) Flush(projectID string) {
 		case werr == nil:
 			s.File.Content, s.File.Stamp = text, stamp
 			s.Dirty, s.SaveErr = false, ""
-			c.host.InvalidateDocSearch() // 正文变了，下次搜索重建索引
+			c.InvalidateSearch() // 正文变了，下次搜索重建索引
 		case errors.Is(werr, platform.ErrDocChanged):
 			s.Conflict = true
 			c.host.NotifyWarn("磁盘上的文件已被外部修改，暂未保存")
@@ -325,7 +329,7 @@ func (c *Controller) Overwrite(projectID string) {
 		}
 		s.File.Stamp = stamp
 		s.Conflict, s.Dirty, s.SaveErr = false, false, ""
-		c.host.InvalidateDocSearch() // 正文变了，下次搜索重建索引
+		c.InvalidateSearch() // 正文变了，下次搜索重建索引
 	})
 }
 

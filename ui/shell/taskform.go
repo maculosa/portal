@@ -122,9 +122,9 @@ func (a *App) taskEditForm(c *ui.Context, p *storage.Project, s *taskpkg.State) 
 			})
 			ui.Field(c, "定时运行", func() {
 				ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
-					label := scheduleModeLabel(draft.ScheduleMode)
-					if ui.Select(c, &label, taskScheduleOptions).Width(150).Changed() {
-						draft.ScheduleMode = scheduleModeValue(label)
+					label := taskpkg.ScheduleModeLabel(draft.ScheduleMode)
+					if ui.Select(c, &label, taskpkg.ScheduleOptions).Width(150).Changed() {
+						draft.ScheduleMode = taskpkg.ScheduleModeValue(label)
 						if draft.ScheduleMode == storage.ScheduleInterval && strings.TrimSpace(s.EveryDraft) == "" {
 							s.EveryDraft = "30"
 						}

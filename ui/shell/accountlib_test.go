@@ -122,7 +122,7 @@ func TestAccountLibCreate(t *testing.T) {
 	if got, want := app.router.Path(), accountRoute(accs[0].ID); got != want {
 		t.Errorf("保存后应切到详情 %q，得到 %q", want, got)
 	}
-	if app.accountLib.draft != nil {
+	if app.accountCtl.Lib().Draft != nil {
 		t.Error("保存后应退出编辑态")
 	}
 	if !tt.HasText("已保存账号：前台") || !tt.HasText("未被任何项目引用") {
@@ -141,8 +141,8 @@ func TestAccountLibEdit(t *testing.T) {
 	if err := tt.Click("编辑"); err != nil {
 		t.Fatalf("点击编辑：%v", err)
 	}
-	app.accountLib.draft.URL = "admin.example.com" // 直接改草稿，避免在测试里敲中文回退
-	tt.Frame()                                     // 保存按钮只在有改动时出现，改动后重渲染一帧
+	app.accountCtl.Lib().Draft.URL = "admin.example.com" // 直接改草稿，避免在测试里敲中文回退
+	tt.Frame()                                           // 保存按钮只在有改动时出现，改动后重渲染一帧
 	if err := tt.Click("保存"); err != nil {
 		t.Fatalf("点击保存：%v", err)
 	}
@@ -415,7 +415,7 @@ func TestAccountLibMenuEdit(t *testing.T) {
 	if got, want := app.router.Path(), accountRoute(secondID); got != want {
 		t.Errorf("编辑应切到该账号 %q，得到 %q", want, got)
 	}
-	if d := app.accountLib.draft; d == nil || d.ID != secondID {
+	if d := app.accountCtl.Lib().Draft; d == nil || d.ID != secondID {
 		t.Errorf("编辑应进入该账号的编辑态：%+v", d)
 	}
 	if !tt.HasText("编辑账号") {
@@ -449,7 +449,7 @@ func TestAccountLibDuplicate(t *testing.T) {
 	if got, want := app.router.Path(), accountNewRoute; got != want {
 		t.Fatalf("复制应进入新建页 %q，得到 %q", want, got)
 	}
-	d := app.accountLib.draft
+	d := app.accountCtl.Lib().Draft
 	if d == nil || d.ID == src.ID {
 		t.Fatalf("复制草稿应是新的账号 ID：%+v", d)
 	}
@@ -511,14 +511,14 @@ func TestAccountLibDuplicateShortcut(t *testing.T) {
 	if got, want := app.router.Path(), accountNewRoute; got != want {
 		t.Fatalf("⌘D 应进入新建页 %q，得到 %q", want, got)
 	}
-	d := app.accountLib.draft
+	d := app.accountCtl.Lib().Draft
 	if d == nil || d.Name != "前台" || d.ID == acc.ID {
 		t.Fatalf("⌘D 应预填一份新草稿：%+v", d)
 	}
 
 	// 草稿已在时再按 ⌘D：忽略，草稿与路由都不变
 	tt.Key(ui.Cmd, ui.KeyD)
-	if app.accountLib.draft != d {
+	if app.accountCtl.Lib().Draft != d {
 		t.Error("草稿已在时 ⌘D 应被忽略，草稿不应被替换")
 	}
 	if got := app.router.Path(); got != accountNewRoute {
@@ -534,12 +534,12 @@ func TestAccountLibDuplicateCancel(t *testing.T) {
 	tt := ui.NewTester(app.View, 1100, 720)
 
 	tt.Key(ui.Cmd, ui.KeyD)
-	if app.accountLib.draft == nil {
+	if app.accountCtl.Lib().Draft == nil {
 		t.Fatal("⌘D 应进入预填的复制草稿")
 	}
 	tt.Key(0, ui.KeyEscape)
-	if app.accountLib.draft != nil {
-		t.Errorf("取消后应丢弃草稿：%+v", app.accountLib.draft)
+	if app.accountCtl.Lib().Draft != nil {
+		t.Errorf("取消后应丢弃草稿：%+v", app.accountCtl.Lib().Draft)
 	}
 	if len(s.Accounts()) != 1 {
 		t.Errorf("取消后不应新增账号：%+v", s.Accounts())

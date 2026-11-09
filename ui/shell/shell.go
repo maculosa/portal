@@ -13,8 +13,11 @@ import (
 
 	"portal/internal/platform"
 	"portal/internal/storage"
+	accpkg "portal/ui/shell/account"
+	backuppkg "portal/ui/shell/backup"
 	"portal/ui/shell/doc"
 	"portal/ui/shell/git"
+	palpkg "portal/ui/shell/palette"
 	remotepkg "portal/ui/shell/remote"
 	serverpkg "portal/ui/shell/server"
 	taskpkg "portal/ui/shell/tasks"
@@ -80,21 +83,18 @@ type App struct {
 	settingsWin *mygo.Window // 设置窗口引用；nil 表示未打开（关闭后清空）
 	onboardWin  *mygo.Window // 首次使用引导窗口引用；nil 表示未打开或已完成
 
-	openSettings windowOpener  // 打开设置窗口：生产创建真实窗口，测试注入替换
-	updateCheck  func()        // 「检查更新」入口：main 传入 mygo 内置更新；nil 表示未接入
-	notifySystem notifyFunc    // 系统通知：生产用 osascript，测试注入记录器
-	themeApply   func(string)  // 应用界面外观：生产用 mygo.Theme；nil 表示测试环境不触达原生接口
-	sched        taskScheduler // 任务定时运行：检查循环与每任务上次运行基准
+	openSettings windowOpener // 打开设置窗口：生产创建真实窗口，测试注入替换
+	updateCheck  func()       // 「检查更新」入口：main 传入 mygo 内置更新；nil 表示未接入
+	notifySystem notifyFunc   // 系统通知：生产用 osascript，测试注入记录器
+	themeApply   func(string) // 应用界面外观：生产用 mygo.Theme；nil 表示测试环境不触达原生接口
 
-	palette            paletteState // 命令面板（⌘K）的会话状态
-	sidebarSearchFocus bool         // 下一帧把焦点交给侧栏过滤框（⌘F）
+	sidebarSearchFocus bool // 下一帧把焦点交给侧栏过滤框（⌘F）
 
 	query           string                   // 项目侧栏搜索词
 	settingsOpen    bool                     // 设置窗口是否打开（图标栏「设置」点亮、快捷键打开）
 	onboardStep     int                      // 首次引导窗口当前步骤（0 起始）
 	serverQuery     string                   // 服务器侧栏搜索词
 	accountQuery    string                   // 账号模块侧栏搜索词
-	accountLib      accountLibState          // 「账号管理」模块的会话状态
 	collapsedGroups map[string]bool          // 项目侧栏分组的折叠状态（会话级，按分组标题记）
 	module          string                   // 粘性模块：路由不属于任何模块（如欢迎页）时沿用
 	modulePaths     map[string]string        // 模块 → 上次停留的路由，供切换模块时回到原处
@@ -112,8 +112,8 @@ type App struct {
 	docCtl          *doc.Controller          // 文档页状态与读写流程
 	serverCtl       *serverpkg.Controller    // 服务器模块的草稿、页签与连接测试
 	remoteCtl       *remotepkg.Controller    // 项目服务器页的远端执行与部署
-	docSearch       docSearchState           // 文档正文搜索索引（进程内缓存）
-	accountStates   map[string]*accountState // 项目 ID → 账号页状态
+	accountCtl      *accpkg.Controller       // 账号模块的草稿、引用与账号库会话
+	paletteCtl      *palpkg.Controller       // 命令面板（⌘K）的会话状态与执行分派
 	termApps        []platform.AppChoice     // 探测到的终端候选（设置页与默认解析共用）
 	editorApps      []platform.AppChoice     // 探测到的编辑器候选
 	pending         string                   // 待显示的一次性提示，下一帧作为 toast 显示
@@ -131,7 +131,7 @@ type App struct {
 	metaEditing           string                // 概览页「项目信息」正处于编辑态的项目 ID；空表示只读
 	ownerDraft            string                // 归属清单输入框草稿（设置页）
 	nutstoreAccount       string                // 坚果云账号输入框的会话镜像（改动即落盘）
-	backup                backupState           // 坚果云备份 / 恢复的会话状态
+	backupCtl             *backuppkg.Controller // 坚果云备份 / 恢复的状态与流程
 	settingsSection       string                // 设置窗口左侧选中的分类；空表示默认第一项
 	shortcutRecord        string                // 正在录制快捷键的动作 ID；空表示没有在录制
 	keymapCache           map[string]keyBinding // 生效键位缓存；自定义改动后置 nil 重算
@@ -263,14 +263,13 @@ func newApp(s *storage.Store, cfg config) *App {
 		taskPaneW:       taskPaneWidth(s),
 		docPaneW:        docPaneWidth(s),
 		remotePaneW:     remotepkg.PaneWidth(s),
-		accountPaneW:    accountPaneWidth(s),
+		accountPaneW:    accpkg.PaneWidth(s),
 		sidebarW:        sidebarPaneWidth(s),
 		modulePaths:     map[string]string{},
 		collapsedGroups: map[string]bool{},
 		probes:          map[string]platform.Info{},
 		probing:         map[string]bool{},
 		probeSeq:        map[string]int{},
-		accountStates:   map[string]*accountState{},
 		termApps:        cfg.terms,
 		editorApps:      cfg.editors,
 		pending:         s.Warning(), // 启动期的非致命问题（如文件损坏已备份），首帧提示
@@ -280,6 +279,9 @@ func newApp(s *storage.Store, cfg config) *App {
 	a.docCtl = doc.NewController(a)
 	a.serverCtl = serverpkg.NewController(a)
 	a.remoteCtl = remotepkg.NewController(a)
+	a.backupCtl = backuppkg.NewController(a)
+	a.accountCtl = accpkg.NewController(a)
+	a.paletteCtl = palpkg.NewController(a)
 	if a.openSettings == nil {
 		a.openSettings = a.showSettingsWindow // 生产：创建真实的设置窗口
 	}

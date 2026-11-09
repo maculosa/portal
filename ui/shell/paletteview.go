@@ -1,7 +1,7 @@
 // 文件：paletteview.go
-// 功能：命令面板（⌘K）的界面与状态：输入框 + 分组结果列表 + 底部按键提示。
+// 功能：命令面板（⌘K）的界面：输入框 + 分组结果列表 + 底部按键提示。
 //       打开即聚焦输入框；↑↓ 移动、↵ 执行并关闭、⌘↵ 执行后保留面板、esc 关闭。
-//       结果来自 palette.go 的纯排序函数，这里只负责拼装候选与渲染。
+//       状态与执行逻辑在 palette 子包（State / Controller），这里只负责渲染与输入接管。
 // 作者：Portal
 // 日期：2026-11-06
 
@@ -13,6 +13,7 @@ import (
 	"github.com/egoist/mygo/ui"
 
 	"portal/internal/ui/design"
+	palpkg "portal/ui/shell/palette"
 )
 
 // 命令面板的尺寸规格（DIP）。
@@ -29,131 +30,14 @@ const (
 	paletteGroupGap     float32 = 16   // 分组之间的留白
 )
 
-// 无结果时的创建入口标识：不走 rankPalette，只在「没有命中」时渲染。
-const (
-	paletteCreateProject = "create:project" // 新建项目（选本地文件夹）
-	paletteCreateTask    = "create:task"    // 新建任务（用输入内容作任务名）
-)
-
-// paletteState 是命令面板的会话状态；关闭后输入与光标保留，下次打开时清空。
-type paletteState struct {
-	open   bool   // 面板是否打开
-	query  string // 输入框内容
-	cursor int    // 当前选中项在扁平结果里的下标
-	focus  bool   // 下一帧把焦点交给输入框
-	reveal bool   // 下一帧把选中项滚入可视区
-}
-
-// openPalette 打开命令面板：清空查询、光标归零，并请求聚焦。
-func (a *App) openPalette() {
-	a.palette.open = true
-	a.palette.query = ""
-	a.palette.cursor = 0
-	a.palette.focus = true
-	a.palette.reveal = true
-}
-
-// closePalette 关闭命令面板；焦点由 Overlay 自动还给打开前的元素。
-func (a *App) closePalette() {
-	a.palette.open = false
-	a.palette.focus = false
-	a.palette.reveal = false
-}
-
-// movePaletteCursor 在当前结果里上下移动选中项，越界时停在两端。
-//
-// 参数：
-//   - delta：+1 向下，-1 向上；
-//   - count：当前结果条数。
-func (a *App) movePaletteCursor(delta, count int) {
-	if count <= 0 {
-		a.palette.cursor = 0
-		return
-	}
-	next := a.palette.cursor + delta
-	if next < 0 {
-		next = 0
-	}
-	if next >= count {
-		next = count - 1
-	}
-	a.palette.cursor = next
-	a.palette.reveal = true
-}
-
-// paletteCandidates 汇总当前可搜索的内容：动作 + 全部项目 / 服务器 / 账号；
-// 输入查询词后，项目下的任务也作为候选参与内容搜索。
-//
-// 返回：未排序的候选集合。
-func (a *App) paletteCandidates() []paletteCandidate {
-	out := a.paletteActionCandidates()
-	// 任务只在输入查询词后参与：空查询是「最近使用」视图，
-	// 让项目本体排在前面，不被人手一个任务挤占名额。
-	searching := normalizePaletteText(a.palette.query) != ""
-	for _, p := range a.store.Projects() {
-		out = append(out, paletteCandidate{
-			ID:       "project:" + p.ID,
-			Category: paletteGroupProject,
-			Title:    p.Name,
-			Detail:   p.Path,
-			Body:     paletteProjectBody(p),
-			UsedAt:   p.LastOpenedAt,
-		})
-		if !searching {
-			continue
-		}
-		// 任务并入「项目」分组：标题带项目前缀，说明显示命令，
-		// 这样按命令内容也能搜到，且不改变既有的分组顺序。
-		for _, task := range p.Tasks {
-			out = append(out, paletteCandidate{
-				ID:       "task:" + p.ID + ":" + task.ID,
-				Category: paletteGroupProject,
-				Title:    p.Name + " · " + task.Name,
-				Detail:   task.Command,
-				Body:     paletteTaskBody(task),
-				UsedAt:   p.LastOpenedAt,
-			})
-		}
-	}
-	if searching {
-		out = append(out, a.paletteDocCandidates(a.palette.query)...)
-	}
-	for _, srv := range a.store.Servers() {
-		out = append(out, paletteCandidate{
-			ID:       "server:" + srv.ID,
-			Category: paletteGroupServer,
-			Title:    srv.Name,
-			Detail:   paletteServerDetail(srv),
-			Body:     paletteServerBody(srv),
-			UsedAt:   srv.PinnedAt,
-		})
-	}
-	for _, acc := range a.store.Accounts() {
-		out = append(out, paletteCandidate{
-			ID:       "account:" + acc.ID,
-			Category: paletteGroupAccount,
-			Title:    acc.Name,
-			Detail:   acc.URL,
-			Body:     paletteAccountBody(acc),
-			UsedAt:   acc.PinnedAt,
-		})
-	}
-	return out
-}
-
-// paletteAction 是一条可执行的动作：ID 与候选一一对应，执行时按 ID 反查。
-type paletteAction struct {
-	candidate paletteCandidate // 参与搜索与展示的候选
-	run       func()           // 执行动作
-}
-
 // commandPalette 构建命令面板：遮罩 + 顶部对齐的面板（输入框 / 结果 / 提示）。
 // 未打开时什么都不画。
 //
 // 参数：
 //   - c：当前构建上下文。
 func (a *App) commandPalette(c *ui.Context) {
-	if !a.palette.open {
+	st := a.paletteCtl.State()
+	if !st.Open {
 		return
 	}
 	t := c.Theme()
@@ -163,18 +47,18 @@ func (a *App) commandPalette(c *ui.Context) {
 	left := (float32(winW) - panelW) / 2
 	top := float32(winH) * paletteTopRatio
 
-	groups := rankPalette(a.palette.query, a.paletteCandidates(), paletteLimit)
-	flat := paletteFlatten(groups)
+	groups := palpkg.Rank(st.Query, a.paletteCtl.Candidates(), palpkg.Limit)
+	flat := palpkg.Flatten(groups)
 	empty := len(flat) == 0
 	if empty {
-		flat = paletteCreateHits(strings.TrimSpace(a.palette.query), a.currentProjectID() != "")
+		flat = palpkg.CreateHits(strings.TrimSpace(st.Query), a.currentProjectID() != "")
 	}
-	if a.palette.cursor >= len(flat) {
-		a.palette.cursor = max(0, len(flat)-1)
-		a.palette.reveal = false
+	if st.Cursor >= len(flat) {
+		st.Cursor = max(0, len(flat)-1)
+		st.Reveal = false
 	}
 
-	ui.DialogBase(c, &a.palette.open, func(backdrop, panel *ui.Element) {
+	ui.DialogBase(c, &st.Open, func(backdrop, panel *ui.Element) {
 		backdrop.Background(design.OverlayColor(t))
 		panel.Absolute().Left(left).Top(top).Width(panelW).Height(panelH).
 			Background(design.CardSurface(t)).Radius(design.RadiusXL).Border(1, t.Border).
@@ -199,14 +83,15 @@ func (a *App) commandPalette(c *ui.Context) {
 //   - c：构建上下文；
 //   - count：当前可选结果条数。
 func (a *App) paletteSearchRow(c *ui.Context, count int) {
+	st := a.paletteCtl.State()
 	t := c.Theme()
-	input := ui.TextInput(c, &a.palette.query).Label("命令面板").
+	input := ui.TextInput(c, &st.Query).Label("命令面板").
 		Placeholder("搜索项目、服务器、账号或动作…").
 		FillWidth().Height(paletteInputHeight).FontSize(design.FontTitle).
 		Padding(design.SpaceMD, design.SpaceLG).Radius(design.RadiusLG).
 		Background(t.Surface).Border(1, t.Border)
 	if input.Changed() {
-		a.palette.cursor = 0 // 查询变了，选中项回到第一条
+		st.Cursor = 0 // 查询变了，选中项回到第一条
 	}
 	input.HandleInput(func(ev ui.InputEvent) bool {
 		if ev.Kind != ui.InputKeyDown {
@@ -214,57 +99,34 @@ func (a *App) paletteSearchRow(c *ui.Context, count int) {
 		}
 		switch ev.Key {
 		case ui.KeyDown:
-			a.movePaletteCursor(1, count)
+			a.paletteCtl.MoveCursor(1, count)
 			return true
 		case ui.KeyUp:
-			a.movePaletteCursor(-1, count)
+			a.paletteCtl.MoveCursor(-1, count)
 			return true
 		case ui.KeyEnter:
-			a.paletteSelect(count, ev.Mods&ui.Cmd != 0)
+			a.paletteCtl.Select(count, ev.Mods&ui.Cmd != 0)
 			return true
 		case ui.KeyEscape:
-			a.closePalette()
+			a.paletteCtl.Close()
 			return true
 		}
 		return false
 	})
-	if a.palette.focus {
+	if st.Focus {
 		input.Focus()
-		a.palette.focus = false
+		st.Focus = false
 	}
 	ui.Box(c).Height(design.SpaceSM) // 输入框与结果之间的留白
-}
-
-// paletteSelect 执行当前选中项；没有结果时什么都不做。
-//
-// 参数：
-//   - count：当前可选结果条数；
-//   - keepOpen：为真时执行后保留面板。
-func (a *App) paletteSelect(count int, keepOpen bool) {
-	if count == 0 || a.palette.cursor < 0 || a.palette.cursor >= count {
-		return
-	}
-	a.runPaletteHit(a.paletteFlatHits()[a.palette.cursor], keepOpen)
-}
-
-// paletteFlatHits 重新计算当前结果序列，供回车执行时定位选中项。
-//
-// 返回：与界面展示顺序一致的扁平结果。
-func (a *App) paletteFlatHits() []paletteHit {
-	groups := rankPalette(a.palette.query, a.paletteCandidates(), paletteLimit)
-	flat := paletteFlatten(groups)
-	if len(flat) == 0 {
-		return paletteCreateHits(strings.TrimSpace(a.palette.query), a.currentProjectID() != "")
-	}
-	return flat
 }
 
 // paletteGroupRows 按分组渲染结果。
 //
 // 参数：
 //   - c：构建上下文；
-//   - groups：rankPalette 的输出。
-func (a *App) paletteGroupRows(c *ui.Context, groups []paletteGroup) {
+//   - groups：palpkg.Rank 的输出。
+func (a *App) paletteGroupRows(c *ui.Context, groups []palpkg.Group) {
+	st := a.paletteCtl.State()
 	t := c.Theme()
 	ui.Column(c).Gap(paletteGroupGap).Children(func() {
 		index := 0
@@ -278,7 +140,7 @@ func (a *App) paletteGroupRows(c *ui.Context, groups []paletteGroup) {
 					}
 				})
 				for _, hit := range group.Hits {
-					a.paletteRow(c, hit, index)
+					a.paletteRow(c, st, hit, index)
 					index++
 				}
 			})
@@ -290,14 +152,15 @@ func (a *App) paletteGroupRows(c *ui.Context, groups []paletteGroup) {
 //
 // 参数：
 //   - c：构建上下文；
-//   - hits：paletteCreateHits 的输出。
-func (a *App) paletteCreateRows(c *ui.Context, hits []paletteHit) {
+//   - hits：palpkg.CreateHits 的输出。
+func (a *App) paletteCreateRows(c *ui.Context, hits []palpkg.Hit) {
+	st := a.paletteCtl.State()
 	t := c.Theme()
 	ui.Column(c).Gap(design.SpaceXXS).Children(func() {
 		ui.Text(c, "没有匹配的结果").
 			FontSize(design.FontCaption).TextColor(t.TextMuted).Padding(design.SpaceXS, design.SpaceMD)
 		for i, hit := range hits {
-			a.paletteRow(c, hit, i)
+			a.paletteRow(c, st, hit, i)
 		}
 	})
 }
@@ -306,12 +169,12 @@ func (a *App) paletteCreateRows(c *ui.Context, hits []paletteHit) {
 //
 // 参数：
 //   - c：构建上下文；
+//   - st：面板会话状态（选中项与滚动揭示）；
 //   - hit：结果；
-//   - index：在扁平结果里的下标（点击时同步光标）；
-//   - selected：是否为键盘选中项。
-func (a *App) paletteRow(c *ui.Context, hit paletteHit, index int) {
+//   - index：在扁平结果里的下标（点击时同步光标）。
+func (a *App) paletteRow(c *ui.Context, st *palpkg.State, hit palpkg.Hit, index int) {
 	t := c.Theme()
-	selected := index == a.palette.cursor
+	selected := index == st.Cursor
 	row := ui.ButtonBase(c).Key("palette-row:"+hit.Candidate.ID).
 		Label(hit.Candidate.Title).
 		FillWidth().Height(paletteRowHeight).Shrink(0).
@@ -338,13 +201,13 @@ func (a *App) paletteRow(c *ui.Context, hit paletteHit, index int) {
 				Shrink(0).MaxWidth(paletteDetailWidth).SingleLine().Ellipsis("…")
 		}
 	})
-	if selected && a.palette.reveal {
+	if selected && st.Reveal {
 		row.ScrollIntoView()
-		a.palette.reveal = false
+		st.Reveal = false
 	}
 	if row.Clicked() {
-		a.palette.cursor = index
-		a.runPaletteHit(hit, false)
+		st.Cursor = index
+		a.paletteCtl.RunHit(hit, false)
 	}
 }
 

@@ -76,38 +76,38 @@ func TestAccountShortcuts(t *testing.T) {
 
 	// ⌘E：进入选中账号的编辑态
 	tt.Key(ui.Cmd, ui.KeyE)
-	if s := app.accountStateOf(pid); s.edit == nil || s.edit.ID != acc.ID || !tt.HasText("编辑账号") {
+	if s := app.accountCtl.StateOf(pid); s.Edit == nil || s.Edit.ID != acc.ID || !tt.HasText("编辑账号") {
 		t.Fatalf("⌘E 应进入编辑态：%+v %q", s, tt.Texts())
 	}
 
 	// 编辑态按 ⌘N：被忽略，草稿不被覆盖
 	tt.Key(ui.Cmd, ui.KeyN)
-	if s := app.accountStateOf(pid); s.edit == nil || s.edit.ID != acc.ID {
-		t.Errorf("编辑态 ⌘N 应被忽略：%+v", s.edit)
+	if s := app.accountCtl.StateOf(pid); s.Edit == nil || s.Edit.ID != acc.ID {
+		t.Errorf("编辑态 ⌘N 应被忽略：%+v", s.Edit)
 	}
 
 	// Esc：取消编辑，回到详情
 	tt.Key(0, ui.KeyEscape)
-	if app.accountStateOf(pid).edit != nil || !tt.HasText("编辑") {
-		t.Errorf("Esc 应取消编辑：%+v %q", app.accountStateOf(pid), tt.Texts())
+	if app.accountCtl.StateOf(pid).Edit != nil || !tt.HasText("编辑") {
+		t.Errorf("Esc 应取消编辑：%+v %q", app.accountCtl.StateOf(pid), tt.Texts())
 	}
 
 	// ⌘N：新建
 	tt.Key(ui.Cmd, ui.KeyN)
-	s := app.accountStateOf(pid)
-	if s.edit == nil || s.edit.ID == acc.ID || !tt.HasText("新建账号") {
-		t.Fatalf("⌘N 应进入新建态：%+v", s.edit)
+	s := app.accountCtl.StateOf(pid)
+	if s.Edit == nil || s.Edit.ID == acc.ID || !tt.HasText("新建账号") {
+		t.Fatalf("⌘N 应进入新建态：%+v", s.Edit)
 	}
-	s.edit.Name = "宝塔" // 直接改草稿，避免在测试里敲中文回退
+	s.Edit.Name = "宝塔" // 直接改草稿，避免在测试里敲中文回退
 
 	// ⌘S：保存
 	tt.Key(ui.Cmd, ui.KeyS)
-	if len(app.store.Accounts()) != 2 || app.accountStateOf(pid).edit != nil {
+	if len(app.store.Accounts()) != 2 || app.accountCtl.StateOf(pid).Edit != nil {
 		t.Errorf("⌘S 应保存进全局库并退出编辑态：%+v", app.store.Accounts())
 	}
 	// 新建的账号自动被本项目引用
 	p, _ := app.store.ByID(pid)
-	if len(p.Accounts) != 2 || p.Accounts[1].AccountID != s.selected {
+	if len(p.Accounts) != 2 || p.Accounts[1].AccountID != s.Selected {
 		t.Errorf("新建的账号应自动被本项目引用：%+v", p.Accounts)
 	}
 }
@@ -157,8 +157,8 @@ func TestAccountCreateSave(t *testing.T) {
 	if len(p.Accounts) != 1 || p.Accounts[0].AccountID != acc.ID {
 		t.Errorf("新建的账号应自动被本项目引用：%+v", p.Accounts)
 	}
-	s := app.accountStateOf(pid)
-	if s.edit != nil || s.selected != acc.ID {
+	s := app.accountCtl.StateOf(pid)
+	if s.Edit != nil || s.Selected != acc.ID {
 		t.Errorf("保存后应退出编辑态并选中新账号：%+v", s)
 	}
 	if !tt.HasText("已保存账号：前台") {
@@ -214,8 +214,8 @@ func TestAccountEditAndCancel(t *testing.T) {
 	if !tt.HasText("编辑账号") {
 		t.Fatalf("应显示编辑表单：%q", tt.Texts())
 	}
-	app.accountStateOf(pid).edit.Name = "管理后台" // 直接改草稿，避免在测试里敲中文回退
-	tt.Frame()                                 // 保存按钮只在有改动时出现，改动后重渲染一帧
+	app.accountCtl.StateOf(pid).Edit.Name = "管理后台" // 直接改草稿，避免在测试里敲中文回退
+	tt.Frame()                                     // 保存按钮只在有改动时出现，改动后重渲染一帧
 	if err := tt.Click("保存"); err != nil {
 		t.Fatalf("点击保存：%v", err)
 	}
@@ -232,7 +232,7 @@ func TestAccountEditAndCancel(t *testing.T) {
 	if err := tt.Click("编辑"); err != nil {
 		t.Fatalf("再次点击编辑：%v", err)
 	}
-	app.accountStateOf(pid).edit.Credentials[0].Account = "root"
+	app.accountCtl.StateOf(pid).Edit.Credentials[0].Account = "root"
 	tt.Frame() // 草稿变脏会多出「保存」，先重渲染让动作行的位置稳定
 	if err := tt.Click("取消"); err != nil {
 		t.Fatalf("点击取消：%v", err)
@@ -241,7 +241,7 @@ func TestAccountEditAndCancel(t *testing.T) {
 	if got.Credentials[0].Account != "admin" {
 		t.Errorf("取消后账号不应被改动：%+v", got)
 	}
-	if app.accountStateOf(pid).edit != nil {
+	if app.accountCtl.StateOf(pid).Edit != nil {
 		t.Error("取消后应退出编辑态")
 	}
 }
@@ -335,10 +335,10 @@ func TestAccountRefCandidates(t *testing.T) {
 	if len(p.Accounts) != 2 || p.Accounts[1].AccountID != free.ID {
 		t.Errorf("应追加引用：%+v", p.Accounts)
 	}
-	if app.accountStateOf(p.ID).selected != free.ID {
-		t.Errorf("引用后应选中该账号：%+v", app.accountStateOf(p.ID))
+	if app.accountCtl.StateOf(p.ID).Selected != free.ID {
+		t.Errorf("引用后应选中该账号：%+v", app.accountCtl.StateOf(p.ID))
 	}
-	if app.accountStateOf(p.ID).refCand {
+	if app.accountCtl.StateOf(p.ID).RefCand {
 		t.Error("引用后候选面板应关闭")
 	}
 	if !tt.HasText("已引用账号：宝塔") {
@@ -438,7 +438,7 @@ func TestAccountLegacySecretRefPreserved(t *testing.T) {
 	if err := tt.Click("编辑"); err != nil {
 		t.Fatalf("点击编辑：%v", err)
 	}
-	app.accountStateOf(pid).edit.URL = "admin.example.com"
+	app.accountCtl.StateOf(pid).Edit.URL = "admin.example.com"
 	tt.Frame() // 保存按钮只在有改动时出现，改动后重渲染一帧
 	if err := tt.Click("保存"); err != nil {
 		t.Fatalf("点击保存：%v", err)
@@ -551,7 +551,7 @@ func TestAccountServerSelect(t *testing.T) {
 	if err := tt.Click("闲置机"); err != nil {
 		t.Fatalf("选择服务器：%v", err)
 	}
-	app.accountStateOf(p.ID).edit.Name = "前台"
+	app.accountCtl.StateOf(p.ID).Edit.Name = "前台"
 	if err := tt.Click("保存"); err != nil {
 		t.Fatalf("点击保存：%v", err)
 	}
@@ -668,7 +668,7 @@ func TestAccountAddAndRemoveCredential(t *testing.T) {
 	if err := tt.Click("添加凭据"); err != nil {
 		t.Fatalf("添加凭据：%v", err)
 	}
-	if got := len(app.accountStateOf(pid).edit.Credentials); got != 2 {
+	if got := len(app.accountCtl.StateOf(pid).Edit.Credentials); got != 2 {
 		t.Fatalf("草稿应有 2 条凭据，得到 %d", got)
 	}
 	if err := tt.Click("凭据账号 2"); err != nil {
@@ -684,7 +684,7 @@ func TestAccountAddAndRemoveCredential(t *testing.T) {
 	if err := tt.ChooseMenuItem("移除凭据 1"); err != nil {
 		t.Fatalf("移除凭据 1：%v", err)
 	}
-	creds := app.accountStateOf(pid).edit.Credentials
+	creds := app.accountCtl.StateOf(pid).Edit.Credentials
 	if len(creds) != 1 || creds[0].Account != "ops" {
 		t.Fatalf("移除后草稿应只剩 ops：%+v", creds)
 	}
@@ -833,7 +833,7 @@ func TestAccountCredentialNotes(t *testing.T) {
 	if err := tt.Click("编辑"); err != nil {
 		t.Fatalf("点击编辑：%v", err)
 	}
-	if got := app.accountStateOf(pid).edit.Credentials[0].Notes; got != "仅后台使用" {
+	if got := app.accountCtl.StateOf(pid).Edit.Credentials[0].Notes; got != "仅后台使用" {
 		t.Errorf("编辑态应装载备注：%q", got)
 	}
 }

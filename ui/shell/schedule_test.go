@@ -37,7 +37,7 @@ func TestTaskScheduleDue(t *testing.T) {
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			due, _ := taskScheduleDue(tc.task, tc.last, tc.now)
+			due, _ := taskpkg.ScheduleDue(tc.task, tc.last, tc.now)
 			if due != tc.want {
 				t.Errorf("到期判断应为 %v，得到 %v", tc.want, due)
 			}
@@ -56,16 +56,16 @@ func TestTaskSchedulerStartsDueTask(t *testing.T) {
 	})
 
 	base := time.Date(2026, 11, 7, 10, 0, 0, 0, time.Local)
-	if n := app.runDueTasks(base); n != 0 {
+	if n := app.taskCtl.RunDueTasks(base); n != 0 {
 		t.Fatalf("首次检查只登记基准，不应启动，得到 %d", n)
 	}
-	if n := app.runDueTasks(base.Add(4 * time.Minute)); n != 0 {
+	if n := app.taskCtl.RunDueTasks(base.Add(4 * time.Minute)); n != 0 {
 		t.Fatalf("未到间隔不应启动，得到 %d", n)
 	}
-	if n := app.runDueTasks(base.Add(5 * time.Minute)); n != 1 {
+	if n := app.taskCtl.RunDueTasks(base.Add(5 * time.Minute)); n != 1 {
 		t.Fatalf("到间隔应启动 1 次，得到 %d", n)
 	}
-	if n := app.runDueTasks(base.Add(5 * time.Minute)); n != 0 {
+	if n := app.taskCtl.RunDueTasks(base.Add(5 * time.Minute)); n != 0 {
 		t.Fatalf("同一时刻不应重复启动，得到 %d", n)
 	}
 	if runs := app.store.TaskRuns(pid, taskID); len(runs) != 1 {
@@ -83,9 +83,9 @@ func TestTaskSchedulerSkipsRunningTask(t *testing.T) {
 	})
 
 	base := time.Date(2026, 11, 7, 10, 0, 0, 0, time.Local)
-	app.runDueTasks(base) // 登记基准
+	app.taskCtl.RunDueTasks(base) // 登记基准
 	app.taskCtl.StateOf(pid).RunFor(taskID).Status = exec.StatusRunning
-	if n := app.runDueTasks(base.Add(time.Hour)); n != 0 {
+	if n := app.taskCtl.RunDueTasks(base.Add(time.Hour)); n != 0 {
 		t.Fatalf("运行中的任务应跳过，得到启动 %d 次", n)
 	}
 }
@@ -125,7 +125,7 @@ func TestSaveTaskScheduleValidation(t *testing.T) {
 	if got := p.Tasks[0]; got.ScheduleMode != storage.ScheduleInterval || got.ScheduleEvery != 90 || got.ScheduleDailyAt != "" {
 		t.Errorf("间隔计划保存异常：%+v", got)
 	}
-	if summary := scheduleSummary(p.Tasks[0]); summary != "每 90 分钟" {
+	if summary := taskpkg.ScheduleSummary(p.Tasks[0]); summary != "每 90 分钟" {
 		t.Errorf("计划说明异常：%q", summary)
 	}
 

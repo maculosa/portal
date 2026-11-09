@@ -12,14 +12,38 @@ import (
 	"github.com/egoist/mygo/ui"
 
 	"portal/internal/platform"
+	"portal/internal/storage"
 	"portal/internal/ui/design"
 	"portal/internal/ui/widget"
 )
+
+// saveNutstoreAccount 把坚果云账号存进设置；清空也即时保存（去掉自动备份条件）。
+// 与项目名称等输入同一约定：改动即落盘。
+func (a *App) saveNutstoreAccount() {
+	a.store.SetNutstoreAccount(strings.TrimSpace(a.nutstoreAccount))
+	a.persist()
+}
+
+// setNutstoreAutoBackup 切换每日自动备份开关并落盘。
+//
+// 参数：
+//   - on：是否开启。
+func (a *App) setNutstoreAutoBackup(on bool) {
+	a.store.SetNutstoreAutoBackup(on)
+	a.persist()
+}
+
+// copyNutstorePassword 把已存的应用密码复制到剪贴板；未保存时给提示。
+// 复制内容本身由密码存储解密，这里不落任何明文到设置文件。
+func (a *App) copyNutstorePassword(_ *ui.Context) {
+	a.copySecret(vaultOriginSettings, storage.NutstoreSecretRef, "坚果云应用密码")
+}
 
 // nutstoreSettingRows 构建「坚果云备份」小节的控件：账号、应用密码、立即备份、
 // 每天自动备份与云端备份列表。账号与密码按 12 列栅格半行/整行摆放。
 func (a *App) nutstoreSettingRows(c *ui.Context) {
 	t := c.Theme()
+	st := a.backupCtl.State()
 	widget.FormGrid(c,
 		widget.FormField{Label: "账号", Span: 5, Input: true, Build: func() {
 			if ui.TextInput(c, &a.nutstoreAccount).Placeholder("坚果云注册邮箱").
@@ -36,10 +60,10 @@ func (a *App) nutstoreSettingRows(c *ui.Context) {
 		if a.iconButton(c, buttonSpec{
 			icon: archiveIcon, text: "立即备份", label: "立即备份到坚果云",
 			meaning: "现在把数据备份到坚果云",
-		}).Disabled(!a.nutstoreReady() || a.backup.running).Clicked() {
-			a.backupNow()
+		}).Disabled(!a.backupCtl.NutstoreReady() || st.Running).Clicked() {
+			a.backupCtl.BackupNow()
 		}
-		widget.FieldHint(c, a.backupStatusText())
+		widget.FieldHint(c, a.backupCtl.StatusText())
 	})
 	ui.Text(c, "密码库以密文一并上传，云端无法读取；没创建密码库时只上传元数据。"+
 		"旧版备份可能含明文密码，恢复后请删除云端旧文件。").
@@ -55,8 +79,8 @@ func (a *App) nutstoreSettingRows(c *ui.Context) {
 		if a.iconButton(c, buttonSpec{
 			icon: historyIcon, text: "查看云端备份", label: "查看坚果云上的备份",
 			meaning: "列出坚果云上的历史备份",
-		}).Disabled(!a.nutstoreReady() || a.backup.listLoading).Clicked() {
-			a.loadBackupList()
+		}).Disabled(!a.backupCtl.NutstoreReady() || st.ListLoading).Clicked() {
+			a.backupCtl.LoadList()
 		}
 		ui.Spacer(c)
 	})
@@ -66,13 +90,13 @@ func (a *App) nutstoreSettingRows(c *ui.Context) {
 // nutstorePasswordAction 构建「坚果云备份」小节标题右侧的 ⋯：清除应用密码收在这里，
 // 没有已保存的密码时不出现按钮（清除前仍会二次确认）。
 func (a *App) nutstorePasswordAction(c *ui.Context) {
-	if !a.secrets.Available() || !a.hasNutstorePassword() {
+	if !a.secrets.Available() || !a.backupCtl.HasNutstorePassword() {
 		return
 	}
 	overflowMenu(c, "更多坚果云操作", "更多坚果云操作", func(m *ui.Menu) {
 		if m.Item("清除坚果云应用密码").Chosen() {
 			a.askConfirm("清除密码", "确定清除坚果云应用密码吗？清除后需重新保存才能恢复。", "清除", func() {
-				a.clearNutstorePassword()
+				a.backupCtl.ClearPassword()
 			})
 		}
 	})
@@ -83,17 +107,18 @@ func (a *App) nutstorePasswordAction(c *ui.Context) {
 // 但提示留在设置窗口里；label 由外层的栅格字段提供。
 func (a *App) nutstorePasswordRow(c *ui.Context) {
 	available := a.secrets.Available()
-	has := a.hasNutstorePassword()
+	has := a.backupCtl.HasNutstorePassword()
+	st := a.backupCtl.State()
 	ui.Column(c).Gap(design.SpaceSM).Children(func() {
 		ui.Row(c).Gap(design.SpaceSM).AlignItems(ui.Center).Children(func() {
-			ui.TextInput(c, &a.backup.passwordDraft).Password().
+			ui.TextInput(c, &st.PasswordDraft).Password().
 				Placeholder("输入后点「保存密码」").Label("输入坚果云应用密码").
 				Font("monospace").Grow(1).MinWidth(0).Disabled(!available)
 			if a.iconButton(c, buttonSpec{
 				icon: saveIcon, text: "保存密码", label: "保存坚果云应用密码",
 				meaning: "保存坚果云应用密码到系统钥匙串",
-			}).Disabled(!available || a.backup.passwordDraft == "").Clicked() {
-				a.saveNutstorePassword()
+			}).Disabled(!available || st.PasswordDraft == "").Clicked() {
+				a.backupCtl.SavePassword()
 			}
 			if a.iconButton(c, buttonSpec{
 				icon: copyIcon, text: "复制密码", label: "复制坚果云应用密码",
@@ -111,17 +136,18 @@ func (a *App) nutstorePasswordRow(c *ui.Context) {
 // backupListRows 构建云端备份列表：加载中、空列表与每一行（文件名 + 大小时间 + 恢复）。
 func (a *App) backupListRows(c *ui.Context) {
 	t := c.Theme()
+	st := a.backupCtl.State()
 	switch {
-	case a.backup.listLoading:
+	case st.ListLoading:
 		ui.Text(c, "正在读取云端备份…").FontSize(12).TextColor(t.TextMuted)
 		return
-	case !a.backup.listLoaded:
+	case !st.ListLoaded:
 		return // 还没点「查看云端备份」
-	case len(a.backup.list) == 0:
+	case len(st.List) == 0:
 		ui.Text(c, "云端还没有备份").FontSize(12).TextColor(t.TextMuted)
 		return
 	}
-	for _, e := range a.backup.list {
+	for _, e := range st.List {
 		f := e.Document
 		meta := backupFileMeta(f)
 		if e.Vault != nil {
@@ -142,8 +168,8 @@ func (a *App) backupListRows(c *ui.Context) {
 			if a.iconButton(c, buttonSpec{
 				icon: undoIcon, text: "恢复", label: "从 " + f.Name + " 恢复",
 				meaning: "用这份云端备份覆盖本地数据",
-			}).Disabled(a.backup.restoring).Clicked() {
-				a.restoreBackup(f.Name)
+			}).Disabled(st.Restoring).Clicked() {
+				a.backupCtl.Restore(f.Name)
 			}
 		})
 	}

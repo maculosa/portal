@@ -11,6 +11,7 @@ import (
 
 	"portal/internal/platform"
 	"portal/internal/ui/design"
+	palpkg "portal/ui/shell/palette"
 )
 
 // buttonSpec 描述一个「图标 + 文字」按钮。
@@ -196,18 +197,18 @@ func (a *App) iconOnlyButtonWith(c *ui.Context, ic *ui.SVG, action, label, meani
 // paletteCategoryIcon 返回命令面板分组对应的图标。
 //
 // 参数：
-//   - category：分组标题（见 paletteGroup* 常量）。
+//   - category：分组标题（见 palpkg.Group* 常量）。
 //
 // 返回该分组的图标；未知分组用帮助图标兜底。
 func paletteCategoryIcon(category string) *ui.SVG {
 	switch category {
-	case paletteGroupProject:
+	case palpkg.GroupProject:
 		return folderIcon
-	case paletteGroupServer:
+	case palpkg.GroupServer:
 		return serverIcon
-	case paletteGroupAccount:
+	case palpkg.GroupAccount:
 		return personIcon
-	case paletteGroupAction:
+	case palpkg.GroupAction:
 		return playIcon
 	}
 	return helpIcon

@@ -11,6 +11,7 @@ import (
 	"github.com/egoist/mygo/ui"
 
 	"portal/internal/storage"
+	accpkg "portal/ui/shell/account"
 	"portal/ui/shell/exec"
 )
 
@@ -49,42 +50,42 @@ func TestAccountDraftDirty(t *testing.T) {
 	cred := storage.Credential{ID: "c1", Account: "admin", Notes: "仅后台使用"}
 	acc := s.AddAccount(storage.Account{ID: "a1", Name: "前台", URL: "admin.example.com", Credentials: []storage.Credential{cred}})
 
-	draft := app.draftOfAccount(*acc)
-	if app.accountDraftDirty(draft) {
+	draft := app.accountCtl.DraftOf(*acc)
+	if app.accountCtl.DraftDirty(draft) {
 		t.Fatalf("刚载入的草稿不应算改动：%+v", draft)
 	}
 
 	draft.Name = "管理后台"
-	if !app.accountDraftDirty(draft) {
+	if !app.accountCtl.DraftDirty(draft) {
 		t.Error("改服务名应算改动")
 	}
 
-	draft = app.draftOfAccount(*acc)
+	draft = app.accountCtl.DraftOf(*acc)
 	draft.URL = "admin.example.com.cn"
-	if !app.accountDraftDirty(draft) {
+	if !app.accountCtl.DraftDirty(draft) {
 		t.Error("改域名应算改动")
 	}
 
-	draft = app.draftOfAccount(*acc)
+	draft = app.accountCtl.DraftOf(*acc)
 	draft.Credentials[0].Account = "root"
-	if !app.accountDraftDirty(draft) {
+	if !app.accountCtl.DraftDirty(draft) {
 		t.Error("改凭据账号应算改动")
 	}
 
-	draft = app.draftOfAccount(*acc)
+	draft = app.accountCtl.DraftOf(*acc)
 	draft.Credentials[0].Password = "pwd"
-	if !app.accountDraftDirty(draft) {
+	if !app.accountCtl.DraftDirty(draft) {
 		t.Error("待写入的密码应算改动")
 	}
 
-	draft = app.draftOfAccount(*acc)
+	draft = app.accountCtl.DraftOf(*acc)
 	draft.Credentials = nil
-	if !app.accountDraftDirty(draft) {
+	if !app.accountCtl.DraftDirty(draft) {
 		t.Error("移除凭据应算改动")
 	}
 
-	draft = newAccountDraft()
-	if !app.accountDraftDirty(draft) {
+	draft = accpkg.NewDraft()
+	if !app.accountCtl.DraftDirty(draft) {
 		t.Error("新建账号应算改动")
 	}
 }

@@ -29,12 +29,12 @@ func (a *App) Flush() {
 	a.stopVaultAutoLock() // 先停闲置检查，避免退出过程中再锁一次
 	a.lockVault("")       // 锁定密码库并清掉本次复制的剪贴板内容
 	a.flushNotes()
-	a.taskCtl.StopAll()          // 不留残留的 dev server
-	a.stopTaskSchedulerLoop()    // 先停定时检查，避免退出过程中再拉起任务
-	a.remoteCtl.StopAllRemotes() // 不留残留的 ssh 连接
-	a.remoteCtl.StopAllDeploys() // 中断进行中的部署
-	a.stopAutoBackupLoop()       // 停掉自动备份的检查循环
-	a.docCtl.FlushAll()          // 未保存的文档草稿在退出前落盘
+	a.taskCtl.StopAll()              // 不留残留的 dev server
+	a.taskCtl.StopScheduler()        // 先停定时检查，避免退出过程中再拉起任务
+	a.remoteCtl.StopAllRemotes()     // 不留残留的 ssh 连接
+	a.remoteCtl.StopAllDeploys()     // 中断进行中的部署
+	a.backupCtl.StopAutoBackupLoop() // 停掉自动备份的检查循环
+	a.docCtl.FlushAll()              // 未保存的文档草稿在退出前落盘
 	a.store.SetGitBranchWidth(a.gitPaneW)
 	a.store.SetTaskPaneWidth(a.taskPaneW)
 	a.store.SetDocPaneWidth(a.docPaneW)
@@ -52,11 +52,8 @@ func (a *App) resetSession() {
 	a.remoteCtl.StopAllDeploys()
 
 	a.serverCtl.Reset()
-	a.accountLib = accountLibState{}
 	a.notes = notesDraft{}
-	a.backup.list = nil
-	a.backup.listLoaded = false
-	a.backup.listLoading = false
+	a.backupCtl.ClearList()
 
 	a.tagDraft, a.ownerDraft = "", ""
 	a.query, a.serverQuery, a.accountQuery = "", "", ""
@@ -67,7 +64,7 @@ func (a *App) resetSession() {
 	a.taskCtl.Reset()
 	a.docCtl.Reset()
 	a.remoteCtl.Reset()
-	a.accountStates = map[string]*accountState{}
+	a.accountCtl.Reset()
 	a.probes = map[string]platform.Info{}
 	a.probing = map[string]bool{}
 	a.probeSeq = map[string]int{}

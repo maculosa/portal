@@ -11,11 +11,13 @@ import (
 	"testing"
 
 	"github.com/egoist/mygo/ui"
+
+	"portal/ui/shell/doc"
 )
 
 // TestSearchDocEntries 覆盖正文搜索的匹配与降噪规则。
 func TestSearchDocEntries(t *testing.T) {
-	entries := []docSearchEntry{
+	entries := []doc.SearchEntry{
 		{ProjectID: "p1", ProjectName: "甲", Rel: "a.md", Text: "部署前记得备份数据库"},
 		{ProjectID: "p1", ProjectName: "甲", Rel: "b.md", Text: "备份脚本说明"},
 		{ProjectID: "p1", ProjectName: "甲", Rel: "c.md", Text: "再次备份"},
@@ -23,7 +25,7 @@ func TestSearchDocEntries(t *testing.T) {
 		{ProjectID: "p2", ProjectName: "乙", Rel: "e.md", Text: "Deploy Guide"},
 	}
 
-	hits := searchDocEntries("备份", entries, 3, 20)
+	hits := doc.SearchEntries("备份", entries, 3, 20)
 	if len(hits) != 3 {
 		t.Fatalf("单项目应截断到 3 条，得到 %d", len(hits))
 	}
@@ -34,19 +36,19 @@ func TestSearchDocEntries(t *testing.T) {
 		t.Errorf("应带项目名：%+v", hits[0])
 	}
 
-	if got := searchDocEntries("备份", entries, 3, 2); len(got) != 2 {
+	if got := doc.SearchEntries("备份", entries, 3, 2); len(got) != 2 {
 		t.Errorf("全局上限应为 2，得到 %d", len(got))
 	}
 
 	// 大小写不敏感
-	if got := searchDocEntries("DEPLOY", entries, 3, 20); len(got) != 1 || got[0].Rel != "e.md" {
+	if got := doc.SearchEntries("DEPLOY", entries, 3, 20); len(got) != 1 || got[0].Rel != "e.md" {
 		t.Errorf("大小写不敏感匹配失败：%+v", got)
 	}
 
-	if got := searchDocEntries("", entries, 3, 20); got != nil {
+	if got := doc.SearchEntries("", entries, 3, 20); got != nil {
 		t.Errorf("空查询应返回 nil，得到 %+v", got)
 	}
-	if got := searchDocEntries("不存在", entries, 3, 20); len(got) != 0 {
+	if got := doc.SearchEntries("不存在", entries, 3, 20); len(got) != 0 {
 		t.Errorf("未命中应返回空，得到 %+v", got)
 	}
 }
@@ -64,7 +66,7 @@ func TestCommandPaletteSearchesDocContent(t *testing.T) {
 
 	tt.Key(ui.Cmd, ui.KeyK)
 	tt.Type("蓝猫")
-	flat := app.paletteFlatHits()
+	flat := app.paletteCtl.FlatHits()
 	if len(flat) == 0 || !strings.HasPrefix(flat[0].Candidate.ID, "doc:") {
 		t.Fatalf("应命中文档候选：%+v", flat)
 	}
@@ -88,9 +90,9 @@ func TestDocSearchInvalidatedAfterSave(t *testing.T) {
 	app.AddProject(mkProject(t, "alpha-app"))
 	pid := s.Projects()[0].ID
 
-	app.ensureDocSearchIndex()
-	if !app.docSearch.built || len(app.docSearch.entries) != 1 {
-		t.Fatalf("索引应已构建：%+v", app.docSearch)
+	app.docCtl.EnsureSearchIndex()
+	if !app.docCtl.SearchState().Built || len(app.docCtl.SearchState().Entries) != 1 {
+		t.Fatalf("索引应已构建：%+v", *app.docCtl.SearchState())
 	}
 
 	// 走真实打开流程，拿到文件指纹后才有合法的保存基线。
@@ -98,7 +100,7 @@ func TestDocSearchInvalidatedAfterSave(t *testing.T) {
 	app.docCtl.StateOf(pid).Draft = "新内容"
 	app.docCtl.Flush(pid)
 
-	if app.docSearch.built || app.docSearch.entries != nil {
-		t.Errorf("保存成功后索引应被丢弃：%+v", app.docSearch)
+	if app.docCtl.SearchState().Built || app.docCtl.SearchState().Entries != nil {
+		t.Errorf("保存成功后索引应被丢弃：%+v", *app.docCtl.SearchState())
 	}
 }

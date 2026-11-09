@@ -1,9 +1,9 @@
-// 文件：ui/shell/schedule.go
+// 文件：tasks/schedule.go
 // 功能：任务定时运行——按固定间隔或每天固定时刻自动启动任务（应用运行期间生效）。
 // 作者：Portal
-// 日期：2026-11-07
+// 日期：2026-11-09
 
-package shell
+package tasks
 
 import (
 	"strconv"
@@ -11,89 +11,85 @@ import (
 
 	"portal/internal/storage"
 	"portal/ui/shell/exec"
-	taskpkg "portal/ui/shell/tasks"
 )
 
 // scheduleCheckInterval 是定时任务的检查间隔：20 秒足够精确到分钟，开销可忽略。
 const scheduleCheckInterval = 20 * time.Second
 
-// taskScheduler 是定时运行的会话状态。
-type taskScheduler struct {
+// scheduler 是定时运行的会话状态。
+type scheduler struct {
 	stop chan struct{}        // 检查循环的停止信号；nil 表示未启动
 	last map[string]time.Time // 任务键（项目 ID/任务 ID）→ 上次自动运行时间
 }
 
-// StartTaskScheduler 启动定时任务的检查循环（应用启动时调用一次）。
+// StartScheduler 启动定时任务的检查循环（应用启动时调用一次）。
 // 已在运行时重复调用是空操作；未配置定时计划的任务每次检查都会跳过。
-func (a *App) StartTaskScheduler() { a.startTaskSchedulerLoop() }
-
-// startTaskSchedulerLoop 见 StartTaskScheduler。
-func (a *App) startTaskSchedulerLoop() {
-	if a.sched.stop != nil {
+func (c *Controller) StartScheduler() {
+	if c.sched.stop != nil {
 		return
 	}
 	stop := make(chan struct{})
-	a.sched.stop = stop
+	c.sched.stop = stop
 	go func() {
 		ticker := time.NewTicker(scheduleCheckInterval)
 		defer ticker.Stop()
-		a.checkScheduledTasks() // 启动时先登记基准，不会立刻运行
+		c.checkScheduledTasks() // 启动时先登记基准，不会立刻运行
 		for {
 			select {
 			case <-stop:
 				return
 			case <-ticker.C:
-				a.checkScheduledTasks()
+				c.checkScheduledTasks()
 			}
 		}
 	}()
 }
 
-// stopTaskSchedulerLoop 停止检查循环（退出前调用）；未启动时是空操作。
-func (a *App) stopTaskSchedulerLoop() {
-	if a.sched.stop == nil {
+// StopScheduler 停止检查循环（退出前调用）；未启动时是空操作。
+func (c *Controller) StopScheduler() {
+	if c.sched.stop == nil {
 		return
 	}
-	close(a.sched.stop)
-	a.sched.stop = nil
+	close(c.sched.stop)
+	c.sched.stop = nil
 }
 
 // checkScheduledTasks 在主线程上检查并启动到期的任务。
-func (a *App) checkScheduledTasks() {
-	a.postMain(func() { a.runDueTasks(time.Now()) })
+func (c *Controller) checkScheduledTasks() {
+	c.host.PostMain(func() { c.RunDueTasks(time.Now()) })
 }
 
-// runDueTasks 遍历所有项目的任务，启动到期的定时任务，返回本次启动的数量。
+// RunDueTasks 遍历所有项目的任务，启动到期的定时任务，返回本次启动的数量。
 // 已在运行的任务只推进基准、不重复启动；一次检查里同一任务最多启动一次。
 //
 // 参数：
 //   - now：本次检查的时间（测试可注入固定时间）。
 //
 // 返回本次实际启动的任务数。
-func (a *App) runDueTasks(now time.Time) int {
-	if a.sched.last == nil {
-		a.sched.last = map[string]time.Time{}
+func (c *Controller) RunDueTasks(now time.Time) int {
+	if c.sched.last == nil {
+		c.sched.last = map[string]time.Time{}
 	}
 	fired := 0
-	for _, p := range a.store.Projects() {
+	for _, p := range c.host.Projects() {
 		for _, task := range p.Tasks {
 			key := p.ID + "/" + task.ID
-			due, next := taskScheduleDue(task, a.sched.last[key], now)
-			a.sched.last[key] = next
+			due, next := ScheduleDue(task, c.sched.last[key], now)
+			c.sched.last[key] = next
 			if !due {
 				continue
 			}
-			if a.taskCtl.StateOf(p.ID).RunFor(task.ID).Status == exec.StatusRunning {
+			if c.StateOf(p.ID).RunFor(task.ID).Status == exec.StatusRunning {
 				continue
 			}
-			a.taskCtl.Start(p.ID, task.ID)
+			c.Start(p.ID, task.ID)
 			fired++
 		}
 	}
 	return fired
 }
 
-// taskScheduleDue 判断任务在 now 是否该由定时器启动，并返回更新后的运行基准。
+// ScheduleDue 判断任务在 now 是否该由定时器启动，并返回更新后的运行基准。
 // last 为零表示首次检查：只把 now 记为基准、不立即运行，
 // 避免应用启动瞬间把所有定时任务一起拉起来。
 //
@@ -105,7 +101,7 @@ func (a *App) runDueTasks(now time.Time) int {
 // 返回：
 //   - 第一个值：是否应该启动；
 //   - 第二个值：写回的新基准时间。
-func taskScheduleDue(task storage.Task, last, now time.Time) (bool, time.Time) {
+func ScheduleDue(task storage.Task, last, now time.Time) (bool, time.Time) {
 	switch task.ScheduleMode {
 	case storage.ScheduleInterval:
 		if task.ScheduleEvery <= 0 {
@@ -119,7 +115,7 @@ func taskScheduleDue(task storage.Task, last, now time.Time) (bool, time.Time) {
 		}
 		return false, last
 	case storage.ScheduleDaily:
-		hour, minute, ok := taskpkg.ParseDailyAt(task.ScheduleDailyAt)
+		hour, minute, ok := ParseDailyAt(task.ScheduleDailyAt)
 		if !ok {
 			return false, last
 		}
@@ -136,12 +132,12 @@ func taskScheduleDue(task storage.Task, last, now time.Time) (bool, time.Time) {
 	}
 }
 
-// scheduleSummary 返回任务定时计划的一句话说明；不定时返回空串。
+// ScheduleSummary 返回任务定时计划的一句话说明；不定时返回空串。
 // 参数：
 //   - task：任务定义。
 //
 // 返回：如「每 30 分钟」「每天 09:30」，不定时时为空串。
-func scheduleSummary(task storage.Task) string {
+func ScheduleSummary(task storage.Task) string {
 	switch task.ScheduleMode {
 	case storage.ScheduleInterval:
 		if task.ScheduleEvery <= 0 {
@@ -152,7 +148,7 @@ func scheduleSummary(task storage.Task) string {
 		}
 		return "每 " + strconv.Itoa(task.ScheduleEvery) + " 分钟"
 	case storage.ScheduleDaily:
-		if _, _, ok := taskpkg.ParseDailyAt(task.ScheduleDailyAt); !ok {
+		if _, _, ok := ParseDailyAt(task.ScheduleDailyAt); !ok {
 			return ""
 		}
 		return "每天 " + task.ScheduleDailyAt
@@ -161,37 +157,37 @@ func scheduleSummary(task storage.Task) string {
 	}
 }
 
-// taskScheduleOptions 是编辑表单里「定时运行」下拉的选项，顺序与 scheduleModeLabel 的映射一致。
-var taskScheduleOptions = []string{"不定时", "每隔一段时间", "每天固定时间"}
+// ScheduleOptions 是编辑表单里「定时运行」下拉的选项，顺序与 ScheduleModeLabel 的映射一致。
+var ScheduleOptions = []string{"不定时", "每隔一段时间", "每天固定时间"}
 
-// scheduleModeLabel 把存储里的模式值转成下拉显示文本。
+// ScheduleModeLabel 把存储里的模式值转成下拉显示文本。
 //
 // 参数：
 //   - mode：Task.ScheduleMode 的取值。
 //
 // 返回：下拉显示文本；未知值按「不定时」处理。
-func scheduleModeLabel(mode string) string {
+func ScheduleModeLabel(mode string) string {
 	switch mode {
 	case storage.ScheduleInterval:
-		return taskScheduleOptions[1]
+		return ScheduleOptions[1]
 	case storage.ScheduleDaily:
-		return taskScheduleOptions[2]
+		return ScheduleOptions[2]
 	default:
-		return taskScheduleOptions[0]
+		return ScheduleOptions[0]
 	}
 }
 
-// scheduleModeValue 把下拉显示文本转成存储里的模式值。
+// ScheduleModeValue 把下拉显示文本转成存储里的模式值。
 //
 // 参数：
 //   - label：下拉显示文本。
 //
 // 返回：storage.ScheduleInterval / storage.ScheduleDaily，或空串表示不定时。
-func scheduleModeValue(label string) string {
+func ScheduleModeValue(label string) string {
 	switch label {
-	case taskScheduleOptions[1]:
+	case ScheduleOptions[1]:
 		return storage.ScheduleInterval
-	case taskScheduleOptions[2]:
+	case ScheduleOptions[2]:
 		return storage.ScheduleDaily
 	default:
 		return ""

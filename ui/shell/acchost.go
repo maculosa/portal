@@ -1,0 +1,84 @@
+// 文件：acchost.go
+// 功能：账号模块的宿主适配：App 实现 account.Host，桥接到 store、路由与提示。
+// 作者：Portal
+// 日期：2026-11-09
+
+package shell
+
+import (
+	accpkg "portal/ui/shell/account"
+
+	"portal/internal/platform"
+	"portal/internal/storage"
+)
+
+// 编译期断言：App 必须实现账号模块的宿主契约。
+var _ accpkg.Host = (*App)(nil)
+
+// AccountByID 返回账号的只读视图。
+func (a *App) AccountByID(id string) (*storage.Account, bool) {
+	return a.store.AccountByID(id)
+}
+
+// AddAccount 新增账号到全局账号库。
+func (a *App) AddAccount(acc storage.Account) { a.store.AddAccount(acc) }
+
+// UpdateAccount 就地修改账号；ID 不存在时返回 false。
+func (a *App) UpdateAccount(id string, fn func(*storage.Account)) bool {
+	return a.store.UpdateAccount(id, fn)
+}
+
+// RemoveAccount 删除账号；ID 不存在时返回 false。
+func (a *App) RemoveAccount(id string) bool { return a.store.RemoveAccount(id) }
+
+// AddAccountRef 让项目引用账号；已引用时返回 false。
+func (a *App) AddAccountRef(projectID, accountID string) bool {
+	return a.store.AddAccountRef(projectID, accountID)
+}
+
+// RemoveAccountRef 移除项目对账号的引用；未引用时返回 false。
+func (a *App) RemoveAccountRef(projectID, accountID string) bool {
+	return a.store.RemoveAccountRef(projectID, accountID)
+}
+
+// AccountRef 返回项目引用上账号的记录（含子目录）。
+func (a *App) AccountRef(projectID, accountID string) (*storage.ProjectAccount, bool) {
+	return a.store.AccountRef(projectID, accountID)
+}
+
+// AccountRefCount 返回引用了该账号的项目数。
+func (a *App) AccountRefCount(id string) int { return a.store.AccountRefCount(id) }
+
+// PinAccount 置顶账号（记时间 + 移到库首）。
+func (a *App) PinAccount(id string) bool { return a.store.PinAccount(id) }
+
+// UnpinAccount 取消账号置顶。
+func (a *App) UnpinAccount(id string) bool { return a.store.UnpinAccount(id) }
+
+// WritePasswords 在后台把本次保存的凭据密码写入钥匙串；账号草稿已随保存丢弃，
+// 这里一律不带清空回调（clear 为 nil），语义与原 saveAccountDraft 一致。
+func (a *App) WritePasswords(writes []accpkg.PasswordWrite, okMsg, failHint string) {
+	sw := make([]secretWrite, 0, len(writes))
+	for _, w := range writes {
+		sw = append(sw, secretWrite{ref: w.Ref, password: w.Password, what: w.What})
+	}
+	a.writeSecrets(sw, okMsg, failHint)
+}
+
+// OpenURL 在浏览器打开域名（补协议等规范化由 openIn 前的 normalizeAddr 完成）。
+func (a *App) OpenURL(raw string) { a.openIn(platform.KindURL, normalizeAddr(raw)) }
+
+// CurrentAccountID 返回当前路由所在账号的 ID；不在账号详情页时返回空串。
+func (a *App) CurrentAccountID() string { return a.currentAccountID() }
+
+// PushAccount 推进到某个账号的详情路由。
+func (a *App) PushAccount(id string) { a.router.Push(accountRoute(id)) }
+
+// PushNewAccount 推进到「新建账号」路由。
+func (a *App) PushNewAccount() { a.router.Push(accountNewRoute) }
+
+// ReplaceAccount 替换到某个账号的详情路由。
+func (a *App) ReplaceAccount(id string) { a.router.Replace(accountRoute(id)) }
+
+// ReplaceAccountsHome 替换到账号模块的落地页路由。
+func (a *App) ReplaceAccountsHome() { a.router.Replace(a.defaultModulePath(moduleAccounts)) }

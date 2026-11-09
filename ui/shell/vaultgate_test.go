@@ -7,6 +7,7 @@ import (
 
 	"portal/internal/platform"
 	"portal/internal/storage"
+	accpkg "portal/ui/shell/account"
 	serverpkg "portal/ui/shell/server"
 )
 
@@ -209,12 +210,12 @@ func TestSaveServerLockedGate(t *testing.T) {
 func TestSaveAccountLockedGate(t *testing.T) {
 	app, tt := lockedVaultApp(t, nil)
 	credID := storage.NewID()
-	app.accountLib.draft = &accountDraft{
+	app.accountCtl.Lib().Draft = &accpkg.Draft{
 		ID: storage.NewID(), Name: "前台",
-		Credentials: []credentialDraft{{ID: credID, Account: "admin", Password: "pw"}},
+		Credentials: []accpkg.CredentialDraft{{ID: credID, Account: "admin", Password: "pw"}},
 	}
 
-	app.saveLibAccount("new")
+	app.accountCtl.SaveLib("new")
 	if n := len(app.store.Accounts()); n != 0 {
 		t.Fatalf("锁定态不应保存账号，已有 %d 个", n)
 	}
@@ -231,7 +232,7 @@ func TestSaveAccountLockedGate(t *testing.T) {
 	if got, err := app.vault.Get(ref); err != nil || got != "pw" {
 		t.Errorf("密码应写入密码库：%q, %v", got, err)
 	}
-	if app.accountLib.draft != nil {
+	if app.accountCtl.Lib().Draft != nil {
 		t.Error("保存成功后应退出编辑态")
 	}
 }

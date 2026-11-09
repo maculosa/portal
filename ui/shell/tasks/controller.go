@@ -28,6 +28,8 @@ type Host interface {
 	Invalidate()
 	// ProjectByID 返回项目的只读视图；项目不存在时 ok 为 false。
 	ProjectByID(id string) (*storage.Project, bool)
+	// Projects 返回全部项目的只读视图（定时任务检查用）。
+	Projects() []storage.Project
 	// UpdateProject 就地修改项目；项目不存在时返回 false。
 	UpdateProject(id string, fn func(*storage.Project)) bool
 	// Persist 把数据写入磁盘，失败时提示用户并返回 false。
@@ -55,6 +57,7 @@ type Host interface {
 type Controller struct {
 	host   Host              // 宿主能力
 	states map[string]*State // 项目 ID → 任务页状态
+	sched  scheduler         // 定时运行：检查循环与每任务上次运行基准
 }
 
 // NewController 创建控制器。

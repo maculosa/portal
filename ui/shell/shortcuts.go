@@ -18,7 +18,7 @@ import (
 // （键位见 keymap.go，可自定义）。每帧无条件注册（既有教训）；已在对应模块时不重复入栈。
 func (a *App) appShortcuts(c *ui.Context) {
 	if a.shortcut(c, actAppPalette) {
-		a.openPalette() // 面板打开时窗口快捷键被 Modal 屏蔽，这里不用处理「再按一次收起」
+		a.paletteCtl.Open() // 面板打开时窗口快捷键被 Modal 屏蔽，这里不用处理「再按一次收起」
 	}
 	// ⌘F 在 Git 页属于「搜索提交」（groupGit）：同一个键位先请求者先得，
 	// 这里不在 Git 页注册，避免抢走提交搜索。
