@@ -7,6 +7,7 @@ import (
 
 	"portal/internal/platform"
 	"portal/internal/storage"
+	"portal/ui/shell/doc"
 	"portal/ui/shell/git"
 )
 
@@ -122,18 +123,18 @@ func (a *App) gitShortcuts(c *ui.Context, id string, s *git.State, search *ui.El
 }
 
 // docShortcuts 注册文档页快捷键：编辑 / 预览切换、重新加载（脏时仍先确认）。
-func (a *App) docShortcuts(c *ui.Context, id string, s *docsState) {
+func (a *App) docShortcuts(c *ui.Context, id string, s *doc.State) {
 	edit := a.shortcut(c, actDocToggle)
 	reload := a.shortcut(c, actDocReload)
 	switch {
 	case edit:
-		if s.mode == docModeEdit {
-			s.mode = docModePreview
+		if s.Mode == docModeEdit {
+			s.Mode = docModePreview
 		} else {
-			s.mode = docModeEdit
+			s.Mode = docModeEdit
 		}
 	case reload:
-		a.askReloadDocs(id)
+		a.docCtl.AskReload(id)
 	}
 }
 

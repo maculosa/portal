@@ -34,7 +34,7 @@ func (a *App) Flush() {
 	a.stopAllRemotes()        // 不留残留的 ssh 连接
 	a.stopAllDeploys()        // 中断进行中的部署
 	a.stopAutoBackupLoop()    // 停掉自动备份的检查循环
-	a.flushDocsNow()          // 未保存的文档草稿在退出前落盘
+	a.docCtl.FlushAll()       // 未保存的文档草稿在退出前落盘
 	a.store.SetGitBranchWidth(a.gitPaneW)
 	a.store.SetTaskPaneWidth(a.taskPaneW)
 	a.store.SetDocPaneWidth(a.docPaneW)
@@ -66,7 +66,7 @@ func (a *App) resetSession() {
 	a.collapsedGroups = map[string]bool{}
 	a.gitCtl.Reset()
 	a.taskStates = map[string]*tasksState{}
-	a.docStates = map[string]*docsState{}
+	a.docCtl.Reset()
 	a.remoteStates = map[string]*remoteState{}
 	a.accountStates = map[string]*accountState{}
 	a.probes = map[string]platform.Info{}

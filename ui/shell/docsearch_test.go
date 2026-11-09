@@ -76,7 +76,7 @@ func TestCommandPaletteSearchesDocContent(t *testing.T) {
 	if got, want := app.router.Path(), projectRoute(pid, tabNames[3]); got != want {
 		t.Errorf("回车后路由 = %q，期望文档页 %q", got, want)
 	}
-	if got := app.docStateOf(pid).selected; got != "docs/guide.md" {
+	if got := app.docCtl.StateOf(pid).Selected; got != "docs/guide.md" {
 		t.Errorf("应打开命中的文件，得到 %q", got)
 	}
 }
@@ -94,9 +94,9 @@ func TestDocSearchInvalidatedAfterSave(t *testing.T) {
 	}
 
 	// 走真实打开流程，拿到文件指纹后才有合法的保存基线。
-	app.openDoc(pid, "a.md")
-	app.docStateOf(pid).draft = "新内容"
-	app.flushDocDraft(pid)
+	app.docCtl.Open(pid, "a.md")
+	app.docCtl.StateOf(pid).Draft = "新内容"
+	app.docCtl.Flush(pid)
 
 	if app.docSearch.built || app.docSearch.entries != nil {
 		t.Errorf("保存成功后索引应被丢弃：%+v", app.docSearch)

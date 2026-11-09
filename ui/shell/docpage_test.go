@@ -108,12 +108,12 @@ func TestDocPageEditAndSave(t *testing.T) {
 		t.Fatalf("聚焦编辑区：%v", err)
 	}
 	tt.Type("新")
-	state := app.docStateOf(pid)
-	if !state.dirty || !tt.HasText("未保存") {
-		t.Fatalf("输入后应显示未保存：dirty=%v %q", state.dirty, tt.Texts())
+	state := app.docCtl.StateOf(pid)
+	if !state.Dirty || !tt.HasText("未保存") {
+		t.Fatalf("输入后应显示未保存：dirty=%v %q", state.Dirty, tt.Texts())
 	}
 
-	state.at = time.Now().Add(-time.Second) // 模拟已静置超过防抖时间
+	time.Sleep(time.Second) // 静置超过防抖时间
 	tt.Frame()
 	if len(docs.writes) != 1 || !strings.HasPrefix(docs.writes[0], "a.md|") {
 		t.Fatalf("静置后应落盘：%v", docs.writes)
@@ -134,15 +134,15 @@ func TestDocPageReloadConfirm(t *testing.T) {
 	if err := tt.Click("a.md"); err != nil {
 		t.Fatalf("点选文件：%v", err)
 	}
-	state := app.docStateOf(pid)
-	state.draft = "# 未保存的改动"
-	state.dirty = true
+	state := app.docCtl.StateOf(pid)
+	state.Draft = "# 未保存的改动"
+	state.Dirty = true
 	tt.Frame()
 
 	if err := tt.Click("重新加载"); err != nil {
 		t.Fatalf("点击重新加载：%v", err)
 	}
-	if got := app.docStateOf(pid).draft; got != "# 未保存的改动" {
+	if got := app.docCtl.StateOf(pid).Draft; got != "# 未保存的改动" {
 		t.Fatalf("取消确认后草稿应保留，得到 %q", got)
 	}
 
@@ -150,10 +150,10 @@ func TestDocPageReloadConfirm(t *testing.T) {
 	if err := tt.Click("重新加载"); err != nil {
 		t.Fatalf("再次点击重新加载：%v", err)
 	}
-	if got := app.docStateOf(pid).draft; got != "# 磁盘内容" {
+	if got := app.docCtl.StateOf(pid).Draft; got != "# 磁盘内容" {
 		t.Errorf("确认后应以磁盘内容重载，得到 %q", got)
 	}
-	if app.docStateOf(pid).dirty {
+	if app.docCtl.StateOf(pid).Dirty {
 		t.Error("重载后不应仍是未保存状态")
 	}
 }
@@ -165,11 +165,11 @@ func TestDocPageConflictRow(t *testing.T) {
 	if err := tt.Click("a.md"); err != nil {
 		t.Fatalf("点选文件：%v", err)
 	}
-	state := app.docStateOf(pid)
-	state.draft = "我的改动"
-	state.dirty = true
+	state := app.docCtl.StateOf(pid)
+	state.Draft = "我的改动"
+	state.Dirty = true
 	docs.change("a.md", "外部改动")
-	app.flushDocDraft(pid)
+	app.docCtl.Flush(pid)
 	tt.Frame()
 
 	if !tt.HasText("磁盘上的文件已被外部修改") || !tt.HasText("磁盘已被修改") {
@@ -178,7 +178,7 @@ func TestDocPageConflictRow(t *testing.T) {
 	if err := tt.Click("覆盖"); err != nil {
 		t.Fatalf("点击覆盖：%v", err)
 	}
-	if state.conflict {
+	if state.Conflict {
 		t.Error("覆盖后不应仍处于冲突")
 	}
 	if got := docs.files["a.md"].content; got != "我的改动" {

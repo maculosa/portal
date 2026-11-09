@@ -72,7 +72,7 @@ func (a *App) RemoveProject(id string) {
 		a.saveDeployHistory() // 部署历史同样清理
 	}
 	delete(a.taskStates, id)
-	delete(a.docStates, id)    // 释放该项目的文档页状态
+	a.docCtl.Forget(id)        // 释放该项目的文档页状态
 	a.gitCtl.Forget(id)        // 释放该项目的 Git 页状态
 	delete(a.remoteStates, id) // 释放该项目的服务器页状态
 	a.persist()

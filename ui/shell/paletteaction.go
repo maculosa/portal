@@ -246,9 +246,9 @@ func (a *App) runPaletteHit(hit paletteHit, keepOpen bool) {
 	case strings.HasPrefix(id, "doc:"):
 		rest := strings.TrimPrefix(id, "doc:")
 		if pid, rel, ok := strings.Cut(rest, ":"); ok && pid != "" && rel != "" {
-			a.ensureDocsLoaded(pid)
+			a.docCtl.EnsureLoaded(pid)
 			a.router.Push(projectRoute(pid, tabNames[3]))
-			a.openDoc(pid, rel)
+			a.docCtl.Open(pid, rel)
 			a.invalidate()
 		}
 	case strings.HasPrefix(id, "task:"):

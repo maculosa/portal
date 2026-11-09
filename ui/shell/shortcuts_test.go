@@ -181,31 +181,31 @@ func TestDocShortcuts(t *testing.T) {
 	}
 
 	// 默认预览 → ⌘E 编辑 → 再按回预览
-	if got := app.docStateOf(pid).mode; got != docModePreview {
+	if got := app.docCtl.StateOf(pid).Mode; got != docModePreview {
 		t.Fatalf("默认应为预览：%d", got)
 	}
 	tt.Key(ui.Cmd, ui.KeyE)
-	if app.docStateOf(pid).mode != docModeEdit {
+	if app.docCtl.StateOf(pid).Mode != docModeEdit {
 		t.Error("⌘E 应切到编辑")
 	}
 	tt.Key(ui.Cmd, ui.KeyE)
-	if app.docStateOf(pid).mode != docModePreview {
+	if app.docCtl.StateOf(pid).Mode != docModePreview {
 		t.Error("再按 ⌘E 应回到预览")
 	}
 
 	// ⌘R：脏时先确认（取消保留草稿、确认才重载）
-	state := app.docStateOf(pid)
-	state.draft = "# 未保存"
-	state.dirty = true
+	state := app.docCtl.StateOf(pid)
+	state.Draft = "# 未保存"
+	state.Dirty = true
 	tt.Frame()
 	confirmed = false
 	tt.Key(ui.Cmd, ui.KeyR)
-	if app.docStateOf(pid).draft != "# 未保存" {
+	if app.docCtl.StateOf(pid).Draft != "# 未保存" {
 		t.Error("取消确认后草稿应保留")
 	}
 	confirmed = true
 	tt.Key(ui.Cmd, ui.KeyR)
-	if got := app.docStateOf(pid).draft; got != "# 内容" {
+	if got := app.docCtl.StateOf(pid).Draft; got != "# 内容" {
 		t.Errorf("确认后应重载磁盘内容，得到 %q", got)
 	}
 }

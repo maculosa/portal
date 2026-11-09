@@ -9,17 +9,18 @@ import (
 	"github.com/egoist/mygo/ui"
 
 	"portal/internal/platform"
+	"portal/ui/shell/doc"
 )
 
 // docPreview 构建预览：解析成块后按块懒渲染（长文档也只建可见的那些）。
-func (a *App) docPreview(c *ui.Context, s *docsState) {
+func (a *App) docPreview(c *ui.Context, s *doc.State) {
 	t := c.Theme()
-	blocks := s.docBlocks()
+	blocks := s.DocBlocks()
 	if len(blocks) == 0 {
 		ui.Text(c, "这个文件是空的").FontSize(12).TextColor(t.TextMuted)
 		return
 	}
-	ui.List(c, &s.preview, len(blocks), func(i int) {
+	ui.List(c, &s.Preview, len(blocks), func(i int) {
 		docBlock(c, blocks[i])
 	}).Grow(1).Label("文档预览")
 }

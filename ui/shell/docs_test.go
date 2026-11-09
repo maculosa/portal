@@ -12,6 +12,7 @@ import (
 	"github.com/egoist/mygo/ui"
 
 	"portal/internal/platform"
+	docpkg "portal/ui/shell/doc"
 )
 
 // docEntry 是假 DocReader 里一个文件的当前状态。
@@ -123,51 +124,51 @@ func TestDocsScanAndOpen(t *testing.T) {
 		"README.md":      "# 根文档",
 		"docs/design.md": "# 设计\n\n正文",
 	})
-	app.ensureDocsLoaded(pid)
-	state := app.docStateOf(pid)
-	if len(state.docs) != 2 || state.docs[0].Rel != "README.md" || state.docs[1].Dir != "docs" {
-		t.Fatalf("扫描结果异常：%+v", state.docs)
+	app.docCtl.EnsureLoaded(pid)
+	state := app.docCtl.StateOf(pid)
+	if len(state.Docs) != 2 || state.Docs[0].Rel != "README.md" || state.Docs[1].Dir != "docs" {
+		t.Fatalf("扫描结果异常：%+v", state.Docs)
 	}
-	app.ensureDocsLoaded(pid) // 再进一次不应重复扫描
+	app.docCtl.EnsureLoaded(pid) // 再进一次不应重复扫描
 	if docs.lists != 1 {
 		t.Errorf("应只扫描一次，实际 %d 次", docs.lists)
 	}
 
-	app.openDoc(pid, "docs/design.md")
-	if state.loading || state.openErr != "" {
-		t.Fatalf("读取应完成：loading=%v err=%q", state.loading, state.openErr)
+	app.docCtl.Open(pid, "docs/design.md")
+	if state.Loading || state.OpenErr != "" {
+		t.Fatalf("读取应完成：loading=%v err=%q", state.Loading, state.OpenErr)
 	}
-	if state.draft != "# 设计\n\n正文" || state.draft != state.seen || state.dirty {
-		t.Errorf("打开后草稿应等于内容且不脏：%q dirty=%v", state.draft, state.dirty)
+	if state.Draft != "# 设计\n\n正文" || state.Draft != state.File.Content || state.Dirty {
+		t.Errorf("打开后草稿应等于内容且不脏：%q dirty=%v", state.Draft, state.Dirty)
 	}
-	if state.mode != docModePreview {
-		t.Errorf("打开文档应先看预览，得到 mode=%d", state.mode)
+	if state.Mode != docModePreview {
+		t.Errorf("打开文档应先看预览，得到 mode=%d", state.Mode)
 	}
-	if state.selected != "docs/design.md" {
-		t.Errorf("选中的文件异常：%q", state.selected)
+	if state.Selected != "docs/design.md" {
+		t.Errorf("选中的文件异常：%q", state.Selected)
 	}
 }
 
 // TestDocsOpenErrors 验证读取失败（不存在 / 过大）的提示，文件不存在时会刷新列表。
 func TestDocsOpenErrors(t *testing.T) {
 	app, pid, docs := docsTestApp(t, map[string]string{"a.md": "x"})
-	state := app.docStateOf(pid)
-	app.ensureDocsLoaded(pid)
+	state := app.docCtl.StateOf(pid)
+	app.docCtl.EnsureLoaded(pid)
 	before := docs.lists
 
 	docs.readErr["a.md"] = platform.ErrDocTooLarge
-	app.openDoc(pid, "a.md")
-	if !strings.Contains(state.openErr, "1 MiB") {
-		t.Errorf("过大文件的提示异常：%q", state.openErr)
+	app.docCtl.Open(pid, "a.md")
+	if !strings.Contains(state.OpenErr, "1 MiB") {
+		t.Errorf("过大文件的提示异常：%q", state.OpenErr)
 	}
 	if docs.lists != before {
 		t.Errorf("过大不应触发重新扫描列表")
 	}
 
 	docs.readErr["a.md"] = nil
-	app.openDoc(pid, "gone.md") // 不存在
-	if !strings.Contains(state.openErr, "文件不存在") {
-		t.Errorf("不存在的提示异常：%q", state.openErr)
+	app.docCtl.Open(pid, "gone.md") // 不存在
+	if !strings.Contains(state.OpenErr, "文件不存在") {
+		t.Errorf("不存在的提示异常：%q", state.OpenErr)
 	}
 	if docs.lists != before+1 {
 		t.Errorf("文件不存在应刷新列表，List 调用 %d 次", docs.lists)
@@ -177,29 +178,25 @@ func TestDocsOpenErrors(t *testing.T) {
 // TestDocsDebouncedSave 验证草稿静置后自动落盘，且连续保存不会误判冲突。
 func TestDocsDebouncedSave(t *testing.T) {
 	app, pid, docs := docsTestApp(t, map[string]string{"a.md": "旧"})
-	state := app.docStateOf(pid)
-	app.openDoc(pid, "a.md")
+	state := app.docCtl.StateOf(pid)
+	app.docCtl.Open(pid, "a.md")
 
-	state.draft = "第一次改"
-	state.seen = "旧"
-	state.at = time.Now().Add(-time.Second) // 模拟已静置超过防抖时间
-	app.flushDocDraft(pid)
+	state.Draft = "第一次改"
+	app.docCtl.Flush(pid)
 	if len(docs.writes) != 1 || docs.writes[0] != "a.md|第一次改" {
 		t.Fatalf("写入记录异常：%v", docs.writes)
 	}
-	if state.dirty || state.conflict || state.saveErr != "" {
+	if state.Dirty || state.Conflict || state.SaveErr != "" {
 		t.Errorf("保存后状态异常：%+v", state)
 	}
 
 	// 接着改第二次：基线指纹已被刷新，不应该被判成冲突
-	state.draft = "第二次改"
-	state.seen = "第一次改"
-	state.at = time.Now().Add(-time.Second)
-	app.flushDocDraft(pid)
+	state.Draft = "第二次改"
+	app.docCtl.Flush(pid)
 	if len(docs.writes) != 2 || docs.writes[1] != "a.md|第二次改" {
 		t.Fatalf("连续保存失败：%v", docs.writes)
 	}
-	if state.conflict {
+	if state.Conflict {
 		t.Error("连续保存不应被判成冲突")
 	}
 	if got := docs.files["a.md"].content; got != "第二次改" {
@@ -208,33 +205,33 @@ func TestDocsDebouncedSave(t *testing.T) {
 }
 
 // TestDocsTrackDraftSchedulesSave 验证输入后由防抖（或失焦）触发保存。
-// 文档页在步骤 5 落地，这里用一帧最小视图驱动 trackDocDraft。
+// 文档页在步骤 5 落地，这里用一帧最小视图驱动 TrackDraft。
 func TestDocsTrackDraftSchedulesSave(t *testing.T) {
 	app, pid, docs := docsTestApp(t, map[string]string{"a.md": "旧"})
-	state := app.docStateOf(pid)
-	app.openDoc(pid, "a.md")
+	state := app.docCtl.StateOf(pid)
+	app.docCtl.Open(pid, "a.md")
 
 	tt := ui.NewTester(func(c *ui.Context) {
-		area := ui.TextArea(c, &state.draft).Label("文档编辑区")
-		app.trackDocDraft(c, pid, area)
+		area := ui.TextArea(c, &state.Draft).Label("文档编辑区")
+		app.docCtl.TrackDraft(c, pid, area)
 	}, 600, 400)
 	if err := tt.Click("文档编辑区"); err != nil {
 		t.Fatalf("聚焦编辑区：%v", err)
 	}
 	tt.Type("新内容")
-	if !state.dirty {
+	if !state.Dirty {
 		t.Fatalf("输入后应标记未保存：%+v", state)
 	}
 	if len(docs.writes) != 0 {
 		t.Fatalf("防抖期间不应写盘：%v", docs.writes)
 	}
 
-	state.at = time.Now().Add(-time.Second) // 模拟已静置超过防抖时间
+	time.Sleep(time.Second) // 静置超过防抖时间
 	tt.Frame()
 	if len(docs.writes) != 1 || !strings.Contains(docs.writes[0], "新内容") {
 		t.Fatalf("静置后应落盘：%v", docs.writes)
 	}
-	if state.dirty {
+	if state.Dirty {
 		t.Error("保存后不应仍是未保存状态")
 	}
 }
@@ -242,14 +239,14 @@ func TestDocsTrackDraftSchedulesSave(t *testing.T) {
 // TestDocsSaveConflictAndOverwrite 验证冲突不覆盖磁盘，覆盖后清冲突。
 func TestDocsSaveConflictAndOverwrite(t *testing.T) {
 	app, pid, docs := docsTestApp(t, map[string]string{"a.md": "我打开时的内容"})
-	state := app.docStateOf(pid)
-	app.openDoc(pid, "a.md")
+	state := app.docCtl.StateOf(pid)
+	app.docCtl.Open(pid, "a.md")
 
-	state.draft = "我的改动"
-	state.dirty = true
+	state.Draft = "我的改动"
+	state.Dirty = true
 	docs.change("a.md", "外部程序写的内容")
-	app.flushDocDraft(pid)
-	if !state.conflict || state.dirty == false {
+	app.docCtl.Flush(pid)
+	if !state.Conflict || state.Dirty == false {
 		t.Fatalf("应进入冲突且保留未保存标记：%+v", state)
 	}
 	if len(docs.writes) != 0 {
@@ -259,56 +256,56 @@ func TestDocsSaveConflictAndOverwrite(t *testing.T) {
 		t.Fatalf("磁盘内容被改动了：%q", got)
 	}
 
-	app.overwriteDoc(pid)
-	if state.conflict || state.dirty || state.saveErr != "" {
+	app.docCtl.Overwrite(pid)
+	if state.Conflict || state.Dirty || state.SaveErr != "" {
 		t.Fatalf("覆盖后应清冲突：%+v", state)
 	}
 	if got := docs.files["a.md"].content; got != "我的改动" {
 		t.Errorf("覆盖后磁盘内容为 %q", got)
 	}
 	// 覆盖后基线已刷新，可以继续保存
-	state.draft = "继续改"
-	state.dirty = true
-	app.flushDocDraft(pid)
-	if state.conflict || len(docs.writes) != 2 {
-		t.Errorf("覆盖后应能继续保存：writes=%v conflict=%v", docs.writes, state.conflict)
+	state.Draft = "继续改"
+	state.Dirty = true
+	app.docCtl.Flush(pid)
+	if state.Conflict || len(docs.writes) != 2 {
+		t.Errorf("覆盖后应能继续保存：writes=%v conflict=%v", docs.writes, state.Conflict)
 	}
 }
 
 // TestDocsPickDocFlushesDraft 验证切换文件前先落盘；冲突时放弃草稿并提示。
 func TestDocsPickDocFlushesDraft(t *testing.T) {
 	app, pid, docs := docsTestApp(t, map[string]string{"a.md": "A", "b.md": "B"})
-	state := app.docStateOf(pid)
-	app.ensureDocsLoaded(pid)
-	app.openDoc(pid, "a.md")
+	state := app.docCtl.StateOf(pid)
+	app.docCtl.EnsureLoaded(pid)
+	app.docCtl.Open(pid, "a.md")
 
-	state.draft = "A 改过"
-	state.dirty = true
-	app.pickDoc(pid, "b.md")
+	state.Draft = "A 改过"
+	state.Dirty = true
+	app.docCtl.Pick(pid, "b.md")
 	if len(docs.writes) != 1 || docs.writes[0] != "a.md|A 改过" {
 		t.Fatalf("切换前应落盘：%v", docs.writes)
 	}
-	if state.selected != "b.md" || state.draft != "B" || state.dirty {
+	if state.Selected != "b.md" || state.Draft != "B" || state.Dirty {
 		t.Fatalf("切换后状态异常：%+v", state)
 	}
 
 	// 冲突时切换：不写盘、丢弃草稿并提示
-	state.draft = "B 改过"
-	state.dirty = true
+	state.Draft = "B 改过"
+	state.Dirty = true
 	docs.change("b.md", "外部改动")
-	app.flushDocDraft(pid)
-	if !state.conflict {
+	app.docCtl.Flush(pid)
+	if !state.Conflict {
 		t.Fatal("应进入冲突")
 	}
 	app.pending = ""
-	app.pickDoc(pid, "a.md")
+	app.docCtl.Pick(pid, "a.md")
 	if len(docs.writes) != 1 {
 		t.Errorf("冲突时不应写盘：%v", docs.writes)
 	}
 	if app.pending == "" {
 		t.Error("放弃未保存改动应有提示")
 	}
-	if state.conflict || state.dirty {
+	if state.Conflict || state.Dirty {
 		t.Errorf("切换后应清掉冲突与未保存标记：%+v", state)
 	}
 	if got := docs.files["b.md"].content; got != "外部改动" {
@@ -319,15 +316,15 @@ func TestDocsPickDocFlushesDraft(t *testing.T) {
 // TestDocsReloadDiscardsDraft 验证重新加载丢弃草稿读磁盘版本。
 func TestDocsReloadDiscardsDraft(t *testing.T) {
 	app, pid, docs := docsTestApp(t, map[string]string{"a.md": "磁盘版本"})
-	state := app.docStateOf(pid)
-	app.ensureDocsLoaded(pid)
-	app.openDoc(pid, "a.md")
+	state := app.docCtl.StateOf(pid)
+	app.docCtl.EnsureLoaded(pid)
+	app.docCtl.Open(pid, "a.md")
 
-	state.draft = "没保存的改动"
-	state.dirty = true
+	state.Draft = "没保存的改动"
+	state.Dirty = true
 	app.pending = ""
-	app.reloadDocs(pid)
-	if state.draft != "磁盘版本" || state.dirty {
+	app.docCtl.Reload(pid)
+	if state.Draft != "磁盘版本" || state.Dirty {
 		t.Fatalf("重新加载后应回到磁盘版本：%+v", state)
 	}
 	if app.pending == "" {
@@ -341,23 +338,23 @@ func TestDocsReloadDiscardsDraft(t *testing.T) {
 // TestDocsFlushNowOnExit 验证退出前同步落盘，冲突的文件不动。
 func TestDocsFlushNowOnExit(t *testing.T) {
 	app, pid, docs := docsTestApp(t, map[string]string{"a.md": "A", "b.md": "B"})
-	state := app.docStateOf(pid)
-	app.ensureDocsLoaded(pid)
+	state := app.docCtl.StateOf(pid)
+	app.docCtl.EnsureLoaded(pid)
 
-	app.openDoc(pid, "a.md")
-	state.draft = "A 改过"
-	state.dirty = true
-	app.flushDocsNow()
+	app.docCtl.Open(pid, "a.md")
+	state.Draft = "A 改过"
+	state.Dirty = true
+	app.docCtl.FlushAll()
 	if got := docs.files["a.md"].content; got != "A 改过" {
 		t.Errorf("退出前应落盘，磁盘为 %q", got)
 	}
 
-	app.openDoc(pid, "b.md")
-	state.draft = "B 改过"
-	state.dirty = true
+	app.docCtl.Open(pid, "b.md")
+	state.Draft = "B 改过"
+	state.Dirty = true
 	docs.change("b.md", "外部改动")
-	app.flushDocDraft(pid) // 进入冲突
-	app.flushDocsNow()
+	app.docCtl.Flush(pid) // 进入冲突
+	app.docCtl.FlushAll()
 	if got := docs.files["b.md"].content; got != "外部改动" {
 		t.Errorf("冲突的文件不应被覆盖：%q", got)
 	}
@@ -367,12 +364,12 @@ func TestDocsFlushNowOnExit(t *testing.T) {
 func TestDocsScanErrorState(t *testing.T) {
 	app, pid, docs := docsTestApp(t, nil)
 	docs.listErr = errors.New("权限不足")
-	app.ensureDocsLoaded(pid)
-	state := app.docStateOf(pid)
-	if !strings.Contains(state.listErr, "权限不足") {
-		t.Errorf("应有扫描失败说明：%q", state.listErr)
+	app.docCtl.EnsureLoaded(pid)
+	state := app.docCtl.StateOf(pid)
+	if !strings.Contains(state.ListErr, "权限不足") {
+		t.Errorf("应有扫描失败说明：%q", state.ListErr)
 	}
-	if !state.loaded {
+	if !state.Loaded {
 		t.Error("扫描过就应标记，避免每帧重试")
 	}
 }
@@ -381,17 +378,17 @@ func TestDocsScanErrorState(t *testing.T) {
 func TestDocStatusText(t *testing.T) {
 	cases := []struct {
 		name string
-		mod  func(*docsState)
+		mod  func(*docpkg.State)
 		want string
 	}{
-		{"读取中", func(s *docsState) { s.loading = true }, "读取中…"},
-		{"保存失败优先", func(s *docsState) { s.dirty, s.conflict, s.saveErr = true, true, "保存失败：只读" }, "保存失败：只读"},
-		{"冲突次之", func(s *docsState) { s.dirty, s.conflict = true, true }, "磁盘已被修改"},
-		{"未保存再次", func(s *docsState) { s.dirty = true }, "未保存"},
-		{"默认已保存", func(s *docsState) {}, "已保存"},
+		{"读取中", func(s *docpkg.State) { s.Loading = true }, "读取中…"},
+		{"保存失败优先", func(s *docpkg.State) { s.Dirty, s.Conflict, s.SaveErr = true, true, "保存失败：只读" }, "保存失败：只读"},
+		{"冲突次之", func(s *docpkg.State) { s.Dirty, s.Conflict = true, true }, "磁盘已被修改"},
+		{"未保存再次", func(s *docpkg.State) { s.Dirty = true }, "未保存"},
+		{"默认已保存", func(s *docpkg.State) {}, "已保存"},
 	}
 	for _, tc := range cases {
-		var s docsState
+		var s docpkg.State
 		tc.mod(&s)
 		if got := docStatusText(&s); got != tc.want {
 			t.Errorf("%s：状态文案为 %q，期望 %q", tc.name, got, tc.want)
