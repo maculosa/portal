@@ -110,7 +110,7 @@ func newSettingsTester(app *App) *ui.Tester {
 func backupApp(t *testing.T, nut *fakeNutstore, sec *fakeSecrets) (*App, *storage.Store, *ui.Tester) {
 	t.Helper()
 	app, s := testApp(t, config{nutstore: nut, secrets: sec})
-	app.termApps, app.editorApps = appCandidates()
+	app.appsCtl.Set(appCandidates())
 	tt := newSettingsTester(app)
 	openSettingsSection(t, tt, "备份与导出")
 	return app, s, tt
@@ -122,7 +122,7 @@ func configuredBackupApp(t *testing.T) (*App, *storage.Store, *ui.Tester, *fakeN
 	nut := &fakeNutstore{}
 	sec := &fakeSecrets{}
 	app, s, tt := backupApp(t, nut, sec)
-	app.nutstoreAccount = "me@example.com"
+	app.formsCtl.NutstoreAccount = "me@example.com"
 	app.saveNutstoreAccount()
 	if err := sec.Set(domain.NutstoreSecretRef, "app-pwd"); err != nil {
 		t.Fatal(err)
@@ -143,8 +143,8 @@ func vaultBackupApp(t *testing.T, entries map[string]string, cfg config) (*App, 
 	nut := &fakeNutstore{}
 	cfg.nutstore = nut
 	app, s := testAppDir(t, dir, cfg)
-	app.termApps, app.editorApps = appCandidates()
-	app.nutstoreAccount = "me@example.com"
+	app.appsCtl.Set(appCandidates())
+	app.formsCtl.NutstoreAccount = "me@example.com"
 	app.saveNutstoreAccount()
 	if err := app.vault.Unlock(shellVaultMaster); err != nil {
 		t.Fatalf("Unlock: %v", err)
@@ -397,7 +397,7 @@ func TestAutoBackupPausedWhenLocked(t *testing.T) {
 	createShellVault(t, dir, shellVaultMaster, map[string]string{domain.NutstoreSecretRef: "app-pwd"})
 	nut := &fakeNutstore{}
 	app, s := testAppDir(t, dir, config{nutstore: nut})
-	app.nutstoreAccount = "me@example.com"
+	app.formsCtl.NutstoreAccount = "me@example.com"
 	app.saveNutstoreAccount()
 	s.SetNutstoreAutoBackup(true)
 	if !app.store.Settings().NutstoreAutoBackup {
@@ -435,7 +435,7 @@ func TestAutoBackupWithCustodyRuns(t *testing.T) {
 	if app.vault.Locked() {
 		t.Fatal("托管时启动应自动解锁")
 	}
-	app.nutstoreAccount = "me@example.com"
+	app.formsCtl.NutstoreAccount = "me@example.com"
 	app.saveNutstoreAccount()
 	s.SetNutstoreAutoBackup(true)
 
@@ -474,7 +474,7 @@ func TestBackupListAndRestore(t *testing.T) {
 	}
 	dir := t.TempDir()
 	app, s := testAppDir(t, dir, config{nutstore: nut, secrets: &fakeSecrets{}})
-	app.nutstoreAccount = "me@example.com"
+	app.formsCtl.NutstoreAccount = "me@example.com"
 	app.saveNutstoreAccount()
 	if err := app.secrets.Set(domain.NutstoreSecretRef, "app-pwd"); err != nil {
 		t.Fatal(err)
@@ -530,7 +530,7 @@ func TestBackupListAndRestore(t *testing.T) {
 		t.Error("兜底文件应是恢复前的本地数据")
 	}
 	// 会话被重置并回到最近项目 / 欢迎页。
-	if app.serverCtl.Draft() != nil || app.gitCtl.Len() != 0 || len(app.modulePaths) != 0 {
+	if app.serverCtl.Draft() != nil || app.gitCtl.Len() != 0 || len(app.navCtl.Paths()) != 0 {
 		t.Error("恢复后会话状态应已清空")
 	}
 	if app.router.Path() != startPath(s) {
@@ -567,7 +567,7 @@ func TestRestoreKeepsTaskHistory(t *testing.T) {
 	}
 	dir := t.TempDir()
 	app, s := testAppDir(t, dir, config{nutstore: nut, secrets: &fakeSecrets{}})
-	app.nutstoreAccount = "me@example.com"
+	app.formsCtl.NutstoreAccount = "me@example.com"
 	app.saveNutstoreAccount()
 	if err := app.secrets.Set(domain.NutstoreSecretRef, "app-pwd"); err != nil {
 		t.Fatal(err)
@@ -642,7 +642,7 @@ func TestRestoreWithVault(t *testing.T) {
 	nut := &fakeNutstore{}
 	metaName, vaultName := seedBackupFiles(nut, time.Date(2026, 10, 13, 10, 0, 0, 0, time.UTC), meta.Data, remoteVault)
 	app, s := testAppDir(t, dir, config{nutstore: nut})
-	app.nutstoreAccount = "me@example.com"
+	app.formsCtl.NutstoreAccount = "me@example.com"
 	app.saveNutstoreAccount()
 	if err := app.vault.Unlock(shellVaultMaster); err != nil {
 		t.Fatalf("Unlock: %v", err)
@@ -728,7 +728,7 @@ func TestRestoreVaultWrongMaster(t *testing.T) {
 	nut := &fakeNutstore{}
 	metaName, vaultName := seedBackupFiles(nut, time.Date(2026, 10, 13, 10, 0, 0, 0, time.UTC), meta.Data, remoteVault)
 	app, s := testAppDir(t, dir, config{nutstore: nut})
-	app.nutstoreAccount = "me@example.com"
+	app.formsCtl.NutstoreAccount = "me@example.com"
 	app.saveNutstoreAccount()
 	if err := app.vault.Unlock(shellVaultMaster); err != nil {
 		t.Fatalf("Unlock: %v", err)
@@ -792,7 +792,7 @@ func TestRestoreV1PlaintextBackup(t *testing.T) {
 	name := "portal-backup-2026-10-13.json"
 	nut := &fakeNutstore{files: map[string][]byte{backuppkg.NutstoreDir + "/" + name: data}}
 	app, s := testAppDir(t, t.TempDir(), config{nutstore: nut, secrets: &fakeSecrets{}})
-	app.nutstoreAccount = "me@example.com"
+	app.formsCtl.NutstoreAccount = "me@example.com"
 	app.saveNutstoreAccount()
 	if err := app.secrets.Set(domain.NutstoreSecretRef, "app-pwd"); err != nil {
 		t.Fatal(err)

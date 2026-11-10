@@ -26,7 +26,7 @@ func appCandidates() (terms, editors []dock.AppChoice) {
 func settingsApp(t *testing.T) (*App, *ui.Tester) {
 	t.Helper()
 	app, _ := testApp(t, config{})
-	app.termApps, app.editorApps = appCandidates()
+	app.appsCtl.Set(appCandidates())
 	return app, ui.NewTester(app.settingsView, settingsWindowWidth, settingsWindowHeight)
 }
 
@@ -41,8 +41,8 @@ func TestSettingsSectionSwitch(t *testing.T) {
 		}
 	}
 	// 默认落在第一个分类（个人偏好 · 默认应用），右侧只有它的内容。
-	if app.settingsSection != "prefs" {
-		t.Errorf("默认分类应为 prefs，得到 %q", app.settingsSection)
+	if app.formsCtl.SettingsSection != "prefs" {
+		t.Errorf("默认分类应为 prefs，得到 %q", app.formsCtl.SettingsSection)
 	}
 	if !tt.HasText("默认应用") || tt.HasText("立即备份") {
 		t.Errorf("默认应只显示个人偏好的内容：%q", tt.Texts())
@@ -50,8 +50,8 @@ func TestSettingsSectionSwitch(t *testing.T) {
 
 	// 切到备份与导出：右侧同时含导出与坚果云两个小节，默认应用的内容消失。
 	openSettingsSection(t, tt, "备份与导出")
-	if app.settingsSection != "backup" {
-		t.Fatalf("点击后应切到 backup，得到 %q", app.settingsSection)
+	if app.formsCtl.SettingsSection != "backup" {
+		t.Fatalf("点击后应切到 backup，得到 %q", app.formsCtl.SettingsSection)
 	}
 	if !tt.HasText("导出到本地文件") || !tt.HasText("坚果云备份（WebDAV）") || !tt.HasText("立即备份") {
 		t.Errorf("右侧应含导出与坚果云两个小节：%q", tt.Texts())
@@ -71,8 +71,8 @@ func TestSettingsSectionSwitch(t *testing.T) {
 
 	// 切回个人偏好：内容恢复。
 	openSettingsSection(t, tt, "个人偏好")
-	if app.settingsSection != "prefs" {
-		t.Errorf("切回后应为 prefs，得到 %q", app.settingsSection)
+	if app.formsCtl.SettingsSection != "prefs" {
+		t.Errorf("切回后应为 prefs，得到 %q", app.formsCtl.SettingsSection)
 	}
 	if !tt.HasText("默认应用") || tt.HasText("立即备份") {
 		t.Errorf("切回应恢复个人偏好的内容：%q", tt.Texts())
@@ -121,7 +121,7 @@ func TestSettingsTitleBarStrip(t *testing.T) {
 // 设置内容在独立窗口的视图里渲染。
 func TestSettingsWindowEntry(t *testing.T) {
 	app, s := testApp(t, config{})
-	app.termApps, app.editorApps = appCandidates()
+	app.appsCtl.Set(appCandidates())
 	opened := 0
 	app.openSettings = func() { // 测试里替换真实窗口创建
 		opened++
@@ -158,7 +158,7 @@ func TestSettingsWindowEntry(t *testing.T) {
 // TestSettingsShortcut 验证 ⌘, 打开设置窗口。
 func TestSettingsShortcut(t *testing.T) {
 	app, _ := testApp(t, config{})
-	app.termApps, app.editorApps = appCandidates()
+	app.appsCtl.Set(appCandidates())
 	opened := 0
 	app.openSettings = func() { opened++; app.settingsOpen = true }
 	tt := ui.NewTester(app.View, 1100, 720)

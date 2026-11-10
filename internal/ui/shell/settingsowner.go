@@ -39,14 +39,14 @@ func (a *App) ownerSettingRows(c *ui.Context) {
 	if remove >= 0 {
 		a.askRemoveOwner(owners[remove])
 	}
-	if input := ui.TextInput(c, &a.ownerDraft).Placeholder("输入归属名后回车添加").Label("添加归属").Width(220); input.Submitted() {
-		a.addOwner(a.ownerDraft)
+	if input := ui.TextInput(c, &a.formsCtl.OwnerDraft).Placeholder("输入归属名后回车添加").Label("添加归属").Width(220); input.Submitted() {
+		a.addOwner(a.formsCtl.OwnerDraft)
 	}
 }
 
 // addOwner 把输入草稿加进归属清单并落盘；空串、重名或占位文本时提示。
 func (a *App) addOwner(name string) {
-	a.ownerDraft = ""
+	a.formsCtl.OwnerDraft = ""
 	name = strings.TrimSpace(name)
 	if name == ownerUnsetLabel {
 		a.notifySettingsError("「" + ownerUnsetLabel + "」是下拉里的空值占位，不能作为归属名")

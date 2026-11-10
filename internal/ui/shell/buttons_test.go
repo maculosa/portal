@@ -46,7 +46,7 @@ func TestButtonTip(t *testing.T) {
 
 	// 自定义键位后气泡随之变化
 	app.store.SetShortcut(actTaskRun, "cmd+shift+r")
-	app.invalidateKeymap()
+	app.shortcutCtl.Invalidate()
 	if got, want := app.buttonTip(actTaskRun, "运行任务"), "运行任务 · ⌘⇧R"; got != want {
 		t.Errorf("自定义键位气泡应为 %q，得到 %q", want, got)
 	}

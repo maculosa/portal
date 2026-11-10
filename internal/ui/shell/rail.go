@@ -49,18 +49,18 @@ func moduleOf(path string) string {
 // 否则沿用粘性值（打开欢迎页后侧栏不跳回项目）。
 func (a *App) currentModule() string {
 	if m := moduleOf(a.router.Path()); m != "" {
-		a.module = m
+		a.navCtl.SetModule(m)
 	}
-	if a.module == "" {
-		return moduleProjects
+	if m := a.navCtl.Module(); m != "" {
+		return m
 	}
-	return a.module
+	return moduleProjects
 }
 
 // rememberModulePath 把当前路由记入所属模块，供切换模块时回到上次的页面。
 func (a *App) rememberModulePath() {
 	if m := moduleOf(a.router.Path()); m != "" {
-		a.modulePaths[m] = a.router.Path()
+		a.navCtl.RememberPath(m, a.router.Path())
 	}
 }
 
@@ -70,11 +70,11 @@ func (a *App) switchModule(id string) {
 	if id == a.currentModule() {
 		return
 	}
-	path := a.modulePaths[id]
+	path := a.navCtl.Path(id)
 	if path == "" {
 		path = a.defaultModulePath(id)
 	}
-	a.module = id
+	a.navCtl.SetModule(id)
 	a.router.Replace(path)
 	a.invalidate()
 }

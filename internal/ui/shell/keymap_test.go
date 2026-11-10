@@ -138,14 +138,14 @@ func TestCustomShortcutApplies(t *testing.T) {
 	}
 
 	// 录制期间：连默认键也不触发
-	app.shortcutRecord = actNavTab3
+	app.shortcutCtl.StartRecord(actNavTab3)
 	app.router.Push(projectRoute(pid, tabNames[0]))
 	tt.Frame()
 	tt.Key(ui.Cmd, ui.Key3)
 	if got := app.currentTab(); got != tabNames[0] {
 		t.Errorf("录制期间不应切换页签，得到 %q", got)
 	}
-	app.shortcutRecord = ""
+	app.shortcutCtl.StopRecord()
 }
 
 // shortcutTestViewport 是驱动「快捷键」分类用的视口高度：这一分类有 8 个分组、
@@ -157,7 +157,7 @@ const shortcutTestViewport = 1700
 // 录制 / 取消 / 冲突提示 / 重置 / 全部恢复默认。
 func TestShortcutSectionUI(t *testing.T) {
 	app, _ := testApp(t, config{})
-	app.termApps, app.editorApps = appCandidates()
+	app.appsCtl.Set(appCandidates())
 	tt := ui.NewTester(app.settingsView, settingsWindowWidth, shortcutTestViewport)
 	openSettingsSection(t, tt, "快捷键")
 
@@ -180,8 +180,8 @@ func TestShortcutSectionUI(t *testing.T) {
 		t.Fatalf("点键位按钮：%v", err)
 	}
 	tt.Frame()
-	if app.shortcutRecord != actTaskNew {
-		t.Fatalf("应进入录制态，得到 %q", app.shortcutRecord)
+	if app.shortcutCtl.Recording() != actTaskNew {
+		t.Fatalf("应进入录制态，得到 %q", app.shortcutCtl.Recording())
 	}
 	if !tt.HasText("按下组合键…") {
 		t.Errorf("录制中应显示提示：%q", tt.Texts())
@@ -189,8 +189,8 @@ func TestShortcutSectionUI(t *testing.T) {
 
 	// Esc 取消录制：不落盘
 	tt.Key(0, ui.KeyEscape)
-	if app.shortcutRecord != "" {
-		t.Errorf("Esc 应结束录制，得到 %q", app.shortcutRecord)
+	if app.shortcutCtl.Recording() != "" {
+		t.Errorf("Esc 应结束录制，得到 %q", app.shortcutCtl.Recording())
 	}
 	if got := app.store.ShortcutOf(actTaskNew); got != "" {
 		t.Errorf("取消不应落盘，得到 %q", got)
@@ -204,8 +204,8 @@ func TestShortcutSectionUI(t *testing.T) {
 		t.Fatalf("再次点键位按钮：%v", err)
 	}
 	tt.Key(ui.Cmd|ui.Shift, ui.KeyN)
-	if app.shortcutRecord != "" {
-		t.Fatalf("合法键应结束录制，得到 %q", app.shortcutRecord)
+	if app.shortcutCtl.Recording() != "" {
+		t.Fatalf("合法键应结束录制，得到 %q", app.shortcutCtl.Recording())
 	}
 	if got := app.store.ShortcutOf(actTaskNew); got != "cmd+shift+n" {
 		t.Errorf("应落盘 cmd+shift+n，得到 %q", got)
@@ -223,8 +223,8 @@ func TestShortcutSectionUI(t *testing.T) {
 		t.Fatalf("点编辑任务的键位按钮：%v", err)
 	}
 	tt.Key(ui.Cmd, ui.KeyR)
-	if app.shortcutRecord != actTaskEdit {
-		t.Errorf("冲突时应保持录制，得到 %q", app.shortcutRecord)
+	if app.shortcutCtl.Recording() != actTaskEdit {
+		t.Errorf("冲突时应保持录制，得到 %q", app.shortcutCtl.Recording())
 	}
 	if !tt.HasText("与「运行 / 停止任务」冲突") {
 		t.Errorf("应提示冲突：%q", tt.Texts())

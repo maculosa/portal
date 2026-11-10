@@ -24,14 +24,14 @@ func (a *App) appShortcuts(c *ui.Context) {
 	// 这里不在 Git 页注册，避免抢走提交搜索。
 	if a.currentTab() != tabNames[2] {
 		if a.shortcut(c, actAppSearch) {
-			a.sidebarSearchFocus = true
+			a.navCtl.RequestSearchFocus()
 		}
 	}
 	if a.shortcut(c, actAppSettings) {
 		a.openSettingsWindow() // 已在打开时只把它带到前台，无副作用
 	}
 	if a.shortcut(c, actAppAccounts) && moduleOf(a.router.Path()) != moduleAccounts {
-		path := a.modulePaths[moduleAccounts] // 回到上次停留的账号页，没有记忆时用落地页
+		path := a.navCtl.Path(moduleAccounts) // 回到上次停留的账号页，没有记忆时用落地页
 		if path == "" {
 			path = a.defaultModulePath(moduleAccounts)
 		}

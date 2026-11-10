@@ -22,12 +22,19 @@ import (
 	"cc.banmao.portal/portal/internal/service"
 	"cc.banmao.portal/portal/internal/storage"
 	accpkg "cc.banmao.portal/portal/internal/ui/shell/account"
+	"cc.banmao.portal/portal/internal/ui/shell/apps"
 	backuppkg "cc.banmao.portal/portal/internal/ui/shell/backup"
 	"cc.banmao.portal/portal/internal/ui/shell/doc"
+	"cc.banmao.portal/portal/internal/ui/shell/forms"
 	"cc.banmao.portal/portal/internal/ui/shell/git"
+	"cc.banmao.portal/portal/internal/ui/shell/layout"
+	"cc.banmao.portal/portal/internal/ui/shell/nav"
+	"cc.banmao.portal/portal/internal/ui/shell/notes"
 	palpkg "cc.banmao.portal/portal/internal/ui/shell/palette"
+	"cc.banmao.portal/portal/internal/ui/shell/probe"
 	remotepkg "cc.banmao.portal/portal/internal/ui/shell/remote"
 	serverpkg "cc.banmao.portal/portal/internal/ui/shell/server"
+	"cc.banmao.portal/portal/internal/ui/shell/shortcut"
 	taskpkg "cc.banmao.portal/portal/internal/ui/shell/tasks"
 )
 
@@ -96,38 +103,23 @@ type App struct {
 	notifySystem notifyFunc   // 系统通知：生产用 osascript，测试注入记录器
 	themeApply   func(string) // 应用界面外观：生产用 mygo.Theme；nil 表示测试环境不触达原生接口
 
-	sidebarSearchFocus bool // 下一帧把焦点交给侧栏过滤框（⌘F）
-
-	query           string                // 项目侧栏搜索词
-	settingsOpen    bool                  // 设置窗口是否打开（图标栏「设置」点亮、快捷键打开）
-	onboardStep     int                   // 首次引导窗口当前步骤（0 起始）
-	serverQuery     string                // 服务器侧栏搜索词
-	accountQuery    string                // 账号模块侧栏搜索词
-	collapsedGroups map[string]bool       // 项目侧栏分组的折叠状态（会话级，按分组标题记）
-	module          string                // 粘性模块：路由不属于任何模块（如欢迎页）时沿用
-	modulePaths     map[string]string     // 模块 → 上次停留的路由，供切换模块时回到原处
-	gitPaneW        float32               // Git 页分支面板宽度（可拖拽，退出时写回设置）
-	taskPaneW       float32               // 任务页列表宽度（可拖拽，退出时写回设置）
-	docPaneW        float32               // 文档页文件列表宽度（可拖拽，退出时写回设置）
-	remotePaneW     float32               // 服务器页引用列表宽度（可拖拽，退出时写回设置）
-	accountPaneW    float32               // 账号页列表宽度（可拖拽，退出时写回设置）
-	sidebarW        float32               // 模块侧栏宽度（分栏线可拖拽，退出时写回设置）
-	probes          map[string]dock.Info  // 项目 ID → 最近一次探测结果
-	probing         map[string]bool       // 项目 ID → 探测进行中
-	probeSeq        map[string]int        // 项目 ID → 探测代号，用于丢弃过期结果
-	gitCtl          *git.Controller       // Git 页状态与加载流程
-	taskCtl         *taskpkg.Controller   // 任务页状态与运行流程
-	docCtl          *doc.Controller       // 文档页状态与读写流程
-	serverCtl       *serverpkg.Controller // 服务器模块的草稿、页签与连接测试
-	remoteCtl       *remotepkg.Controller // 项目服务器页的远端执行与部署
-	accountCtl      *accpkg.Controller    // 账号模块的草稿、引用与账号库会话
-	paletteCtl      *palpkg.Controller    // 命令面板（⌘K）的会话状态与执行分派
-	termApps        []dock.AppChoice      // 探测到的终端候选（设置页与默认解析共用）
-	editorApps      []dock.AppChoice      // 探测到的编辑器候选
-	pending         string                // 待显示的一次性提示，下一帧作为 toast 显示
-	pendingKind     toastKind             // 提示的类型：决定色标与停留时长
-	pendingAction   string                // 提示里的行动按钮文案；空为纯文本提示
-	pendingRun      func()                // 按钮动作（主线程执行）
+	settingsOpen  bool                  // 设置窗口是否打开（图标栏「设置」点亮、快捷键打开）
+	onboardStep   int                   // 首次引导窗口当前步骤（0 起始）
+	navCtl        *nav.Controller       // 侧栏与导航的会话状态（过滤词、折叠、模块记忆、⌘F）
+	layoutCtl     *layout.Controller    // 面板宽度（可拖拽，退出时写回设置）
+	probeCtl      *probe.Controller     // 项目探测的结果缓存与进行中标记
+	appsCtl       *apps.Controller      // 终端 / 编辑器候选表（启动时探测）
+	gitCtl        *git.Controller       // Git 页状态与加载流程
+	taskCtl       *taskpkg.Controller   // 任务页状态与运行流程
+	docCtl        *doc.Controller       // 文档页状态与读写流程
+	serverCtl     *serverpkg.Controller // 服务器模块的草稿、页签与连接测试
+	remoteCtl     *remotepkg.Controller // 项目服务器页的远端执行与部署
+	accountCtl    *accpkg.Controller    // 账号模块的草稿、引用与账号库会话
+	paletteCtl    *palpkg.Controller    // 命令面板（⌘K）的会话状态与执行分派
+	pending       string                // 待显示的一次性提示，下一帧作为 toast 显示
+	pendingKind   toastKind             // 提示的类型：决定色标与停留时长
+	pendingAction string                // 提示里的行动按钮文案；空为纯文本提示
+	pendingRun    func()                // 按钮动作（主线程执行）
 	// 设置窗口里的提示单独一套：两个窗口同时渲染，共用一条会被先渲染的那个抢走，
 	// 导致另一个窗口看不到自己操作的反馈。
 	settingsPending       string
@@ -135,30 +127,12 @@ type App struct {
 	settingsPendingAction string
 	settingsPendingRun    func()
 	windowTitle           string                // 最近一次设置到窗口标题栏的文案（相同值不重复设置）
-	tagDraft              string                // 标签输入框草稿
-	metaEditing           string                // 概览页「项目信息」正处于编辑态的项目 ID；空表示只读
-	ownerDraft            string                // 归属清单输入框草稿（设置页）
-	nutstoreAccount       string                // 坚果云账号输入框的会话镜像（改动即落盘）
 	backupCtl             *backuppkg.Controller // 坚果云备份 / 恢复的状态与流程
-	settingsSection       string                // 设置窗口左侧选中的分类；空表示默认第一项
-	shortcutRecord        string                // 正在录制快捷键的动作 ID；空表示没有在录制
-	keymapCache           map[string]keyBinding // 生效键位缓存；自定义改动后置 nil 重算
-	notes                 notesDraft            // 备注编辑状态
+	formsCtl              *forms.Controller     // 表单草稿与会话开关（标签、归属、导出含密码等）
+	shortcutCtl           *shortcut.Controller  // 快捷键录制态与生效键位缓存
+	notesCtl              *notes.Controller     // 备注草稿：装载、防抖保存与落盘
 	confirm               confirmFunc           // 二次确认（测试注入以避免弹出真实对话框）
 	fileSaver             fileSaver             // 导出文件的保存位置选择（测试注入以避免弹出真实对话框）
-
-	// 设置页「导出」分区里两个「包含密码」开关：会话级、默认关、不持久化。
-	exportServersSecrets  bool
-	exportAccountsSecrets bool
-}
-
-// notesDraft 是备注编辑区的状态。
-type notesDraft struct {
-	id     string    // 草稿所属的项目 ID
-	text   string    // 草稿文本
-	seen   string    // 上一帧的草稿文本，用于判断输入何时停下
-	edited bool      // 备注区是否曾获得焦点（用于识别失焦）
-	at     time.Time // 草稿最近一次变化的时间（防抖基准）
 }
 
 // windowOpener 打开设置窗口；生产实现创建真实窗口（创建窗口要求应用已就绪），
@@ -249,40 +223,37 @@ func newApp(s *storage.Store, cfg config) *App {
 		cfg.nutstore = webdav.NewNutstore()
 	}
 	a := &App{
-		store:           s,
-		svc:             service.New(s),
-		router:          ui.NewRouter(startPath(s)),
-		picker:          cfg.picker,
-		opener:          cfg.opener,
-		prober:          cfg.prober,
-		git:             cfg.gitReader,
-		runner:          cfg.runner,
-		docs:            cfg.docs,
-		remote:          cfg.remote,
-		sshTerminal:     cfg.sshTerminal,
-		keychain:        cfg.secrets,
-		secrets:         cfg.secrets,
-		sync:            cfg.sync,
-		nutstore:        cfg.nutstore,
-		confirm:         cfg.confirm,
-		fileSaver:       cfg.fileSaver,
-		openSettings:    cfg.settingsWin,
-		nutstoreAccount: s.Settings().NutstoreAccount,
-		gitPaneW:        gitPaneWidth(s),
-		taskPaneW:       taskPaneWidth(s),
-		docPaneW:        docPaneWidth(s),
-		remotePaneW:     remotepkg.PaneWidth(s),
-		accountPaneW:    accpkg.PaneWidth(s),
-		sidebarW:        sidebarPaneWidth(s),
-		modulePaths:     map[string]string{},
-		collapsedGroups: map[string]bool{},
-		probes:          map[string]dock.Info{},
-		probing:         map[string]bool{},
-		probeSeq:        map[string]int{},
-		termApps:        cfg.terms,
-		editorApps:      cfg.editors,
-		pending:         s.Warning(), // 启动期的非致命问题（如文件损坏已备份），首帧提示
+		store:        s,
+		svc:          service.New(s),
+		router:       ui.NewRouter(startPath(s)),
+		picker:       cfg.picker,
+		opener:       cfg.opener,
+		prober:       cfg.prober,
+		git:          cfg.gitReader,
+		runner:       cfg.runner,
+		docs:         cfg.docs,
+		remote:       cfg.remote,
+		sshTerminal:  cfg.sshTerminal,
+		keychain:     cfg.secrets,
+		secrets:      cfg.secrets,
+		sync:         cfg.sync,
+		nutstore:     cfg.nutstore,
+		confirm:      cfg.confirm,
+		fileSaver:    cfg.fileSaver,
+		openSettings: cfg.settingsWin,
+		pending:      s.Warning(), // 启动期的非致命问题（如文件损坏已备份），首帧提示
 	}
+	a.formsCtl = forms.NewController(s.Settings().NutstoreAccount)
+	a.layoutCtl = layout.NewController(layout.Widths{
+		GitBranch: gitPaneWidth(s),
+		Task:      taskPaneWidth(s),
+		Doc:       docPaneWidth(s),
+		Remote:    remotepkg.PaneWidth(s),
+		Account:   accpkg.PaneWidth(s),
+		Sidebar:   sidebarPaneWidth(s),
+	})
+	a.probeCtl = probe.NewController(a)
+	a.appsCtl = apps.NewController(cfg.terms, cfg.editors)
 	a.gitCtl = git.NewController(a) // 控制器需要 App 指针，构造后再注入
 	a.taskCtl = taskpkg.NewController(a)
 	a.docCtl = doc.NewController(a)
@@ -291,6 +262,9 @@ func newApp(s *storage.Store, cfg config) *App {
 	a.backupCtl = backuppkg.NewController(a)
 	a.accountCtl = accpkg.NewController(a)
 	a.paletteCtl = palpkg.NewController(a)
+	a.notesCtl = notes.NewController(a)
+	a.shortcutCtl = shortcut.NewController(a)
+	a.navCtl = nav.NewController()
 	if a.openSettings == nil {
 		a.openSettings = a.showSettingsWindow // 生产：创建真实的设置窗口
 	}

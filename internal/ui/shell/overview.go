@@ -18,9 +18,6 @@ import (
 	"cc.banmao.portal/portal/internal/ui/widget"
 )
 
-// notesDebounce 是备注停止输入后自动保存的等待时间。
-const notesDebounce = 500 * time.Millisecond
-
 // openActions 是快捷打开的三个入口，按显示顺序排列。
 var openActions = []struct {
 	kind  dock.OpenKind
@@ -35,10 +32,10 @@ var openActions = []struct {
 // 项目名与页签已上移到 pageHeader，这里不再重复标题，避免同一名字在一屏出现两次；
 // 「从清单中移除」收进页头的 ⋯ 菜单，页底不再常驻破坏性按钮。
 func (a *App) overview(c *ui.Context, p *domain.Project) {
-	if _, found, probing := a.probeState(p.ID); !found && !probing {
-		a.startProbe(p.ID) // 首次进入该项目时自动探测
+	if _, found, probing := a.probeCtl.State(p.ID); !found && !probing {
+		a.probeCtl.Start(p.ID) // 首次进入该项目时自动探测
 	}
-	info, found, probing := a.probeState(p.ID)
+	info, found, probing := a.probeCtl.State(p.ID)
 
 	ui.Column(c).Gap(design.SpaceXL).Children(func() {
 		a.overviewSummary(c, p, info, found, probing)
@@ -79,7 +76,7 @@ func (a *App) overviewSummary(c *ui.Context, p *domain.Project, info dock.Info, 
 		metricCountPill(c, "引用 %d 个账号", len(p.Accounts))
 		ui.Spacer(c)
 		if a.iconOnlyButton(c, refreshIcon, "", "刷新", "重新探测项目状态与服务器").Clicked() {
-			a.startProbe(p.ID)
+			a.probeCtl.Start(p.ID)
 		}
 	})
 	if found && info.Err != "" {
@@ -233,7 +230,7 @@ func isWebURL(url string) bool {
 func (a *App) projectInfoCard(c *ui.Context, p *domain.Project) *ui.Element {
 	t := c.Theme()
 	return widget.Card(ui.Column(c).Gap(design.SpaceMD).Padding(design.SpaceMD), t).Children(func() {
-		editing := a.metaEditing == p.ID
+		editing := a.formsCtl.MetaEditing == p.ID
 		ui.Row(c).AlignItems(ui.Center).Children(func() {
 			ui.Text(c, "项目信息").FontSize(design.FontBody).FontWeight(600).TextColor(t.Text)
 			ui.Spacer(c)
@@ -241,14 +238,14 @@ func (a *App) projectInfoCard(c *ui.Context, p *domain.Project) *ui.Element {
 				if a.iconButton(c, buttonSpec{
 					icon: checkIcon, text: "完成", meaning: "完成项目信息编辑", primary: true,
 				}).Clicked() {
-					a.metaEditing = ""
+					a.formsCtl.MetaEditing = ""
 				}
 				return
 			}
 			if a.iconButton(c, buttonSpec{
 				icon: editIcon, text: "编辑", meaning: "编辑项目名称、路径与备注",
 			}).Clicked() {
-				a.metaEditing = p.ID
+				a.formsCtl.MetaEditing = p.ID
 			}
 		})
 		if editing {

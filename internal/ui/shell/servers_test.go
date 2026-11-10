@@ -283,7 +283,7 @@ func TestFlushStopsRemotes(t *testing.T) {
 	st := app.remoteCtl.StateOf(pid)
 	st.Cmd = "sleep 30"
 	app.remoteCtl.RunRemote(pid, sid)
-	app.remotePaneW = 300
+	app.layoutCtl.Remote = 300
 	app.Flush()
 
 	if remote.stops != 1 {

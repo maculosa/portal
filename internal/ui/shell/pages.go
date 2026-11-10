@@ -32,7 +32,7 @@ func (a *App) View(c *ui.Context) {
 	a.vaultUnlockModal(c, vaultOriginMain)
 	// 设置是独立窗口（图标栏「设置」与快捷键打开），主窗口只显示入口高亮。
 	// 概览页已不在前台时，立刻把备注草稿落盘。
-	a.flushNotesIfHidden()
+	a.notesCtl.FlushIfHidden()
 }
 
 // shellCard 把模块侧栏与内容区合进同一张卡片：外框只有一次圆角、底色与描边，

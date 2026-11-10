@@ -9,37 +9,13 @@ import (
 	"github.com/egoist/mygo/ui"
 )
 
-// keymap 返回生效键位表：注册表默认值叠加 store 里的自定义项（无法解析的自定义项回落默认）。
-// 结果缓存在 App 上（自定义改动后由 invalidateKeymap 失效），避免每帧重算。
-func (a *App) keymap() map[string]keyBinding {
-	if a.keymapCache != nil {
-		return a.keymapCache
-	}
-	acts := shortcutActions()
-	m := make(map[string]keyBinding, len(acts))
-	for _, act := range acts {
-		b := keyBinding{mods: act.mods, key: act.key}
-		if s := a.store.ShortcutOf(act.id); s != "" {
-			if mods, key, ok := parseBinding(s); ok {
-				b = keyBinding{mods: mods & acceptableMods, key: key}
-			}
-		}
-		m[act.id] = b
-	}
-	a.keymapCache = m
-	return m
-}
-
-// invalidateKeymap 丢弃生效键位缓存，让下一次 keymap() 重算（自定义改动后调用）。
-func (a *App) invalidateKeymap() { a.keymapCache = nil }
-
 // binding 返回某动作当前生效的键位；未知动作返回 false。
 func (a *App) binding(id string) (ui.Modifiers, ui.Key, bool) {
-	b, ok := a.keymap()[id]
+	b, ok := a.shortcutCtl.Binding(id)
 	if !ok {
 		return 0, 0, false
 	}
-	return b.mods, b.key, true
+	return b.Mods, b.Key, true
 }
 
 // menuShortcut 返回右键菜单项要显示的键位（未知动作时为零值 = 不显示键位）。
@@ -51,33 +27,33 @@ func (a *App) menuShortcut(id string) (ui.Modifiers, ui.Key) {
 // shortcut 是快捷键注册点的唯一入口：按该动作当前生效的键位注册。
 // 录制期间一律返回 false——录到一个已有键位时，不能让旧动作先被触发。
 func (a *App) shortcut(c *ui.Context, id string) bool {
-	if a.shortcutRecord != "" {
+	if a.shortcutCtl.Recording() != "" {
 		return false
 	}
-	b, ok := a.keymap()[id]
+	b, ok := a.shortcutCtl.Binding(id)
 	if !ok {
 		return false
 	}
-	return c.Shortcut(b.mods, b.key)
+	return c.Shortcut(b.Mods, b.Key)
 }
 
 // withKey 在文案尾部补上当前键位（如「运行 ⌘R」），用于按钮文案；
 // 动作未知时原样返回。恢复默认后与改动前写死的文案一致。
 func (a *App) withKey(id, text string) string {
-	b, ok := a.keymap()[id]
+	b, ok := a.shortcutCtl.Binding(id)
 	if !ok {
 		return text
 	}
-	return text + " " + bindingLabel(b.mods, b.key)
+	return text + " " + bindingLabel(b.Mods, b.Key)
 }
 
 // keyHint 生成「<键位> <说明>」的提示（页签行右侧用）。
 func (a *App) keyHint(id, text string) string {
-	b, ok := a.keymap()[id]
+	b, ok := a.shortcutCtl.Binding(id)
 	if !ok {
 		return text
 	}
-	return bindingLabel(b.mods, b.key) + " " + text
+	return bindingLabel(b.Mods, b.Key) + " " + text
 }
 
 // hint 返回页签行右侧的快捷键提示；该页没有提示时返回空串。
@@ -116,8 +92,8 @@ func (a *App) recordShortcut(id string, mods ui.Modifiers, key ui.Key) string {
 		if other.id == id || other.group != act.group {
 			continue
 		}
-		b := a.keymap()[other.id]
-		if b.mods == mods && b.key == key {
+		b := a.shortcutCtl.Keymap()[other.id]
+		if b.Mods == mods && b.Key == key {
 			return "与「" + other.label + "」冲突"
 		}
 	}
@@ -126,7 +102,7 @@ func (a *App) recordShortcut(id string, mods ui.Modifiers, key ui.Key) string {
 	} else {
 		a.store.SetShortcut(id, formatBinding(mods, key))
 	}
-	a.invalidateKeymap()
+	a.shortcutCtl.Invalidate()
 	return ""
 }
 
@@ -148,5 +124,5 @@ func (a *App) resetAllShortcuts() {
 	for _, act := range shortcutActions() {
 		a.store.SetShortcut(act.id, "")
 	}
-	a.invalidateKeymap()
+	a.shortcutCtl.Invalidate()
 }

@@ -260,11 +260,11 @@ func TestDocPaneWidthPersisted(t *testing.T) {
 		t.Fatal(err)
 	}
 	app := newApp(s, config{picker: fakePicker{}, opener: &fakeOpener{}, docs: newFakeDocs(nil)})
-	if app.docPaneW != defaultDocPaneWidth {
-		t.Fatalf("默认宽度应为 %v，得到 %v", defaultDocPaneWidth, app.docPaneW)
+	if app.layoutCtl.Doc != defaultDocPaneWidth {
+		t.Fatalf("默认宽度应为 %v，得到 %v", defaultDocPaneWidth, app.layoutCtl.Doc)
 	}
 
-	app.docPaneW = 340 // 模拟用户拖拽到更宽
+	app.layoutCtl.Doc = 340 // 模拟用户拖拽到更宽
 	app.Flush()
 
 	again, err := storage.Load(dir)
@@ -272,8 +272,8 @@ func TestDocPaneWidthPersisted(t *testing.T) {
 		t.Fatal(err)
 	}
 	restarted := newApp(again, config{picker: fakePicker{}, opener: &fakeOpener{}, docs: newFakeDocs(nil)})
-	if restarted.docPaneW != 340 {
-		t.Errorf("重启后应恢复宽度 340，得到 %v", restarted.docPaneW)
+	if restarted.layoutCtl.Doc != 340 {
+		t.Errorf("重启后应恢复宽度 340，得到 %v", restarted.layoutCtl.Doc)
 	}
 }
 
@@ -286,15 +286,15 @@ func TestDocPaneDrag(t *testing.T) {
 	if !ok {
 		t.Skip("该版本的分隔条未暴露辅助名称")
 	}
-	start := app.docPaneW
+	start := app.layoutCtl.Doc
 	x, y := rect.X+rect.W/2, rect.Y+rect.H/2
 	tt.Press(x, y)
 	tt.Move(x+40, y)
 	tt.Move(x+80, y)
 	tt.Release(x+80, y)
 
-	if app.docPaneW <= start {
-		t.Errorf("向右拖拽后宽度应增大：%v → %v", start, app.docPaneW)
+	if app.layoutCtl.Doc <= start {
+		t.Errorf("向右拖拽后宽度应增大：%v → %v", start, app.layoutCtl.Doc)
 	}
 }
 

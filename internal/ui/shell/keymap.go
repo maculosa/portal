@@ -320,9 +320,3 @@ var reservedBindings = map[string]string{
 	"cmd+h": "「隐藏应用」",
 	"cmd+m": "「最小化窗口」",
 }
-
-// keyBinding 是一个生效键位。
-type keyBinding struct {
-	mods ui.Modifiers
-	key  ui.Key
-}

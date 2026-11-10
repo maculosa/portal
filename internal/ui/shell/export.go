@@ -34,7 +34,7 @@ func (a *App) exportKinds() []exportKind {
 			unit: "台服务器", countUnit: "台", emptyMsg: "还没有服务器可导出",
 			secretWhat: "服务器 SSH / 面板密码",
 			total:      len(a.store.Servers()),
-			toggle:     &a.exportServersSecrets,
+			toggle:     &a.formsCtl.ExportServersSecrets,
 			build:      a.store.ExportServers,
 		},
 		{
@@ -42,7 +42,7 @@ func (a *App) exportKinds() []exportKind {
 			unit: "个账号", countUnit: "个", emptyMsg: "还没有账号可导出",
 			secretWhat: "账号凭据密码",
 			total:      len(a.store.Accounts()),
-			toggle:     &a.exportAccountsSecrets,
+			toggle:     &a.formsCtl.ExportAccountsSecrets,
 			build:      a.store.ExportAccounts,
 		},
 		{

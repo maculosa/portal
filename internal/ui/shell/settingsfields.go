@@ -151,7 +151,7 @@ func (a *App) exportSettingRow(c *ui.Context, kind exportKind) {
 // 下拉的显示值每帧由设置推导（设置是唯一来源），选择后立即落盘。
 func (a *App) appSettingField(c *ui.Context, kind dock.AppKind) widget.FormField {
 	label := kindAppLabel(kind)
-	options := append([]string{appAutoLabel}, appNames(a.appList(kind))...)
+	options := append([]string{appAutoLabel}, appNames(a.appsCtl.List(kind))...)
 	value := a.appSettingLabel(kind)
 
 	return widget.FormField{Label: label, Span: 6, Input: true, Build: func() {
@@ -169,14 +169,14 @@ func (a *App) appSettingField(c *ui.Context, kind dock.AppKind) widget.FormField
 func (a *App) appSettingLabel(kind dock.AppKind) string {
 	id := a.appSettingID(kind)
 	if id != "" {
-		for _, choice := range a.appList(kind) {
+		for _, choice := range a.appsCtl.List(kind) {
 			if choice.ID == id {
 				return choice.Name
 			}
 		}
 	}
 	// 空值或旧的非法值都等同自动（打开时按候选表第一项解析）
-	return appAutoLabel + "（" + a.currentAppChoice(kind).Name + "）"
+	return appAutoLabel + "（" + a.appsCtl.Current(a.store.Settings(), kind).Name + "）"
 }
 
 // appSettingHint 返回设置项下方的说明：应用用途。
@@ -196,12 +196,12 @@ func (a *App) applyAppSetting(kind dock.AppKind, value string) {
 		}
 		return
 	}
-	for _, choice := range a.appList(kind) {
+	for _, choice := range a.appsCtl.List(kind) {
 		if choice.Name != value {
 			continue
 		}
 		// 与当前生效项一致时不写入：未设置时选到「自动生效的那一项」也属于此列。
-		if a.currentAppChoice(kind).ID == choice.ID {
+		if a.appsCtl.Current(a.store.Settings(), kind).ID == choice.ID {
 			return
 		}
 		a.saveAppSetting(kind, choice.ID)

@@ -21,7 +21,7 @@ import (
 // projectSidebar 构建项目模块侧栏：搜索框、置顶区与标签分组、底部「添加项目」。
 func (a *App) projectSidebar(c *ui.Context) {
 	sidebarShell(c).Children(func() {
-		search := ui.TextInput(c, &a.query).Placeholder("搜索项目").Label("搜索项目")
+		search := ui.TextInput(c, &a.navCtl.Project).Placeholder("搜索项目").Label("搜索项目")
 		a.takeSidebarSearchFocus(search)
 
 		selected := a.sidebarSelection()
@@ -71,7 +71,7 @@ func (a *App) projectSidebar(c *ui.Context) {
 // 标签是用户显式设置的分类，哪怕只有一个项目也应看得见；
 // 「未分组」不是分类，不值得为单个项目显示一个孤零零的标题。
 func (a *App) projectGroupList(c *ui.Context, groups []group, duplicated map[string]bool) {
-	if strings.TrimSpace(a.query) != "" {
+	if strings.TrimSpace(a.navCtl.Project) != "" {
 		for _, g := range groups { // 搜索时只有「搜索结果」一组
 			ui.SidebarSection(c, g.title, nil, func() {
 				for _, p := range g.projects {
@@ -118,7 +118,7 @@ func duplicatedNames(pinned []domain.Project, groups []group) map[string]bool {
 // projectGroupSection 渲染一个可折叠的项目分组；折叠状态记在 App 的会话级 map 里，
 // open 指针每帧由 map 推出，点击翻转后在帧末写回。
 func (a *App) projectGroupSection(c *ui.Context, g group, duplicated map[string]bool) {
-	before := !a.collapsedGroups[g.title]
+	before := !a.navCtl.Collapsed(g.title)
 	open := before
 	ui.SidebarSection(c, g.title, &open, func() {
 		for _, p := range g.projects {
@@ -126,11 +126,7 @@ func (a *App) projectGroupSection(c *ui.Context, g group, duplicated map[string]
 		}
 	})
 	if open != before {
-		if open {
-			delete(a.collapsedGroups, g.title)
-		} else {
-			a.collapsedGroups[g.title] = true
-		}
+		a.navCtl.SetCollapsed(g.title, !open)
 	}
 }
 
@@ -151,7 +147,7 @@ func (a *App) sidebarItem(c *ui.Context, p domain.Project, duplicate bool) {
 	if bg := pinnedCardBackground(t, !p.PinnedAt.IsZero(), chosen); bg != ui.Transparent {
 		item.Background(bg)
 	}
-	if info, found, _ := a.probeState(p.ID); found && !info.PathExists {
+	if info, found, _ := a.probeCtl.State(p.ID); found && !info.PathExists {
 		item.Children(func() { ui.Badge(c, "!") })
 	}
 	if duplicate {
@@ -227,7 +223,7 @@ func (a *App) toggleProjectPin(id string) {
 // 跨组 / 跨置顶段（含与置顶项互拖）无效；搜索过滤时完全不挂；
 // 拖到列表空白不生效（项目的「段」是标签组，组末有明确的卡片落点）。
 func (a *App) projectCardDrag(item *ui.Element, p domain.Project) {
-	if strings.TrimSpace(a.query) != "" {
+	if strings.TrimSpace(a.navCtl.Project) != "" {
 		return
 	}
 	item.Drag(p.ID)
@@ -240,7 +236,7 @@ func (a *App) projectCardDrag(item *ui.Element, p domain.Project) {
 // 置顶的排在置顶区（库内顺序）；平时它们从归属组里摘出来，搜索时并入
 // 「搜索结果」一组并排在最前。
 func (a *App) projectDisplay() (pinned []domain.Project, groups []group) {
-	query := strings.ToLower(strings.TrimSpace(a.query))
+	query := strings.ToLower(strings.TrimSpace(a.navCtl.Project))
 	var matched []domain.Project
 	for _, p := range a.store.Projects() {
 		if query == "" || matchesQuery(p, query) {

@@ -466,7 +466,7 @@ func TestProbeFillsState(t *testing.T) {
 	app, s := testApp(t, config{prober: fakeProber{info: dock.Info{PathExists: true, IsGit: true, Branch: "main"}}})
 	app.AddProject(mkProject(t, "probe"))
 
-	info, found, probing := app.probeState(s.Projects()[0].ID)
+	info, found, probing := app.probeCtl.State(s.Projects()[0].ID)
 	if !found || probing {
 		t.Fatalf("同步返回的假探测器应有结果且不在探测中：found=%v probing=%v", found, probing)
 	}
@@ -518,7 +518,7 @@ func TestNotesSavedOnBlur(t *testing.T) {
 		t.Fatalf("聚焦备注区：%v", err)
 	}
 	tt.Type("构建用 make build")
-	if got := app.notes.text; got != "构建用 make build" {
+	if got := *app.notesCtl.Text(); got != "构建用 make build" {
 		t.Fatalf("草稿未写入：%q", got)
 	}
 
@@ -847,12 +847,12 @@ func TestProjectSearchMatchesOwnerAndTags(t *testing.T) {
 	s.Update(ps[0].ID, func(p *domain.Project) { p.Owner = "万利财务" })
 	s.Update(ps[1].ID, func(p *domain.Project) { p.Tags = []string{"外包"} })
 
-	app.query = "万利"
+	app.navCtl.Project = "万利"
 	if _, groups := app.projectDisplay(); len(groups) != 1 ||
 		len(groups[0].projects) != 1 || groups[0].projects[0].Name != "alpha" {
 		t.Errorf("按归属搜索应命中 alpha：%+v", groups)
 	}
-	app.query = "外包"
+	app.navCtl.Project = "外包"
 	if _, groups := app.projectDisplay(); len(groups) != 1 ||
 		len(groups[0].projects) != 1 || groups[0].projects[0].Name != "beta" {
 		t.Errorf("按标签搜索应命中 beta：%+v", groups)
@@ -971,7 +971,7 @@ func TestSidebarSearchFilters(t *testing.T) {
 	app.AddProject(mkProject(t, "alpha"))
 	app.AddProject(mkProject(t, "beta"))
 
-	app.query = "alph"
+	app.navCtl.Project = "alph"
 	_, groups := app.projectDisplay()
 	if len(groups) != 1 || groups[0].title != "搜索结果" || len(groups[0].projects) != 1 {
 		t.Fatalf("搜索结果异常：%+v", groups)
@@ -980,7 +980,7 @@ func TestSidebarSearchFilters(t *testing.T) {
 		t.Errorf("命中的项目应为 alpha，得到 %s", groups[0].projects[0].Name)
 	}
 
-	app.query = "不存在的关键字"
+	app.navCtl.Project = "不存在的关键字"
 	if pinned, groups := app.projectDisplay(); groups != nil || pinned != nil {
 		t.Errorf("无命中时应返回空，得到 %+v / %+v", pinned, groups)
 	}

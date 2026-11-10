@@ -76,9 +76,9 @@ func (a *App) projectMetaForm(c *ui.Context, p *domain.Project) {
 		}},
 		widget.FormField{Label: "标签", Span: 12, Build: func() {
 			a.tagChips(c, p)
-			if input := ui.TextInput(c, &a.tagDraft).Placeholder("输入标签后回车添加").
+			if input := ui.TextInput(c, &a.formsCtl.TagDraft).Placeholder("输入标签后回车添加").
 				Label("添加标签").FillWidth(); input.Submitted() {
-				a.addTag(p, a.tagDraft)
+				a.addTag(p, a.formsCtl.TagDraft)
 			}
 		}},
 	)
@@ -118,7 +118,7 @@ func (a *App) addTag(p *domain.Project, tag string) {
 	if tag == "" {
 		return
 	}
-	a.tagDraft = ""
+	a.formsCtl.TagDraft = ""
 	if slices.Contains(p.Tags, tag) {
 		a.notifyError("标签已存在：" + tag)
 		return

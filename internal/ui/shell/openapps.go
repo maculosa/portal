@@ -23,22 +23,6 @@ func (c appChooser) Editor() dock.AppChoice {
 	return dock.ResolveApp(c.settings().Editor, c.editors)
 }
 
-// appList 返回某类的候选列表。
-func (a *App) appList(kind dock.AppKind) []dock.AppChoice {
-	if kind == dock.AppEditor {
-		return a.editorApps
-	}
-	return a.termApps
-}
-
-// currentAppChoice 返回某类当前生效的应用（设置页说明行与默认解析共用）。
-func (a *App) currentAppChoice(kind dock.AppKind) dock.AppChoice {
-	if kind == dock.AppEditor {
-		return dock.ResolveApp(a.store.Settings().Editor, a.editorApps)
-	}
-	return dock.ResolveApp(a.store.Settings().Terminal, a.termApps)
-}
-
 // appNames 提取候选的显示名作为选择器选项。
 func appNames(list []dock.AppChoice) []string {
 	names := make([]string, 0, len(list))

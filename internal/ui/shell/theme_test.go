@@ -58,14 +58,14 @@ func TestThemeChoiceMapping(t *testing.T) {
 func TestThemeSettingPersists(t *testing.T) {
 	dir := t.TempDir()
 	app, _ := testAppDir(t, dir, config{})
-	app.termApps, app.editorApps = appCandidates()
+	app.appsCtl.Set(appCandidates())
 	var applied []string
 	app.themeApply = func(theme string) { applied = append(applied, theme) }
 	tt := ui.NewTester(app.settingsView, settingsWindowWidth, settingsWindowHeight)
 
 	openSettingsSection(t, tt, "通用设置")
-	if app.settingsSection != "general" {
-		t.Fatalf("应切到通用设置，得到 %q", app.settingsSection)
+	if app.formsCtl.SettingsSection != "general" {
+		t.Fatalf("应切到通用设置，得到 %q", app.formsCtl.SettingsSection)
 	}
 	for _, want := range []string{"基础设置", "主题", "跟随系统"} {
 		if !tt.HasText(want) {

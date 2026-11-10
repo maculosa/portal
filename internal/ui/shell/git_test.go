@@ -302,11 +302,11 @@ func TestGitPaneWidthPersisted(t *testing.T) {
 		t.Fatal(err)
 	}
 	app := newApp(s, config{picker: fakePicker{}, opener: &fakeOpener{}, gitReader: &fakeGit{}})
-	if app.gitPaneW != defaultGitBranchWidth {
-		t.Fatalf("默认宽度应为 %v，得到 %v", defaultGitBranchWidth, app.gitPaneW)
+	if app.layoutCtl.GitBranch != defaultGitBranchWidth {
+		t.Fatalf("默认宽度应为 %v，得到 %v", defaultGitBranchWidth, app.layoutCtl.GitBranch)
 	}
 
-	app.gitPaneW = 360 // 模拟用户拖拽到更宽
+	app.layoutCtl.GitBranch = 360 // 模拟用户拖拽到更宽
 	app.Flush()
 
 	again, err := storage.Load(dir)
@@ -314,8 +314,8 @@ func TestGitPaneWidthPersisted(t *testing.T) {
 		t.Fatal(err)
 	}
 	restarted := newApp(again, config{picker: fakePicker{}, opener: &fakeOpener{}, gitReader: &fakeGit{}})
-	if restarted.gitPaneW != 360 {
-		t.Errorf("重启后应恢复宽度 360，得到 %v", restarted.gitPaneW)
+	if restarted.layoutCtl.GitBranch != 360 {
+		t.Errorf("重启后应恢复宽度 360，得到 %v", restarted.layoutCtl.GitBranch)
 	}
 }
 
@@ -332,15 +332,15 @@ func TestGitPaneDrag(t *testing.T) {
 	if !ok {
 		t.Skip("该版本的分隔条未暴露辅助名称")
 	}
-	start := app.gitPaneW
+	start := app.layoutCtl.GitBranch
 	x, y := rect.X+rect.W/2, rect.Y+rect.H/2
 	tt.Press(x, y)
 	tt.Move(x+40, y)
 	tt.Move(x+80, y)
 	tt.Release(x+80, y)
 
-	if app.gitPaneW <= start {
-		t.Errorf("向右拖拽后宽度应增大：%v → %v", start, app.gitPaneW)
+	if app.layoutCtl.GitBranch <= start {
+		t.Errorf("向右拖拽后宽度应增大：%v → %v", start, app.layoutCtl.GitBranch)
 	}
 }
 

@@ -22,7 +22,7 @@ import (
 // 置顶的服务器排在整个列表最前（置顶区，平铺），其余按所属公司分组。
 func (a *App) serverSidebar(c *ui.Context) {
 	sidebarShell(c).Children(func() {
-		search := ui.TextInput(c, &a.serverQuery).Placeholder("搜索服务器").Label("搜索服务器")
+		search := ui.TextInput(c, &a.navCtl.Server).Placeholder("搜索服务器").Label("搜索服务器")
 		a.takeSidebarSearchFocus(search)
 
 		selected := a.sidebarSelection()
@@ -84,7 +84,7 @@ func (a *App) serverDisplay() (pinned []domain.Server, groups []serverGroup) {
 	if len(matched) == 0 {
 		return nil, nil
 	}
-	if strings.TrimSpace(a.serverQuery) != "" {
+	if strings.TrimSpace(a.navCtl.Server) != "" {
 		// 搜索态平铺为一组：置顶的仍在最前。
 		pinned, rest := splitPinned(matched)
 		return pinned, []serverGroup{{title: "搜索结果", servers: append(slices.Clone(pinned), rest...)}}
@@ -265,7 +265,7 @@ func panelDisplayName(p domain.Panel) string {
 // matchedServers 返回命中搜索词的服务器；匹配 名称 / IP / 公司 / 厂商 / 地区 / 标签
 // （大小写不敏感），搜索词为空时返回全部。
 func (a *App) matchedServers() []domain.Server {
-	query := strings.ToLower(strings.TrimSpace(a.serverQuery))
+	query := strings.ToLower(strings.TrimSpace(a.navCtl.Server))
 	servers := a.store.Servers()
 	if query == "" {
 		return servers

@@ -54,7 +54,7 @@ func (a *App) taskPage(c *ui.Context, p *domain.Project) {
 	if s.RunningCount() > 0 {
 		c.After(time.Second) // 有任务在运行时每秒重绘一次，让耗时持续走动
 	}
-	ui.Split(c, &a.taskPaneW,
+	ui.Split(c, &a.layoutCtl.Task,
 		func() { a.taskListPane(c, p, s) },
 		func() { a.taskDetailPane(c, p, s) },
 	).Fill()

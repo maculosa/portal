@@ -462,7 +462,7 @@ func TestSidebarSearchShortcut(t *testing.T) {
 
 	tt.Key(ui.Cmd, ui.KeyF)
 	tt.Type("alp")
-	if app.query != "alp" {
-		t.Errorf("⌘F 后输入应进入侧栏过滤框，得到 %q", app.query)
+	if app.navCtl.Project != "alp" {
+		t.Errorf("⌘F 后输入应进入侧栏过滤框，得到 %q", app.navCtl.Project)
 	}
 }

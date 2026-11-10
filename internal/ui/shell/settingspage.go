@@ -118,7 +118,7 @@ func (a *App) settingsView(c *ui.Context) {
 	applyGlassTheme(c)
 	// 录制快捷键时 Esc 归录制用（取消录制），不关窗口；
 	// 解锁弹层打开时 Esc 交给弹层取消，同样不关窗口。
-	if a.shortcutRecord == "" && !a.vaultUnlockOpenFor(vaultOriginSettings) &&
+	if a.shortcutCtl.Recording() == "" && !a.vaultUnlockOpenFor(vaultOriginSettings) &&
 		c.Shortcut(0, ui.KeyEscape) {
 		a.closeSettingsWindow()
 	}
@@ -161,12 +161,12 @@ func settingsNavWidthFor(c *ui.Context) float32 {
 // settingsNav 构建左侧分类列表：选中项即右侧显示的分类。
 func (a *App) settingsNav(c *ui.Context) {
 	sections := a.settingsSections()
-	if a.settingsSectionOf(a.settingsSection) == nil {
-		a.settingsSection = sections[0].ID // 首次打开落在第一个分类
+	if a.settingsSectionOf(a.formsCtl.SettingsSection) == nil {
+		a.formsCtl.SettingsSection = sections[0].ID // 首次打开落在第一个分类
 	}
 	var sb *ui.Element
 	widget.WithNeutralSelection(c, func() {
-		sb = ui.Sidebar(c, &a.settingsSection, func() {
+		sb = ui.Sidebar(c, &a.formsCtl.SettingsSection, func() {
 			for _, sec := range sections {
 				// 文本是分类名；无障碍名加前缀，避免与右侧内容里的同名文字混淆。
 				item := ui.SidebarItem(c, sec.ID, sec.Icon, sec.Label).Label("设置分类：" + sec.Label)
@@ -182,7 +182,7 @@ func (a *App) settingsNav(c *ui.Context) {
 	sb.Width(settingsNavWidthFor(c)).Label("设置分类")
 	widget.GlassPane(sb, widget.GlassPaneRadius).Border(1, widget.GlassHairline(c.Theme()))
 	// 点击「首次引导」时关闭设置窗口并打开引导窗口。
-	if sb.Changed() && a.settingsSection == "onboard" {
+	if sb.Changed() && a.formsCtl.SettingsSection == "onboard" {
 		a.postMain(func() {
 			a.store.SetOnboarded()
 			_ = a.store.Save()
@@ -190,15 +190,15 @@ func (a *App) settingsNav(c *ui.Context) {
 		})
 	}
 	// 离开「快捷键」分类时结束录制：录制态会抑制全部快捷键，留着会让人莫名其妙。
-	if a.settingsSection != "keys" {
-		a.shortcutRecord = ""
+	if a.formsCtl.SettingsSection != "keys" {
+		a.shortcutCtl.StopRecord()
 	}
 }
 
 // settingsSectionBody 构建右侧内容：分类名 + 说明 + 该分类的各小节，
 // 底部是该分类的动作（如「全部恢复默认」），与微信设置的底部按钮位置一致。
 func (a *App) settingsSectionBody(c *ui.Context) {
-	pages.SectionBody(c, a.settingsSectionOf(a.settingsSection))
+	pages.SectionBody(c, a.settingsSectionOf(a.formsCtl.SettingsSection))
 }
 
 // settingsRowLabelWidth 是设置窗口里仍按行式排布的动作行（导出勾选、备份状态）的行首标签宽度，
@@ -260,7 +260,7 @@ func (a *App) openSettingsWindow() {
 // closeSettingsWindow 关闭设置窗口；没有原生窗口（测试注入打开）时只清状态。
 func (a *App) closeSettingsWindow() {
 	a.settingsOpen = false
-	a.shortcutRecord = "" // 关窗即结束录制（录制态会抑制全部快捷键）
+	a.shortcutCtl.StopRecord() // 关窗即结束录制（录制态会抑制全部快捷键）
 	if a.vaultUnlockOpenFor(vaultOriginSettings) {
 		a.cancelVaultUnlock() // 关窗即丢弃设置窗口里的解锁待办
 	}

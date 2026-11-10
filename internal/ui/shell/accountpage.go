@@ -28,7 +28,7 @@ func (a *App) accountPage(c *ui.Context, p *domain.Project) {
 	if s.Selected == "" && len(p.Accounts) > 0 {
 		s.Selected = p.Accounts[0].AccountID // 首次进入选中第一个账号，右侧直接可用
 	}
-	ui.Split(c, &a.accountPaneW,
+	ui.Split(c, &a.layoutCtl.Account,
 		func() { a.accountListPane(c, p, s) },
 		func() { a.accountDetailPane(c, p, s) },
 	).Fill()

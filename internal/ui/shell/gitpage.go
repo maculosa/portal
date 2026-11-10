@@ -50,7 +50,7 @@ func (a *App) gitPage(c *ui.Context, p *domain.Project) {
 		return
 	}
 
-	ui.Split(c, &a.gitPaneW,
+	ui.Split(c, &a.layoutCtl.GitBranch,
 		func() { a.gitBranches(c, p.ID, s) },
 		func() {
 			ui.Column(c).Fill().Gap(10).Children(func() {

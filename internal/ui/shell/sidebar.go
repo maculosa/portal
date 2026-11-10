@@ -30,7 +30,7 @@ type group struct {
 // 设置是窗内模态（不属于任何模块），打开时背后仍是当前模块的侧栏。
 func (a *App) sidebar(c *ui.Context) {
 	// ⌘F 的聚焦请求只在本帧有效：侧栏构建完就作废，避免带到下一个页面。
-	defer func() { a.sidebarSearchFocus = false }()
+	defer a.navCtl.ClearSearchFocus()
 	switch a.currentModule() {
 	case moduleServers:
 		a.serverSidebar(c)
@@ -48,11 +48,11 @@ func (a *App) sidebar(c *ui.Context) {
 // 参数：
 //   - input：当前模块侧栏的搜索框。
 func (a *App) takeSidebarSearchFocus(input *ui.Element) {
-	if !a.sidebarSearchFocus || input == nil {
+	if !a.navCtl.SearchFocusPending() || input == nil {
 		return
 	}
 	input.Focus()
-	a.sidebarSearchFocus = false
+	a.navCtl.ClearSearchFocus()
 }
 
 // sidebarPaneWidth 返回设置里保存的模块侧栏宽度，未设置时用默认值。

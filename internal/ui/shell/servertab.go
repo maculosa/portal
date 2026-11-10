@@ -27,7 +27,7 @@ func (a *App) serverTabPage(c *ui.Context, p *domain.Project) {
 	if s.RunningCount() > 0 {
 		c.After(time.Second) // 有命令在运行时每秒重绘一次，让耗时持续走动
 	}
-	ui.Split(c, &a.remotePaneW,
+	ui.Split(c, &a.layoutCtl.Remote,
 		func() { a.remoteListPane(c, p, s) },
 		func() { a.remoteDetailPane(c, p, s) },
 	).Fill()

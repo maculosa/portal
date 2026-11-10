@@ -83,7 +83,7 @@ func TestAccountLibSearch(t *testing.T) {
 		t.Errorf("搜索 ops 应只留前台：%q", tt.Texts())
 	}
 	// 无匹配
-	app.accountQuery = "zzz"
+	app.navCtl.Account = "zzz"
 	tt.Frame()
 	if !tt.HasText("没有匹配的账号") {
 		t.Errorf("无匹配时应提示：%q", tt.Texts())

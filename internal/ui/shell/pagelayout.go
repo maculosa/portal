@@ -20,8 +20,8 @@ const (
 	sidebarSplitLine = 1   // 分栏线的可见宽度
 )
 
-// sideSplit 把卡片左右分栏：first 占 a.sidebarW 宽，中间的分栏线可按住拖动，
-// Tab 到它之后用左右方向键微调；拖动结果写进 a.sidebarW，退出时持久化（见 Flush）。
+// sideSplit 把卡片左右分栏：first 占 a.layoutCtl.Sidebar 宽，中间的分栏线可按住拖动，
+// Tab 到它之后用左右方向键微调；拖动结果写进 a.layoutCtl.Sidebar，退出时持久化（见 Flush）。
 // 没有直接用 ui.Split：它的上下限是「离两边各 40 DIP」，把 208 DIP 的列表压到 40 也算合法，
 // 这里按本应用的可用性给上下限，并给分栏线一个中文无障碍名（页面里的分栏线仍叫 Divider）。
 func (a *App) sideSplit(c *ui.Context, first, second func()) {
@@ -42,33 +42,33 @@ func (a *App) sideSplit(c *ui.Context, first, second func()) {
 		}
 		return v
 	}
-	a.sidebarW = clamp(a.sidebarW)
+	a.layoutCtl.Sidebar = clamp(a.layoutCtl.Sidebar)
 
 	row.Children(func() {
-		ui.Box(c).Width(a.sidebarW).Shrink(0).Clip().Children(first)
+		ui.Box(c).Width(a.layoutCtl.Sidebar).Shrink(0).Clip().Children(first)
 
 		// 分栏线本身：1 DIP 宽，夹在两栏之间，Tab 得到它后可用方向键微调。
 		div := ui.Box(c).Width(sidebarSplitLine).Shrink(0).Focusable().
 			Role(ui.RoleSplitter).Label("调整侧栏宽度").
-			Range(float64(lo), float64(max(hi, lo)), float64(a.sidebarW))
+			Range(float64(lo), float64(max(hi, lo)), float64(a.layoutCtl.Sidebar))
 		if div.Shortcut(0, ui.KeyLeft) {
-			a.sidebarW = clamp(a.sidebarW - sidebarNudge)
+			a.layoutCtl.Sidebar = clamp(a.layoutCtl.Sidebar - sidebarNudge)
 		}
 		if div.Shortcut(0, ui.KeyRight) {
-			a.sidebarW = clamp(a.sidebarW + sidebarNudge)
+			a.layoutCtl.Sidebar = clamp(a.layoutCtl.Sidebar + sidebarNudge)
 		}
 
 		ui.Box(c).Grow(1).Shrink(1).MinWidth(0).Clip().Children(second)
 
 		// 命中区盖在分栏线上、左右各让出一半：指针落在旁边几 DIP 也能拖。
 		handle := ui.Box(c).Absolute().Top(0).Bottom(0).
-			Left(a.sidebarW - (sidebarGrip-sidebarSplitLine)/2).Width(sidebarGrip).
+			Left(a.layoutCtl.Sidebar - (sidebarGrip-sidebarSplitLine)/2).Width(sidebarGrip).
 			Cursor(ui.CursorResizeEW)
 		hovered := handle.Hovered()
 		dx, _, held := handle.Dragged()
 		if held {
 			div.Focus()
-			a.sidebarW = clamp(a.sidebarW + dx)
+			a.layoutCtl.Sidebar = clamp(a.layoutCtl.Sidebar + dx)
 		}
 		div.Draw(func(p *ui.Painter, r ui.Rect) {
 			line := t.Border

@@ -201,7 +201,7 @@ func TestServerSidebarGroupsByCompany(t *testing.T) {
 	}
 
 	// 搜索时平铺为「搜索结果」，不再按公司分组
-	app.serverQuery = "api"
+	app.navCtl.Server = "api"
 	tt.Frame()
 	if !tt.HasText("搜索结果") || !tt.HasText("api-2") {
 		t.Fatalf("搜索时应平铺结果：%q", tt.Texts())
@@ -253,7 +253,7 @@ func TestServerSidebarSearch(t *testing.T) {
 		{"跃莱", "测试机 2", "生产 web 1"},
 		{"核心", "生产 web 1", "测试机 2"},
 	} {
-		app.serverQuery = tc.query
+		app.navCtl.Server = tc.query
 		tt.Frame()
 		if !tt.HasText(tc.want) || tt.HasText(tc.other) {
 			t.Errorf("搜索 %q 应只命中 %q：%q", tc.query, tc.want, tt.Texts())
@@ -261,7 +261,7 @@ func TestServerSidebarSearch(t *testing.T) {
 	}
 
 	// 无结果给占位
-	app.serverQuery = "不存在的机器"
+	app.navCtl.Server = "不存在的机器"
 	tt.Frame()
 	if !tt.HasText("没有匹配的服务器") {
 		t.Errorf("无结果应给占位：%q", tt.Texts())

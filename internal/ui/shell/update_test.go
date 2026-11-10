@@ -10,7 +10,7 @@ import (
 func aboutApp(t *testing.T) (*App, *ui.Tester) {
 	t.Helper()
 	app, _ := testApp(t, config{})
-	app.termApps, app.editorApps = appCandidates()
+	app.appsCtl.Set(appCandidates())
 	tt := ui.NewTester(app.settingsView, settingsWindowWidth, settingsWindowHeight)
 	openSettingsSection(t, tt, "关于 Portal")
 	return app, tt

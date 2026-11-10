@@ -35,7 +35,7 @@ func (f *fakeFileSaver) SaveFile(title, defaultName string) (string, error) {
 func exportSettingsApp(t *testing.T, saver fileSaver, secrets *fakeSecrets) (*App, *storage.Store, *ui.Tester) {
 	t.Helper()
 	app, s := testApp(t, config{fileSaver: saver, secrets: secrets})
-	app.termApps, app.editorApps = appCandidates()
+	app.appsCtl.Set(appCandidates())
 	tt := ui.NewTester(app.settingsView, settingsWindowWidth, settingsWindowHeight)
 	openSettingsSection(t, tt, "备份与导出")
 	return app, s, tt
@@ -155,7 +155,7 @@ func TestExportAccountSecretsConfirm(t *testing.T) {
 	if err := tt.Click("导出账号包含密码"); err != nil {
 		t.Fatalf("勾选包含密码：%v", err)
 	}
-	if !app.exportAccountsSecrets {
+	if !app.formsCtl.ExportAccountsSecrets {
 		t.Fatal("勾选后开关应打开")
 	}
 	if err := tt.Click("导出账号"); err != nil {

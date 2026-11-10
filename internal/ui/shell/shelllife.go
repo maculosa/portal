@@ -8,8 +8,6 @@ package shell
 import (
 	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/ui"
-
-	"cc.banmao.portal/portal/internal/platform/dock"
 )
 
 // rebindDialogWindows 把系统对话框的父窗口指向 win：设置窗口打开时指向它
@@ -28,19 +26,14 @@ func (a *App) rebindDialogWindows(win *mygo.Window) {
 func (a *App) Flush() {
 	a.stopVaultAutoLock() // 先停闲置检查，避免退出过程中再锁一次
 	a.lockVault("")       // 锁定密码库并清掉本次复制的剪贴板内容
-	a.flushNotes()
+	a.notesCtl.Flush()
 	a.taskCtl.StopAll()              // 不留残留的 dev server
 	a.taskCtl.StopScheduler()        // 先停定时检查，避免退出过程中再拉起任务
 	a.remoteCtl.StopAllRemotes()     // 不留残留的 ssh 连接
 	a.remoteCtl.StopAllDeploys()     // 中断进行中的部署
 	a.backupCtl.StopAutoBackupLoop() // 停掉自动备份的检查循环
 	a.docCtl.FlushAll()              // 未保存的文档草稿在退出前落盘
-	a.store.SetGitBranchWidth(a.gitPaneW)
-	a.store.SetTaskPaneWidth(a.taskPaneW)
-	a.store.SetDocPaneWidth(a.docPaneW)
-	a.store.SetRemotePaneWidth(a.remotePaneW)
-	a.store.SetAccountPaneWidth(a.accountPaneW)
-	a.store.SetSidebarWidth(a.sidebarW)
+	a.layoutCtl.Flush(a.store)       // 面板宽度写回设置
 	_ = a.store.Save()
 }
 
@@ -52,22 +45,19 @@ func (a *App) resetSession() {
 	a.remoteCtl.StopAllDeploys()
 
 	a.serverCtl.Reset()
-	a.notes = notesDraft{}
+	a.notesCtl.Reset()
 	a.backupCtl.ClearList()
 
-	a.tagDraft, a.ownerDraft = "", ""
-	a.query, a.serverQuery, a.accountQuery = "", "", ""
+	a.formsCtl.Reset()
+	a.navCtl.Reset()
 	a.windowTitle = "" // 让 setPageTitle 重新写一次窗口标题
-	a.modulePaths = map[string]string{}
-	a.collapsedGroups = map[string]bool{}
 	a.gitCtl.Reset()
 	a.taskCtl.Reset()
 	a.docCtl.Reset()
 	a.remoteCtl.Reset()
 	a.accountCtl.Reset()
-	a.probes = map[string]dock.Info{}
-	a.probing = map[string]bool{}
-	a.probeSeq = map[string]int{}
+	a.probeCtl.Reset()
+	a.shortcutCtl.Reset()
 }
 
 // invalidate 请求窗口重绘；窗口尚未创建时忽略。主窗口与设置窗口一起重绘，

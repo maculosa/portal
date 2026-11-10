@@ -19,7 +19,7 @@ import (
 // accountSidebar 构建账号模块侧栏：搜索框、账号列表与底部「＋ 新建账号」。
 func (a *App) accountSidebar(c *ui.Context) {
 	sidebarShell(c).Children(func() {
-		search := ui.TextInput(c, &a.accountQuery).Placeholder("搜索账号").Label("搜索账号")
+		search := ui.TextInput(c, &a.navCtl.Account).Placeholder("搜索账号").Label("搜索账号")
 		a.takeSidebarSearchFocus(search)
 
 		selected := a.sidebarSelection()
@@ -55,7 +55,7 @@ func (a *App) accountSidebar(c *ui.Context) {
 		})
 		list.Grow(1).Radius(sidebarListRadius).Label("导航")
 		// 拖到列表空白（卡片之外）：把账号移到所在段末尾；搜索态不挂（与卡片一致）。
-		if strings.TrimSpace(a.accountQuery) == "" {
+		if strings.TrimSpace(a.navCtl.Account) == "" {
 			if dragged, ok := ui.Drop[string](list); ok {
 				a.moveAccountToSectionEnd(dragged)
 			}
@@ -112,7 +112,7 @@ func pinnedCardBackground(t *ui.Theme, pinned, chosen bool) ui.Color {
 // 目标卡片会被它盖住，描边或指示条都看不到；副本停在哪就落在哪。
 // 搜索过滤时完全不挂（过滤视图里的顺序没有明确语义）。
 func (a *App) accountCardDrag(item *ui.Element, acc domain.Account) {
-	if strings.TrimSpace(a.accountQuery) != "" {
+	if strings.TrimSpace(a.navCtl.Account) != "" {
 		return
 	}
 	item.Drag(acc.ID)
@@ -124,7 +124,7 @@ func (a *App) accountCardDrag(item *ui.Element, acc domain.Account) {
 // matchedAccounts 返回命中搜索词的账号（置顶的在前）；匹配 服务名 / 域名 / 凭据账号 /
 // 凭据备注（大小写不敏感），搜索词为空时返回全部。
 func (a *App) matchedAccounts() []domain.Account {
-	query := strings.ToLower(strings.TrimSpace(a.accountQuery))
+	query := strings.ToLower(strings.TrimSpace(a.navCtl.Account))
 	accounts := a.store.Accounts()
 	if query == "" {
 		return accountsInListOrder(accounts)

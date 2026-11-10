@@ -86,8 +86,8 @@ func TestShellCardMergesSidebarAndContent(t *testing.T) {
 	}
 	// 侧栏外壳有 12 DIP 内边距：卡片左缘 = 搜索框左缘 - 12，分栏线落在侧栏宽度之外。
 	cardLeft := search.X - 12
-	if got := div.X - cardLeft; got != app.sidebarW {
-		t.Errorf("分栏线应紧贴侧栏右缘（偏移 %v），实际 %v", app.sidebarW, got)
+	if got := div.X - cardLeft; got != app.layoutCtl.Sidebar {
+		t.Errorf("分栏线应紧贴侧栏右缘（偏移 %v），实际 %v", app.layoutCtl.Sidebar, got)
 	}
 	if div.W != sidebarSplitLine {
 		t.Errorf("分栏线应为 %v DIP，实际 %v", sidebarSplitLine, div.W)
@@ -128,22 +128,22 @@ func TestSidebarSplitDrag(t *testing.T) {
 		return r
 	}
 
-	start := app.sidebarW
+	start := app.layoutCtl.Sidebar
 	drag(60)
-	if app.sidebarW <= start {
-		t.Fatalf("向右拖动后侧栏应变宽：%v → %v", start, app.sidebarW)
+	if app.layoutCtl.Sidebar <= start {
+		t.Fatalf("向右拖动后侧栏应变宽：%v → %v", start, app.layoutCtl.Sidebar)
 	}
 
 	drag(-4000)
-	if app.sidebarW != minSidebarWidth {
-		t.Errorf("向左拖到底应停在侧栏下限 %v，实际 %v", minSidebarWidth, app.sidebarW)
+	if app.layoutCtl.Sidebar != minSidebarWidth {
+		t.Errorf("向左拖到底应停在侧栏下限 %v，实际 %v", minSidebarWidth, app.layoutCtl.Sidebar)
 	}
 
 	drag(4000)
-	after := app.sidebarW
+	after := app.layoutCtl.Sidebar
 	drag(4000)
-	if app.sidebarW != after {
-		t.Errorf("向右拖到底应停住：两次宽度 %v 与 %v 不同", after, app.sidebarW)
+	if app.layoutCtl.Sidebar != after {
+		t.Errorf("向右拖到底应停住：两次宽度 %v 与 %v 不同", after, app.layoutCtl.Sidebar)
 	}
 	// 卡片右缘在窗口右侧留白之内（见 View 的 Padding(4, 8, 8, 8)）。
 	if content := 1100 - 8 - after; content < minContentWidth {
@@ -151,11 +151,11 @@ func TestSidebarSplitDrag(t *testing.T) {
 	}
 
 	// 拖到底时侧栏正卡在上限，方向键从「调窄」这一侧验证（拖动已把焦点给了分栏线）。
-	before := app.sidebarW
+	before := app.layoutCtl.Sidebar
 	tt.Key(0, ui.KeyLeft)
 	tt.Frame()
-	if app.sidebarW >= before {
-		t.Errorf("方向键应把侧栏调窄：%v → %v", before, app.sidebarW)
+	if app.layoutCtl.Sidebar >= before {
+		t.Errorf("方向键应把侧栏调窄：%v → %v", before, app.layoutCtl.Sidebar)
 	}
 }
 
@@ -163,15 +163,15 @@ func TestSidebarSplitDrag(t *testing.T) {
 func TestSidebarWidthPersisted(t *testing.T) {
 	dir := t.TempDir()
 	app, _ := testAppDir(t, dir, config{})
-	if app.sidebarW != defaultSidebarWidth {
-		t.Fatalf("默认宽度应为 %v，得到 %v", defaultSidebarWidth, app.sidebarW)
+	if app.layoutCtl.Sidebar != defaultSidebarWidth {
+		t.Fatalf("默认宽度应为 %v，得到 %v", defaultSidebarWidth, app.layoutCtl.Sidebar)
 	}
 
-	app.sidebarW = 320 // 模拟用户拖动到更宽
+	app.layoutCtl.Sidebar = 320 // 模拟用户拖动到更宽
 	app.Flush()
 
 	restarted, _ := testAppDir(t, dir, config{})
-	if restarted.sidebarW != 320 {
-		t.Errorf("重启后应恢复宽度 320，得到 %v", restarted.sidebarW)
+	if restarted.layoutCtl.Sidebar != 320 {
+		t.Errorf("重启后应恢复宽度 320，得到 %v", restarted.layoutCtl.Sidebar)
 	}
 }

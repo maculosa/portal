@@ -43,7 +43,7 @@ func (a *App) docPage(c *ui.Context, p *domain.Project) {
 		return
 	}
 	a.docShortcuts(c, p.ID, s)
-	ui.Split(c, &a.docPaneW,
+	ui.Split(c, &a.layoutCtl.Doc,
 		func() { a.docListPane(c, p, s) },
 		func() { a.docDetailPane(c, p, s) },
 	).Fill()

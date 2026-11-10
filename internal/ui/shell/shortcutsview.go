@@ -57,7 +57,7 @@ func (a *App) shortcutGroupRows(c *ui.Context, group string) {
 // + 圆形重置图标（1 列，有自定义时才显示）+ 录制提示（3 列）。
 func (a *App) shortcutRow(c *ui.Context, act shortcutAction) {
 	t := c.Theme()
-	recording := a.shortcutRecord == act.id
+	recording := a.shortcutCtl.Recording() == act.id
 	mods, key, _ := a.binding(act.id)
 
 	row := shortcutRowGrid(c)
@@ -79,7 +79,7 @@ func (a *App) shortcutRow(c *ui.Context, act shortcutAction) {
 			btn.HandleInput(a.captureShortcut)
 		}
 		if btn.Clicked() && !recording {
-			a.shortcutRecord = act.id
+			a.shortcutCtl.StartRecord(act.id)
 		}
 
 		// 重置：有自定义时才显示，用圆形图标按钮替代文字「重置」。
@@ -103,7 +103,7 @@ func (a *App) shortcutRow(c *ui.Context, act shortcutAction) {
 // 有自定义时给「全部恢复默认」，录制中给出提示（行内也会显示「按 Esc 取消」）。
 func (a *App) shortcutHead(c *ui.Context) {
 	t := c.Theme()
-	if a.shortcutRecord != "" {
+	if a.shortcutCtl.Recording() != "" {
 		ui.Text(c, "录制中：按下新组合键，Esc 取消").FontSize(design.FontCaption).TextColor(t.Accent).SingleLine()
 	}
 	if !a.hasCustomShortcuts() {
@@ -121,12 +121,12 @@ func (a *App) shortcutHead(c *ui.Context) {
 // captureShortcut 处理录制中的一次输入：Esc 取消，其余按键尝试落成新键位。
 // 返回是否吃掉了事件（吃掉后不会再传给快捷键与其它处理）。
 func (a *App) captureShortcut(ev ui.InputEvent) bool {
-	if a.shortcutRecord == "" || ev.Kind != ui.InputKeyDown {
+	if a.shortcutCtl.Recording() == "" || ev.Kind != ui.InputKeyDown {
 		return false
 	}
-	id := a.shortcutRecord
+	id := a.shortcutCtl.Recording()
 	if ev.Key == ui.KeyEscape && ev.Mods&acceptableMods == 0 {
-		a.shortcutRecord = ""
+		a.shortcutCtl.StopRecord()
 		a.notifySettingsSuccess("已取消录制")
 		return true
 	}
@@ -136,7 +136,7 @@ func (a *App) captureShortcut(ev ui.InputEvent) bool {
 	}
 	act, _ := shortcutActionOf(id)
 	mods, key, _ := a.binding(id)
-	a.shortcutRecord = ""
+	a.shortcutCtl.StopRecord()
 	a.notifySettingsSuccess("「" + act.label + "」已改为 " + bindingLabel(mods, key))
 	return true
 }
@@ -148,6 +148,6 @@ func (a *App) resetShortcut(id string) {
 		return
 	}
 	a.store.SetShortcut(id, "")
-	a.invalidateKeymap()
+	a.shortcutCtl.Invalidate()
 	a.notifySettingsSuccess("「" + act.label + "」已恢复默认：" + bindingLabel(act.mods, act.key))
 }

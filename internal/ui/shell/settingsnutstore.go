@@ -20,7 +20,7 @@ import (
 // saveNutstoreAccount 把坚果云账号存进设置；清空也即时保存（去掉自动备份条件）。
 // 与项目名称等输入同一约定：改动即落盘。
 func (a *App) saveNutstoreAccount() {
-	a.store.SetNutstoreAccount(strings.TrimSpace(a.nutstoreAccount))
+	a.store.SetNutstoreAccount(strings.TrimSpace(a.formsCtl.NutstoreAccount))
 	a.persist()
 }
 
@@ -46,7 +46,7 @@ func (a *App) nutstoreSettingRows(c *ui.Context) {
 	st := a.backupCtl.State()
 	widget.FormGrid(c,
 		widget.FormField{Label: "账号", Span: 5, Input: true, Build: func() {
-			if ui.TextInput(c, &a.nutstoreAccount).Placeholder("坚果云注册邮箱").
+			if ui.TextInput(c, &a.formsCtl.NutstoreAccount).Placeholder("坚果云注册邮箱").
 				Label("坚果云账号").FillWidth().Changed() {
 				a.saveNutstoreAccount() // 改动即落盘（与项目名称等输入同一约定）
 			}
