@@ -8,7 +8,7 @@ import (
 	"github.com/egoist/mygo/plugins/updater/native"
 	"github.com/egoist/mygo/ui"
 
-	"cc.banmao.portal/portal/ui/shell"
+	"cc.banmao.portal/portal/internal/ui/shell"
 )
 
 func main() {
