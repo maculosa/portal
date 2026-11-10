@@ -9,8 +9,8 @@ package shell
 import (
 	"github.com/egoist/mygo/ui"
 
-	"portal/ui/shell/exec"
-	remotepkg "portal/ui/shell/remote"
+	"cc.banmao.portal/portal/ui/shell/exec"
+	remotepkg "cc.banmao.portal/portal/ui/shell/remote"
 )
 
 // 远端执行的参数上限（视图与测试沿用短名）。

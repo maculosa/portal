@@ -7,9 +7,9 @@
 package widget
 
 import (
+	"cc.banmao.portal/portal/internal/ui/design"
 	"github.com/egoist/mygo/plugins/glass"
 	"github.com/egoist/mygo/ui"
-	"portal/internal/ui/design"
 )
 
 // 玻璃外观的尺寸：只收敛圆角，不把整页做成大圆角气泡。

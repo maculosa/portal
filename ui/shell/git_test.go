@@ -8,9 +8,9 @@ import (
 
 	"github.com/egoist/mygo/ui"
 
-	"portal/internal/platform/gitx"
-	"portal/internal/storage"
-	gitpkg "portal/ui/shell/git"
+	"cc.banmao.portal/portal/internal/platform/gitx"
+	"cc.banmao.portal/portal/internal/storage"
+	gitpkg "cc.banmao.portal/portal/ui/shell/git"
 )
 
 // fakeGit 是预设数据的 GitReader：按 skip/limit 模拟分页并记录调用。

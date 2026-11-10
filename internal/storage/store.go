@@ -1,6 +1,7 @@
 package storage
 
 import (
+	"cc.banmao.portal/portal/internal/domain"
 	"crypto/rand"
 	"encoding/hex"
 	"encoding/json"
@@ -9,7 +10,6 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
-	"portal/internal/domain"
 	"slices"
 	"strings"
 	"time"

@@ -7,14 +7,14 @@
 package doc
 
 import (
+	"cc.banmao.portal/portal/internal/domain"
 	"errors"
 	"os"
-	"portal/internal/domain"
 	"time"
 
 	"github.com/egoist/mygo/ui"
 
-	"portal/internal/platform/docs"
+	"cc.banmao.portal/portal/internal/platform/docs"
 )
 
 // SaveDebounce 是草稿停止输入后落盘的等待时间（与备注一致）。

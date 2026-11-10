@@ -6,16 +6,16 @@
 package shell
 
 import (
-	"portal/internal/domain"
+	"cc.banmao.portal/portal/internal/domain"
 	"slices"
 	"sort"
 	"strings"
 
 	"github.com/egoist/mygo/ui"
 
-	"portal/internal/platform/dock"
-	"portal/internal/ui/design"
-	"portal/internal/ui/widget"
+	"cc.banmao.portal/portal/internal/platform/dock"
+	"cc.banmao.portal/portal/internal/ui/design"
+	"cc.banmao.portal/portal/internal/ui/widget"
 )
 
 // serverSidebar 构建服务器模块侧栏：搜索框、服务器列表与底部「＋ 新建服务器」。

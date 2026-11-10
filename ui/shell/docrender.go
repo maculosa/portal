@@ -8,8 +8,8 @@ package shell
 import (
 	"github.com/egoist/mygo/ui"
 
-	"portal/internal/platform/text"
-	"portal/ui/shell/doc"
+	"cc.banmao.portal/portal/internal/platform/text"
+	"cc.banmao.portal/portal/ui/shell/doc"
 )
 
 // docPreview 构建预览：解析成块后按块懒渲染（长文档也只建可见的那些）。

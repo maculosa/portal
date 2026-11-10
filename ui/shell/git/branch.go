@@ -10,7 +10,7 @@ package git
 import (
 	"strings"
 
-	"portal/internal/platform/gitx"
+	"cc.banmao.portal/portal/internal/platform/gitx"
 )
 
 // BranchItem 是分支面板中的一行：Title 非空表示分节标题，否则 Branch 是一个分支。

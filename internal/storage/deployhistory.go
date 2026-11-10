@@ -7,7 +7,7 @@
 package storage
 
 import (
-	"portal/internal/domain"
+	"cc.banmao.portal/portal/internal/domain"
 
 	"encoding/json"
 	"errors"

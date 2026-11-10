@@ -11,7 +11,7 @@ import (
 
 	"github.com/egoist/mygo/ui"
 
-	"portal/internal/platform/gitx"
+	"cc.banmao.portal/portal/internal/platform/gitx"
 )
 
 // State 是一个项目在 Git 页的加载状态，各项目各自保留。

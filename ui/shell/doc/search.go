@@ -10,7 +10,7 @@ package doc
 import (
 	"strings"
 
-	palpkg "portal/ui/shell/palette"
+	palpkg "cc.banmao.portal/portal/ui/shell/palette"
 )
 
 // SearchEntry 是一份已读入正文的文档。

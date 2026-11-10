@@ -10,7 +10,7 @@ import (
 	"strings"
 	"testing"
 
-	"portal/internal/platform/remote"
+	"cc.banmao.portal/portal/internal/platform/remote"
 )
 
 // TestSSHTerminalArgv 验证 CLI 型终端（wezterm）构造的命令。

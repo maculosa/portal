@@ -1,18 +1,18 @@
 package shell
 
 import (
+	"cc.banmao.portal/portal/internal/domain"
 	"errors"
 	"os"
 	osexec "os/exec"
 	"path/filepath"
-	"portal/internal/domain"
 	"slices"
 	"strings"
 	"testing"
 
-	"portal/internal/platform/gitx"
-	"portal/ui/shell/exec"
-	remotepkg "portal/ui/shell/remote"
+	"cc.banmao.portal/portal/internal/platform/gitx"
+	"cc.banmao.portal/portal/ui/shell/exec"
+	remotepkg "cc.banmao.portal/portal/ui/shell/remote"
 )
 
 // deployTestApp 构造带假本地/远端/上传执行器的应用、一个项目与一台已引用的服务器，

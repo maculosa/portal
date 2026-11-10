@@ -3,9 +3,9 @@ package shell
 import (
 	"strings"
 
+	"cc.banmao.portal/portal/internal/ui/widget"
 	"github.com/egoist/mygo/plugins/glass"
 	"github.com/egoist/mygo/ui"
-	"portal/internal/ui/widget"
 )
 
 // 模块标识：与 modulePaths 的键、navModules 的 id 一致。

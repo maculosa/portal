@@ -6,14 +6,14 @@
 package shell
 
 import (
-	"portal/internal/domain"
+	"cc.banmao.portal/portal/internal/domain"
 	"strings"
 
 	"github.com/egoist/mygo/ui"
 
-	"portal/internal/ui/design"
-	"portal/internal/ui/widget"
-	accpkg "portal/ui/shell/account"
+	"cc.banmao.portal/portal/internal/ui/design"
+	"cc.banmao.portal/portal/internal/ui/widget"
+	accpkg "cc.banmao.portal/portal/ui/shell/account"
 )
 
 // accountSidebar 构建账号模块侧栏：搜索框、账号列表与底部「＋ 新建账号」。

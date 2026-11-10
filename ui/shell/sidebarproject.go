@@ -6,16 +6,16 @@
 package shell
 
 import (
-	"portal/internal/domain"
+	"cc.banmao.portal/portal/internal/domain"
 	"slices"
 	"sort"
 	"strings"
 
 	"github.com/egoist/mygo/ui"
 
-	"portal/internal/platform/dock"
-	"portal/internal/ui/design"
-	"portal/internal/ui/widget"
+	"cc.banmao.portal/portal/internal/platform/dock"
+	"cc.banmao.portal/portal/internal/ui/design"
+	"cc.banmao.portal/portal/internal/ui/widget"
 )
 
 // projectSidebar 构建项目模块侧栏：搜索框、置顶区与标签分组、底部「添加项目」。

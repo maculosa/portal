@@ -6,10 +6,10 @@
 package tasks
 
 import (
-	"portal/internal/domain"
+	"cc.banmao.portal/portal/internal/domain"
 	"time"
 
-	"portal/ui/shell/exec"
+	"cc.banmao.portal/portal/ui/shell/exec"
 )
 
 // scheduleCheckInterval 是定时任务的检查间隔：20 秒足够精确到分钟，开销可忽略。

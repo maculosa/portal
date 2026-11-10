@@ -1,8 +1,8 @@
 package shell
 
 import (
+	"cc.banmao.portal/portal/internal/ui/design"
 	"github.com/egoist/mygo/ui"
-	"portal/internal/ui/design"
 )
 
 // 快捷键行按 12 列栅格分配：动作名 5 列、键位 3 列、重置 1 列、录制提示 3 列。

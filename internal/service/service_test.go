@@ -13,9 +13,9 @@ import (
 	"testing"
 	"time"
 
-	"portal/internal/domain"
-	"portal/internal/platform/keychain"
-	"portal/internal/storage"
+	"cc.banmao.portal/portal/internal/domain"
+	"cc.banmao.portal/portal/internal/platform/keychain"
+	"cc.banmao.portal/portal/internal/storage"
 )
 
 // testParams 是测试用的低成本 Argon2 参数（避免单测耗时过长）。

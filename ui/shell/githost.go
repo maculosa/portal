@@ -7,8 +7,8 @@
 package shell
 
 import (
-	"portal/internal/platform/gitx"
-	"portal/ui/shell/git"
+	"cc.banmao.portal/portal/internal/platform/gitx"
+	"cc.banmao.portal/portal/ui/shell/git"
 )
 
 // 编译期断言：App 实现了 Git 模块的宿主接口。

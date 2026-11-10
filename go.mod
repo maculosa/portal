@@ -1,4 +1,4 @@
-module portal
+module cc.banmao.portal/portal
 
 go 1.27.1
 

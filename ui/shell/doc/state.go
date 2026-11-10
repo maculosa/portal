@@ -11,8 +11,8 @@ import (
 
 	"github.com/egoist/mygo/ui"
 
-	"portal/internal/platform/docs"
-	"portal/internal/platform/text"
+	"cc.banmao.portal/portal/internal/platform/docs"
+	"cc.banmao.portal/portal/internal/platform/text"
 )
 
 // 文档页的编辑模式。

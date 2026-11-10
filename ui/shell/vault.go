@@ -5,7 +5,7 @@ import (
 	"fmt"
 	"time"
 
-	"portal/internal/platform/keychain"
+	"cc.banmao.portal/portal/internal/platform/keychain"
 )
 
 const (

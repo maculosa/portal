@@ -7,12 +7,12 @@
 package shell
 
 import (
-	"portal/internal/domain"
+	"cc.banmao.portal/portal/internal/domain"
 	"slices"
 
 	"github.com/egoist/mygo/ui"
 
-	serverpkg "portal/ui/shell/server"
+	serverpkg "cc.banmao.portal/portal/ui/shell/server"
 )
 
 // serverStatusNames 是状态下拉的显示名（与存储代码一一对应，映射在服务器模块里）。

@@ -1,7 +1,7 @@
 package shell
 
 import (
-	"portal/internal/domain"
+	"cc.banmao.portal/portal/internal/domain"
 	"slices"
 	"testing"
 

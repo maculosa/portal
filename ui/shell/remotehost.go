@@ -6,10 +6,10 @@
 package shell
 
 import (
-	"portal/internal/domain"
-	"portal/internal/platform/gitx"
-	"portal/internal/platform/remote"
-	remotepkg "portal/ui/shell/remote"
+	"cc.banmao.portal/portal/internal/domain"
+	"cc.banmao.portal/portal/internal/platform/gitx"
+	"cc.banmao.portal/portal/internal/platform/remote"
+	remotepkg "cc.banmao.portal/portal/ui/shell/remote"
 )
 
 // 编译期断言：App 满足远端执行与部署控制器的宿主契约。

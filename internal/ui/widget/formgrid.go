@@ -9,7 +9,7 @@ package widget
 import (
 	"github.com/egoist/mygo/ui"
 
-	"portal/internal/ui/design"
+	"cc.banmao.portal/portal/internal/ui/design"
 )
 
 // formGridColumns 是表单栅格的列数。

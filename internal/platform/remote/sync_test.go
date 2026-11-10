@@ -12,7 +12,7 @@ import (
 	"testing"
 	"time"
 
-	execpkg "portal/internal/platform/exec"
+	execpkg "cc.banmao.portal/portal/internal/platform/exec"
 )
 
 // TestSyncArgv 验证 rsync 参数构造：选项、排除、ssh 串与路径补尾斜杠。

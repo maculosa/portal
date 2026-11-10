@@ -12,8 +12,8 @@ import (
 
 	"github.com/egoist/mygo/ui"
 
-	"portal/internal/platform/keychain"
-	"portal/internal/service"
+	"cc.banmao.portal/portal/internal/platform/keychain"
+	"cc.banmao.portal/portal/internal/service"
 )
 
 // vaultMinMasterLen 是新建 / 修改主密码的最小长度（按字符计）。

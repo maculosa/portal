@@ -4,7 +4,7 @@
 // 所有方法都必须从主线程调用（与视图同一线程），因此内部不加锁。
 package storage
 
-import "portal/internal/domain"
+import "cc.banmao.portal/portal/internal/domain"
 
 // newDocument 返回带默认值的空文档。
 func newDocument() domain.Document {

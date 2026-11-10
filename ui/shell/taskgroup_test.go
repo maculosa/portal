@@ -7,10 +7,10 @@
 package shell
 
 import (
-	"portal/internal/domain"
+	"cc.banmao.portal/portal/internal/domain"
 	"testing"
 
-	"portal/internal/storage"
+	"cc.banmao.portal/portal/internal/storage"
 )
 
 // TestTaskGroupEntries 验证分组按名称排序、未分组置后、组内保持保存顺序与折叠。

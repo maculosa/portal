@@ -5,8 +5,8 @@ import (
 	"slices"
 	"strings"
 
-	"portal/internal/platform/keychain"
-	serverpkg "portal/ui/shell/server"
+	"cc.banmao.portal/portal/internal/platform/keychain"
+	serverpkg "cc.banmao.portal/portal/ui/shell/server"
 )
 
 // sshSecretWhat 是 SSH 密码在提示里的名字。

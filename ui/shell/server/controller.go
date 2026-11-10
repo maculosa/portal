@@ -7,14 +7,14 @@
 package server
 
 import (
+	"cc.banmao.portal/portal/internal/domain"
 	"fmt"
-	"portal/internal/domain"
 	"slices"
 	"strings"
 	"time"
 
-	"portal/internal/platform/remote"
-	"portal/internal/storage"
+	"cc.banmao.portal/portal/internal/platform/remote"
+	"cc.banmao.portal/portal/internal/storage"
 )
 
 // 「测试连接」使用的固定命令与总超时（ssh 自身另有 ConnectTimeout）。

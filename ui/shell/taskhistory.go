@@ -6,16 +6,16 @@
 package shell
 
 import (
+	"cc.banmao.portal/portal/internal/domain"
 	"fmt"
-	"portal/internal/domain"
 	"strings"
 
 	"github.com/egoist/mygo/ui"
 
-	"portal/internal/storage"
-	"portal/internal/ui/widget"
-	"portal/ui/shell/exec"
-	taskpkg "portal/ui/shell/tasks"
+	"cc.banmao.portal/portal/internal/storage"
+	"cc.banmao.portal/portal/internal/ui/widget"
+	"cc.banmao.portal/portal/ui/shell/exec"
+	taskpkg "cc.banmao.portal/portal/ui/shell/tasks"
 )
 
 // taskHistoryPane 渲染运行历史：正在查看某条记录时显示它的输出，否则显示记录列表。

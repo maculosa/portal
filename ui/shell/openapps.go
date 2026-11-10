@@ -1,8 +1,8 @@
 package shell
 
 import (
-	"portal/internal/domain"
-	"portal/internal/platform/dock"
+	"cc.banmao.portal/portal/internal/domain"
+	"cc.banmao.portal/portal/internal/platform/dock"
 )
 
 // appChooser 实现 dock.AppChooser：每次打开时读最新设置并经候选表解析，

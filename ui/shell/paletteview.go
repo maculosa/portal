@@ -12,8 +12,8 @@ import (
 
 	"github.com/egoist/mygo/ui"
 
-	"portal/internal/ui/design"
-	palpkg "portal/ui/shell/palette"
+	"cc.banmao.portal/portal/internal/ui/design"
+	palpkg "cc.banmao.portal/portal/ui/shell/palette"
 )
 
 // 命令面板的尺寸规格（DIP）。

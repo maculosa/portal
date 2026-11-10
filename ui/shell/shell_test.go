@@ -1,10 +1,10 @@
 package shell
 
 import (
+	"cc.banmao.portal/portal/internal/domain"
 	"errors"
 	"os"
 	"path/filepath"
-	"portal/internal/domain"
 	"slices"
 	"strings"
 	"testing"
@@ -13,11 +13,11 @@ import (
 	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/ui"
 
-	"portal/internal/platform/dock"
-	execpkg "portal/internal/platform/exec"
-	"portal/internal/platform/keychain"
-	"portal/internal/platform/remote"
-	"portal/internal/storage"
+	"cc.banmao.portal/portal/internal/platform/dock"
+	execpkg "cc.banmao.portal/portal/internal/platform/exec"
+	"cc.banmao.portal/portal/internal/platform/keychain"
+	"cc.banmao.portal/portal/internal/platform/remote"
+	"cc.banmao.portal/portal/internal/storage"
 )
 
 // fakePicker 返回预设目录，替代系统目录选择对话框。

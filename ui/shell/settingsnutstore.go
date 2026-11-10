@@ -6,15 +6,15 @@
 package shell
 
 import (
+	"cc.banmao.portal/portal/internal/domain"
 	"fmt"
-	"portal/internal/domain"
 	"strings"
 
 	"github.com/egoist/mygo/ui"
 
-	"portal/internal/platform/webdav"
-	"portal/internal/ui/design"
-	"portal/internal/ui/widget"
+	"cc.banmao.portal/portal/internal/platform/webdav"
+	"cc.banmao.portal/portal/internal/ui/design"
+	"cc.banmao.portal/portal/internal/ui/widget"
 )
 
 // saveNutstoreAccount 把坚果云账号存进设置；清空也即时保存（去掉自动备份条件）。

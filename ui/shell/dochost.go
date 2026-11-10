@@ -7,8 +7,8 @@
 package shell
 
 import (
-	"portal/internal/platform/docs"
-	"portal/ui/shell/doc"
+	"cc.banmao.portal/portal/internal/platform/docs"
+	"cc.banmao.portal/portal/ui/shell/doc"
 )
 
 // 编译期断言：App 实现了文档模块的宿主接口。

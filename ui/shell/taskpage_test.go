@@ -10,10 +10,10 @@ import (
 
 	"github.com/egoist/mygo/ui"
 
-	"portal/internal/domain"
+	"cc.banmao.portal/portal/internal/domain"
 
-	"portal/internal/storage"
-	"portal/ui/shell/exec"
+	"cc.banmao.portal/portal/internal/storage"
+	"cc.banmao.portal/portal/ui/shell/exec"
 )
 
 // taskView 打开项目的任务页并返回无窗口测试器。

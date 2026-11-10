@@ -13,8 +13,8 @@ import (
 	"path/filepath"
 	"time"
 
-	"portal/internal/platform/keychain"
-	"portal/internal/storage"
+	"cc.banmao.portal/portal/internal/platform/keychain"
+	"cc.banmao.portal/portal/internal/storage"
 )
 
 // VaultFileName 是数据目录里的加密密码库文件名（service 与 UI 层共用同一来源）。

@@ -3,7 +3,7 @@ package shell
 import (
 	"github.com/egoist/mygo/ui"
 
-	"portal/assets"
+	"cc.banmao.portal/portal/assets"
 )
 
 // 图标是随二进制发布的静态资源（assets/icons/*.svg），在编译期嵌入。

@@ -6,14 +6,14 @@
 package shell
 
 import (
-	"portal/internal/domain"
+	"cc.banmao.portal/portal/internal/domain"
 	"strings"
 	"time"
 
 	"github.com/egoist/mygo/ui"
 
-	"portal/internal/ui/design"
-	"portal/internal/ui/widget"
+	"cc.banmao.portal/portal/internal/ui/design"
+	"cc.banmao.portal/portal/internal/ui/widget"
 )
 
 // notesAreaHeight 按内容行数估算备注框高度，结果夹在 [notesMinHeight, notesMaxHeight]。

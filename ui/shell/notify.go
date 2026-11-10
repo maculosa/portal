@@ -11,7 +11,7 @@ import (
 	osexec "os/exec"
 	"strings"
 
-	"portal/ui/shell/exec"
+	"cc.banmao.portal/portal/ui/shell/exec"
 )
 
 // notifyFunc 发送一条系统通知。

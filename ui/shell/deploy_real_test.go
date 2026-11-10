@@ -3,17 +3,17 @@
 package shell
 
 import (
+	"cc.banmao.portal/portal/internal/domain"
 	"os"
 	"path/filepath"
-	"portal/internal/domain"
 	"slices"
 	"strings"
 	"testing"
 	"time"
 
-	"portal/internal/platform/remote"
-	"portal/ui/shell/exec"
-	remotepkg "portal/ui/shell/remote"
+	"cc.banmao.portal/portal/internal/platform/remote"
+	"cc.banmao.portal/portal/ui/shell/exec"
+	remotepkg "cc.banmao.portal/portal/ui/shell/remote"
 )
 
 // 本文件是部署流水线的真实进程集成测试：不用假件，跑真实的 shell / ssh / rsync。

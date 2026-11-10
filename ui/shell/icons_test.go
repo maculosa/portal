@@ -5,7 +5,7 @@ import (
 	"strings"
 	"testing"
 
-	"portal/assets"
+	"cc.banmao.portal/portal/assets"
 )
 
 // TestIconAssets 验证静态图标资源：代码引用的图标都已装载且尺寸为 24×24，

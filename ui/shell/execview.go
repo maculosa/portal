@@ -11,10 +11,10 @@ import (
 
 	"github.com/egoist/mygo/ui"
 
-	"portal/internal/platform/text"
-	"portal/internal/ui/design"
-	"portal/internal/ui/widget"
-	"portal/ui/shell/exec"
+	"cc.banmao.portal/portal/internal/platform/text"
+	"cc.banmao.portal/portal/internal/ui/design"
+	"cc.banmao.portal/portal/internal/ui/widget"
+	"cc.banmao.portal/portal/ui/shell/exec"
 )
 
 // statusMarker 返回状态标记与颜色：○ 未运行、● 运行中、✓ 成功退出、

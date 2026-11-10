@@ -1,11 +1,11 @@
 package shell
 
 import (
+	"cc.banmao.portal/portal/internal/domain"
 	"encoding/json"
 	"errors"
 	"os"
 	"path/filepath"
-	"portal/internal/domain"
 	"slices"
 	"strings"
 	"testing"
@@ -13,7 +13,7 @@ import (
 
 	"github.com/egoist/mygo/ui"
 
-	"portal/internal/storage"
+	"cc.banmao.portal/portal/internal/storage"
 )
 
 // fakeFileSaver 记录「另存为」对话框的调用，并按脚本返回路径（空串模拟取消）。

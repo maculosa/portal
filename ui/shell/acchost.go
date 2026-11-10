@@ -6,10 +6,10 @@
 package shell
 
 import (
-	"portal/internal/domain"
-	accpkg "portal/ui/shell/account"
+	"cc.banmao.portal/portal/internal/domain"
+	accpkg "cc.banmao.portal/portal/ui/shell/account"
 
-	"portal/internal/platform/dock"
+	"cc.banmao.portal/portal/internal/platform/dock"
 )
 
 // 编译期断言：App 必须实现账号模块的宿主契约。

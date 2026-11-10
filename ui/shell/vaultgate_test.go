@@ -1,15 +1,15 @@
 package shell
 
 import (
-	"portal/internal/domain"
+	"cc.banmao.portal/portal/internal/domain"
 	"testing"
 
 	"github.com/egoist/mygo/ui"
 
-	keychainpkg "portal/internal/platform/keychain"
-	"portal/internal/storage"
-	accpkg "portal/ui/shell/account"
-	serverpkg "portal/ui/shell/server"
+	keychainpkg "cc.banmao.portal/portal/internal/platform/keychain"
+	"cc.banmao.portal/portal/internal/storage"
+	accpkg "cc.banmao.portal/portal/ui/shell/account"
+	serverpkg "cc.banmao.portal/portal/ui/shell/server"
 )
 
 // lockedVaultApp 建一个已有密码库（锁定态）的应用并返回主窗口测试器。

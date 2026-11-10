@@ -9,9 +9,9 @@ package shell
 import (
 	"github.com/egoist/mygo/ui"
 
-	"portal/internal/platform/dock"
-	"portal/internal/ui/design"
-	palpkg "portal/ui/shell/palette"
+	"cc.banmao.portal/portal/internal/platform/dock"
+	"cc.banmao.portal/portal/internal/ui/design"
+	palpkg "cc.banmao.portal/portal/ui/shell/palette"
 )
 
 // buttonSpec 描述一个「图标 + 文字」按钮。

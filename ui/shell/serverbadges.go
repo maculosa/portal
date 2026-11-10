@@ -12,8 +12,8 @@ import (
 
 	"github.com/egoist/mygo/ui"
 
-	remotepkg "portal/ui/shell/remote"
-	serverpkg "portal/ui/shell/server"
+	remotepkg "cc.banmao.portal/portal/ui/shell/remote"
+	serverpkg "cc.banmao.portal/portal/ui/shell/server"
 )
 
 // serverBadges 构建页头常驻徽章：连接状态 pill 与引用 pill；

@@ -9,8 +9,8 @@ import (
 	"fmt"
 	"time"
 
-	"portal/internal/platform/gitx"
-	"portal/ui/shell/git"
+	"cc.banmao.portal/portal/internal/platform/gitx"
+	"cc.banmao.portal/portal/ui/shell/git"
 )
 
 // currentBranchLabel 返回工具行显示的分支文案。

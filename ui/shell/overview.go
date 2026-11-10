@@ -6,16 +6,16 @@
 package shell
 
 import (
+	"cc.banmao.portal/portal/internal/domain"
 	"fmt"
-	"portal/internal/domain"
 	"strings"
 	"time"
 
 	"github.com/egoist/mygo/ui"
 
-	"portal/internal/platform/dock"
-	"portal/internal/ui/design"
-	"portal/internal/ui/widget"
+	"cc.banmao.portal/portal/internal/platform/dock"
+	"cc.banmao.portal/portal/internal/ui/design"
+	"cc.banmao.portal/portal/internal/ui/widget"
 )
 
 // notesDebounce 是备注停止输入后自动保存的等待时间。

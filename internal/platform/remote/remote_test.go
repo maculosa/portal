@@ -12,7 +12,7 @@ import (
 	"testing"
 	"time"
 
-	execpkg "portal/internal/platform/exec"
+	execpkg "cc.banmao.portal/portal/internal/platform/exec"
 )
 
 // TestSSHArgv 验证 ssh 参数构造：端口、用户、`--` 终止符与目录前置。

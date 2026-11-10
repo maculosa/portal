@@ -1,14 +1,14 @@
 package shell
 
 import (
-	"portal/internal/domain"
+	"cc.banmao.portal/portal/internal/domain"
 	"slices"
 	"strings"
 	"testing"
 
 	"github.com/egoist/mygo/ui"
 
-	"portal/internal/storage"
+	"cc.banmao.portal/portal/internal/storage"
 )
 
 // seedAccounts 把账号装进全局账号库并让项目引用它们（保持传入顺序）。

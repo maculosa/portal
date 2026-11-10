@@ -7,8 +7,8 @@
 package server
 
 import (
+	"cc.banmao.portal/portal/internal/domain"
 	"fmt"
-	"portal/internal/domain"
 	"slices"
 	"strconv"
 	"strings"

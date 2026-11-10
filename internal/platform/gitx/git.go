@@ -3,9 +3,9 @@ package gitx
 import (
 	"context"
 
+	execpkg "cc.banmao.portal/portal/internal/platform/exec"
 	"errors"
 	"fmt"
-	execpkg "portal/internal/platform/exec"
 	"strconv"
 	"strings"
 	"time"

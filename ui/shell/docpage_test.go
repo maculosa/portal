@@ -8,8 +8,8 @@ import (
 
 	"github.com/egoist/mygo/ui"
 
-	docspkg "portal/internal/platform/docs"
-	"portal/internal/storage"
+	docspkg "cc.banmao.portal/portal/internal/platform/docs"
+	"cc.banmao.portal/portal/internal/storage"
 )
 
 // docView 打开项目的文档页并返回无窗口测试器。

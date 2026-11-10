@@ -3,7 +3,7 @@ package keychain
 import (
 	"sync"
 
-	execpkg "portal/internal/platform/exec"
+	execpkg "cc.banmao.portal/portal/internal/platform/exec"
 )
 
 // VaultMasterRef 是「主密码交给系统钥匙串保管」时使用的引用名。

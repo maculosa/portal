@@ -1,12 +1,12 @@
 package shell
 
 import (
+	"cc.banmao.portal/portal/internal/domain"
 	"github.com/egoist/mygo/ui"
-	"portal/internal/domain"
 	"sort"
 
-	"portal/internal/ui/design"
-	"portal/internal/ui/widget"
+	"cc.banmao.portal/portal/internal/ui/design"
+	"cc.banmao.portal/portal/internal/ui/widget"
 )
 
 // View 构建窗口界面：可拖拽的顶部窗口条（隐藏标题栏时） + 模块图标栏 + 「侧栏 + 页面」合并卡片。

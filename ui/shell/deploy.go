@@ -11,8 +11,8 @@ import (
 
 	"github.com/egoist/mygo/ui"
 
-	"portal/ui/shell/exec"
-	remotepkg "portal/ui/shell/remote"
+	"cc.banmao.portal/portal/ui/shell/exec"
+	remotepkg "cc.banmao.portal/portal/ui/shell/remote"
 )
 
 // 输出区分段控件的取值（与 remote 包保持一致）。

@@ -7,17 +7,17 @@
 package tasks
 
 import (
+	"cc.banmao.portal/portal/internal/domain"
 	"fmt"
 	"path/filepath"
-	"portal/internal/domain"
 	"strconv"
 	"strings"
 	"time"
 
-	execpkg "portal/internal/platform/exec"
-	"portal/internal/platform/text"
-	"portal/internal/storage"
-	"portal/ui/shell/exec"
+	execpkg "cc.banmao.portal/portal/internal/platform/exec"
+	"cc.banmao.portal/portal/internal/platform/text"
+	"cc.banmao.portal/portal/internal/storage"
+	"cc.banmao.portal/portal/ui/shell/exec"
 )
 
 // Host 是控制器依赖的宿主能力。由 ui/shell 的 App 实现。

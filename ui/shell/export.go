@@ -6,8 +6,8 @@ import (
 	"path/filepath"
 	"time"
 
-	"portal/internal/platform/dock"
-	"portal/internal/storage"
+	"cc.banmao.portal/portal/internal/platform/dock"
+	"cc.banmao.portal/portal/internal/storage"
 )
 
 // exportKind 描述设置页的一个导出入口（服务器 / 账号 / 任务历史）：静态文案、

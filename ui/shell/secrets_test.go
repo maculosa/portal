@@ -1,13 +1,13 @@
 package shell
 
 import (
+	"cc.banmao.portal/portal/internal/domain"
 	"errors"
-	"portal/internal/domain"
 	"slices"
 	"strings"
 	"testing"
 
-	serverpkg "portal/ui/shell/server"
+	serverpkg "cc.banmao.portal/portal/ui/shell/server"
 )
 
 // TestSaveServerWritesSecrets 验证保存把 SSH 与面板密码写入钥匙串：

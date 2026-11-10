@@ -6,14 +6,14 @@
 package shell
 
 import (
-	"portal/internal/domain"
+	"cc.banmao.portal/portal/internal/domain"
 	"time"
 
 	"github.com/egoist/mygo/ui"
 
-	"portal/internal/ui/widget"
-	"portal/ui/shell/exec"
-	remotepkg "portal/ui/shell/remote"
+	"cc.banmao.portal/portal/internal/ui/widget"
+	"cc.banmao.portal/portal/ui/shell/exec"
+	remotepkg "cc.banmao.portal/portal/ui/shell/remote"
 )
 
 // serverTabPage 构建项目页的「服务器」页签：左侧引用列表，右侧命令区与实时输出。

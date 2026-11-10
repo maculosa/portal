@@ -7,13 +7,13 @@
 package shell
 
 import (
-	"portal/internal/domain"
+	"cc.banmao.portal/portal/internal/domain"
 	"time"
 
-	"portal/internal/platform/keychain"
-	"portal/internal/platform/webdav"
-	"portal/internal/storage"
-	backuppkg "portal/ui/shell/backup"
+	"cc.banmao.portal/portal/internal/platform/keychain"
+	"cc.banmao.portal/portal/internal/platform/webdav"
+	"cc.banmao.portal/portal/internal/storage"
+	backuppkg "cc.banmao.portal/portal/ui/shell/backup"
 )
 
 // 编译期断言：App 实现了备份模块的宿主接口。

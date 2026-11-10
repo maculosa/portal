@@ -5,7 +5,7 @@ import (
 
 	"github.com/egoist/mygo/ui"
 
-	"portal/internal/platform/keychain"
+	"cc.banmao.portal/portal/internal/platform/keychain"
 )
 
 // vaultUnlockModal 在发起动作的窗口渲染解锁弹层：标题、待办说明、密码输入、

@@ -7,11 +7,11 @@
 package shell
 
 import (
-	"portal/internal/domain"
+	"cc.banmao.portal/portal/internal/domain"
 	"testing"
 
-	"portal/internal/storage"
-	taskpkg "portal/ui/shell/tasks"
+	"cc.banmao.portal/portal/internal/storage"
+	taskpkg "cc.banmao.portal/portal/ui/shell/tasks"
 )
 
 // addBatchTask 给项目追加一个任务并返回任务 ID。

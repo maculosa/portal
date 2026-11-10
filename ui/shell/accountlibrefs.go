@@ -6,10 +6,10 @@
 package shell
 
 import (
+	"cc.banmao.portal/portal/internal/domain"
 	"github.com/egoist/mygo/ui"
-	"portal/internal/domain"
 
-	"portal/internal/ui/widget"
+	"cc.banmao.portal/portal/internal/ui/widget"
 )
 
 // accountRefsBlock 构建「关联项目」块：每个引用一行——项目名、子目录（改动即落盘）与

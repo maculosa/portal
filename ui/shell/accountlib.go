@@ -6,7 +6,7 @@
 package shell
 
 import (
-	"portal/internal/domain"
+	"cc.banmao.portal/portal/internal/domain"
 	"strings"
 
 	"github.com/egoist/mygo/ui"

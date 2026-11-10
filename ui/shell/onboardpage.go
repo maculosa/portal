@@ -4,8 +4,8 @@ import (
 	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/ui"
 
-	"portal/assets"
-	"portal/internal/ui/widget"
+	"cc.banmao.portal/portal/assets"
+	"cc.banmao.portal/portal/internal/ui/widget"
 )
 
 // 引导窗口尺寸与步骤数。

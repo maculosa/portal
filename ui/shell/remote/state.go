@@ -7,19 +7,19 @@
 package remote
 
 import (
+	"cc.banmao.portal/portal/internal/domain"
 	"fmt"
 	"os"
-	"portal/internal/domain"
 	"slices"
 	"strings"
 	"time"
 
 	"github.com/egoist/mygo/ui"
 
-	execpkg "portal/internal/platform/exec"
-	"portal/internal/platform/remote"
-	"portal/internal/storage"
-	"portal/ui/shell/exec"
+	execpkg "cc.banmao.portal/portal/internal/platform/exec"
+	"cc.banmao.portal/portal/internal/platform/remote"
+	"cc.banmao.portal/portal/internal/storage"
+	"cc.banmao.portal/portal/ui/shell/exec"
 )
 
 // 服务器页的参数与上限。

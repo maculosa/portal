@@ -1,17 +1,17 @@
 package shell
 
 import (
-	"portal/internal/domain"
+	"cc.banmao.portal/portal/internal/domain"
 	"strings"
 
 	"github.com/egoist/mygo/ui"
 
-	"portal/internal/platform/dock"
-	"portal/ui/shell/doc"
-	"portal/ui/shell/exec"
-	"portal/ui/shell/git"
-	remotepkg "portal/ui/shell/remote"
-	taskpkg "portal/ui/shell/tasks"
+	"cc.banmao.portal/portal/internal/platform/dock"
+	"cc.banmao.portal/portal/ui/shell/doc"
+	"cc.banmao.portal/portal/ui/shell/exec"
+	"cc.banmao.portal/portal/ui/shell/git"
+	remotepkg "cc.banmao.portal/portal/ui/shell/remote"
+	taskpkg "cc.banmao.portal/portal/ui/shell/tasks"
 )
 
 // appShortcuts 注册全局快捷键：命令面板、聚焦当前列表过滤框、打开设置窗口、打开账号管理

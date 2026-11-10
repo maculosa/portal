@@ -6,15 +6,15 @@
 package shell
 
 import (
+	"cc.banmao.portal/portal/internal/domain"
 	"fmt"
-	"portal/internal/domain"
 	"slices"
 
 	"github.com/egoist/mygo/ui"
 
-	"portal/internal/storage"
-	"portal/internal/ui/widget"
-	accpkg "portal/ui/shell/account"
+	"cc.banmao.portal/portal/internal/storage"
+	"cc.banmao.portal/portal/internal/ui/widget"
+	accpkg "cc.banmao.portal/portal/ui/shell/account"
 )
 
 // accountEditForm 构建项目页签的编辑表单：共用字段 + 保存 / 取消。

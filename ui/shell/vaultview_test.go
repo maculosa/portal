@@ -2,18 +2,18 @@ package shell
 
 import (
 	"bytes"
+	"cc.banmao.portal/portal/internal/domain"
 	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
-	"portal/internal/domain"
 	"strings"
 	"testing"
 
 	"github.com/egoist/mygo/ui"
 
-	"portal/internal/platform/keychain"
-	"portal/internal/storage"
+	"cc.banmao.portal/portal/internal/platform/keychain"
+	"cc.banmao.portal/portal/internal/storage"
 )
 
 // seedVaultRefs 在储物里放一台带面板的服务器与一个带凭据的账号，

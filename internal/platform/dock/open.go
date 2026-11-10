@@ -3,8 +3,8 @@ package dock
 import (
 	"context"
 
+	execpkg "cc.banmao.portal/portal/internal/platform/exec"
 	"fmt"
-	execpkg "portal/internal/platform/exec"
 	"time"
 )
 

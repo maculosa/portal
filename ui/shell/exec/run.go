@@ -12,8 +12,8 @@ import (
 
 	"github.com/egoist/mygo/ui"
 
-	execpkg "portal/internal/platform/exec"
-	"portal/internal/storage"
+	execpkg "cc.banmao.portal/portal/internal/platform/exec"
+	"cc.banmao.portal/portal/internal/storage"
 )
 
 // Status 是一次运行的状态。

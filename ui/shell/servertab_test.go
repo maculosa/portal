@@ -1,15 +1,15 @@
 package shell
 
 import (
+	"cc.banmao.portal/portal/internal/domain"
 	"os"
 	"path/filepath"
-	"portal/internal/domain"
 	"strings"
 	"testing"
 
 	"github.com/egoist/mygo/ui"
 
-	"portal/ui/shell/exec"
+	"cc.banmao.portal/portal/ui/shell/exec"
 )
 
 // serverTabView 打开项目的「服务器」页签并返回无窗口测试器。

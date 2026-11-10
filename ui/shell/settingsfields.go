@@ -12,8 +12,8 @@ import (
 	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/ui"
 
-	"portal/internal/platform/dock"
-	"portal/internal/ui/widget"
+	"cc.banmao.portal/portal/internal/platform/dock"
+	"cc.banmao.portal/portal/internal/ui/widget"
 )
 
 // appSettingBody 构建「个人偏好 · 默认应用」的控件：终端与编辑器各占半行。

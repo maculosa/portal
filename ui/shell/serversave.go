@@ -9,7 +9,7 @@ package shell
 import (
 	"github.com/egoist/mygo/ui"
 
-	serverpkg "portal/ui/shell/server"
+	serverpkg "cc.banmao.portal/portal/ui/shell/server"
 )
 
 // serverActions 构建常驻底部的动作条：右侧未保存指示与保存 / 取消；

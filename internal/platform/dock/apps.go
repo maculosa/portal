@@ -7,8 +7,8 @@ import (
 	"strconv"
 	"strings"
 
-	execpkg "portal/internal/platform/exec"
-	"portal/internal/platform/remote"
+	execpkg "cc.banmao.portal/portal/internal/platform/exec"
+	"cc.banmao.portal/portal/internal/platform/remote"
 )
 
 // AppKind 区分外部应用的类别：终端与编辑器。

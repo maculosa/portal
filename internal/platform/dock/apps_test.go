@@ -7,7 +7,7 @@ import (
 	"strings"
 	"testing"
 
-	"portal/internal/platform/remote"
+	"cc.banmao.portal/portal/internal/platform/remote"
 )
 
 // fakeChooser 是返回固定选择的 AppChooser，供 opener / sshTerminal 测试共用。

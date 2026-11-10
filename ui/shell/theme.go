@@ -8,9 +8,9 @@
 package shell
 
 import (
+	"cc.banmao.portal/portal/internal/ui/design"
 	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/ui"
-	"portal/internal/ui/design"
 )
 
 // 界面外观的取值：与 domain.Settings.Theme 的存储值一致。

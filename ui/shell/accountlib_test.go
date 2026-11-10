@@ -1,7 +1,7 @@
 package shell
 
 import (
-	"portal/internal/domain"
+	"cc.banmao.portal/portal/internal/domain"
 	"slices"
 	"strings"
 	"testing"
@@ -9,7 +9,7 @@ import (
 
 	"github.com/egoist/mygo/ui"
 
-	"portal/internal/storage"
+	"cc.banmao.portal/portal/internal/storage"
 )
 
 // TestAccountLibEntry 验证 rail 入口：点击「切换到账号」进入第一个账号的详情。

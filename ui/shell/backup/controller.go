@@ -6,15 +6,15 @@
 package backup
 
 import (
+	"cc.banmao.portal/portal/internal/domain"
 	"errors"
 	"fmt"
-	"portal/internal/domain"
 	"strings"
 	"time"
 
-	"portal/internal/platform/keychain"
-	"portal/internal/platform/webdav"
-	"portal/internal/storage"
+	"cc.banmao.portal/portal/internal/platform/keychain"
+	"cc.banmao.portal/portal/internal/platform/webdav"
+	"cc.banmao.portal/portal/internal/storage"
 )
 
 // Host 是备份模块对宿主（shell 层 App）的能力契约。

@@ -6,18 +6,18 @@
 package shell
 
 import (
+	"cc.banmao.portal/portal/internal/domain"
 	"fmt"
 	"path/filepath"
-	"portal/internal/domain"
 	"strings"
 
 	"github.com/egoist/mygo/ui"
 
-	"portal/internal/platform/dock"
-	"portal/internal/platform/docs"
-	"portal/internal/storage"
-	"portal/internal/ui/widget"
-	"portal/ui/shell/doc"
+	"cc.banmao.portal/portal/internal/platform/dock"
+	"cc.banmao.portal/portal/internal/platform/docs"
+	"cc.banmao.portal/portal/internal/storage"
+	"cc.banmao.portal/portal/internal/ui/widget"
+	"cc.banmao.portal/portal/ui/shell/doc"
 )
 
 // 文档页的固定参数。

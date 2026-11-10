@@ -9,7 +9,7 @@ package git
 import (
 	"errors"
 
-	"portal/internal/platform/gitx"
+	"cc.banmao.portal/portal/internal/platform/gitx"
 )
 
 // Git 页的加载参数。

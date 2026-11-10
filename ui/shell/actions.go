@@ -1,14 +1,14 @@
 package shell
 
 import (
+	"cc.banmao.portal/portal/internal/domain"
 	"errors"
-	"portal/internal/domain"
 
 	"github.com/egoist/mygo"
 
-	"portal/internal/platform/dock"
-	"portal/internal/service"
-	"portal/internal/storage"
+	"cc.banmao.portal/portal/internal/platform/dock"
+	"cc.banmao.portal/portal/internal/service"
+	"cc.banmao.portal/portal/internal/storage"
 )
 
 // AddProjectByPicker 打开目录选择器，把所选目录添加为项目。

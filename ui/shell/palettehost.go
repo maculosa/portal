@@ -7,7 +7,7 @@
 package shell
 
 import (
-	palpkg "portal/ui/shell/palette"
+	palpkg "cc.banmao.portal/portal/ui/shell/palette"
 )
 
 // 编译期断言：App 必须实现命令面板的宿主契约。

@@ -6,13 +6,13 @@
 package shell
 
 import (
-	"portal/internal/domain"
+	"cc.banmao.portal/portal/internal/domain"
 	"testing"
 
 	"github.com/egoist/mygo/ui"
 
-	accpkg "portal/ui/shell/account"
-	"portal/ui/shell/exec"
+	accpkg "cc.banmao.portal/portal/ui/shell/account"
+	"cc.banmao.portal/portal/ui/shell/exec"
 )
 
 // statesView 把一段内容包成可测的根视图（带上玻璃主题）。

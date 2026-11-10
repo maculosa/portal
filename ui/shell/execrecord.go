@@ -8,10 +8,10 @@ package shell
 import (
 	"time"
 
-	"portal/internal/domain"
-	execpkg "portal/internal/platform/exec"
-	"portal/internal/storage"
-	"portal/ui/shell/exec"
+	"cc.banmao.portal/portal/internal/domain"
+	execpkg "cc.banmao.portal/portal/internal/platform/exec"
+	"cc.banmao.portal/portal/internal/storage"
+	"cc.banmao.portal/portal/ui/shell/exec"
 )
 
 // startExecRun 记录一次运行的开始状态，并接线共用回调后交给 start 启动：

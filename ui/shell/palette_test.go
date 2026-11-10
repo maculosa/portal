@@ -14,7 +14,7 @@ import (
 
 	"github.com/egoist/mygo/ui"
 
-	palpkg "portal/ui/shell/palette"
+	palpkg "cc.banmao.portal/portal/ui/shell/palette"
 )
 
 // paletteCandidateAt 构造一条带最近使用时间的候选，便于写同档排序用例。

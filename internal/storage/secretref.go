@@ -3,7 +3,7 @@ package storage
 import (
 	"sort"
 
-	"portal/internal/domain"
+	"cc.banmao.portal/portal/internal/domain"
 )
 
 // 本文件清点当前数据引用的密码项；引用名的推导规则在 internal/domain/vault.go。

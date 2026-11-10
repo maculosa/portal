@@ -7,20 +7,20 @@
 package remote
 
 import (
+	"cc.banmao.portal/portal/internal/domain"
 	"fmt"
 	"path/filepath"
-	"portal/internal/domain"
 	"regexp"
 	"slices"
 	"strconv"
 	"strings"
 	"time"
 
-	execpkg "portal/internal/platform/exec"
-	"portal/internal/platform/gitx"
-	"portal/internal/platform/remote"
-	"portal/internal/storage"
-	"portal/ui/shell/exec"
+	execpkg "cc.banmao.portal/portal/internal/platform/exec"
+	"cc.banmao.portal/portal/internal/platform/gitx"
+	"cc.banmao.portal/portal/internal/platform/remote"
+	"cc.banmao.portal/portal/internal/storage"
+	"cc.banmao.portal/portal/ui/shell/exec"
 )
 
 // Host 是控制器需要的宿主能力：执行运行时、存储读写与界面回调。

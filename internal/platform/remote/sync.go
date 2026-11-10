@@ -3,7 +3,7 @@ package remote
 import (
 	"strings"
 
-	execpkg "portal/internal/platform/exec"
+	execpkg "cc.banmao.portal/portal/internal/platform/exec"
 )
 
 // SyncOptions 是一次上传的选项。

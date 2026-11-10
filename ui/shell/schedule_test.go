@@ -6,13 +6,13 @@
 package shell
 
 import (
-	"portal/internal/domain"
+	"cc.banmao.portal/portal/internal/domain"
 	"testing"
 	"time"
 
-	"portal/internal/storage"
-	"portal/ui/shell/exec"
-	taskpkg "portal/ui/shell/tasks"
+	"cc.banmao.portal/portal/internal/storage"
+	"cc.banmao.portal/portal/ui/shell/exec"
+	taskpkg "cc.banmao.portal/portal/ui/shell/tasks"
 )
 
 // TestTaskScheduleDue 验证间隔与每天两种计划的到期判断。

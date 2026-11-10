@@ -2,11 +2,11 @@ package shell
 
 import (
 	"bytes"
+	"cc.banmao.portal/portal/internal/domain"
 	"encoding/json"
 	"errors"
 	"os"
 	"path/filepath"
-	"portal/internal/domain"
 	"slices"
 	"strings"
 	"testing"
@@ -14,10 +14,10 @@ import (
 
 	"github.com/egoist/mygo/ui"
 
-	"portal/internal/platform/keychain"
-	"portal/internal/platform/webdav"
-	"portal/internal/storage"
-	backuppkg "portal/ui/shell/backup"
+	"cc.banmao.portal/portal/internal/platform/keychain"
+	"cc.banmao.portal/portal/internal/platform/webdav"
+	"cc.banmao.portal/portal/internal/storage"
+	backuppkg "cc.banmao.portal/portal/ui/shell/backup"
 )
 
 // fakeNutstore 是内存里的坚果云实现：记录调用、按需注入失败，不发真实网络请求。

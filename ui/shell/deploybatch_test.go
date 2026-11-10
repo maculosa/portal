@@ -1,13 +1,13 @@
 package shell
 
 import (
+	"cc.banmao.portal/portal/internal/domain"
 	"os"
 	"path/filepath"
-	"portal/internal/domain"
 	"strings"
 	"testing"
 
-	"portal/ui/shell/exec"
+	"cc.banmao.portal/portal/ui/shell/exec"
 )
 
 // batchTestApp 构造带两台已引用服务器的应用：两台各有自己的远端目录，

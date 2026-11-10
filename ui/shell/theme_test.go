@@ -6,7 +6,7 @@ import (
 	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/ui"
 
-	"portal/internal/storage"
+	"cc.banmao.portal/portal/internal/storage"
 )
 
 // TestThemeChoiceMapping 验证存储值与下拉显示名之间的双向映射：

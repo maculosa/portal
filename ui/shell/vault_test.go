@@ -1,7 +1,7 @@
 package shell
 
 import (
-	"portal/internal/domain"
+	"cc.banmao.portal/portal/internal/domain"
 
 	"errors"
 	"os"
@@ -10,8 +10,8 @@ import (
 	"testing"
 	"time"
 
-	keychainpkg "portal/internal/platform/keychain"
-	"portal/internal/storage"
+	keychainpkg "cc.banmao.portal/portal/internal/platform/keychain"
+	"cc.banmao.portal/portal/internal/storage"
 )
 
 // shellVaultParams 是测试用的低成本 Argon2 参数（与 core 包测试一致）。

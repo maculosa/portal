@@ -6,11 +6,11 @@
 package shell
 
 import (
+	"cc.banmao.portal/portal/internal/domain"
 	"github.com/egoist/mygo/ui"
-	"portal/internal/domain"
 
-	"portal/internal/ui/widget"
-	accpkg "portal/ui/shell/account"
+	"cc.banmao.portal/portal/internal/ui/widget"
+	accpkg "cc.banmao.portal/portal/ui/shell/account"
 )
 
 // accountLabelWidth 是详情清单里标签列的宽度（DIP）。

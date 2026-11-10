@@ -11,8 +11,8 @@ import (
 	"strings"
 	"time"
 
-	"portal/internal/platform/webdav"
-	"portal/internal/storage"
+	"cc.banmao.portal/portal/internal/platform/webdav"
+	"cc.banmao.portal/portal/internal/storage"
 )
 
 // 坚果云备份的位置与保留策略（导出名供宿主测试与视图引用）。

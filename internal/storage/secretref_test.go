@@ -3,7 +3,7 @@ package storage
 import (
 	"testing"
 
-	"portal/internal/domain"
+	"cc.banmao.portal/portal/internal/domain"
 )
 
 // TestSecretRefNameDefault 验证新凭据按 account:<凭据ID> 推出引用名。

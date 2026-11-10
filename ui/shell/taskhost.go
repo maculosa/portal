@@ -7,10 +7,10 @@
 package shell
 
 import (
-	"portal/internal/domain"
-	execpkg "portal/internal/platform/exec"
-	"portal/ui/shell/exec"
-	taskpkg "portal/ui/shell/tasks"
+	"cc.banmao.portal/portal/internal/domain"
+	execpkg "cc.banmao.portal/portal/internal/platform/exec"
+	"cc.banmao.portal/portal/ui/shell/exec"
+	taskpkg "cc.banmao.portal/portal/ui/shell/tasks"
 )
 
 // 编译期断言：App 实现了任务模块的宿主接口。

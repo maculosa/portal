@@ -11,8 +11,8 @@ import (
 	"os"
 	"path/filepath"
 
-	"portal/internal/domain"
-	"portal/internal/platform/keychain"
+	"cc.banmao.portal/portal/internal/domain"
+	"cc.banmao.portal/portal/internal/platform/keychain"
 )
 
 // defaultAutoLockMinutes 是未设置时的默认自动锁定分钟数。

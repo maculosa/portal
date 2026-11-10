@@ -13,8 +13,8 @@ import (
 	"errors"
 	"os"
 
-	"portal/internal/domain"
-	"portal/internal/storage"
+	"cc.banmao.portal/portal/internal/domain"
+	"cc.banmao.portal/portal/internal/storage"
 )
 
 // ErrNotDirectory 表示路径不存在或不是目录，不能添加为项目。

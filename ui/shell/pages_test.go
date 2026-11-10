@@ -6,7 +6,7 @@ import (
 
 	"github.com/egoist/mygo/ui"
 
-	"portal/internal/storage"
+	"cc.banmao.portal/portal/internal/storage"
 )
 
 // TestWelcomeCopyMentionsVault 验证欢迎页把密码存储说成「本地加密库」，

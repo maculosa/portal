@@ -6,18 +6,18 @@
 package shell
 
 import (
+	"cc.banmao.portal/portal/internal/domain"
 	"fmt"
-	"portal/internal/domain"
 	"time"
 
 	"github.com/egoist/mygo/ui"
 
-	"portal/internal/platform/text"
-	"portal/internal/storage"
-	"portal/internal/ui/design"
-	"portal/internal/ui/widget"
-	"portal/ui/shell/exec"
-	taskpkg "portal/ui/shell/tasks"
+	"cc.banmao.portal/portal/internal/platform/text"
+	"cc.banmao.portal/portal/internal/storage"
+	"cc.banmao.portal/portal/internal/ui/design"
+	"cc.banmao.portal/portal/internal/ui/widget"
+	"cc.banmao.portal/portal/ui/shell/exec"
+	taskpkg "cc.banmao.portal/portal/ui/shell/tasks"
 )
 
 // 任务页的固定尺寸（DIP）。

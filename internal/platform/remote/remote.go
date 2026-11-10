@@ -1,7 +1,7 @@
 package remote
 
 import (
-	execpkg "portal/internal/platform/exec"
+	execpkg "cc.banmao.portal/portal/internal/platform/exec"
 	"strconv"
 	"strings"
 )

@@ -7,9 +7,9 @@
 package shell
 
 import (
-	"portal/internal/domain"
-	"portal/internal/platform/remote"
-	serverpkg "portal/ui/shell/server"
+	"cc.banmao.portal/portal/internal/domain"
+	"cc.banmao.portal/portal/internal/platform/remote"
+	serverpkg "cc.banmao.portal/portal/ui/shell/server"
 )
 
 // 编译期断言：App 实现了服务器模块的宿主接口。

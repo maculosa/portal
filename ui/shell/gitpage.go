@@ -6,17 +6,17 @@
 package shell
 
 import (
+	"cc.banmao.portal/portal/internal/domain"
 	"fmt"
-	"portal/internal/domain"
 	"strings"
 
 	"github.com/egoist/mygo/ui"
 
-	"portal/internal/platform/gitx"
-	"portal/internal/storage"
-	"portal/internal/ui/design"
-	"portal/internal/ui/widget"
-	"portal/ui/shell/git"
+	"cc.banmao.portal/portal/internal/platform/gitx"
+	"cc.banmao.portal/portal/internal/storage"
+	"cc.banmao.portal/portal/internal/ui/design"
+	"cc.banmao.portal/portal/internal/ui/widget"
+	"cc.banmao.portal/portal/ui/shell/git"
 )
 
 // Git 页的固定尺寸（DIP）。

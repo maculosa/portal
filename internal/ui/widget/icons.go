@@ -9,7 +9,7 @@ package widget
 import (
 	"github.com/egoist/mygo/ui"
 
-	"portal/assets"
+	"cc.banmao.portal/portal/assets"
 )
 
 // 状态组件在调用方未指定图标时的兜底图标。

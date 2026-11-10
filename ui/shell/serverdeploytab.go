@@ -6,15 +6,15 @@
 package shell
 
 import (
-	"portal/internal/domain"
+	"cc.banmao.portal/portal/internal/domain"
 	"strconv"
 	"strings"
 
 	"github.com/egoist/mygo/ui"
 
-	"portal/internal/ui/widget"
-	"portal/ui/shell/exec"
-	remotepkg "portal/ui/shell/remote"
+	"cc.banmao.portal/portal/internal/ui/widget"
+	"cc.banmao.portal/portal/ui/shell/exec"
+	remotepkg "cc.banmao.portal/portal/ui/shell/remote"
 )
 
 // remoteCommandBlock 构建「远端命令」小节：标题行右侧紧贴运行状态，

@@ -9,7 +9,7 @@ package widget
 import (
 	"github.com/egoist/mygo/ui"
 
-	"portal/internal/ui/design"
+	"cc.banmao.portal/portal/internal/ui/design"
 )
 
 // iconTextButton 构建没有快捷键的「图标 + 文字」按钮，供空态、错误态等

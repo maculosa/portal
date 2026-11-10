@@ -12,7 +12,7 @@ import (
 
 	"github.com/egoist/mygo/ui"
 
-	"portal/ui/shell/doc"
+	"cc.banmao.portal/portal/ui/shell/doc"
 )
 
 // TestSearchDocEntries 覆盖正文搜索的匹配与降噪规则。

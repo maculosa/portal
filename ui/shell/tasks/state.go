@@ -7,11 +7,11 @@
 package tasks
 
 import (
+	"cc.banmao.portal/portal/internal/domain"
 	"github.com/egoist/mygo/ui"
-	"portal/internal/domain"
 
-	"portal/internal/platform/text"
-	"portal/ui/shell/exec"
+	"cc.banmao.portal/portal/internal/platform/text"
+	"cc.banmao.portal/portal/ui/shell/exec"
 )
 
 // 任务页的运行参数与上限（输出相关上限见 exec 包）。

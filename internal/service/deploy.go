@@ -6,7 +6,7 @@
 
 package service
 
-import "portal/internal/domain"
+import "cc.banmao.portal/portal/internal/domain"
 
 // AppendDeploy 追加一条部署记录。
 //

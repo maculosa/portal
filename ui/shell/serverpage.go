@@ -10,7 +10,7 @@ import (
 
 	"github.com/egoist/mygo/ui"
 
-	serverpkg "portal/ui/shell/server"
+	serverpkg "cc.banmao.portal/portal/ui/shell/server"
 )
 
 // serverNewRoute 是「新建服务器」的路由路径（与 /s/{id} 共用处理分支）。

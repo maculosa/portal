@@ -6,13 +6,13 @@
 package shell
 
 import (
-	"portal/internal/domain"
+	"cc.banmao.portal/portal/internal/domain"
 	"strings"
 
 	"github.com/egoist/mygo/ui"
 
-	"portal/ui/shell/exec"
-	taskpkg "portal/ui/shell/tasks"
+	"cc.banmao.portal/portal/ui/shell/exec"
+	taskpkg "cc.banmao.portal/portal/ui/shell/tasks"
 )
 
 // taskDetailPane 构建右侧面板：编辑态显示表单，否则显示工具行与实时输出；

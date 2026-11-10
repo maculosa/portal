@@ -9,7 +9,7 @@ package widget
 import (
 	"github.com/egoist/mygo/ui"
 
-	"portal/internal/ui/design"
+	"cc.banmao.portal/portal/internal/ui/design"
 )
 
 // StateAction 是状态页里的一个真实可点的动作（标签 + 回调）。

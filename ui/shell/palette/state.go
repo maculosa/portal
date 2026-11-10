@@ -8,7 +8,7 @@
 package palette
 
 import (
-	"portal/internal/domain"
+	"cc.banmao.portal/portal/internal/domain"
 	"sort"
 	"strings"
 	"time"

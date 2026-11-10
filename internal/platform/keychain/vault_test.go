@@ -1,7 +1,7 @@
 package keychain
 
 import (
-	"portal/internal/domain"
+	"cc.banmao.portal/portal/internal/domain"
 
 	"bytes"
 	"encoding/binary"

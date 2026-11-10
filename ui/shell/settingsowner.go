@@ -11,7 +11,7 @@ import (
 
 	"github.com/egoist/mygo/ui"
 
-	"portal/internal/ui/design"
+	"cc.banmao.portal/portal/internal/ui/design"
 )
 
 // ownerSettingRows 构建归属清单：条目 chip（× 移除）、输入框回车添加。

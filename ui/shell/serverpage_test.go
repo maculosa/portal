@@ -1,8 +1,8 @@
 package shell
 
 import (
+	"cc.banmao.portal/portal/internal/domain"
 	"errors"
-	"portal/internal/domain"
 	"slices"
 	"strings"
 	"testing"

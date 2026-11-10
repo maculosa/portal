@@ -1,8 +1,8 @@
 package keychain
 
 import (
+	execpkg "cc.banmao.portal/portal/internal/platform/exec"
 	"errors"
-	execpkg "portal/internal/platform/exec"
 	"sync"
 	"testing"
 )

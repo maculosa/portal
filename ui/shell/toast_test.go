@@ -3,7 +3,7 @@ package shell
 import (
 	"testing"
 
-	"portal/internal/ui/widget"
+	"cc.banmao.portal/portal/internal/ui/widget"
 )
 
 // TestToastKindNames 校验三类提示与 ui.Toast.Type 的映射，以及色标的无障碍名。

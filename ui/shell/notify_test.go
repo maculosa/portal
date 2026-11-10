@@ -9,7 +9,7 @@ import (
 	"strings"
 	"testing"
 
-	"portal/internal/storage"
+	"cc.banmao.portal/portal/internal/storage"
 )
 
 // fakeNotify 记录发过的系统通知，供用例断言内容。

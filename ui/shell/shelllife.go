@@ -9,7 +9,7 @@ import (
 	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/ui"
 
-	"portal/internal/platform/dock"
+	"cc.banmao.portal/portal/internal/platform/dock"
 )
 
 // rebindDialogWindows 把系统对话框的父窗口指向 win：设置窗口打开时指向它

@@ -6,8 +6,8 @@ import (
 
 	"github.com/egoist/mygo/ui"
 
-	"portal/internal/platform/gitx"
-	"portal/ui/shell/exec"
+	"cc.banmao.portal/portal/internal/platform/gitx"
+	"cc.banmao.portal/portal/ui/shell/exec"
 )
 
 // TestTabShortcuts 验证 ⌘1–⌘6 切换页签，当前页签再按为空操作。

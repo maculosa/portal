@@ -6,14 +6,14 @@
 package shell
 
 import (
-	"portal/internal/domain"
+	"cc.banmao.portal/portal/internal/domain"
 	"slices"
 	"strings"
 
 	"github.com/egoist/mygo/ui"
 
-	"portal/internal/ui/design"
-	"portal/internal/ui/widget"
+	"cc.banmao.portal/portal/internal/ui/design"
+	"cc.banmao.portal/portal/internal/ui/widget"
 )
 
 // projectMetaReadOnly 构建只读的项目信息：两列 label 上、value 下的卡片式排布。

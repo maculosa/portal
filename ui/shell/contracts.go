@@ -11,14 +11,14 @@ package shell
 import (
 	"github.com/egoist/mygo/ui"
 
-	"portal/internal/platform/dock"
-	"portal/internal/platform/docs"
-	execpkg "portal/internal/platform/exec"
-	"portal/internal/platform/gitx"
-	"portal/internal/platform/keychain"
-	"portal/internal/platform/remote"
-	"portal/internal/platform/webdav"
-	"portal/internal/storage"
+	"cc.banmao.portal/portal/internal/platform/dock"
+	"cc.banmao.portal/portal/internal/platform/docs"
+	execpkg "cc.banmao.portal/portal/internal/platform/exec"
+	"cc.banmao.portal/portal/internal/platform/gitx"
+	"cc.banmao.portal/portal/internal/platform/keychain"
+	"cc.banmao.portal/portal/internal/platform/remote"
+	"cc.banmao.portal/portal/internal/platform/webdav"
+	"cc.banmao.portal/portal/internal/storage"
 )
 
 // storeHost 是模块对业务数据的访问能力：读取清单、修改后落盘。

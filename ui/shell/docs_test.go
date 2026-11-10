@@ -11,8 +11,8 @@ import (
 
 	"github.com/egoist/mygo/ui"
 
-	docspkg "portal/internal/platform/docs"
-	docpkg "portal/ui/shell/doc"
+	docspkg "cc.banmao.portal/portal/internal/platform/docs"
+	docpkg "cc.banmao.portal/portal/ui/shell/doc"
 )
 
 // docEntry 是假 DocReader 里一个文件的当前状态。

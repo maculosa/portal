@@ -6,12 +6,12 @@
 package account
 
 import (
+	"cc.banmao.portal/portal/internal/domain"
 	"fmt"
-	"portal/internal/domain"
 	"slices"
 	"strings"
 
-	"portal/internal/storage"
+	"cc.banmao.portal/portal/internal/storage"
 )
 
 // Host 是账号模块对宿主（shell 层 App）的能力契约。

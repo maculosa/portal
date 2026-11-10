@@ -6,13 +6,13 @@
 package account
 
 import (
+	"cc.banmao.portal/portal/internal/domain"
 	"fmt"
-	"portal/internal/domain"
 	"strings"
 
 	"github.com/egoist/mygo/ui"
 
-	"portal/internal/storage"
+	"cc.banmao.portal/portal/internal/storage"
 )
 
 // DefaultPaneWidth 是账号页列表的默认宽度（DIP），可拖拽调整。

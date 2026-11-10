@@ -6,11 +6,11 @@
 package shell
 
 import (
+	"cc.banmao.portal/portal/internal/domain"
 	"github.com/egoist/mygo/ui"
-	"portal/internal/domain"
 
-	"portal/internal/ui/widget"
-	remotepkg "portal/ui/shell/remote"
+	"cc.banmao.portal/portal/internal/ui/widget"
+	remotepkg "cc.banmao.portal/portal/ui/shell/remote"
 )
 
 // batchStatusText 返回批次状态条的文案。

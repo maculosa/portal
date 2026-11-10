@@ -5,7 +5,7 @@ import (
 
 	"github.com/egoist/mygo/ui"
 
-	"portal/internal/platform/dock"
+	"cc.banmao.portal/portal/internal/platform/dock"
 )
 
 // appCandidates 返回固定的探测候选：两个终端与两个编辑器（供设置页测试注入）。

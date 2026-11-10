@@ -6,13 +6,13 @@
 package shell
 
 import (
-	"portal/internal/domain"
+	"cc.banmao.portal/portal/internal/domain"
 
 	"strings"
 	"testing"
 	"time"
 
-	"portal/internal/storage"
+	"cc.banmao.portal/portal/internal/storage"
 )
 
 // TestTaskHistoryRecordedAndViewed 验证任务结束后写入历史，并能在历史面板查看与复制。

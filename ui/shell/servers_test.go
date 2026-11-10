@@ -1,13 +1,13 @@
 package shell
 
 import (
-	"portal/internal/domain"
+	"cc.banmao.portal/portal/internal/domain"
 	"slices"
 	"strings"
 	"testing"
 
-	"portal/ui/shell/exec"
-	serverpkg "portal/ui/shell/server"
+	"cc.banmao.portal/portal/ui/shell/exec"
+	serverpkg "cc.banmao.portal/portal/ui/shell/server"
 )
 
 // remoteTestApp 构造带假远端执行器的应用、一个项目与一台已引用的服务器。

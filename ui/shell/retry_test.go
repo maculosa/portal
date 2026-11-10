@@ -6,12 +6,12 @@
 package shell
 
 import (
-	"portal/internal/domain"
+	"cc.banmao.portal/portal/internal/domain"
 	"testing"
 
-	execpkg "portal/internal/platform/exec"
-	"portal/internal/storage"
-	"portal/ui/shell/exec"
+	execpkg "cc.banmao.portal/portal/internal/platform/exec"
+	"cc.banmao.portal/portal/internal/storage"
+	"cc.banmao.portal/portal/ui/shell/exec"
 )
 
 // scriptedRunner 按预置的退出码序列执行，用于模拟「失败后再重试」的过程。

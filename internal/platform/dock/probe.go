@@ -4,10 +4,10 @@ import (
 	"bytes"
 	"context"
 
+	execpkg "cc.banmao.portal/portal/internal/platform/exec"
 	"fmt"
 	"os"
 	"path/filepath"
-	execpkg "portal/internal/platform/exec"
 	"strings"
 	"time"
 )

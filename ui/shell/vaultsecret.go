@@ -10,7 +10,7 @@ import (
 
 	"github.com/egoist/mygo/ui"
 
-	"portal/internal/platform/keychain"
+	"cc.banmao.portal/portal/internal/platform/keychain"
 )
 
 // vaultRekeyForm 构建改密表单：锁定时要求旧主密码，解锁时只需新密码。

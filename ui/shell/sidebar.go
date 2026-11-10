@@ -6,15 +6,15 @@
 package shell
 
 import (
+	"cc.banmao.portal/portal/internal/domain"
 	"path/filepath"
-	"portal/internal/domain"
 	"strings"
 
 	"github.com/egoist/mygo/ui"
 
-	"portal/internal/storage"
-	"portal/internal/ui/design"
-	"portal/internal/ui/widget"
+	"cc.banmao.portal/portal/internal/storage"
+	"cc.banmao.portal/portal/internal/ui/design"
+	"cc.banmao.portal/portal/internal/ui/widget"
 )
 
 // unowned 是没有归属（Owner 为空）的项目所在分组的标题。

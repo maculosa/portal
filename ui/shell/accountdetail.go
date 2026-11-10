@@ -6,13 +6,13 @@
 package shell
 
 import (
-	"portal/internal/domain"
+	"cc.banmao.portal/portal/internal/domain"
 	"strings"
 
 	"github.com/egoist/mygo/ui"
 
-	"portal/internal/ui/widget"
-	accpkg "portal/ui/shell/account"
+	"cc.banmao.portal/portal/internal/ui/widget"
+	accpkg "cc.banmao.portal/portal/ui/shell/account"
 )
 
 // accountDetailPane 构建右侧面板：编辑态显示表单，否则显示账号详情；

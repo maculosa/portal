@@ -6,13 +6,13 @@
 package shell
 
 import (
-	"portal/internal/domain"
+	"cc.banmao.portal/portal/internal/domain"
 	"strings"
 
 	"github.com/egoist/mygo/ui"
 
-	"portal/internal/ui/widget"
-	serverpkg "portal/ui/shell/server"
+	"cc.banmao.portal/portal/internal/ui/widget"
+	serverpkg "cc.banmao.portal/portal/ui/shell/server"
 )
 
 // serverForm 构建「连接」分区：名称、IP、端口、用户与远端目录。
