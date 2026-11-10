@@ -2,6 +2,7 @@ package shell
 
 import (
 	"cc.banmao.portal/portal/internal/ui/design"
+	"cc.banmao.portal/portal/internal/ui/pages"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -30,12 +31,12 @@ func shortcutGroupOrder() []string {
 }
 
 // shortcutSubs 把各分组做成小节：小节名即分组名，内容是该组的动作行。
-func (a *App) shortcutSubs() []settingsSub {
-	var subs []settingsSub
+func (a *App) shortcutSubs() []pages.Sub {
+	var subs []pages.Sub
 	for _, group := range shortcutGroupOrder() {
-		subs = append(subs, settingsSub{
-			title: group,
-			body:  func(c *ui.Context) { a.shortcutGroupRows(c, group) },
+		subs = append(subs, pages.Sub{
+			Title: group,
+			Body:  func(c *ui.Context) { a.shortcutGroupRows(c, group) },
 		})
 	}
 	return subs

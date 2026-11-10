@@ -10,6 +10,7 @@ import (
 	"github.com/egoist/mygo/ui"
 
 	"cc.banmao.portal/portal/internal/ui/design"
+	"cc.banmao.portal/portal/internal/ui/pages"
 	"cc.banmao.portal/portal/internal/ui/widget"
 )
 
@@ -19,112 +20,92 @@ const appAutoLabel = "自动"
 // settingsNavWidth 是设置窗口左侧分类列表的宽度（DIP）。
 const settingsNavWidth = 190
 
-// settingsSub 是分类里的一个小节：可选的小标题 + 说明 + 控件。
-// 单小节的分类（个人偏好、资产归属）通常不给小标题，避免与分类名重复；
-// 需要表达二级层级时（通用设置 · 基础设置）仍给标题。
-// action 挂在小标题右侧，承载该小节里常驻会碍事的破坏性动作（如删除密码库）。
-type settingsSub struct {
-	title  string            // 小节标题；空则不占一行
-	hint   string            // 小节说明
-	body   func(*ui.Context) // 小节的控件
-	action func(*ui.Context) // 小标题右侧的动作（可选）
-}
-
-// settingsSection 是设置窗口里的一个分类：左侧列表项 + 右侧内容（若干小节）。
-type settingsSection struct {
-	id     string            // 分类标识（会话态记住选中项）
-	label  string            // 分类名（左侧列表与右侧标题共用）
-	icon   *ui.SVG           // 左侧列表项前的图标（装饰）
-	hint   string            // 右侧标题下的一句说明
-	action func(*ui.Context) // 标题右侧的动作（可选，如「全部恢复默认」）
-	subs   []settingsSub     // 右侧的小节，按顺序排列
-}
-
 // settingsSections 返回设置分类表：新增设置项 = 这里加一项（或加一个小节）+ 内容构建函数。
-func (a *App) settingsSections() []settingsSection {
-	return []settingsSection{
+// 结构本身（分类 / 小节 / 排版）由 pages 包定义，这里只负责把状态与动作填进去。
+func (a *App) settingsSections() []pages.Section {
+	return []pages.Section{
 		{
-			id: "prefs", label: "个人偏好", icon: prefsIcon,
-			hint: "本机使用习惯：打开项目目录时用哪个外部应用，以及任务结束是否发系统通知。",
-			subs: []settingsSub{
+			ID: "prefs", Label: "个人偏好", Icon: prefsIcon,
+			Hint: "本机使用习惯：打开项目目录时用哪个外部应用，以及任务结束是否发系统通知。",
+			Subs: []pages.Sub{
 				{
-					title: "默认应用",
-					hint:  "「在终端中打开」与「在编辑器中打开」使用的应用；候选来自本机自动识别，默认按优先级自动选择。",
-					body:  a.appSettingBody,
+					Title: "默认应用",
+					Hint:  "「在终端中打开」与「在编辑器中打开」使用的应用；候选来自本机自动识别，默认按优先级自动选择。",
+					Body:  a.appSettingBody,
 				},
 				{
-					title: "任务通知",
-					hint: "任务运行结束时发系统通知，内容含任务名、耗时与退出码；" +
+					Title: "任务通知",
+					Hint: "任务运行结束时发系统通知，内容含任务名、耗时与退出码；" +
 						"正看着该任务的输出且窗口在前台时不打扰。",
-					body: a.notifySettingBody,
+					Body: a.notifySettingBody,
 				},
 			},
 		},
 		{
-			id: "general", label: "通用设置", icon: slidersIcon,
-			hint: "界面外观等通用选项；改动立即生效，不需要重启。",
-			subs: []settingsSub{
+			ID: "general", Label: "通用设置", Icon: slidersIcon,
+			Hint: "界面外观等通用选项；改动立即生效，不需要重启。",
+			Subs: []pages.Sub{
 				{
-					title: "基础设置",
-					hint:  "主题决定 Portal 的配色；「跟随系统」会随 macOS 的浅色 / 深色外观切换。",
-					body:  a.themeSettingBody,
+					Title: "基础设置",
+					Hint:  "主题决定 Portal 的配色；「跟随系统」会随 macOS 的浅色 / 深色外观切换。",
+					Body:  a.themeSettingBody,
 				},
 			},
 		},
 		{
-			id: "owners", label: "资产归属", icon: ownersIcon,
-			hint: "项目「所属」与服务器「所属公司」共用的清单；只在这里维护，两处只能从中选择。",
-			subs: []settingsSub{{body: a.ownerSettingBody}},
+			ID: "owners", Label: "资产归属", Icon: ownersIcon,
+			Hint: "项目「所属」与服务器「所属公司」共用的清单；只在这里维护，两处只能从中选择。",
+			Subs: []pages.Sub{{Body: a.ownerSettingBody}},
 		},
 		{
-			id: "vault", label: "密码库", icon: lockIcon,
-			hint: "密码只在本机以密文保存；解锁状态决定能否读取。",
-			subs: []settingsSub{
-				{title: "状态", body: a.vaultStatusBody},
-				{title: "主密码", body: a.vaultMasterBody},
-				{title: "闲置自动锁定", body: a.vaultAutoLockBody},
-				{title: "危险动作", body: a.vaultDangerBody, action: a.vaultDangerAction},
+			ID: "vault", Label: "密码库", Icon: lockIcon,
+			Hint: "密码只在本机以密文保存；解锁状态决定能否读取。",
+			Subs: []pages.Sub{
+				{Title: "状态", Body: a.vaultStatusBody},
+				{Title: "主密码", Body: a.vaultMasterBody},
+				{Title: "闲置自动锁定", Body: a.vaultAutoLockBody},
+				{Title: "危险动作", Body: a.vaultDangerBody, Action: a.vaultDangerAction},
 			},
 		},
 		{
-			id: "backup", label: "备份与导出", icon: backupIcon,
-			hint: "把数据带出去：导出为本地 JSON 文件，或整库备份到坚果云。",
-			subs: []settingsSub{
+			ID: "backup", Label: "备份与导出", Icon: backupIcon,
+			Hint: "把数据带出去：导出为本地 JSON 文件，或整库备份到坚果云。",
+			Subs: []pages.Sub{
 				{
-					title: "导出到本地文件",
-					hint: "保存位置在系统「另存为」对话框中选。密码只在系统钥匙串里，默认不导出；" +
+					Title: "导出到本地文件",
+					Hint: "保存位置在系统「另存为」对话框中选。密码只在系统钥匙串里，默认不导出；" +
 						"勾选「包含密码」会以明文写入文件，导出前会再确认。",
-					body: a.exportSettingBody,
+					Body: a.exportSettingBody,
 				},
 				{
-					title: "坚果云备份（WebDAV）",
-					hint: "账号填坚果云注册邮箱；密码填在坚果云" +
+					Title: "坚果云备份（WebDAV）",
+					Hint: "账号填坚果云注册邮箱；密码填在坚果云" +
 						"「账户信息 → 安全选项 → 第三方应用管理」里生成的应用密码（不是登录密码）。" +
 						"备份由元数据与加密密码库两个文件组成，云端无法读取密码。",
-					body:   a.nutstoreSettingBody,
-					action: a.nutstorePasswordAction,
+					Body:   a.nutstoreSettingBody,
+					Action: a.nutstorePasswordAction,
 				},
 			},
 		},
 		{
-			id: "keys", label: "快捷键", icon: keyboardIcon,
-			hint:   "改动即时生效，各处的键位提示会自动跟随；Esc 是「取消」语义，不参与自定义。",
-			action: a.shortcutHead,
-			subs:   a.shortcutSubs(),
+			ID: "keys", Label: "快捷键", Icon: keyboardIcon,
+			Hint:   "改动即时生效，各处的键位提示会自动跟随；Esc 是「取消」语义，不参与自定义。",
+			Action: a.shortcutHead,
+			Subs:   a.shortcutSubs(),
 		},
 		{
-			id: "about", label: "关于 Portal", icon: aboutIcon,
-			hint: "版本、数据位置、密码库位置与本机统计。",
-			subs: []settingsSub{{body: a.aboutSettingBody}},
+			ID: "about", Label: "关于 Portal", Icon: aboutIcon,
+			Hint: "版本、数据位置、密码库位置与本机统计。",
+			Subs: []pages.Sub{{Body: a.aboutSettingBody}},
 		},
 	}
 }
 
 // settingsSectionOf 返回指定分类；不存在（或还没选过）时返回 nil。
-func (a *App) settingsSectionOf(id string) *settingsSection {
+func (a *App) settingsSectionOf(id string) *pages.Section {
 	sections := a.settingsSections()
 	for i := range sections {
-		if sections[i].id == id {
+		if sections[i].ID == id {
 			return &sections[i]
 		}
 	}
@@ -164,11 +145,7 @@ func (a *App) settingsView(c *ui.Context) {
 // 红绿灯浮在极光背景上，整条都可以拖动窗口。
 // 平台不上报标题栏高度（c.TitleBar() 为零）时不占位。
 func (a *App) settingsTitleBarStrip(c *ui.Context) {
-	bar := c.TitleBar()
-	if bar.Height <= 0 {
-		return
-	}
-	ui.Row(c).FillWidth().Height(bar.Height).Shrink(0).DragWindow()
+	pages.TitleBarStrip(c)
 }
 
 // settingsNavWidthFor 返回左栏宽度：至少 settingsNavWidth；隐藏标题栏的窗口里还要放得下
@@ -185,14 +162,14 @@ func settingsNavWidthFor(c *ui.Context) float32 {
 func (a *App) settingsNav(c *ui.Context) {
 	sections := a.settingsSections()
 	if a.settingsSectionOf(a.settingsSection) == nil {
-		a.settingsSection = sections[0].id // 首次打开落在第一个分类
+		a.settingsSection = sections[0].ID // 首次打开落在第一个分类
 	}
 	var sb *ui.Element
 	widget.WithNeutralSelection(c, func() {
 		sb = ui.Sidebar(c, &a.settingsSection, func() {
 			for _, sec := range sections {
 				// 文本是分类名；无障碍名加前缀，避免与右侧内容里的同名文字混淆。
-				item := ui.SidebarItem(c, sec.id, sec.icon, sec.label).Label("设置分类：" + sec.label)
+				item := ui.SidebarItem(c, sec.ID, sec.Icon, sec.Label).Label("设置分类：" + sec.Label)
 				item.MinHeight(design.RowComfortable)
 				widget.FocusRing(item, design.RadiusMD)
 			}
@@ -221,38 +198,7 @@ func (a *App) settingsNav(c *ui.Context) {
 // settingsSectionBody 构建右侧内容：分类名 + 说明 + 该分类的各小节，
 // 底部是该分类的动作（如「全部恢复默认」），与微信设置的底部按钮位置一致。
 func (a *App) settingsSectionBody(c *ui.Context) {
-	t := c.Theme()
-	sec := a.settingsSectionOf(a.settingsSection)
-	if sec == nil {
-		return
-	}
-	ui.Column(c).Gap(20).Children(func() {
-		ui.Column(c).Gap(6).Children(func() {
-			ui.Text(c, sec.label).FontSize(18).Bold()
-			ui.Text(c, sec.hint).FontSize(12).TextColor(t.TextMuted)
-		})
-		for _, sub := range sec.subs {
-			ui.Column(c).Gap(12).Children(func() {
-				if sub.title != "" {
-					ui.Row(c).AlignItems(ui.Center).Children(func() {
-						ui.Text(c, sub.title).FontSize(13).Bold()
-						ui.Spacer(c)
-						if sub.action != nil {
-							sub.action(c)
-						}
-					})
-				}
-				if sub.hint != "" {
-					ui.Text(c, sub.hint).FontSize(12).TextColor(t.TextMuted)
-				}
-				sub.body(c)
-			})
-		}
-		// 分类动作放在底部（如快捷键页的「全部恢复默认」）。
-		if sec.action != nil {
-			sec.action(c)
-		}
-	})
+	pages.SectionBody(c, a.settingsSectionOf(a.settingsSection))
 }
 
 // settingsRowLabelWidth 是设置窗口里仍按行式排布的动作行（导出勾选、备份状态）的行首标签宽度，
