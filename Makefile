@@ -37,8 +37,8 @@ RELEASE_ARGS  ?=
 export CGO_ENABLED := 0
 
 .DEFAULT_GOAL := help
-.PHONY: help doctor fmt fmt-check vet test cover cover-html check dev run build \
-        package release notes bump cross clean
+.PHONY: help doctor fmt fmt-check vet test test-race cover cover-html cover-check check lint ci \
+        dev run build package release notes bump cross clean
 
 ## 帮助
 
@@ -78,18 +78,49 @@ fmt-check: ## 校验代码格式，存在差异时返回非零退出码
 vet: ## 运行 go vet 静态检查
 	go vet ./...
 
-test: ## 运行全部单元测试
-	go test ./...
+test: ## 运行全部单元测试（禁用结果缓存，避免误判）
+	go test -count=1 ./...
 
-cover: ## 运行测试并输出函数级覆盖率统计
-	go test -coverprofile=$(COVER_FILE) ./...
+test-race: ## 运行带数据竞争检测的测试（较慢，提交前或 CI 使用）
+	go test -race -count=1 ./...
+
+# ---- 覆盖率口径 -------------------------------------------------------
+# 统一用 -coverpkg 统计 internal 全部包，避免「被别的包测试间接覆盖的包显示 0%」。
+COVER_PKG     := ./internal/...
+# 总覆盖率下限（百分比）；低于该值 cover-check 失败，用于 CI 守门。
+COVER_MIN     ?= 85
+
+# golangci-lint 可执行文件：优先 PATH，其次 GOPATH/bin（go install 的默认落点）。
+LINT_BIN      ?= $(shell command -v golangci-lint 2>/dev/null || printf "%s/bin/golangci-lint" "$$(go env GOPATH)")
+
+cover: ## 运行测试并输出总覆盖率（统计 internal 全部包）
+	go test -count=1 -coverpkg=$(COVER_PKG) -coverprofile=$(COVER_FILE) ./...
 	go tool cover -func=$(COVER_FILE) | tail -n 1
+
+cover-check: cover ## 校验总覆盖率不低于 COVER_MIN（默认 70）
+	@total=$$(go tool cover -func=$(COVER_FILE) | tail -n 1 | grep -oE '[0-9]+(\.[0-9]+)?%' | tr -d '%'); \
+	if [ -z "$$total" ]; then printf "错误：未能从 $(COVER_FILE) 解析总覆盖率\n"; exit 1; fi; \
+	awk -v t="$$total" -v m="$(COVER_MIN)" 'BEGIN { \
+		if (t + 0 < m + 0) { \
+			printf "总覆盖率 %.1f%% 低于阈值 %.1f%%\n", t, m; exit 1; \
+		} \
+		printf "总覆盖率 %.1f%%（阈值 %.1f%%）通过\n", t, m; \
+	}'
 
 cover-html: cover ## 生成 HTML 覆盖率报告并尝试在浏览器打开
 	go tool cover -html=$(COVER_FILE) -o $(COVER_FILE:.out=.html)
 	@open $(COVER_FILE:.out=.html) 2>/dev/null || printf "报告已生成：%s\n" "$(COVER_FILE:.out=.html)"
 
 check: fmt-check vet test ## 提交前一次性执行格式校验、静态检查和测试
+
+lint: ## 运行 golangci-lint（规则见 .golangci.yml，需先安装该工具）
+	@if [ ! -x "$(LINT_BIN)" ]; then \
+		printf "未找到 golangci-lint，请先安装：go install github.com/golangci/golangci-lint/v2/cmd/golangci-lint@latest\n"; \
+		exit 1; \
+	fi
+	$(LINT_BIN) run ./...
+
+ci: fmt-check vet lint cover-check ## CI 入口：格式、静态检查、lint 与覆盖率阈值
 
 ## 开发与运行
 

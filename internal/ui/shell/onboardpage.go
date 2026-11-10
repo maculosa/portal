@@ -366,15 +366,3 @@ func onboardFeatureList(c *ui.Context, t *ui.Theme, items ...string) {
 			}
 		})
 }
-
-// blendColor 将颜色 c 与白色按比例混合，返回更浅的版本（用于左侧面板背景）。
-// ratio 0 = 白色，ratio 1 = 原色。
-func blendColor(c ui.Color, ratio float32) ui.Color {
-	w := uint8(255)
-	return ui.Color{
-		R: uint8(float32(c.R)*ratio + float32(w)*(1-ratio)),
-		G: uint8(float32(c.G)*ratio + float32(w)*(1-ratio)),
-		B: uint8(float32(c.B)*ratio + float32(w)*(1-ratio)),
-		A: c.A,
-	}
-}

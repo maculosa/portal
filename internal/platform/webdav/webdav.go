@@ -90,7 +90,8 @@ func (c *nutstoreClient) Upload(auth NutstoreAuth, dir, name string, data []byte
 	if err != nil {
 		return err
 	}
-	resp.Body.Close()
+	// 上传响应体为空，关闭失败不影响结果。
+	_ = resp.Body.Close()
 	return nil
 }
 
@@ -108,7 +109,7 @@ func (c *nutstoreClient) List(auth NutstoreAuth, dir string) ([]RemoteFile, erro
 		}
 		return nil, err
 	}
-	defer resp.Body.Close()
+	defer func() { _ = resp.Body.Close() }()
 	body, err := io.ReadAll(resp.Body)
 	if err != nil {
 		return nil, fmt.Errorf("读取云端目录失败：%w", err)
@@ -126,7 +127,7 @@ func (c *nutstoreClient) Download(auth NutstoreAuth, dir, name string) ([]byte, 
 	if err != nil {
 		return nil, err
 	}
-	defer resp.Body.Close()
+	defer func() { _ = resp.Body.Close() }()
 	data, err := io.ReadAll(resp.Body)
 	if err != nil {
 		return nil, fmt.Errorf("读取云端文件失败：%w", err)
@@ -147,7 +148,8 @@ func (c *nutstoreClient) Delete(auth NutstoreAuth, dir, name string) error {
 		}
 		return err
 	}
-	resp.Body.Close()
+	// 删除响应体为空，关闭失败不影响结果。
+	_ = resp.Body.Close()
 	return nil
 }
 
@@ -165,7 +167,7 @@ func (c *nutstoreClient) ensureDir(auth NutstoreAuth, dir string) error {
 		}
 		resp, err := c.do(req)
 		if err == nil {
-			resp.Body.Close()
+			_ = resp.Body.Close() // 建目录响应体为空
 			continue
 		}
 		// 405 Method Not Allowed：这一级已经存在，继续下一级。
@@ -198,7 +200,7 @@ func (c *nutstoreClient) do(req *http.Request) (*http.Response, error) {
 	if resp.StatusCode >= 200 && resp.StatusCode < 300 {
 		return resp, nil
 	}
-	defer resp.Body.Close()
+	defer func() { _ = resp.Body.Close() }()
 	body, _ := io.ReadAll(io.LimitReader(resp.Body, maxErrorBody))
 	return nil, &httpError{Code: resp.StatusCode, Body: strings.TrimSpace(string(body))}
 }

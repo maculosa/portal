@@ -78,19 +78,6 @@ var actionIcons = map[string]*ui.SVG{
 	actAccountRemove:    trashIcon,
 }
 
-// actionIcon 返回动作 ID 对应的图标；未登记时返回帮助图标，避免调用点出现空图标。
-//
-// 参数：
-//   - id：动作 ID。
-//
-// 返回该动作的图标资源。
-func actionIcon(id string) *ui.SVG {
-	if ic := actionIcons[id]; ic != nil {
-		return ic
-	}
-	return helpIcon
-}
-
 // buttonTip 生成按钮气泡文案：含义 + 当前生效的快捷键（如「运行任务 · ⌘R」）。
 //
 // 参数：

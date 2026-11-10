@@ -1,0 +1,105 @@
+# Portal
+
+Portal 是一个纯 Go 编写的 macOS 桌面工作台，把「本地项目」相关的日常操作收拢到一个窗口里：
+项目收藏与概览、任务运行、Git 浏览、文档编辑预览、服务器 SSH / rsync 部署、账号库、加密保险库，
+以及备份到坚果云（WebDAV）与内置自动更新。
+
+界面基于 [mygo](https://github.com/egoist/mygo) 的原生桌面 UI，全程零 cgo，可直接交叉编译。
+
+## 功能一览
+
+| 模块 | 说明 |
+| --- | --- |
+| 项目管理 | 收藏本地目录、按所有者分组、置顶与拖拽排序、标签、备注、探测框架与分支 |
+| 任务 | 在项目目录执行命令，实时输出、停止（终止整个进程组）、运行记录 |
+| Git | 分支列表、提交历史、搜索、常用操作 |
+| 文档 | 项目内 Markdown 文件列表与编辑 / 预览 |
+| 服务器 | 服务器资产、连接测试、终端、密钥凭据、服务器面板、rsync 同步与部署记录 |
+| 账号 | 账号库与项目内账号页，支持多凭据、密码写入钥匙串、引用计数 |
+| 保险库 | 主密码解锁，凭据密文存储，备份文件只含密文 |
+| 备份 | 手动 / 自动备份到坚果云，保留最近 7 份，支持恢复与旧版明文备份兼容 |
+| 更新 | 基于 mygo updater 的检查、下载与安装，发布说明取自 CHANGELOG |
+
+## 快速开始
+
+```bash
+make help      # 列出全部指令
+make dev       # 开发模式（热重载）
+make run       # 构建签名后的二进制并运行
+make build     # 只构建到 bin/portal
+```
+
+依赖 Go（版本见 `go.mod`）与 `go tool mygo`（已由 `go.mod` 的 `tool` 指令锁定，无需额外安装）。
+
+## 质量检查
+
+```bash
+make check        # 格式校验 + go vet + 全量测试
+make test         # go test -count=1 ./...
+make test-race    # 带数据竞争检测（较慢）
+make lint         # golangci-lint（规则见 .golangci.yml，需自行安装）
+make cover-check  # 覆盖率（统计 internal 全部包）并要求总覆盖率不低于 85%
+make ci           # CI 入口：格式 + vet + lint + 覆盖率阈值
+```
+
+`make lint` 需要本机安装 golangci-lint：
+
+```bash
+go install github.com/golangci/golangci-lint/v2/cmd/golangci-lint@latest
+```
+
+覆盖率统一用 `-coverpkg=./internal/...` 口径，避免「包只被其他包的测试覆盖就显示 0%」的误判。
+阈值由 `Makefile` 的 `COVER_MIN` 控制，可在命令行覆盖：`make cover-check COVER_MIN=80`。
+
+## 打包与发布
+
+```bash
+make package   # 生成本机签名的各平台安装包到 release/<版本>
+make bump      # 升级版本号并更新 CHANGELOG（只改文件）
+make release   # 打包并上传到 GitCode 发行版
+```
+
+版本号唯一来源是 `mygo.json` 的 `version`；详细流程见 [构建与发布](docs/build-and-release.md)。
+
+## 目录结构
+
+```
+main.go                 进程入口：注册更新插件、创建窗口、装配 shell.App
+internal/domain         纯数据模型（项目、任务、服务器、账号、部署、保险库）
+internal/storage        portal.json 读写、备份与恢复、导出、凭据引用
+internal/service        跨存储的业务编排（项目、任务、部署、备份、保险库、更新）
+internal/platform       与 UI 无关的系统能力（见下）
+internal/ui/shell       应用外壳：App、路由、页面与交互逻辑
+internal/ui/pages       独立页面（设置页）
+internal/ui/widget      自绘控件（按钮、玻璃底、表单栅格、空态等）
+internal/ui/design      设计令牌与配色
+scripts/                构建、打包、发布脚本
+```
+
+`internal/platform` 下按能力拆分，互不依赖业务：
+
+```
+dock/     用 Finder / 默认程序打开路径
+docs/     文档目录扫描与 Markdown 渲染
+exec/     子进程执行、输出清洗、进程组终止
+gitx/     git 命令封装
+keychain/ 钥匙串与保险库加解密
+remote/   SSH 远端执行与 rsync 同步
+text/     文本处理（对齐、截断等）
+webdav/   坚果云 WebDAV 客户端
+```
+
+分层与依赖规则见 [架构说明](docs/architecture.md)。
+
+## 约定
+
+- 代码格式：gofmt（`make fmt`）；提交前跑 `make check`。
+- 注释：导出标识符需有中文注释，函数注释包含参数、返回值与错误说明。
+- 提交信息：`<类型>: <简短描述>`，例如 `fix: 任务停止时终止整个进程组`。
+- 新增功能必须带单元测试；UI 逻辑优先用 `ui.Tester` 做无头断言。
+
+## 相关文档
+
+- [架构说明](docs/architecture.md)
+- [构建与发布](docs/build-and-release.md)
+- [更新日志](CHANGELOG.md)

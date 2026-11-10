@@ -1,0 +1,37 @@
+# 文件：.github/workflows/ci.yml
+# 功能：Portal 的持续集成流水线。提交与合并请求都会跑一遍「格式 → 静态检查 → lint → 测试 + 覆盖率」，
+#      与本地 make check / make cover-check 使用同一套入口，避免 CI 与本地不一致。
+name: CI
+
+on:
+  push:
+    branches:
+      - main
+      - master
+  pull_request:
+
+jobs:
+  check:
+    # 项目仅面向 macOS，平台相关代码用 unix 构建标记，测试也在 macOS 上跑。
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+          cache: true
+
+      - name: 格式检查
+        run: make fmt-check
+
+      - name: go vet
+        run: make vet
+
+      - name: golangci-lint
+        uses: golangci/golangci-lint-action@v8
+        with:
+          version: latest
+
+      - name: 测试与覆盖率
+        run: make cover-check

@@ -1,0 +1,112 @@
+# 架构说明
+
+本文说明 Portal 的分层、状态管理与关键子系统。目录层面的介绍见 [README](../README.md)。
+
+## 1. 分层与依赖方向
+
+```
+main.go
+  └── internal/ui/shell        应用外壳：App、路由、页面与交互
+        ├── internal/service   跨存储的业务编排（备份、恢复、部署记录、更新）
+        ├── internal/storage   portal.json 读写、导入导出、凭据引用
+        ├── internal/platform 无业务语义的系统能力
+        ├── internal/ui/widget 自绘控件
+        └── internal/ui/design 设计令牌
+internal/domain                纯数据模型，不依赖任何上层
+```
+
+依赖只允许自上而下：
+
+| 包 | 允许依赖 | 说明 |
+| --- | --- | --- |
+| `internal/domain` | 标准库 | 纯结构体与常量，任何包都可以引用 |
+| `internal/platform/*` | 标准库、少量第三方 | 每个子包只做一件事，不引用 `storage` / `service` / `ui` |
+| `internal/storage` | `domain` | 负责一致性、迁移与落盘，不做界面相关判断 |
+| `internal/service` | `storage`、`domain`、`platform/keychain` | 需要跨多个存储对象或多步副作用的用例 |
+| `internal/ui/shell` | 以上全部 | 只在本层做界面与交互 |
+
+`internal/ui/shell/contracts.go` 把页面模块对 `App` 的访问收敛成六组能力接口（存储、提示、导航、
+快捷键、控件、平台服务），页面模块只通过这些接口读写状态，避免直接摸 `App` 的内部字段。
+
+## 2. 入口与装配
+
+`main.go` 只做三件事：注册 mygo 更新插件、创建窗口、把真实实现装配进 `shell.App`：
+
+```go
+app, err := shell.New(dir)                 // dir 是 mygo.PathUserData
+app.SetUpdateCheck(updater.CheckForUpdates) // 设置页「检查更新」
+app.ApplyStoredTheme()                      // 创建窗口前应用上次的外观
+```
+
+首次启动会先弹引导窗口，引导结束后由 `OnClosed` 回调显示主窗口。`shell.New` 内部把系统实现
+（文件夹选择、打开程序、git、进程执行、ssh / rsync、钥匙串、坚果云）装进 `App` 的接口字段；
+测试里换成内存假实现，因此绝大多数 UI 逻辑可以无头运行。
+
+## 3. 状态管理
+
+状态分三类，界限清晰：
+
+1. **持久化数据**：`App.store`（`*storage.Store`）持有项目、服务器、账号、任务历史、部署记录与设置，
+   任何修改后调用 `persist()` 写回 `portal.json`。数据结构带 `Version`，读取时按版本迁移。
+2. **页面会话状态**：每个页面模块一个 `Controller`（`nav`、`layout`、`probe`、`apps`、`git`、`task`、
+   `doc`、`server`、`remote`、`account`、`palette`），负责草稿、页签、搜索词、进行中标记等易失状态，
+   关闭页面即丢弃。
+3. **一次性提示**：`pending*` 与 `settingsPending*` 两组字段。主窗口与设置窗口各一套，避免同一时刻
+   两个窗口渲染时互相抢走提示。
+
+**路由即状态**：`ui.Router` 的路径决定当前页面，例如 `/p/<id>/overview`、`/s/<id>`（服务器库）、
+`/accounts/<id>`（账号库）。项目页的六个页签定义在 `shell.go` 的 `tabNames` 与 `tabLabels`：
+概览、任务、Git、文档、服务器、账号；`/s/new`、`/accounts/new` 复用同一页面表示新建。
+
+## 4. 关键子系统
+
+### 进程执行与停止（`platform/exec`）
+
+任务在项目目录下执行命令，stdout / stderr 合流后逐行回调到界面。停止时不是只杀 shell，而是向
+**整个进程组**发信号，避免 `cmd &` 之类的后台子进程变成孤儿。测试用一个会写 PID 文件并 `sleep`
+的假脚本验证「子进程也被终止」，等待一律用轮询而非固定睡眠。
+
+### 远端执行与同步（`platform/remote`）
+
+- `RemoteRunner`：`ssh -o BatchMode=yes ...` 执行远端命令，输出清洗（去 ANSI 转义、按 `\r` 切进度行）。
+- `SyncEngine`：构造 `rsync -avz --human-readable` 参数，支持端口、用户、排除项与 `--delete`；
+  同样以进程组方式停止。
+
+### 凭据与保险库（`platform/keychain`）
+
+- 未创建密码库时，密码直接写入系统钥匙串；创建密码库后，`SecretRouter` 把读写切到本地加密文件，
+  钥匙串只保留托管的解锁材料。
+- 密码库用 Argon2id 派生密钥，校验失败、文件损坏都只报错不覆盖原文件。
+- 界面层复制密码后启动 30 秒清除守卫（`clipboardGuard`），到期把剪贴板还原。
+
+### 备份与恢复（`storage/backup.go` + `service/backup.go`）
+
+- 备份由元数据（`portal.json` 的导出）与保险库密文两部分组成；只上传密文，明文密码永不落盘到远端。
+- 坚果云按目录保留最近 7 份，超出部分在下次上传时清理。
+- 恢复先校验备份可解析再弹确认；旧版（V1 明文）备份走单独的提示文案，恢复后同样重建凭据引用。
+
+### 自动更新
+
+基于 mygo 的 updater 插件。发布说明取自 `CHANGELOG.md` 中与 `mygo.json` 版本号对应的小节，
+因此发版时必须同时更新两处，流程见 [构建与发布](build-and-release.md)。
+
+## 5. 测试策略
+
+- **假实现注入**：`fakePicker`、`fakeOpener`、`fakeProber`、`fakeRemote`、`fakeSync`、`fakeSecrets`、
+  `fakeNutstore` 等把外部世界收敛到内存，界面逻辑可在无窗口环境完整跑通。
+- **无头渲染断言**：用 mygo 的 `ui.Tester` 构建界面、点击、输入并断言文案与状态，而不是截图比对。
+- **进程类测试**：用临时目录里的假脚本（假 `ssh`、假 `rsync`）验证参数拼接、输出清洗与进程组终止；
+  等待条件一律轮询，超时上限留足（并发跑全量测试时进程创建会变慢）。
+- **覆盖率口径**：`make cover-check` 用 `-coverpkg=./internal/...` 合并所有测试的插桩结果，
+  总覆盖率低于 `COVER_MIN`（默认 85%）即失败。
+
+## 6. 扩展指引
+
+**加一个项目页签**：在 `shell.go` 的 `tabNames` / `tabLabels` 增加条目 → `pages.go` 的 `contentPage`
+增加分支 → 新建页面文件与 `Controller` → 在 `keymap.go` 注册页签快捷键 → 补 `ui.Tester` 测试。
+
+**加一个平台能力**：在 `internal/platform/<能力>` 下定义接口与真实实现（只依赖标准库），
+在 `App` 增加接口字段，在 `shell.New` 装配真实实现，并在测试工具里提供假实现。
+
+**改数据结构**：在 `internal/domain` 增字段 → `storage` 读取时按 `Version` 迁移 →
+更新 `storage` 与 `service` 的往返测试（含「省略空值」与「向前兼容读取」两类用例）。

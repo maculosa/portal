@@ -86,7 +86,8 @@ func OpenVault(path string) (*Vault, error) {
 		}
 		return nil, fmt.Errorf("platform: open vault: %w", err)
 	}
-	defer f.Close()
+	// 只读取的文件句柄，关闭失败不影响已读到的内容。
+	defer func() { _ = f.Close() }()
 
 	st, err := f.Stat()
 	if err != nil {

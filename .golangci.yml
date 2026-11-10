@@ -1,0 +1,27 @@
+# 文件：.golangci.yml
+# 功能：golangci-lint（v2 配置格式）的检查规则，供本地 make lint 与 CI 共用。
+#      只启用默认集 + misspell，先保证「零误报」再逐步加严，避免一上手就淹没在历史告警里。
+version: "2"
+
+run:
+  timeout: 5m
+  tests: true
+
+linters:
+  default: standard
+  enable:
+    - misspell
+  exclusions:
+    generated: lax
+    rules:
+      # 测试代码里故意忽略返回值（构造假实现、清理临时文件）不算问题。
+      - path: _test\.go
+        linters:
+          - errcheck
+
+formatters:
+  enable:
+    - gofmt
+  settings:
+    gofmt:
+      simplify: true
