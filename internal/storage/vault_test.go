@@ -2,6 +2,7 @@ package storage
 
 import (
 	"os"
+	"portal/internal/domain"
 	"slices"
 	"strings"
 	"testing"
@@ -13,14 +14,14 @@ func TestSecretRefs(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Load: %v", err)
 	}
-	s.AddServer(Server{
+	s.AddServer(domain.Server{
 		ID:     "srv-b",
-		Panels: []Panel{{ID: "p2"}, {ID: "p1"}},
+		Panels: []domain.Panel{{ID: "p2"}, {ID: "p1"}},
 	})
-	s.AddServer(Server{ID: "srv-a"})
-	s.AddAccount(Account{
+	s.AddServer(domain.Server{ID: "srv-a"})
+	s.AddAccount(domain.Account{
 		ID: "acc-2",
-		Credentials: []Credential{
+		Credentials: []domain.Credential{
 			{ID: "c2"},
 			{ID: "c1"},
 			{ID: "c3", SecretRef: "project:p1:account:c3"},
@@ -30,7 +31,7 @@ func TestSecretRefs(t *testing.T) {
 	want := []string{
 		"account:c1",
 		"account:c2",
-		NutstoreSecretRef,
+		domain.NutstoreSecretRef,
 		"project:p1:account:c3",
 		"server:srv-a:ssh",
 		"server:srv-b:panel:p1",
@@ -46,8 +47,8 @@ func TestSecretRefs(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Load: %v", err)
 	}
-	if got := empty.SecretRefs(); !slices.Equal(got, []string{NutstoreSecretRef}) {
-		t.Errorf("空库 SecretRefs = %q，期望 [%q]", got, NutstoreSecretRef)
+	if got := empty.SecretRefs(); !slices.Equal(got, []string{domain.NutstoreSecretRef}) {
+		t.Errorf("空库 SecretRefs = %q，期望 [%q]", got, domain.NutstoreSecretRef)
 	}
 	if first, second := empty.SecretRefs(), empty.SecretRefs(); !slices.Equal(first, second) {
 		t.Errorf("重复调用顺序不稳定：%q vs %q", first, second)
@@ -57,9 +58,9 @@ func TestSecretRefs(t *testing.T) {
 // TestSecretRefsDedupe 验证同一引用名只出现一次（数据异常时不重复迁移）。
 func TestSecretRefsDedupe(t *testing.T) {
 	s, _ := Load(t.TempDir())
-	s.AddAccount(Account{
+	s.AddAccount(domain.Account{
 		ID: "acc",
-		Credentials: []Credential{
+		Credentials: []domain.Credential{
 			{ID: "c1"},
 			{ID: "c1"}, // 数据异常的重复 ID：两条凭据推导出同一个引用名
 		},

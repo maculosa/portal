@@ -13,7 +13,7 @@ import (
 	"portal/internal/ui/design"
 )
 
-// 界面外观的取值：与 storage.Settings.Theme 的存储值一致。
+// 界面外观的取值：与 domain.Settings.Theme 的存储值一致。
 // 空串表示跟随系统（默认值，不写盘），见 themeSetting。
 const (
 	themeLight  = "light"
@@ -35,7 +35,7 @@ var themeOptions = []string{themeLightLabel, themeDarkLabel, themeSystemLabel}
 // 非法值与空串都按「跟随系统」处理，避免旧数据或手改文件让下拉显示空白。
 //
 // 参数：
-//   - theme：storage.Settings.Theme 的存储值。
+//   - theme：domain.Settings.Theme 的存储值。
 //
 // 返回：themeLight、themeDark 或 themeSystem。
 func themeChoice(theme string) string {
@@ -115,7 +115,7 @@ func themeSource(choice string) mygo.ThemeSource {
 // 设置页切换后立即生效都走这里。
 //
 // 参数：
-//   - theme：storage.Settings.Theme 的存储值。
+//   - theme：domain.Settings.Theme 的存储值。
 func applyThemeSource(theme string) {
 	mygo.Theme.SetSource(themeSource(themeChoice(theme)))
 }

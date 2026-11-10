@@ -7,11 +7,12 @@ package shell
 
 import (
 	"fmt"
+	"portal/internal/domain"
 	"time"
 
 	"github.com/egoist/mygo/ui"
 
-	"portal/internal/platform"
+	"portal/internal/platform/text"
 	"portal/internal/storage"
 	"portal/internal/ui/design"
 	"portal/internal/ui/widget"
@@ -28,8 +29,8 @@ const (
 // 任务页的运行参数与上限（实现位于 ui/shell/tasks 包）。
 const (
 	taskMaxConcurrent    = taskpkg.MaxConcurrent
-	taskMaxRetry         = taskpkg.MaxRetry
-	taskMaxRetryDelay    = taskpkg.MaxRetryDelay
+	taskMaxRetry         = domain.MaxRetry
+	taskMaxRetryDelay    = domain.MaxRetryDelay
 	defaultTaskPaneWidth = taskpkg.DefaultPaneWidth
 )
 
@@ -43,7 +44,7 @@ func taskPaneWidth(s *storage.Store) float32 {
 
 // taskPage 构建任务页：左侧任务列表与新建/建议入口，右侧工具行与实时输出。
 // 与 Git 页一样自管滚动，外层不再套 Scroll。
-func (a *App) taskPage(c *ui.Context, p *storage.Project) {
+func (a *App) taskPage(c *ui.Context, p *domain.Project) {
 	a.taskCtl.EnsureLoaded(p.ID)
 	s := a.taskCtl.StateOf(p.ID)
 	a.taskShortcuts(c, p, s)
@@ -65,7 +66,7 @@ func (a *App) taskPage(c *ui.Context, p *storage.Project) {
 //   - p：所属项目，用于取任务名。
 //
 // 返回：进度文案；不在批量运行或队列为空时返回空串。
-func batchProgressText(p *storage.Project, s *taskpkg.State) string {
+func batchProgressText(p *domain.Project, s *taskpkg.State) string {
 	if !s.BatchRunning || s.BatchIndex <= 0 || s.BatchIndex > len(s.BatchQueue) {
 		return ""
 	}
@@ -79,7 +80,7 @@ func batchProgressText(p *storage.Project, s *taskpkg.State) string {
 }
 
 // taskListPane 构建左侧面板：任务列表、新建入口与建议区。
-func (a *App) taskListPane(c *ui.Context, p *storage.Project, s *taskpkg.State) {
+func (a *App) taskListPane(c *ui.Context, p *domain.Project, s *taskpkg.State) {
 	t := c.Theme()
 	ui.Column(c).Fill().Gap(8).Padding(4, 10).Children(func() {
 		ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
@@ -127,8 +128,8 @@ func (a *App) taskListPane(c *ui.Context, p *storage.Project, s *taskpkg.State) 
 		}
 		a.taskList(c, p, s)
 		if !s.BatchMode && len(p.Tasks) > 1 {
-			if task, ok := taskpkg.ByID(p, s.Selected); ok {
-				hasPrev, hasNext := taskpkg.Neighbors(p.Tasks, task.ID)
+			if task, ok := domain.ByID(p, s.Selected); ok {
+				hasPrev, hasNext := domain.Neighbors(p.Tasks, task.ID)
 				ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
 					if a.iconOnlyButton(c, arrowUpIcon, "", "上移", "在本组内上移一位").
 						Disabled(!hasPrev).Clicked() {
@@ -157,10 +158,10 @@ func (a *App) taskListPane(c *ui.Context, p *storage.Project, s *taskpkg.State) 
 
 // taskList 构建任务列表：按分组分段显示（标题行可折叠），任务行是状态标记 + 任务名，
 // 点选查看，双击即运行。
-func (a *App) taskList(c *ui.Context, p *storage.Project, s *taskpkg.State) {
+func (a *App) taskList(c *ui.Context, p *domain.Project, s *taskpkg.State) {
 	t := c.Theme()
-	entries := taskpkg.GroupEntries(p.Tasks, s.Collapsed)
-	s.ListRow = taskpkg.EntryIndex(entries, s.Selected)
+	entries := domain.GroupEntries(p.Tasks, s.Collapsed)
+	s.ListRow = domain.EntryIndex(entries, s.Selected)
 	s.List.Selected = &s.ListRow
 	s.List.Header = func(i int) bool { return entries[i].Header }
 	s.List.Key = func(i int) any {
@@ -183,7 +184,7 @@ func (a *App) taskList(c *ui.Context, p *storage.Project, s *taskpkg.State) {
 				taskGroupHeader(c, s, entries[i])
 				return
 			}
-			task, ok := taskpkg.ByID(p, entries[i].TaskID)
+			task, ok := domain.ByID(p, entries[i].TaskID)
 			if !ok {
 				return
 			}
@@ -210,7 +211,7 @@ func (a *App) taskList(c *ui.Context, p *storage.Project, s *taskpkg.State) {
 
 // taskGroupHeader 构建任务列表的分组标题行：折叠箭头、分组名与任务数，
 // 点击切换折叠状态（状态只存在内存里，不写入 portal.json）。
-func taskGroupHeader(c *ui.Context, s *taskpkg.State, entry taskpkg.Entry) {
+func taskGroupHeader(c *ui.Context, s *taskpkg.State, entry domain.Entry) {
 	t := c.Theme()
 	arrow := chevronDownIcon
 	if s.Collapsed[entry.Group] {
@@ -233,7 +234,7 @@ func taskGroupHeader(c *ui.Context, s *taskpkg.State, entry taskpkg.Entry) {
 
 // taskRow 构建任务列表里的一行：状态标记与任务名，第二行是状态说明。
 // 勾选模式下左侧标记换成复选框字形，点行切换是否加入批量队列。
-func (a *App) taskRow(c *ui.Context, task storage.Task, run *exec.Run, s *taskpkg.State) {
+func (a *App) taskRow(c *ui.Context, task domain.Task, run *exec.Run, s *taskpkg.State) {
 	t := c.Theme()
 	marker, color := statusMarker(t, run)
 	if s.BatchMode {
@@ -248,7 +249,7 @@ func (a *App) taskRow(c *ui.Context, task storage.Task, run *exec.Run, s *taskpk
 			ui.Text(c, task.Name).SingleLine().Grow(1)
 		})
 		meta := listStatusText(run)
-		if sched := taskpkg.ScheduleSummary(task); sched != "" {
+		if sched := domain.ScheduleSummary(task); sched != "" {
 			if meta != "" {
 				meta += " · "
 			}
@@ -304,6 +305,6 @@ func (a *App) suggestionCard(c *ui.Context, projectID string, s *taskpkg.State) 
 
 // suggestionCountText 返回标题行右侧的条数。滚动提示并入下面的说明文字，
 // 否则窄侧栏里「共 N 条，可滚动查看」会被挤成两行断字。
-func suggestionCountText(sugg []platform.Suggestion) string {
+func suggestionCountText(sugg []text.Suggestion) string {
 	return fmt.Sprintf("%d 条", len(sugg))
 }

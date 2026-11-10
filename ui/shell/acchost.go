@@ -6,25 +6,25 @@
 package shell
 
 import (
+	"portal/internal/domain"
 	accpkg "portal/ui/shell/account"
 
-	"portal/internal/platform"
-	"portal/internal/storage"
+	"portal/internal/platform/dock"
 )
 
 // 编译期断言：App 必须实现账号模块的宿主契约。
 var _ accpkg.Host = (*App)(nil)
 
 // AccountByID 返回账号的只读视图。
-func (a *App) AccountByID(id string) (*storage.Account, bool) {
+func (a *App) AccountByID(id string) (*domain.Account, bool) {
 	return a.store.AccountByID(id)
 }
 
 // AddAccount 新增账号到全局账号库。
-func (a *App) AddAccount(acc storage.Account) { a.store.AddAccount(acc) }
+func (a *App) AddAccount(acc domain.Account) { a.store.AddAccount(acc) }
 
 // UpdateAccount 就地修改账号；ID 不存在时返回 false。
-func (a *App) UpdateAccount(id string, fn func(*storage.Account)) bool {
+func (a *App) UpdateAccount(id string, fn func(*domain.Account)) bool {
 	return a.store.UpdateAccount(id, fn)
 }
 
@@ -42,7 +42,7 @@ func (a *App) RemoveAccountRef(projectID, accountID string) bool {
 }
 
 // AccountRef 返回项目引用上账号的记录（含子目录）。
-func (a *App) AccountRef(projectID, accountID string) (*storage.ProjectAccount, bool) {
+func (a *App) AccountRef(projectID, accountID string) (*domain.ProjectAccount, bool) {
 	return a.store.AccountRef(projectID, accountID)
 }
 
@@ -66,7 +66,7 @@ func (a *App) WritePasswords(writes []accpkg.PasswordWrite, okMsg, failHint stri
 }
 
 // OpenURL 在浏览器打开域名（补协议等规范化由 openIn 前的 normalizeAddr 完成）。
-func (a *App) OpenURL(raw string) { a.openIn(platform.KindURL, normalizeAddr(raw)) }
+func (a *App) OpenURL(raw string) { a.openIn(dock.KindURL, normalizeAddr(raw)) }
 
 // CurrentAccountID 返回当前路由所在账号的 ID；不在账号详情页时返回空串。
 func (a *App) CurrentAccountID() string { return a.currentAccountID() }

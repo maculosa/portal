@@ -11,7 +11,15 @@ import (
 	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/ui"
 
-	"portal/internal/platform"
+	"portal/internal/domain"
+	"portal/internal/platform/dock"
+	"portal/internal/platform/docs"
+	execpkg "portal/internal/platform/exec"
+	"portal/internal/platform/gitx"
+	"portal/internal/platform/keychain"
+	"portal/internal/platform/remote"
+	"portal/internal/platform/webdav"
+	"portal/internal/service"
 	"portal/internal/storage"
 	accpkg "portal/ui/shell/account"
 	backuppkg "portal/ui/shell/backup"
@@ -53,29 +61,30 @@ const accountTabIndex = 5
 // App 是应用的全部状态与外部依赖。
 type App struct {
 	store  *storage.Store // 数据与持久化
+	svc    *service.Core  // 用例编排层：备份、恢复等业务操作下沉到 service
 	router *ui.Router     // 导航：路由路径即状态
 
-	picker      platform.Picker          // 选择本地文件夹
-	opener      platform.Opener          // 在外部程序中打开
-	prober      platform.Prober          // 项目探测
-	git         platform.GitReader       // 只读 git 查询
-	runner      platform.Runner          // 任务进程启停
-	docs        platform.DocReader       // 项目文档扫描与读写
-	remote      platform.RemoteRunner    // 远端命令执行（经系统 ssh）
-	sshTerminal platform.SSHTerminal     // 在终端中打开 ssh 会话
-	secrets     platform.SecretStore     // 生效的密码存储：未创建密码库时即系统钥匙串
-	sync        platform.SyncEngine      // 部署上传（rsync）
-	nutstore    platform.NutstoreBackend // 坚果云备份（WebDAV）
+	picker      dock.Picker            // 选择本地文件夹
+	opener      dock.Opener            // 在外部程序中打开
+	prober      dock.Prober            // 项目探测
+	git         gitx.GitReader         // 只读 git 查询
+	runner      execpkg.Runner         // 任务进程启停
+	docs        docs.DocReader         // 项目文档扫描与读写
+	remote      remote.RemoteRunner    // 远端命令执行（经系统 ssh）
+	sshTerminal remote.SSHTerminal     // 在终端中打开 ssh 会话
+	secrets     keychain.SecretStore   // 生效的密码存储：未创建密码库时即系统钥匙串
+	sync        remote.SyncEngine      // 部署上传（rsync）
+	nutstore    webdav.NutstoreBackend // 坚果云备份（WebDAV）
 
-	keychain     platform.SecretStore   // 系统钥匙串：密码库未创建时的存储，也是托管主密码的来源
-	secretRouter *platform.SecretRouter // 钥匙串 / 密码库路由；未创建密码库时为 nil
-	vault        *platform.Vault        // 本地加密密码库；nil 表示未创建
+	keychain     keychain.SecretStore   // 系统钥匙串：密码库未创建时的存储，也是托管主密码的来源
+	secretRouter *keychain.SecretRouter // 钥匙串 / 密码库路由；未创建密码库时为 nil
+	vault        *keychain.Vault        // 本地加密密码库；nil 表示未创建
 	vaultBroken  error                  // 启动时读取密码库失败的原因（损坏 / 不可读）
 	clipboard    clipboardAPI           // 系统剪贴板；测试注入内存实现
 	clip         *clipboardGuard        // 复制密码后的 30 秒清除守卫
 	vaultUI      vaultUIState           // 解锁弹层与解锁后的待执行动作
 	vaultStop    chan struct{}          // 闲置检查循环的停止信号；nil 表示未启动
-	vaultParams  platform.KDFParams     // 创建密码库使用的 Argon2id 参数
+	vaultParams  domain.KDFParams       // 创建密码库使用的 Argon2id 参数
 	vaultMaster  []byte                 // 解锁期间记住的主密码（托管 / 轮换用），锁定时清零
 	vaultForm    vaultFormState         // 设置页「密码库」分类的表单与会话状态
 
@@ -84,42 +93,41 @@ type App struct {
 	onboardWin  *mygo.Window // 首次使用引导窗口引用；nil 表示未打开或已完成
 
 	openSettings windowOpener // 打开设置窗口：生产创建真实窗口，测试注入替换
-	updateCheck  func()       // 「检查更新」入口：main 传入 mygo 内置更新；nil 表示未接入
 	notifySystem notifyFunc   // 系统通知：生产用 osascript，测试注入记录器
 	themeApply   func(string) // 应用界面外观：生产用 mygo.Theme；nil 表示测试环境不触达原生接口
 
 	sidebarSearchFocus bool // 下一帧把焦点交给侧栏过滤框（⌘F）
 
-	query           string                   // 项目侧栏搜索词
-	settingsOpen    bool                     // 设置窗口是否打开（图标栏「设置」点亮、快捷键打开）
-	onboardStep     int                      // 首次引导窗口当前步骤（0 起始）
-	serverQuery     string                   // 服务器侧栏搜索词
-	accountQuery    string                   // 账号模块侧栏搜索词
-	collapsedGroups map[string]bool          // 项目侧栏分组的折叠状态（会话级，按分组标题记）
-	module          string                   // 粘性模块：路由不属于任何模块（如欢迎页）时沿用
-	modulePaths     map[string]string        // 模块 → 上次停留的路由，供切换模块时回到原处
-	gitPaneW        float32                  // Git 页分支面板宽度（可拖拽，退出时写回设置）
-	taskPaneW       float32                  // 任务页列表宽度（可拖拽，退出时写回设置）
-	docPaneW        float32                  // 文档页文件列表宽度（可拖拽，退出时写回设置）
-	remotePaneW     float32                  // 服务器页引用列表宽度（可拖拽，退出时写回设置）
-	accountPaneW    float32                  // 账号页列表宽度（可拖拽，退出时写回设置）
-	sidebarW        float32                  // 模块侧栏宽度（分栏线可拖拽，退出时写回设置）
-	probes          map[string]platform.Info // 项目 ID → 最近一次探测结果
-	probing         map[string]bool          // 项目 ID → 探测进行中
-	probeSeq        map[string]int           // 项目 ID → 探测代号，用于丢弃过期结果
-	gitCtl          *git.Controller          // Git 页状态与加载流程
-	taskCtl         *taskpkg.Controller      // 任务页状态与运行流程
-	docCtl          *doc.Controller          // 文档页状态与读写流程
-	serverCtl       *serverpkg.Controller    // 服务器模块的草稿、页签与连接测试
-	remoteCtl       *remotepkg.Controller    // 项目服务器页的远端执行与部署
-	accountCtl      *accpkg.Controller       // 账号模块的草稿、引用与账号库会话
-	paletteCtl      *palpkg.Controller       // 命令面板（⌘K）的会话状态与执行分派
-	termApps        []platform.AppChoice     // 探测到的终端候选（设置页与默认解析共用）
-	editorApps      []platform.AppChoice     // 探测到的编辑器候选
-	pending         string                   // 待显示的一次性提示，下一帧作为 toast 显示
-	pendingKind     toastKind                // 提示的类型：决定色标与停留时长
-	pendingAction   string                   // 提示里的行动按钮文案；空为纯文本提示
-	pendingRun      func()                   // 按钮动作（主线程执行）
+	query           string                // 项目侧栏搜索词
+	settingsOpen    bool                  // 设置窗口是否打开（图标栏「设置」点亮、快捷键打开）
+	onboardStep     int                   // 首次引导窗口当前步骤（0 起始）
+	serverQuery     string                // 服务器侧栏搜索词
+	accountQuery    string                // 账号模块侧栏搜索词
+	collapsedGroups map[string]bool       // 项目侧栏分组的折叠状态（会话级，按分组标题记）
+	module          string                // 粘性模块：路由不属于任何模块（如欢迎页）时沿用
+	modulePaths     map[string]string     // 模块 → 上次停留的路由，供切换模块时回到原处
+	gitPaneW        float32               // Git 页分支面板宽度（可拖拽，退出时写回设置）
+	taskPaneW       float32               // 任务页列表宽度（可拖拽，退出时写回设置）
+	docPaneW        float32               // 文档页文件列表宽度（可拖拽，退出时写回设置）
+	remotePaneW     float32               // 服务器页引用列表宽度（可拖拽，退出时写回设置）
+	accountPaneW    float32               // 账号页列表宽度（可拖拽，退出时写回设置）
+	sidebarW        float32               // 模块侧栏宽度（分栏线可拖拽，退出时写回设置）
+	probes          map[string]dock.Info  // 项目 ID → 最近一次探测结果
+	probing         map[string]bool       // 项目 ID → 探测进行中
+	probeSeq        map[string]int        // 项目 ID → 探测代号，用于丢弃过期结果
+	gitCtl          *git.Controller       // Git 页状态与加载流程
+	taskCtl         *taskpkg.Controller   // 任务页状态与运行流程
+	docCtl          *doc.Controller       // 文档页状态与读写流程
+	serverCtl       *serverpkg.Controller // 服务器模块的草稿、页签与连接测试
+	remoteCtl       *remotepkg.Controller // 项目服务器页的远端执行与部署
+	accountCtl      *accpkg.Controller    // 账号模块的草稿、引用与账号库会话
+	paletteCtl      *palpkg.Controller    // 命令面板（⌘K）的会话状态与执行分派
+	termApps        []dock.AppChoice      // 探测到的终端候选（设置页与默认解析共用）
+	editorApps      []dock.AppChoice      // 探测到的编辑器候选
+	pending         string                // 待显示的一次性提示，下一帧作为 toast 显示
+	pendingKind     toastKind             // 提示的类型：决定色标与停留时长
+	pendingAction   string                // 提示里的行动按钮文案；空为纯文本提示
+	pendingRun      func()                // 按钮动作（主线程执行）
 	// 设置窗口里的提示单独一套：两个窗口同时渲染，共用一条会被先渲染的那个抢走，
 	// 导致另一个窗口看不到自己操作的反馈。
 	settingsPending       string
@@ -159,25 +167,25 @@ type windowOpener func()
 
 // config 组装 App 时可替换的依赖；零值表示使用系统实现。
 type config struct {
-	picker      platform.Picker
-	opener      platform.Opener
-	prober      platform.Prober
-	gitReader   platform.GitReader
-	runner      platform.Runner
-	docs        platform.DocReader
-	remote      platform.RemoteRunner
-	sshTerminal platform.SSHTerminal
-	secrets     platform.SecretStore
-	sync        platform.SyncEngine
+	picker      dock.Picker
+	opener      dock.Opener
+	prober      dock.Prober
+	gitReader   gitx.GitReader
+	runner      execpkg.Runner
+	docs        docs.DocReader
+	remote      remote.RemoteRunner
+	sshTerminal remote.SSHTerminal
+	secrets     keychain.SecretStore
+	sync        remote.SyncEngine
 	confirm     confirmFunc
 	fileSaver   fileSaver
-	nutstore    platform.NutstoreBackend // 坚果云备份（WebDAV）；缺省用真实实现
-	settingsWin windowOpener             // 打开设置窗口；缺省用真实实现
-	terms       []platform.AppChoice     // 终端候选；测试注入固定列表，缺省时真实探测
-	editors     []platform.AppChoice     // 编辑器候选；同上
-	clipboard   clipboardAPI             // 剪贴板；缺省用系统实现，测试注入内存实现
-	notify      notifyFunc               // 系统通知；缺省用 osascript，测试注入记录器
-	vaultParams platform.KDFParams       // 创建密码库的 Argon2id 参数；零值用生产默认
+	nutstore    webdav.NutstoreBackend // 坚果云备份（WebDAV）；缺省用真实实现
+	settingsWin windowOpener           // 打开设置窗口；缺省用真实实现
+	terms       []dock.AppChoice       // 终端候选；测试注入固定列表，缺省时真实探测
+	editors     []dock.AppChoice       // 编辑器候选；同上
+	clipboard   clipboardAPI           // 剪贴板；缺省用系统实现，测试注入内存实现
+	notify      notifyFunc             // 系统通知；缺省用 osascript，测试注入记录器
+	vaultParams domain.KDFParams       // 创建密码库的 Argon2id 参数；零值用生产默认
 }
 
 // New 加载 dir 下的数据并组装应用（生产入口）。
@@ -200,7 +208,7 @@ func newApp(s *storage.Store, cfg config) *App {
 	}
 	// 应用候选：缺省时真实探测一次（供默认选择与界面选择器共用）。
 	if cfg.terms == nil || cfg.editors == nil {
-		terms, editors := platform.DetectApps()
+		terms, editors := dock.DetectApps()
 		if cfg.terms == nil {
 			cfg.terms = terms
 		}
@@ -211,37 +219,38 @@ func newApp(s *storage.Store, cfg config) *App {
 	// 选择解析：每次打开时读最新设置并解析，切换应用后立即生效。
 	chooser := appChooser{settings: s.Settings, terms: cfg.terms, editors: cfg.editors}
 	if cfg.opener == nil {
-		cfg.opener = platform.NewOpener(chooser)
+		cfg.opener = dock.NewOpener(chooser)
 	}
 	if cfg.prober == nil {
-		cfg.prober = platform.NewProber()
+		cfg.prober = dock.NewProber()
 	}
 	if cfg.gitReader == nil {
-		cfg.gitReader = platform.NewGit()
+		cfg.gitReader = gitx.NewGit()
 	}
 	if cfg.runner == nil {
-		cfg.runner = platform.NewRunner()
+		cfg.runner = execpkg.NewRunner()
 	}
 	if cfg.docs == nil {
-		cfg.docs = platform.NewDocs()
+		cfg.docs = docs.NewDocs()
 	}
 	if cfg.remote == nil {
-		cfg.remote = platform.NewRemote()
+		cfg.remote = remote.NewRemote()
 	}
 	if cfg.sshTerminal == nil {
-		cfg.sshTerminal = platform.NewSSHTerminal(chooser)
+		cfg.sshTerminal = dock.NewSSHTerminal(chooser)
 	}
 	if cfg.secrets == nil {
-		cfg.secrets = platform.NewSecrets()
+		cfg.secrets = keychain.NewSecrets()
 	}
 	if cfg.sync == nil {
-		cfg.sync = platform.NewSync()
+		cfg.sync = remote.NewSync()
 	}
 	if cfg.nutstore == nil {
-		cfg.nutstore = platform.NewNutstore()
+		cfg.nutstore = webdav.NewNutstore()
 	}
 	a := &App{
 		store:           s,
+		svc:             service.New(s),
 		router:          ui.NewRouter(startPath(s)),
 		picker:          cfg.picker,
 		opener:          cfg.opener,
@@ -267,7 +276,7 @@ func newApp(s *storage.Store, cfg config) *App {
 		sidebarW:        sidebarPaneWidth(s),
 		modulePaths:     map[string]string{},
 		collapsedGroups: map[string]bool{},
-		probes:          map[string]platform.Info{},
+		probes:          map[string]dock.Info{},
 		probing:         map[string]bool{},
 		probeSeq:        map[string]int{},
 		termApps:        cfg.terms,
@@ -296,8 +305,8 @@ func newApp(s *storage.Store, cfg config) *App {
 	}
 	a.notifySystem = cfg.notify
 	a.vaultParams = cfg.vaultParams
-	if a.vaultParams == (platform.KDFParams{}) {
-		a.vaultParams = platform.DefaultKDFParams // 生产参数：64 MiB / 3 次 / 4 线程
+	if a.vaultParams == (domain.KDFParams{}) {
+		a.vaultParams = domain.DefaultKDFParams // 生产参数：64 MiB / 3 次 / 4 线程
 	}
 	a.openVaultAtStartup() // 有密码库时改用密码库路由（锁定态启动）
 	return a
@@ -317,7 +326,7 @@ func (a *App) ShowOnboardWindow() { a.showOnboardWindow() }
 
 // SetUpdateCheck 注入「检查更新」入口（由 main 传入 mygo 内置更新的 CheckForUpdates）。
 // 未注入时（测试或未接入更新的构建）设置页的按钮禁用，避免调用未启用的插件。
-func (a *App) SetUpdateCheck(fn func()) { a.updateCheck = fn }
+func (a *App) SetUpdateCheck(fn func()) { a.svc.SetUpdateCheck(fn) }
 
 // toastKind 是提示的语义类型：成功、警告、错误各有一种色标，普通信息不画色标。
 // 类型同时写进 ui.Toast.Type，外观与测试都按它区分。

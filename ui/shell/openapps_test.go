@@ -5,16 +5,16 @@ import (
 
 	"github.com/egoist/mygo/ui"
 
-	"portal/internal/platform"
+	"portal/internal/platform/dock"
 )
 
 // appCandidates 返回固定的探测候选：两个终端与两个编辑器（供设置页测试注入）。
-func appCandidates() (terms, editors []platform.AppChoice) {
-	terms = []platform.AppChoice{
+func appCandidates() (terms, editors []dock.AppChoice) {
+	terms = []dock.AppChoice{
 		{ID: "wezterm", Name: "WezTerm"},
 		{ID: "iterm2", Name: "iTerm2"},
 	}
-	editors = []platform.AppChoice{
+	editors = []dock.AppChoice{
 		{ID: "vscode", Name: "VS Code"},
 		{ID: "cursor", Name: "Cursor"},
 	}

@@ -4,6 +4,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"portal/internal/domain"
 	"slices"
 	"strings"
 	"testing"
@@ -12,7 +13,10 @@ import (
 	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/ui"
 
-	"portal/internal/platform"
+	"portal/internal/platform/dock"
+	execpkg "portal/internal/platform/exec"
+	"portal/internal/platform/keychain"
+	"portal/internal/platform/remote"
 	"portal/internal/storage"
 )
 
@@ -32,16 +36,16 @@ type fakeOpener struct {
 }
 
 // Open 记录一次打开调用，并按需返回错误。
-func (f *fakeOpener) Open(kind platform.OpenKind, path string) error {
+func (f *fakeOpener) Open(kind dock.OpenKind, path string) error {
 	f.calls = append(f.calls, string(kind)+":"+path)
 	return f.err
 }
 
 // fakeProber 返回预设的探测结果，替代真实命令探测。
-type fakeProber struct{ info platform.Info }
+type fakeProber struct{ info dock.Info }
 
 // Probe 返回预设结果。
-func (f fakeProber) Probe(string) platform.Info { return f.info }
+func (f fakeProber) Probe(string) dock.Info { return f.info }
 
 // fakeRemote 是同步的假 RemoteRunner：Start 立即回调脚本化的输出；
 // hold 为真时不回调退出，交给测试用 finish 触发（用于观察运行中状态）。
@@ -53,16 +57,16 @@ type fakeRemote struct {
 	startErr error
 	hold     bool
 
-	calls   []platform.RemoteTarget // 每次 Start 的目标
-	cmds    []string                // 每次 Start 的命令
-	stops   int                     // Stop 调用次数
+	calls   []remote.RemoteTarget // 每次 Start 的目标
+	cmds    []string              // 每次 Start 的命令
+	stops   int                   // Stop 调用次数
 	onExit  func(code int, stopped bool)
 	started int
 }
 
 // Start 记录调用并按脚本回调输出与退出。
-func (f *fakeRemote) Start(target platform.RemoteTarget, command string,
-	onLine func(string), onExit func(code int, stopped bool)) (platform.Session, error) {
+func (f *fakeRemote) Start(target remote.RemoteTarget, command string,
+	onLine func(string), onExit func(code int, stopped bool)) (execpkg.Session, error) {
 	f.calls = append(f.calls, target)
 	f.cmds = append(f.cmds, command)
 	f.started++
@@ -93,12 +97,12 @@ func (f *fakeRemote) finish(code int, stopped bool) {
 
 // fakeSSHTerminal 记录「在终端中打开」的调用。
 type fakeSSHTerminal struct {
-	calls []platform.RemoteTarget
+	calls []remote.RemoteTarget
 	err   error
 }
 
 // OpenSSH 记录一次打开调用，并按需返回错误。
-func (f *fakeSSHTerminal) OpenSSH(target platform.RemoteTarget) error {
+func (f *fakeSSHTerminal) OpenSSH(target remote.RemoteTarget) error {
 	f.calls = append(f.calls, target)
 	return f.err
 }
@@ -122,7 +126,7 @@ func (f *fakeSecrets) Available() bool { return !f.unsupported }
 // Set 记录一次写入，并按需返回错误。
 func (f *fakeSecrets) Set(ref, password string) error {
 	if f.unsupported {
-		return platform.ErrUnsupported
+		return execpkg.ErrUnsupported
 	}
 	f.sets = append(f.sets, ref+"="+password)
 	if err := f.setErrs[ref]; err != nil {
@@ -141,7 +145,7 @@ func (f *fakeSecrets) Set(ref, password string) error {
 // Get 返回已存的密码，或按注入的失败 / 未找到返回。
 func (f *fakeSecrets) Get(ref string) (string, error) {
 	if f.unsupported {
-		return "", platform.ErrUnsupported
+		return "", execpkg.ErrUnsupported
 	}
 	if err := f.getErrs[ref]; err != nil {
 		return "", err
@@ -150,11 +154,11 @@ func (f *fakeSecrets) Get(ref string) (string, error) {
 		return "", f.err
 	}
 	if f.missing {
-		return "", platform.ErrNoSecret
+		return "", keychain.ErrNoSecret
 	}
 	password, ok := f.items[ref]
 	if !ok {
-		return "", platform.ErrNoSecret
+		return "", keychain.ErrNoSecret
 	}
 	return password, nil
 }
@@ -171,7 +175,7 @@ func (f *fakeSecrets) Has(ref string) bool {
 // Delete 记录一次删除；不存在的项是空操作（幂等）。
 func (f *fakeSecrets) Delete(ref string) error {
 	if f.unsupported {
-		return platform.ErrUnsupported
+		return execpkg.ErrUnsupported
 	}
 	f.deletes = append(f.deletes, ref)
 	if err := f.deleteErrs[ref]; err != nil {
@@ -201,17 +205,17 @@ type fakeSync struct {
 	startErr error
 	hold     bool
 
-	targets []platform.RemoteTarget
+	targets []remote.RemoteTarget
 	locals  []string
-	opts    []platform.SyncOptions
+	opts    []remote.SyncOptions
 	stops   int // Stop 调用次数
 	onExit  func(code int, stopped bool)
 	started int
 }
 
 // Start 记录调用并按脚本回调输出与退出。
-func (f *fakeSync) Start(target platform.RemoteTarget, local string, opts platform.SyncOptions,
-	onLine func(string), onExit func(code int, stopped bool)) (platform.Session, error) {
+func (f *fakeSync) Start(target remote.RemoteTarget, local string, opts remote.SyncOptions,
+	onLine func(string), onExit func(code int, stopped bool)) (execpkg.Session, error) {
 	f.targets = append(f.targets, target)
 	f.locals = append(f.locals, local)
 	f.opts = append(f.opts, opts)
@@ -284,7 +288,7 @@ func testAppDir(t *testing.T, dir string, cfg config) (*App, *storage.Store) {
 	if cfg.notify == nil {
 		cfg.notify = func(string, string) error { return nil } // 单元测试里不发真实通知
 	}
-	if cfg.vaultParams == (platform.KDFParams{}) {
+	if cfg.vaultParams == (domain.KDFParams{}) {
 		cfg.vaultParams = shellVaultParams // 测试用低成本 Argon2 参数
 	}
 	app := newApp(s, cfg)
@@ -449,8 +453,8 @@ func TestStartPathPrefersLastOpened(t *testing.T) {
 	}
 	first, _ := s.Add(filepath.Join(t.TempDir(), "one"), "")
 	second, _ := s.Add(filepath.Join(t.TempDir(), "two"), "")
-	s.Update(first.ID, func(p *storage.Project) { p.LastOpenedAt = time.Now().Add(-time.Hour) })
-	s.Update(second.ID, func(p *storage.Project) { p.LastOpenedAt = time.Now() })
+	s.Update(first.ID, func(p *domain.Project) { p.LastOpenedAt = time.Now().Add(-time.Hour) })
+	s.Update(second.ID, func(p *domain.Project) { p.LastOpenedAt = time.Now() })
 
 	if got, want := startPath(s), projectRoute(second.ID, "overview"); got != want {
 		t.Errorf("启动路由为 %q，期望 %q", got, want)
@@ -459,7 +463,7 @@ func TestStartPathPrefersLastOpened(t *testing.T) {
 
 // TestProbeFillsState 验证选中项目后探测结果进入状态（假探测器同步返回）。
 func TestProbeFillsState(t *testing.T) {
-	app, s := testApp(t, config{prober: fakeProber{info: platform.Info{PathExists: true, IsGit: true, Branch: "main"}}})
+	app, s := testApp(t, config{prober: fakeProber{info: dock.Info{PathExists: true, IsGit: true, Branch: "main"}}})
 	app.AddProject(mkProject(t, "probe"))
 
 	info, found, probing := app.probeState(s.Projects()[0].ID)
@@ -480,7 +484,7 @@ func TestTabTablesAligned(t *testing.T) {
 
 // TestOverviewShowsProbe 验证概览页展示探测摘要。
 func TestOverviewShowsProbe(t *testing.T) {
-	info := platform.Info{PathExists: true, IsGit: true, Branch: "main", Stacks: []string{"Go", "Node"}}
+	info := dock.Info{PathExists: true, IsGit: true, Branch: "main", Stacks: []string{"Go", "Node"}}
 	app, _ := testApp(t, config{prober: fakeProber{info: info}})
 	app.AddProject(mkProject(t, "probe-view"))
 	tt := ui.NewTester(app.View, 900, 640)
@@ -495,7 +499,7 @@ func TestOverviewShowsProbe(t *testing.T) {
 
 // TestOverviewWarnsMissingPath 验证目录不存在时概览页给出警示。
 func TestOverviewWarnsMissingPath(t *testing.T) {
-	app, _ := testApp(t, config{prober: fakeProber{info: platform.Info{PathExists: false}}})
+	app, _ := testApp(t, config{prober: fakeProber{info: dock.Info{PathExists: false}}})
 	app.AddProject(mkProject(t, "gone-dir"))
 	tt := ui.NewTester(app.View, 900, 640)
 
@@ -557,7 +561,7 @@ func TestQuickActionCallsOpener(t *testing.T) {
 	if len(opener.calls) != 1 {
 		t.Fatalf("应调用打开器一次，得到 %v", opener.calls)
 	}
-	want := string(platform.KindFinder) + ":" + s.Projects()[0].Path
+	want := string(dock.KindFinder) + ":" + s.Projects()[0].Path
 	if opener.calls[0] != want {
 		t.Errorf("打开调用为 %q，期望 %q", opener.calls[0], want)
 	}
@@ -605,7 +609,7 @@ func TestTagChipRemovedByClick(t *testing.T) {
 
 // TestSidebarMarksMissingPath 验证已探测出目录失效的项目在侧边栏带「!」标记。
 func TestSidebarMarksMissingPath(t *testing.T) {
-	app, _ := testApp(t, config{prober: fakeProber{info: platform.Info{PathExists: false}}})
+	app, _ := testApp(t, config{prober: fakeProber{info: dock.Info{PathExists: false}}})
 	app.AddProject(mkProject(t, "lost"))
 	tt := ui.NewTester(app.View, 900, 640)
 
@@ -638,7 +642,7 @@ func TestWarningSurfacesAsToast(t *testing.T) {
 func TestOpenFailureNotifies(t *testing.T) {
 	app, _ := testApp(t, config{opener: &fakeOpener{err: errBoom}})
 	app.AddProject(mkProject(t, "no-editor"))
-	app.openIn(platform.KindEditor, "/tmp/x")
+	app.openIn(dock.KindEditor, "/tmp/x")
 	if app.pending == "" {
 		t.Error("打开失败应有提示")
 	}
@@ -650,7 +654,7 @@ func TestOpenInRejectsNonWebURL(t *testing.T) {
 	opener := &fakeOpener{}
 	app, _ := testApp(t, config{opener: opener})
 	for _, url := range []string{"file:///tmp/evil.app", "smb://nas/share", "x-apple.systempreferences:x"} {
-		app.openIn(platform.KindURL, url)
+		app.openIn(dock.KindURL, url)
 	}
 	if len(opener.calls) != 0 {
 		t.Fatalf("非网页链接不应交给系统打开：%v", opener.calls)
@@ -659,7 +663,7 @@ func TestOpenInRejectsNonWebURL(t *testing.T) {
 		t.Error("被拒绝的链接应有提示")
 	}
 
-	app.openIn(platform.KindURL, "https://example.com")
+	app.openIn(dock.KindURL, "https://example.com")
 	if len(opener.calls) != 1 {
 		t.Fatalf("https 链接应被打开：%v", opener.calls)
 	}
@@ -693,8 +697,8 @@ func TestProjectGroupsByOwner(t *testing.T) {
 		app.AddProject(mkProject(t, name))
 	}
 	projects := s.Projects()
-	s.Update(projects[0].ID, func(p *storage.Project) { p.Owner = "web" })
-	s.Update(projects[1].ID, func(p *storage.Project) { p.Owner = "go" })
+	s.Update(projects[0].ID, func(p *domain.Project) { p.Owner = "web" })
+	s.Update(projects[1].ID, func(p *domain.Project) { p.Owner = "go" })
 	// projects[2] 保持未指定归属
 
 	got := make([]string, 0, 3)
@@ -716,9 +720,9 @@ func TestProjectSidebarGroupFlattenAndCollapse(t *testing.T) {
 		app.AddProject(mkProject(t, name))
 	}
 	projects := s.Projects()
-	s.Update(projects[0].ID, func(p *storage.Project) { p.Owner = "工作" })
-	s.Update(projects[1].ID, func(p *storage.Project) { p.Owner = "工作" })
-	s.Update(projects[2].ID, func(p *storage.Project) { p.Owner = "个人" })
+	s.Update(projects[0].ID, func(p *domain.Project) { p.Owner = "工作" })
+	s.Update(projects[1].ID, func(p *domain.Project) { p.Owner = "工作" })
+	s.Update(projects[2].ID, func(p *domain.Project) { p.Owner = "个人" })
 	// projects[3]（loose）保持未指定归属：孤项应平铺、无「未归属」孤标题
 	app.router.Push(projectRoute(projects[0].ID, tabNames[0]))
 	tt := ui.NewTester(app.View, 1100, 720)
@@ -759,7 +763,7 @@ func TestHeaderProjectNameTruncatesBeforeTabs(t *testing.T) {
 	app.AddProject(mkProject(t, "header-long-name"))
 	p := s.Projects()[0]
 	longName := strings.Repeat("很长的项目名称", 8)
-	s.Update(p.ID, func(p *storage.Project) { p.Name = longName })
+	s.Update(p.ID, func(p *domain.Project) { p.Name = longName })
 	app.router.Push(projectRoute(p.ID, tabNames[0]))
 	tt := ui.NewTester(app.View, 960, 720)
 
@@ -796,7 +800,7 @@ func TestHeaderProjectNameTruncatesBeforeTabs(t *testing.T) {
 func TestProjectOwnerGroupTitleShown(t *testing.T) {
 	app, s := testApp(t, config{})
 	app.AddProject(mkProject(t, "crm"))
-	s.Update(s.Projects()[0].ID, func(p *storage.Project) { p.Owner = "万利财务" })
+	s.Update(s.Projects()[0].ID, func(p *domain.Project) { p.Owner = "万利财务" })
 	tt := ui.NewTester(app.View, 1100, 720)
 
 	if !tt.HasText("万利财务") {
@@ -840,8 +844,8 @@ func TestProjectSearchMatchesOwnerAndTags(t *testing.T) {
 	app.AddProject(mkProject(t, "alpha"))
 	app.AddProject(mkProject(t, "beta"))
 	ps := s.Projects()
-	s.Update(ps[0].ID, func(p *storage.Project) { p.Owner = "万利财务" })
-	s.Update(ps[1].ID, func(p *storage.Project) { p.Tags = []string{"外包"} })
+	s.Update(ps[0].ID, func(p *domain.Project) { p.Owner = "万利财务" })
+	s.Update(ps[1].ID, func(p *domain.Project) { p.Tags = []string{"外包"} })
 
 	app.query = "万利"
 	if _, groups := app.projectDisplay(); len(groups) != 1 ||
@@ -905,7 +909,7 @@ func TestSettingsOwnerRemoveUsedConfirm(t *testing.T) {
 		t.Fatal("预置清单失败")
 	}
 	app.AddProject(mkProject(t, "crm"))
-	s.Update(s.Projects()[0].ID, func(p *storage.Project) { p.Owner = "万利财务" })
+	s.Update(s.Projects()[0].ID, func(p *domain.Project) { p.Owner = "万利财务" })
 	var message string
 	confirmed := false
 	app.confirm = func(_, msg string) bool { message = msg; return confirmed }
@@ -1141,9 +1145,9 @@ func TestProjectDragReorder(t *testing.T) {
 	ps := s.Projects()
 	work := []string{ps[0].ID, ps[1].ID, ps[2].ID}
 	for _, id := range work {
-		s.Update(id, func(p *storage.Project) { p.Owner = "工作" })
+		s.Update(id, func(p *domain.Project) { p.Owner = "工作" })
 	}
-	s.Update(ps[3].ID, func(p *storage.Project) { p.Owner = "个人" })
+	s.Update(ps[3].ID, func(p *domain.Project) { p.Owner = "个人" })
 	app.openProject(work[0])
 	tt := ui.NewTester(app.View, 1100, 720)
 
@@ -1201,8 +1205,8 @@ func TestProjectPinnedZoneFirst(t *testing.T) {
 		app.AddProject(mkProject(t, name))
 	}
 	ps := s.Projects()
-	s.Update(ps[0].ID, func(p *storage.Project) { p.Owner = "工作" })
-	s.Update(ps[1].ID, func(p *storage.Project) { p.Owner = "工作" })
+	s.Update(ps[0].ID, func(p *domain.Project) { p.Owner = "工作" })
+	s.Update(ps[1].ID, func(p *domain.Project) { p.Owner = "工作" })
 	if !s.PinProject(ps[2].ID) {
 		t.Fatal("置顶失败")
 	}
@@ -1225,7 +1229,7 @@ func TestProjectPinnedZoneFirst(t *testing.T) {
 // TestProjectMoveOrder 验证项目拖拽落点的顺序计算：同段换位、跨组 / 跨段无效。
 func TestProjectMoveOrder(t *testing.T) {
 	now := time.Now()
-	projects := []storage.Project{
+	projects := []domain.Project{
 		{ID: "p1", Name: "P1", PinnedAt: now},
 		{ID: "w1", Name: "W1", Owner: "工作"},
 		{ID: "w2", Name: "W2", Owner: "工作"},
@@ -1252,7 +1256,7 @@ func TestProjectMoveOrder(t *testing.T) {
 	if got := projectMoveOrder(projects, "w1", "w1"); got != nil {
 		t.Errorf("落到自己身上应无效：%v", got)
 	}
-	twoPinned := []storage.Project{{ID: "p1", PinnedAt: now}, {ID: "p2", PinnedAt: now}}
+	twoPinned := []domain.Project{{ID: "p1", PinnedAt: now}, {ID: "p2", PinnedAt: now}}
 	if got := projectMoveOrder(twoPinned, "p1", "p2"); !slices.Equal(got, []string{"p2", "p1"}) {
 		t.Errorf("置顶段内换位：%v", got)
 	}

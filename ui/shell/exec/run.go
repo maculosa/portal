@@ -12,7 +12,7 @@ import (
 
 	"github.com/egoist/mygo/ui"
 
-	"portal/internal/platform"
+	execpkg "portal/internal/platform/exec"
 	"portal/internal/storage"
 )
 
@@ -29,17 +29,17 @@ const (
 
 // Run 是一次运行的状态（未运行过也有输出区状态）。
 type Run struct {
-	Session    platform.Session // 运行中的会话；结束或被停止后为 nil
-	Out        Buffer           // 输出缓冲（读取协程写入，视图读取）
-	List       ui.ListState     // 输出列表（跟随末尾）
-	Status     Status           // 运行状态
-	Code       int              // 退出码（被停止时为 -1）
-	Started    time.Time        // 开始时刻
-	Ended      time.Time        // 结束时刻；运行中为零值
-	RunErr     string           // 启动失败的原因
-	ShowHidden bool             // 是否已展开被折叠的更早输出
-	RetryNote  string           // 等待自动重试时的状态说明；空表示不在等待
-	RetryTimer *time.Timer      // 待触发的重试定时器；nil 表示没有
+	Session    execpkg.Session // 运行中的会话；结束或被停止后为 nil
+	Out        Buffer          // 输出缓冲（读取协程写入，视图读取）
+	List       ui.ListState    // 输出列表（跟随末尾）
+	Status     Status          // 运行状态
+	Code       int             // 退出码（被停止时为 -1）
+	Started    time.Time       // 开始时刻
+	Ended      time.Time       // 结束时刻；运行中为零值
+	RunErr     string          // 启动失败的原因
+	ShowHidden bool            // 是否已展开被折叠的更早输出
+	RetryNote  string          // 等待自动重试时的状态说明；空表示不在等待
+	RetryTimer *time.Timer     // 待触发的重试定时器；nil 表示没有
 }
 
 // Elapsed 返回运行耗时：运行中算到此刻，结束后算到结束时刻。

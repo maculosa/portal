@@ -9,13 +9,16 @@ package remote
 import (
 	"fmt"
 	"path/filepath"
+	"portal/internal/domain"
 	"regexp"
 	"slices"
 	"strconv"
 	"strings"
 	"time"
 
-	"portal/internal/platform"
+	execpkg "portal/internal/platform/exec"
+	"portal/internal/platform/gitx"
+	"portal/internal/platform/remote"
 	"portal/internal/storage"
 	"portal/ui/shell/exec"
 )
@@ -31,21 +34,21 @@ type Host interface {
 	AskConfirm(title, message, okLabel string, onOK func())
 
 	Persist() bool
-	ProjectByID(id string) (*storage.Project, bool)
-	UpdateProject(id string, fn func(*storage.Project)) bool
-	ServerByID(id string) (*storage.Server, bool)
-	Servers() []storage.Server
+	ProjectByID(id string) (*domain.Project, bool)
+	UpdateProject(id string, fn func(*domain.Project)) bool
+	ServerByID(id string) (*domain.Server, bool)
+	Servers() []domain.Server
 
-	Runner() platform.Runner
-	Remote() platform.RemoteRunner
-	Sync() platform.SyncEngine
-	Git() platform.GitReader
+	Runner() execpkg.Runner
+	Remote() remote.RemoteRunner
+	Sync() remote.SyncEngine
+	Git() gitx.GitReader
 	StartRun(run *exec.Run, command string, meta exec.RecordMeta, finish exec.Finish,
-		start func(onLine func(string), onExit func(int, bool)) (platform.Session, error)) error
+		start func(onLine func(string), onExit func(int, bool)) (execpkg.Session, error)) error
 
-	DeployRunByID(projectID, serverID, id string) (storage.DeployRecord, bool)
+	DeployRunByID(projectID, serverID, id string) (domain.DeployRecord, bool)
 	DeleteDeployRun(projectID, serverID, id string) bool
-	AppendDeploy(rec storage.DeployRecord)
+	AppendDeploy(rec domain.DeployRecord)
 	RemoveRefDeploys(projectID, serverID string) int
 	SaveDeployHistory()
 }
@@ -114,18 +117,18 @@ func (c *Controller) RunRemote(projectID, serverID string) {
 
 // RemoteTargetFor 返回项目在某台服务器上的执行目标；
 // 服务器已删除或项目未引用时返回 false。
-func (c *Controller) RemoteTargetFor(projectID, serverID string) (platform.RemoteTarget, bool) {
+func (c *Controller) RemoteTargetFor(projectID, serverID string) (remote.RemoteTarget, bool) {
 	p, ok := c.host.ProjectByID(projectID)
 	if !ok {
-		return platform.RemoteTarget{}, false
+		return remote.RemoteTarget{}, false
 	}
 	ref, ok := ProjectRefOf(p, serverID)
 	if !ok {
-		return platform.RemoteTarget{}, false
+		return remote.RemoteTarget{}, false
 	}
 	srv, ok := c.host.ServerByID(serverID)
 	if !ok {
-		return platform.RemoteTarget{}, false
+		return remote.RemoteTarget{}, false
 	}
 	return TargetOf(srv, ref.Dir), true
 }
@@ -152,7 +155,7 @@ func (c *Controller) startRemoteRun(projectID, serverID, command string) {
 	s := c.StateOf(projectID)
 	run := s.RunFor(serverID)
 	err := c.host.StartRun(run, command, exec.RecordMeta{}, exec.Finish{Notify: true},
-		func(onLine func(string), onExit func(int, bool)) (platform.Session, error) {
+		func(onLine func(string), onExit func(int, bool)) (execpkg.Session, error) {
 			return c.host.Remote().Start(target, command, onLine, func(code int, stopped bool) {
 				// ssh 自己失败（无密钥、主机不可达等）时退出码是 255，给出可读提示。
 				if code == 255 && !stopped {
@@ -204,7 +207,7 @@ func (c *Controller) StopAllRemotes() {
 
 // AskRemoveRemoteRef 移除项目对服务器的引用：引用上没有配置时直接移除；
 // 已有远端目录或部署参数时先二次确认——这些配置会随引用一并丢弃。
-func (c *Controller) AskRemoveRemoteRef(p *storage.Project, srv *storage.Server) {
+func (c *Controller) AskRemoveRemoteRef(p *domain.Project, srv *domain.Server) {
 	i := RefIndex(p, srv.ID)
 	if i < 0 {
 		return
@@ -219,7 +222,7 @@ func (c *Controller) AskRemoveRemoteRef(p *storage.Project, srv *storage.Server)
 }
 
 // projectRefHasConfig 报告项目引用上是否有远端目录或部署参数（决定移除引用是否需要确认）。
-func projectRefHasConfig(ref storage.ProjectServer) bool {
+func projectRefHasConfig(ref domain.ProjectServer) bool {
 	return strings.TrimSpace(ref.Dir) != "" || strings.TrimSpace(ref.Build) != "" ||
 		strings.TrimSpace(ref.Source) != "" || len(ref.Excludes) > 0 ||
 		ref.DeleteExtraneous || strings.TrimSpace(ref.Post) != ""
@@ -233,8 +236,8 @@ func (c *Controller) RemoveRemoteRef(projectID, serverID string) {
 	if run := c.StateOf(projectID).Deploys[serverID]; run != nil && run.Session != nil {
 		run.Session.Stop() // 正在部署时一并中断，避免继续写远端
 	}
-	removed := c.host.UpdateProject(projectID, func(p *storage.Project) {
-		p.Servers = slices.DeleteFunc(p.Servers, func(r storage.ProjectServer) bool {
+	removed := c.host.UpdateProject(projectID, func(p *domain.Project) {
+		p.Servers = slices.DeleteFunc(p.Servers, func(r domain.ProjectServer) bool {
 			return r.ServerID == serverID
 		})
 	})
@@ -261,8 +264,8 @@ func (c *Controller) AddRemoteRef(projectID, serverID string) {
 	if srv, ok := c.host.ServerByID(serverID); ok {
 		name = srv.Name
 	}
-	added := c.host.UpdateProject(projectID, func(p *storage.Project) {
-		p.Servers = append(p.Servers, storage.ProjectServer{ServerID: serverID})
+	added := c.host.UpdateProject(projectID, func(p *domain.Project) {
+		p.Servers = append(p.Servers, domain.ProjectServer{ServerID: serverID})
 	})
 	if !added {
 		return
@@ -274,8 +277,8 @@ func (c *Controller) AddRemoteRef(projectID, serverID string) {
 }
 
 // UnreferencedServers 返回全局库里还没有被项目引用的服务器。
-func (c *Controller) UnreferencedServers(p *storage.Project) []storage.Server {
-	var out []storage.Server
+func (c *Controller) UnreferencedServers(p *domain.Project) []domain.Server {
+	var out []domain.Server
 	for _, srv := range c.host.Servers() {
 		if _, ok := ProjectRefOf(p, srv.ID); !ok {
 			out = append(out, srv)
@@ -285,7 +288,7 @@ func (c *Controller) UnreferencedServers(p *storage.Project) []storage.Server {
 }
 
 // HasDanglingRefs 报告项目是否引用了已删除的服务器。
-func (c *Controller) HasDanglingRefs(p *storage.Project) bool {
+func (c *Controller) HasDanglingRefs(p *domain.Project) bool {
 	for _, ref := range p.Servers {
 		if _, ok := c.host.ServerByID(ref.ServerID); !ok {
 			return true
@@ -296,8 +299,8 @@ func (c *Controller) HasDanglingRefs(p *storage.Project) bool {
 
 // CleanDanglingRefs 清理项目里指向已删除服务器的引用。
 func (c *Controller) CleanDanglingRefs(projectID string) {
-	cleaned := c.host.UpdateProject(projectID, func(p *storage.Project) {
-		var kept []storage.ProjectServer
+	cleaned := c.host.UpdateProject(projectID, func(p *domain.Project) {
+		var kept []domain.ProjectServer
 		for _, r := range p.Servers {
 			if _, ok := c.host.ServerByID(r.ServerID); ok {
 				kept = append(kept, r)
@@ -317,7 +320,7 @@ func (c *Controller) CleanDanglingRefs(projectID string) {
 }
 
 // refName 返回引用列表里显示的名称；服务器已删除时返回占位名。
-func (c *Controller) refName(ref storage.ProjectServer) string {
+func (c *Controller) refName(ref domain.ProjectServer) string {
 	if srv, ok := c.host.ServerByID(ref.ServerID); ok {
 		return srv.Name
 	}
@@ -325,7 +328,7 @@ func (c *Controller) refName(ref storage.ProjectServer) string {
 }
 
 // deployStart 是阶段启动函数：接线输出与退出回调，返回可停止的会话。
-type deployStart func(onLine func(line string), onExit func(code int, stopped bool)) (platform.Session, error)
+type deployStart func(onLine func(line string), onExit func(code int, stopped bool)) (execpkg.Session, error)
 
 // StartDeploy 启动一次部署：先校验参数，需要时二次确认，然后进入第一阶段。
 // 同一「项目 × 服务器」已在部署、或项目正在批量部署时忽略。
@@ -512,36 +515,36 @@ func (c *Controller) StartRollback(projectID, serverID string) {
 // runDeployBuild 执行本地构建阶段（在项目根）。
 func (c *Controller) runDeployBuild(plan *Plan, run *DeployRun) {
 	c.deployStage(plan, run, StepBuild, plan.build, StepPrepare,
-		func(onLine func(string), onExit func(int, bool)) (platform.Session, error) {
+		func(onLine func(string), onExit func(int, bool)) (execpkg.Session, error) {
 			return c.host.Runner().Start(plan.projectDir, plan.build, nil, onLine, onExit)
 		})
 }
 
 // runDeployPrepare 在远端建好本次发布目录（顺便验证连接与权限，避免依赖 rsync 建目录）。
 func (c *Controller) runDeployPrepare(plan *Plan, run *DeployRun) {
-	command := "mkdir -p " + platform.QuoteRemotePath(plan.releaseDir)
+	command := "mkdir -p " + remote.QuoteRemotePath(plan.releaseDir)
 	c.deployStage(plan, run, StepPrepare, command, StepSync,
-		func(onLine func(string), onExit func(int, bool)) (platform.Session, error) {
+		func(onLine func(string), onExit func(int, bool)) (execpkg.Session, error) {
 			return c.host.Remote().Start(plan.target, command, onLine, onExit)
 		})
 }
 
 // runDeploySync 执行上传阶段：内容先进新版本目录，此时 current 仍指向旧版本。
 func (c *Controller) runDeploySync(plan *Plan, run *DeployRun) {
-	opts := platform.SyncOptions{Excludes: plan.excludes, DeleteExtraneous: plan.delete}
+	opts := remote.SyncOptions{Excludes: plan.excludes, DeleteExtraneous: plan.delete}
 	target := plan.target
 	target.Dir = plan.releaseDir
 	c.deployStage(plan, run, StepSync, Echo(plan), StepSwitch,
-		func(onLine func(string), onExit func(int, bool)) (platform.Session, error) {
+		func(onLine func(string), onExit func(int, bool)) (execpkg.Session, error) {
 			return c.host.Sync().Start(target, plan.local, opts, onLine, onExit)
 		})
 }
 
 // runDeploySwitch 把 current 软链切到本次发布目录；上传完整后才切换，失败时线上仍是旧版本。
 func (c *Controller) runDeploySwitch(plan *Plan, run *DeployRun) {
-	command := "ln -sfn " + platform.QuoteRemotePath(plan.releaseDir) + " " + platform.QuoteRemotePath(plan.currentDir)
+	command := "ln -sfn " + remote.QuoteRemotePath(plan.releaseDir) + " " + remote.QuoteRemotePath(plan.currentDir)
 	c.deployStage(plan, run, StepSwitch, command, StepPost,
-		func(onLine func(string), onExit func(int, bool)) (platform.Session, error) {
+		func(onLine func(string), onExit func(int, bool)) (execpkg.Session, error) {
 			return c.host.Remote().Start(plan.target, command, onLine, onExit)
 		})
 }
@@ -551,7 +554,7 @@ func (c *Controller) runDeployPost(plan *Plan, run *DeployRun) {
 	target := plan.target
 	target.Dir = plan.currentDir
 	c.deployStage(plan, run, StepPost, plan.post, StepHealth,
-		func(onLine func(string), onExit func(int, bool)) (platform.Session, error) {
+		func(onLine func(string), onExit func(int, bool)) (execpkg.Session, error) {
 			return c.host.Remote().Start(target, plan.post, onLine, onExit)
 		})
 }
@@ -561,7 +564,7 @@ func (c *Controller) runDeployHealth(plan *Plan, run *DeployRun) {
 	target := plan.target
 	target.Dir = plan.currentDir
 	c.runDeployStage(plan, run, StepHealth, plan.health,
-		func(onLine func(string), onExit func(int, bool)) (platform.Session, error) {
+		func(onLine func(string), onExit func(int, bool)) (execpkg.Session, error) {
 			return c.host.Remote().Start(target, plan.health, onLine, onExit)
 		},
 		func(code int, stopped bool) {
@@ -589,7 +592,7 @@ func (c *Controller) rollbackAfterHealth(plan *Plan, run *DeployRun, code int) {
 	target.Dir = "" // 基目录由脚本自己 cd，避免前置 cd 让 set -e 失效
 	reason := fmt.Sprintf("健康检查失败（退出码 %d），已自动回滚到上一版本", code)
 	c.runDeployStage(plan, run, StepRollback, "自动回滚：切换 current 到上一个发布版本",
-		func(onLine func(string), onExit func(int, bool)) (platform.Session, error) {
+		func(onLine func(string), onExit func(int, bool)) (execpkg.Session, error) {
 			return c.host.Remote().Start(target, script, onLine, onExit)
 		},
 		func(rollbackCode int, stopped bool) {
@@ -608,7 +611,7 @@ func (c *Controller) rollbackAfterHealth(plan *Plan, run *DeployRun, code int) {
 func (c *Controller) runDeployPrune(plan *Plan, run *DeployRun) {
 	command := PruneScript(plan.target.Dir, plan.keep)
 	c.runDeployStage(plan, run, StepPrune, command,
-		func(onLine func(string), onExit func(int, bool)) (platform.Session, error) {
+		func(onLine func(string), onExit func(int, bool)) (execpkg.Session, error) {
 			return c.host.Remote().Start(plan.target, command, onLine, onExit)
 		},
 		func(code int, stopped bool) {
@@ -632,7 +635,7 @@ func (c *Controller) runDeployRollback(plan *Plan, run *DeployRun) {
 	target := plan.target
 	target.Dir = "" // 基目录由脚本自己 cd，避免前置 cd 让 set -e 失效
 	c.deployStage(plan, run, StepRollback, "切换 current 到上一个发布版本", StepPost,
-		func(onLine func(string), onExit func(int, bool)) (platform.Session, error) {
+		func(onLine func(string), onExit func(int, bool)) (execpkg.Session, error) {
 			return c.host.Remote().Start(target, script, onLine, onExit)
 		})
 }
@@ -740,20 +743,20 @@ func (c *Controller) recordDeploy(plan *Plan, run *DeployRun) {
 	if _, ok := ProjectRefOf(p, plan.serverID); !ok {
 		return
 	}
-	status, stage := storage.DeployStatusSucceeded, ""
+	status, stage := domain.DeployStatusSucceeded, ""
 	switch run.Status {
 	case exec.StatusStopped:
-		status = storage.DeployStatusStopped
+		status = domain.DeployStatusStopped
 	case exec.StatusFailed:
-		status, stage = storage.DeployStatusFailed, stepKey(run.Step)
+		status, stage = domain.DeployStatusFailed, stepKey(run.Step)
 	}
-	stages := make([]storage.DeployStageRecord, 0, len(run.Stages))
+	stages := make([]domain.DeployStageRecord, 0, len(run.Stages))
 	for _, st := range run.Stages {
-		stages = append(stages, storage.DeployStageRecord{
+		stages = append(stages, domain.DeployStageRecord{
 			Step: stepKey(st.Step), DurationMS: st.Dur.Milliseconds(), Code: st.Code,
 		})
 	}
-	c.host.AppendDeploy(storage.DeployRecord{
+	c.host.AppendDeploy(domain.DeployRecord{
 		ID: storage.NewID(), ProjectID: plan.projectID, ServerID: plan.serverID,
 		ServerName: plan.serverName,
 		StartedAt:  run.Started, EndedAt: run.Ended,
@@ -761,7 +764,7 @@ func (c *Controller) recordDeploy(plan *Plan, run *DeployRun) {
 		Release: plan.releaseID, Stages: stages,
 		Commit: plan.commit, CommitSubject: plan.commitMsg,
 		Batch: plan.batch, BatchIndex: plan.batchIndex, BatchTotal: plan.batchTotal,
-		Config: storage.DeployConfig{
+		Config: domain.DeployConfig{
 			Dir: plan.target.Dir, Source: plan.source, Build: plan.build,
 			Post: plan.post, Excludes: slices.Clone(plan.excludes), Delete: plan.delete,
 			Health: plan.health, AutoRollback: plan.autoRoll, KeepReleases: plan.keep,
@@ -824,7 +827,7 @@ func (c *Controller) RetryDeploy(projectID, serverID, recordID string) {
 }
 
 // AskDeleteDeploy 二次确认后删除一条部署记录，删除后回到历史列表。
-func (c *Controller) AskDeleteDeploy(rec storage.DeployRecord) {
+func (c *Controller) AskDeleteDeploy(rec domain.DeployRecord) {
 	at := rec.StartedAt.Local().Format("01-02 15:04:05")
 	c.host.AskConfirm("删除部署记录", "删除 "+at+" 的部署记录后不能恢复。", "删除", func() {
 		if !c.host.DeleteDeployRun(rec.ProjectID, rec.ServerID, rec.ID) {

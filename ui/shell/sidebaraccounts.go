@@ -6,11 +6,11 @@
 package shell
 
 import (
+	"portal/internal/domain"
 	"strings"
 
 	"github.com/egoist/mygo/ui"
 
-	"portal/internal/storage"
 	"portal/internal/ui/design"
 	"portal/internal/ui/widget"
 	accpkg "portal/ui/shell/account"
@@ -78,7 +78,7 @@ func (a *App) accountSidebar(c *ui.Context) {
 // 第二行域名（灰，空显示「未填域名」占位）；做法与服务器卡片一致。
 // 卡片带右键菜单：打开域名 / 复制域名 / 编辑 / 置顶 / 删除，菜单项显示对应快捷键；
 // 置顶且未选中的卡片铺强调色淡底做区隔。
-func (a *App) accountSidebarCard(c *ui.Context, acc storage.Account) {
+func (a *App) accountSidebarCard(c *ui.Context, acc domain.Account) {
 	t := c.Theme()
 	item := ui.SidebarItem(c, accountRoute(acc.ID), nil, acc.Name)
 	item.MinHeight(design.RowComfortable) // 侧栏普通行：与项目项同一档行高
@@ -111,7 +111,7 @@ func pinnedCardBackground(t *ui.Theme, pinned, chosen bool) ui.Color {
 // 不额外画落点指示：框架的拖拽副本（半透明、跟随指针）本身画在最上层，
 // 目标卡片会被它盖住，描边或指示条都看不到；副本停在哪就落在哪。
 // 搜索过滤时完全不挂（过滤视图里的顺序没有明确语义）。
-func (a *App) accountCardDrag(item *ui.Element, acc storage.Account) {
+func (a *App) accountCardDrag(item *ui.Element, acc domain.Account) {
 	if strings.TrimSpace(a.accountQuery) != "" {
 		return
 	}
@@ -123,13 +123,13 @@ func (a *App) accountCardDrag(item *ui.Element, acc storage.Account) {
 
 // matchedAccounts 返回命中搜索词的账号（置顶的在前）；匹配 服务名 / 域名 / 凭据账号 /
 // 凭据备注（大小写不敏感），搜索词为空时返回全部。
-func (a *App) matchedAccounts() []storage.Account {
+func (a *App) matchedAccounts() []domain.Account {
 	query := strings.ToLower(strings.TrimSpace(a.accountQuery))
 	accounts := a.store.Accounts()
 	if query == "" {
 		return accountsInListOrder(accounts)
 	}
-	var out []storage.Account
+	var out []domain.Account
 	for _, acc := range accounts {
 		if accountMatches(acc, query) {
 			out = append(out, acc)
@@ -140,8 +140,8 @@ func (a *App) matchedAccounts() []storage.Account {
 
 // accountsInListOrder 返回账号管理列表的顺序：置顶的在前、普通在后；
 // 两段内部都保持库内顺序（即用户拖拽维护的手工顺序，最近置顶靠「置顶时移到库首」体现）。
-func accountsInListOrder(accounts []storage.Account) []storage.Account {
-	out := make([]storage.Account, 0, len(accounts))
+func accountsInListOrder(accounts []domain.Account) []domain.Account {
+	out := make([]domain.Account, 0, len(accounts))
 	for _, acc := range accounts {
 		if !acc.PinnedAt.IsZero() {
 			out = append(out, acc)
@@ -156,7 +156,7 @@ func accountsInListOrder(accounts []storage.Account) []storage.Account {
 }
 
 // accountMatches 报告账号是否命中（已转小写的）搜索词。
-func accountMatches(acc storage.Account, query string) bool {
+func accountMatches(acc domain.Account, query string) bool {
 	fields := []string{acc.Name, acc.URL}
 	for _, cred := range acc.Credentials {
 		fields = append(fields, cred.Account, cred.Notes)

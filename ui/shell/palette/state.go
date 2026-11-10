@@ -8,11 +8,10 @@
 package palette
 
 import (
+	"portal/internal/domain"
 	"sort"
 	"strings"
 	"time"
-
-	"portal/internal/storage"
 )
 
 // 分组标题：命令面板的结果按这几组展示，常量顺序即展示顺序。
@@ -258,7 +257,7 @@ func Flatten(groups []Group) []Hit {
 //   - p：项目。
 //
 // 返回：以换行连接的正文；全部为空时返回空串。
-func ProjectBody(p storage.Project) string {
+func ProjectBody(p domain.Project) string {
 	return strings.TrimSpace(strings.Join([]string{
 		p.Description, strings.Join(p.Tags, " "), p.Notes,
 	}, "\n"))
@@ -271,7 +270,7 @@ func ProjectBody(p storage.Project) string {
 //   - task：任务。
 //
 // 返回：以空格连接的正文；全部为空时返回空串。
-func TaskBody(task storage.Task) string {
+func TaskBody(task domain.Task) string {
 	return strings.TrimSpace(strings.Join([]string{task.Dir, strings.Join(task.Env, " ")}, " "))
 }
 
@@ -282,7 +281,7 @@ func TaskBody(task storage.Task) string {
 //   - srv：服务器。
 //
 // 返回：以换行连接的正文；全部为空时返回空串。
-func ServerBody(srv storage.Server) string {
+func ServerBody(srv domain.Server) string {
 	panels := make([]string, 0, len(srv.Panels))
 	for _, panel := range srv.Panels {
 		panels = append(panels, panel.Label, panel.URL, panel.Account)
@@ -299,7 +298,7 @@ func ServerBody(srv storage.Server) string {
 //   - acc：账号。
 //
 // 返回：以换行连接的正文；全部为空时返回空串。
-func AccountBody(acc storage.Account) string {
+func AccountBody(acc domain.Account) string {
 	var lines []string
 	for _, cred := range acc.Credentials {
 		if cred.Account != "" {
@@ -318,7 +317,7 @@ func AccountBody(acc storage.Account) string {
 //   - srv：服务器。
 //
 // 返回：说明文本；两者都为空时返回空串。
-func ServerDetail(srv storage.Server) string {
+func ServerDetail(srv domain.Server) string {
 	var parts []string
 	if srv.Host != "" {
 		parts = append(parts, srv.Host)

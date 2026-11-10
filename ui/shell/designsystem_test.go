@@ -6,11 +6,11 @@
 package shell
 
 import (
+	"portal/internal/domain"
 	"testing"
 
 	"github.com/egoist/mygo/ui"
 
-	"portal/internal/storage"
 	accpkg "portal/ui/shell/account"
 	"portal/ui/shell/exec"
 )
@@ -47,8 +47,8 @@ func TestNotesAreaHeight(t *testing.T) {
 // TestAccountDraftDirty 验证账号脏标记：干净的副本算干净，新建与各类改动算脏。
 func TestAccountDraftDirty(t *testing.T) {
 	app, s := testApp(t, config{})
-	cred := storage.Credential{ID: "c1", Account: "admin", Notes: "仅后台使用"}
-	acc := s.AddAccount(storage.Account{ID: "a1", Name: "前台", URL: "admin.example.com", Credentials: []storage.Credential{cred}})
+	cred := domain.Credential{ID: "c1", Account: "admin", Notes: "仅后台使用"}
+	acc := s.AddAccount(domain.Account{ID: "a1", Name: "前台", URL: "admin.example.com", Credentials: []domain.Credential{cred}})
 
 	draft := app.accountCtl.DraftOf(*acc)
 	if app.accountCtl.DraftDirty(draft) {

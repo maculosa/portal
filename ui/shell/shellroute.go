@@ -6,6 +6,7 @@
 package shell
 
 import (
+	"portal/internal/domain"
 	"strings"
 
 	"github.com/egoist/mygo/ui"
@@ -19,7 +20,7 @@ func accountRoute(id string) string { return pathAccounts + "/" + id }
 // startPath 返回启动时的路由：有项目时进入最近打开的一个，否则显示欢迎页。
 func startPath(s *storage.Store) string {
 	projects := s.Projects()
-	var best *storage.Project
+	var best *domain.Project
 	for i := range projects {
 		if best == nil || projects[i].LastOpenedAt.After(best.LastOpenedAt) {
 			best = &projects[i]

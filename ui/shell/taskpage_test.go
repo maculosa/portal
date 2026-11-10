@@ -10,9 +10,10 @@ import (
 
 	"github.com/egoist/mygo/ui"
 
+	"portal/internal/domain"
+
 	"portal/internal/storage"
 	"portal/ui/shell/exec"
-	taskpkg "portal/ui/shell/tasks"
 )
 
 // taskView 打开项目的任务页并返回无窗口测试器。
@@ -278,7 +279,7 @@ func TestTaskPageEditAndDeleteTask(t *testing.T) {
 		t.Fatalf("点击保存：%v", err)
 	}
 	p, _ := app.store.ByID(pid)
-	if got, _ := taskpkg.ByID(p, taskID); got.Name != "开发" || len(p.Tasks) != 1 {
+	if got, _ := domain.ByID(p, taskID); got.Name != "开发" || len(p.Tasks) != 1 {
 		t.Fatalf("更新未生效：%+v", p.Tasks)
 	}
 
@@ -420,7 +421,7 @@ func TestTasksSurviveRestart(t *testing.T) {
 	}
 	edited := startApp(t, dataDir, &fakeRunner{})
 	ep, _ := edited.store.ByID(pid)
-	if got, _ := taskpkg.ByID(ep, task.ID); got.Name != "开发服务（改）" {
+	if got, _ := domain.ByID(ep, task.ID); got.Name != "开发服务（改）" {
 		t.Errorf("编辑未落盘：%+v", got)
 	}
 

@@ -3,24 +3,25 @@ package storage
 import (
 	"encoding/json"
 	"errors"
+	"portal/internal/domain"
 	"strings"
 	"testing"
 	"time"
 )
 
 // sampleServer 返回一台字段齐全的服务器（含面板与规格），供导出用例复用。
-func sampleServer(id string) Server {
-	return Server{
+func sampleServer(id string) domain.Server {
+	return domain.Server{
 		ID: id, Name: "生产 web 1", Host: "prod-web-1", Port: 22, User: "root",
 		Dir: "/srv/app", Notes: "部署用",
-		Panels: []Panel{
-			{ID: "p1", Kind: PanelKindBT, Label: "宝塔", URL: "https://panel.example.com", Account: "admin"},
-			{ID: "p2", Kind: PanelKind1Panel, Label: "1Panel", URL: "https://p.example.com"},
+		Panels: []domain.Panel{
+			{ID: "p1", Kind: domain.PanelKindBT, Label: "宝塔", URL: "https://panel.example.com", Account: "admin"},
+			{ID: "p2", Kind: domain.PanelKind1Panel, Label: "1Panel", URL: "https://p.example.com"},
 		},
 		Vendor: "阿里云", Region: "香港", Company: "宸阳",
 		Tags:   []string{"生产"},
-		Spec:   ServerSpec{CPU: "2", Memory: "4", Disk: "80", Bandwidth: "5", OS: "CentOS 7.9", Expiry: "2026-12-31"},
-		Status: ServerStatusRunning,
+		Spec:   domain.ServerSpec{CPU: "2", Memory: "4", Disk: "80", Bandwidth: "5", OS: "CentOS 7.9", Expiry: "2026-12-31"},
+		Status: domain.ServerStatusRunning,
 	}
 }
 
@@ -78,10 +79,10 @@ func TestExportServersWithoutSecrets(t *testing.T) {
 	if got.ID != "s1" || got.Name != "生产 web 1" || got.Host != "prod-web-1" || got.Port != 22 ||
 		got.User != "root" || got.Dir != "/srv/app" || got.Notes != "部署用" ||
 		got.Vendor != "阿里云" || got.Region != "香港" || got.Company != "宸阳" ||
-		got.Status != ServerStatusRunning {
+		got.Status != domain.ServerStatusRunning {
 		t.Errorf("服务器字段投影不符：%+v", got.Server)
 	}
-	if len(got.Panels) != 2 || got.Panels[0].ID != "p1" || got.Panels[1].Kind != PanelKind1Panel {
+	if len(got.Panels) != 2 || got.Panels[0].ID != "p1" || got.Panels[1].Kind != domain.PanelKind1Panel {
 		t.Errorf("面板应原样导出：%+v", got.Panels)
 	}
 	if got.Spec.CPU != "2" || got.Spec.Expiry != "2026-12-31" || len(got.Tags) != 1 {
@@ -102,12 +103,12 @@ func TestExportServersWithSecrets(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Load: %v", err)
 	}
-	s.AddServer(sampleServer("s1"))                            // p2 不 seed 密码 → 缺 1
-	s.AddServer(Server{ID: "s2", Name: "备用机", Host: "backup"}) // SSH 缺 → 缺 1
+	s.AddServer(sampleServer("s1"))                                   // p2 不 seed 密码 → 缺 1
+	s.AddServer(domain.Server{ID: "s2", Name: "备用机", Host: "backup"}) // SSH 缺 → 缺 1
 
 	res, err := s.ExportServers(true, mapLookup(map[string]string{
-		SSHSecretRef("s1"):         "ssh-pwd",
-		PanelSecretRef("s1", "p1"): "panel-pwd",
+		domain.SSHSecretRef("s1"):         "ssh-pwd",
+		domain.PanelSecretRef("s1", "p1"): "panel-pwd",
 	}))
 	if err != nil {
 		t.Fatalf("ExportServers: %v", err)
@@ -152,15 +153,15 @@ func TestExportAccountsWithoutSecrets(t *testing.T) {
 		t.Fatalf("Load: %v", err)
 	}
 	pinned := time.Now().Truncate(time.Second)
-	s.AddAccount(Account{
+	s.AddAccount(domain.Account{
 		ID: "a1", Name: "前台", URL: "https://admin.example.com", ServerID: "s1",
 		PinnedAt: pinned,
-		Credentials: []Credential{
+		Credentials: []domain.Credential{
 			{ID: "c1", Account: "admin", Notes: "仅后台使用"},
 			{ID: "c2", Account: "ops", SecretRef: "project:p1:account:c2"},
 		},
 	})
-	s.AddAccount(Account{ID: "a2", Name: "空的"})
+	s.AddAccount(domain.Account{ID: "a2", Name: "空的"})
 
 	res, err := s.ExportAccounts(false, nil)
 	if err != nil {
@@ -207,9 +208,9 @@ func TestExportAccountsWithSecrets(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Load: %v", err)
 	}
-	s.AddAccount(Account{
+	s.AddAccount(domain.Account{
 		ID: "a1", Name: "前台",
-		Credentials: []Credential{
+		Credentials: []domain.Credential{
 			{ID: "c1", Account: "admin"},
 			{ID: "c2", Account: "ops", SecretRef: "project:p1:account:c2"},
 		},

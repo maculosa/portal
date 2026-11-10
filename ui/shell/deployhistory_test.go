@@ -6,15 +6,14 @@
 package shell
 
 import (
+	"portal/internal/domain"
 	"slices"
 	"strings"
 	"testing"
-
-	"portal/internal/storage"
 )
 
 // deploySteps 把记录里的阶段标识按顺序取出，便于断言。
-func deploySteps(rec storage.DeployRecord) []string {
+func deploySteps(rec domain.DeployRecord) []string {
 	out := make([]string, 0, len(rec.Stages))
 	for _, st := range rec.Stages {
 		out = append(out, st.Step)
@@ -37,7 +36,7 @@ func TestDeployHistoryRecordsSuccess(t *testing.T) {
 		t.Fatalf("成功后应写入 1 条记录，得到 %d", len(runs))
 	}
 	rec := runs[0]
-	if rec.Status != storage.DeployStatusSucceeded {
+	if rec.Status != domain.DeployStatusSucceeded {
 		t.Errorf("状态应为成功，得到 %q", rec.Status)
 	}
 	if rec.ServerName != "生产 web 1" {
@@ -73,7 +72,7 @@ func TestDeployHistoryRecordsFailure(t *testing.T) {
 		t.Fatalf("失败后应写入 1 条记录，得到 %d", len(runs))
 	}
 	rec := runs[0]
-	if rec.Status != storage.DeployStatusFailed || rec.Stage != "build" || rec.Code != 1 {
+	if rec.Status != domain.DeployStatusFailed || rec.Stage != "build" || rec.Code != 1 {
 		t.Errorf("应记录构建失败与退出码：%+v", rec)
 	}
 	if want := []string{"build"}; !slices.Equal(deploySteps(rec), want) {
@@ -86,7 +85,7 @@ func TestDeployHistoryRecordsStop(t *testing.T) {
 	runner, remote := &fakeRunner{}, &fakeRemote{}
 	sync := &fakeSync{hold: true}
 	app, pid, sid := deployTestApp(t, runner, remote, sync, config{})
-	app.store.Update(pid, func(p *storage.Project) { p.Servers[0].Build, p.Servers[0].Post = "", "" })
+	app.store.Update(pid, func(p *domain.Project) { p.Servers[0].Build, p.Servers[0].Post = "", "" })
 
 	app.remoteCtl.StartDeploy(pid, sid)
 	app.remoteCtl.StopDeploy(pid, sid)
@@ -97,7 +96,7 @@ func TestDeployHistoryRecordsStop(t *testing.T) {
 		t.Fatalf("停止后应写入 1 条记录，得到 %d", len(runs))
 	}
 	rec := runs[0]
-	if rec.Status != storage.DeployStatusStopped || rec.Stage != "" {
+	if rec.Status != domain.DeployStatusStopped || rec.Stage != "" {
 		t.Errorf("应记录为已停止且没有失败阶段：%+v", rec)
 	}
 	if want := []string{"prepare", "sync"}; !slices.Equal(deploySteps(rec), want) {
@@ -113,7 +112,7 @@ func TestRetryDeployUsesRecordedConfig(t *testing.T) {
 
 	app.remoteCtl.StartDeploy(pid, sid)
 	rec := app.store.DeployRuns(pid, sid)[0]
-	app.store.Update(pid, func(p *storage.Project) {
+	app.store.Update(pid, func(p *domain.Project) {
 		p.Servers[0].Build, p.Servers[0].Source, p.Servers[0].Post = "", "", ""
 	})
 	runner.code = 0 // 重试时让构建成功
@@ -127,7 +126,7 @@ func TestRetryDeployUsesRecordedConfig(t *testing.T) {
 		t.Errorf("重试应使用记录里的构建命令：%q", runner.calls[1])
 	}
 	runs := app.store.DeployRuns(pid, sid)
-	if len(runs) != 2 || runs[0].Status != storage.DeployStatusSucceeded {
+	if len(runs) != 2 || runs[0].Status != domain.DeployStatusSucceeded {
 		t.Fatalf("重试应再写一条成功记录：%+v", runs)
 	}
 	if runs[0].Config.Source != "dist" || runs[0].Config.Build != "npm run build" {
@@ -140,7 +139,7 @@ func TestRetryDeployUsesRecordedConfig(t *testing.T) {
 func TestDeployHistorySkipsRemovedRef(t *testing.T) {
 	sync := &fakeSync{hold: true}
 	app, pid, sid := deployTestApp(t, &fakeRunner{}, &fakeRemote{}, sync, config{})
-	app.store.Update(pid, func(p *storage.Project) { p.Servers[0].Build, p.Servers[0].Post = "", "" })
+	app.store.Update(pid, func(p *domain.Project) { p.Servers[0].Build, p.Servers[0].Post = "", "" })
 
 	app.remoteCtl.StartDeploy(pid, sid)
 	app.remoteCtl.RemoveRemoteRef(pid, sid)

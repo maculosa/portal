@@ -11,7 +11,7 @@ import (
 
 	"github.com/egoist/mygo/ui"
 
-	"portal/internal/platform"
+	"portal/internal/platform/text"
 	"portal/internal/ui/design"
 	"portal/internal/ui/widget"
 	"portal/ui/shell/exec"
@@ -174,7 +174,7 @@ func outputTextPanel(c *ui.Context, out *exec.Buffer, list *ui.ListState, showHi
 //
 // 返回：无。
 func outputLine(c *ui.Context, line string) {
-	segs := platform.SplitLinks(line)
+	segs := text.SplitLinks(line)
 	if len(segs) == 1 && segs[0].URL == "" {
 		ui.Text(c, line).Font("monospace").FontSize(12).SingleLine().Padding(1, 6)
 		return

@@ -9,11 +9,13 @@ package tasks
 import (
 	"fmt"
 	"path/filepath"
+	"portal/internal/domain"
 	"strconv"
 	"strings"
 	"time"
 
-	"portal/internal/platform"
+	execpkg "portal/internal/platform/exec"
+	"portal/internal/platform/text"
 	"portal/internal/storage"
 	"portal/ui/shell/exec"
 )
@@ -27,11 +29,11 @@ type Host interface {
 	// Invalidate 请求窗口重绘。
 	Invalidate()
 	// ProjectByID 返回项目的只读视图；项目不存在时 ok 为 false。
-	ProjectByID(id string) (*storage.Project, bool)
+	ProjectByID(id string) (*domain.Project, bool)
 	// Projects 返回全部项目的只读视图（定时任务检查用）。
-	Projects() []storage.Project
+	Projects() []domain.Project
 	// UpdateProject 就地修改项目；项目不存在时返回 false。
-	UpdateProject(id string, fn func(*storage.Project)) bool
+	UpdateProject(id string, fn func(*domain.Project)) bool
 	// Persist 把数据写入磁盘，失败时提示用户并返回 false。
 	Persist() bool
 	// SaveHistory 把任务运行历史写入磁盘，失败时提示用户。
@@ -43,10 +45,10 @@ type Host interface {
 	// AskConfirm 弹出二次确认；用户确认后执行 fn。
 	AskConfirm(title, message, action string, fn func())
 	// Runner 返回任务进程启停句柄。
-	Runner() platform.Runner
+	Runner() execpkg.Runner
 	// StartRun 记录一次运行的开始状态，并接线共用回调后交给 start 启动。
 	StartRun(run *exec.Run, command string, meta exec.RecordMeta, finish exec.Finish,
-		start func(onLine func(string), onExit func(int, bool)) (platform.Session, error)) error
+		start func(onLine func(string), onExit func(int, bool)) (execpkg.Session, error)) error
 	// RemoveTaskRuns 删除某任务的全部运行记录，返回删除的条数。
 	RemoveTaskRuns(projectID, taskID string) int
 	// DeleteRun 删除一条运行记录，返回是否删除成功。
@@ -119,11 +121,11 @@ func (c *Controller) EnsureLoaded(id string) {
 	if !ok {
 		return
 	}
-	var sugg []platform.Suggestion
+	var sugg []text.Suggestion
 	var suggErr string
 	c.host.AsyncRun(func() error {
 		var err error
-		sugg, err = platform.Suggest(p.Path)
+		sugg, err = text.Suggest(p.Path)
 		if err != nil {
 			suggErr = err.Error()
 		}
@@ -156,7 +158,7 @@ func (c *Controller) RunAttempt(projectID, taskID string, attempt int) {
 	if !ok {
 		return
 	}
-	task, ok := ByID(p, taskID)
+	task, ok := domain.ByID(p, taskID)
 	if !ok {
 		return
 	}
@@ -194,7 +196,7 @@ func (c *Controller) RunAttempt(projectID, taskID string, attempt int) {
 				c.AdvanceBatch(projectID, taskID) // 最终结果出来后推进批量队列
 			},
 		},
-		func(onLine func(string), onExit func(int, bool)) (platform.Session, error) {
+		func(onLine func(string), onExit func(int, bool)) (execpkg.Session, error) {
 			return c.host.Runner().Start(dir, task.Command, task.Env, onLine, onExit)
 		})
 	if err != nil {
@@ -302,11 +304,11 @@ func (c *Controller) StartBatch(projectID string) {
 		return
 	}
 	queue := make([]string, 0, len(s.BatchSel))
-	for _, entry := range GroupEntries(p.Tasks, nil) {
+	for _, entry := range domain.GroupEntries(p.Tasks, nil) {
 		if entry.Header || !s.BatchSel[entry.TaskID] {
 			continue
 		}
-		task, ok := ByID(p, entry.TaskID)
+		task, ok := domain.ByID(p, entry.TaskID)
 		if !ok {
 			continue
 		}
@@ -345,7 +347,7 @@ func (c *Controller) RunBatchNext(projectID string) {
 		if !ok {
 			break
 		}
-		if _, ok := ByID(p, id); !ok {
+		if _, ok := domain.ByID(p, id); !ok {
 			continue // 排队期间任务被删除
 		}
 		c.RunAttempt(projectID, id, 1)
@@ -403,7 +405,7 @@ func (c *Controller) Move(projectID, taskID string, delta int) {
 	if !ok {
 		return
 	}
-	if !MoveInGroup(p, taskID, delta) {
+	if !domain.MoveInGroup(p, taskID, delta) {
 		return
 	}
 	c.host.Persist()
@@ -414,7 +416,7 @@ func (c *Controller) Move(projectID, taskID string, delta int) {
 // 参数：
 //   - projectID：项目 ID；
 //   - sg：待导入的建议。
-func (c *Controller) ImportSuggestion(projectID string, sg platform.Suggestion) {
+func (c *Controller) ImportSuggestion(projectID string, sg text.Suggestion) {
 	if sg.Command == "" {
 		return
 	}
@@ -422,8 +424,8 @@ func (c *Controller) ImportSuggestion(projectID string, sg platform.Suggestion) 
 		c.host.NotifyError("已有命令相同的任务：" + sg.Command)
 		return
 	}
-	task := storage.Task{ID: storage.NewID(), Name: sg.Name, Command: sg.Command}
-	if !c.host.UpdateProject(projectID, func(p *storage.Project) { p.Tasks = append(p.Tasks, task) }) {
+	task := domain.Task{ID: storage.NewID(), Name: sg.Name, Command: sg.Command}
+	if !c.host.UpdateProject(projectID, func(p *domain.Project) { p.Tasks = append(p.Tasks, task) }) {
 		return
 	}
 	c.host.Persist()
@@ -457,7 +459,7 @@ func (c *Controller) hasTaskCommand(projectID, command string) bool {
 //   - projectID：项目 ID。
 func (c *Controller) BeginCreate(projectID string) {
 	s := c.StateOf(projectID)
-	s.Edit = &storage.Task{ID: storage.NewID()}
+	s.Edit = &domain.Task{ID: storage.NewID()}
 	s.EnvDraft = ""
 	s.EveryDraft = ""
 	s.RetryDraft = ""
@@ -474,7 +476,7 @@ func (c *Controller) BeginEdit(projectID, taskID string) {
 	if !ok {
 		return
 	}
-	task, ok := ByID(p, taskID)
+	task, ok := domain.ByID(p, taskID)
 	if !ok {
 		return
 	}
@@ -517,7 +519,7 @@ func (c *Controller) Save(projectID string) {
 	draft.Command = strings.TrimSpace(draft.Command)
 	draft.Dir = strings.TrimSpace(draft.Dir)
 	draft.Group = strings.TrimSpace(draft.Group)
-	draft.Env = ParseEnvLines(s.EnvDraft)
+	draft.Env = domain.ParseEnvLines(s.EnvDraft)
 	if draft.Command == "" {
 		c.host.NotifyError("命令不能为空")
 		return
@@ -525,16 +527,16 @@ func (c *Controller) Save(projectID string) {
 	if draft.Name == "" {
 		draft.Name = draft.Command
 	}
-	if err := NormalizeSchedule(&draft, s.EveryDraft); err != nil {
+	if err := domain.NormalizeSchedule(&draft, s.EveryDraft); err != nil {
 		c.host.NotifyError(err.Error())
 		return
 	}
-	if err := NormalizeRetry(&draft, s.RetryDraft, s.DelayDraft); err != nil {
+	if err := domain.NormalizeRetry(&draft, s.RetryDraft, s.DelayDraft); err != nil {
 		c.host.NotifyError(err.Error())
 		return
 	}
 
-	saved := c.host.UpdateProject(projectID, func(p *storage.Project) {
+	saved := c.host.UpdateProject(projectID, func(p *domain.Project) {
 		for i := range p.Tasks {
 			if p.Tasks[i].ID == draft.ID {
 				p.Tasks[i] = draft
@@ -561,7 +563,7 @@ func (c *Controller) AskDelete(projectID, taskID string) {
 	if !ok {
 		return
 	}
-	task, ok := ByID(p, taskID)
+	task, ok := domain.ByID(p, taskID)
 	if !ok {
 		return
 	}
@@ -576,7 +578,7 @@ func (c *Controller) AskDelete(projectID, taskID string) {
 //   - projectID：项目 ID；
 //   - taskID：任务 ID。
 func (c *Controller) Delete(projectID, taskID string) {
-	removed := c.host.UpdateProject(projectID, func(p *storage.Project) {
+	removed := c.host.UpdateProject(projectID, func(p *domain.Project) {
 		for i := range p.Tasks {
 			if p.Tasks[i].ID == taskID {
 				p.Tasks = append(p.Tasks[:i], p.Tasks[i+1:]...)
@@ -640,104 +642,4 @@ func (c *Controller) AskClearHistory(projectID, taskID, taskName string, count i
 		s.HistRow = -1
 		c.host.NotifySuccess(fmt.Sprintf("已清空 %d 条运行记录", removed))
 	})
-}
-
-// NormalizeSchedule 校验并规范化编辑草稿里的定时计划。
-//
-// 参数：
-//   - draft：任务草稿（会被就地修正，清掉与当前模式无关的字段）；
-//   - everyDraft：间隔分钟输入框的原始文本。
-//
-// 返回：配置合法时返回 nil；否则返回与界面提示一致的中文说明。
-func NormalizeSchedule(draft *storage.Task, everyDraft string) error {
-	draft.ScheduleDailyAt = strings.TrimSpace(draft.ScheduleDailyAt)
-	switch draft.ScheduleMode {
-	case storage.ScheduleInterval:
-		minutes, err := strconv.Atoi(strings.TrimSpace(everyDraft))
-		if err != nil || minutes < 1 || minutes > 7*24*60 {
-			return fmt.Errorf("定时间隔需为 1–10080 分钟")
-		}
-		draft.ScheduleEvery, draft.ScheduleDailyAt = minutes, ""
-		return nil
-	case storage.ScheduleDaily:
-		if _, _, ok := ParseDailyAt(draft.ScheduleDailyAt); !ok {
-			return fmt.Errorf("每天运行时间需为 HH:MM，例如 09:30")
-		}
-		draft.ScheduleEvery = 0
-		return nil
-	default:
-		draft.ScheduleMode = ""
-		draft.ScheduleEvery, draft.ScheduleDailyAt = 0, ""
-		return nil
-	}
-}
-
-// NormalizeRetry 校验并写入草稿的重试配置；输入留空按 0 处理。
-//
-// 参数：
-//   - draft：任务草稿（会就地写入 RetryCount / RetryDelay）；
-//   - retryDraft：重试次数输入框草稿；
-//   - delayDraft：重试间隔秒数输入框草稿。
-//
-// 返回：配置合法时返回 nil；否则返回与界面提示一致的中文说明。
-func NormalizeRetry(draft *storage.Task, retryDraft, delayDraft string) error {
-	count, err := parseOptionalDraftInt(retryDraft)
-	if err != nil || count < 0 || count > MaxRetry {
-		return fmt.Errorf("重试次数需为 0–%d", MaxRetry)
-	}
-	delay, err := parseOptionalDraftInt(delayDraft)
-	if err != nil || delay < 0 || delay > MaxRetryDelay {
-		return fmt.Errorf("重试间隔需为 0–%d 秒", MaxRetryDelay)
-	}
-	draft.RetryCount, draft.RetryDelay = count, delay
-	return nil
-}
-
-// parseOptionalDraftInt 解析可留空的整数输入框。
-//
-// 参数：
-//   - text：输入框原始文本。
-//
-// 返回：
-//   - 解析后的整数，空串视为 0；
-//   - 解析失败时的错误。
-func parseOptionalDraftInt(text string) (int, error) {
-	text = strings.TrimSpace(text)
-	if text == "" {
-		return 0, nil
-	}
-	return strconv.Atoi(text)
-}
-
-// ParseDailyAt 解析 "HH:MM" 形式的每日运行时刻。
-//
-// 参数：
-//   - at：待解析文本，如 "09:30"。
-//
-// 返回：
-//   - hour：小时（0–23）；
-//   - minute：分钟（0–59）；
-//   - ok：解析是否成功。
-func ParseDailyAt(at string) (hour, minute int, ok bool) {
-	t, err := time.ParseInLocation("15:04", at, time.Local)
-	if err != nil {
-		return 0, 0, false
-	}
-	return t.Hour(), t.Minute(), true
-}
-
-// ParseEnvLines 把「每行一条 KEY=VALUE」的输入解析成环境变量列表，忽略空行。
-//
-// 参数：
-//   - text：多行输入文本。
-//
-// 返回：去掉空白行后的行列表。
-func ParseEnvLines(text string) []string {
-	var out []string
-	for _, line := range strings.Split(text, "\n") {
-		if line = strings.TrimSpace(line); line != "" {
-			out = append(out, line)
-		}
-	}
-	return out
 }

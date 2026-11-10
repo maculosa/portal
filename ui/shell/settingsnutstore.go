@@ -7,12 +7,12 @@ package shell
 
 import (
 	"fmt"
+	"portal/internal/domain"
 	"strings"
 
 	"github.com/egoist/mygo/ui"
 
-	"portal/internal/platform"
-	"portal/internal/storage"
+	"portal/internal/platform/webdav"
 	"portal/internal/ui/design"
 	"portal/internal/ui/widget"
 )
@@ -36,7 +36,7 @@ func (a *App) setNutstoreAutoBackup(on bool) {
 // copyNutstorePassword 把已存的应用密码复制到剪贴板；未保存时给提示。
 // 复制内容本身由密码存储解密，这里不落任何明文到设置文件。
 func (a *App) copyNutstorePassword(_ *ui.Context) {
-	a.copySecret(vaultOriginSettings, storage.NutstoreSecretRef, "坚果云应用密码")
+	a.copySecret(vaultOriginSettings, domain.NutstoreSecretRef, "坚果云应用密码")
 }
 
 // nutstoreSettingRows 构建「坚果云备份」小节的控件：账号、应用密码、立即备份、
@@ -176,7 +176,7 @@ func (a *App) backupListRows(c *ui.Context) {
 }
 
 // backupFileMeta 返回列表行里的小字：文件大小与云端修改时间。
-func backupFileMeta(f platform.RemoteFile) string {
+func backupFileMeta(f webdav.RemoteFile) string {
 	var parts []string
 	if f.Size > 0 {
 		parts = append(parts, fmt.Sprintf("%.1f KB", float32(f.Size)/1024))

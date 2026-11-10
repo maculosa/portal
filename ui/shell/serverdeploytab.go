@@ -6,21 +6,20 @@
 package shell
 
 import (
+	"portal/internal/domain"
 	"strconv"
 	"strings"
 
 	"github.com/egoist/mygo/ui"
 
-	"portal/internal/storage"
 	"portal/internal/ui/widget"
 	"portal/ui/shell/exec"
 	remotepkg "portal/ui/shell/remote"
-	taskpkg "portal/ui/shell/tasks"
 )
 
 // remoteCommandBlock 构建「远端命令」小节：标题行右侧紧贴运行状态，
 // 下面是远端目录、命令行与最近历史。
-func (a *App) remoteCommandBlock(c *ui.Context, p *storage.Project, s *remotepkg.State, srv *storage.Server) {
+func (a *App) remoteCommandBlock(c *ui.Context, p *domain.Project, s *remotepkg.State, srv *domain.Server) {
 	run := s.Runs[srv.ID]
 	_, color := remoteStatusMarker(c.Theme(), run)
 	widget.SectionHead(c, "远端命令", remoteStatusText(run), color)
@@ -30,7 +29,7 @@ func (a *App) remoteCommandBlock(c *ui.Context, p *storage.Project, s *remotepkg
 
 // deployBlock 构建「部署」小节：标题行右侧紧贴部署状态，下一行是一键部署 / 停止与
 // 参数折叠；参数区展开后就地编辑并落盘（与远端目录同一做法）。
-func (a *App) deployBlock(c *ui.Context, p *storage.Project, s *remotepkg.State, srv *storage.Server) {
+func (a *App) deployBlock(c *ui.Context, p *domain.Project, s *remotepkg.State, srv *domain.Server) {
 	run := s.Deploys[srv.ID]
 	running := run != nil && run.Status == exec.StatusRunning
 	widget.SectionHead(c, "部署", deployStatusText(run), deployStatusColor(c.Theme(), run))
@@ -71,7 +70,7 @@ func (a *App) deployBlock(c *ui.Context, p *storage.Project, s *remotepkg.State,
 
 // remoteOutputBlock 构建输出区：标题行放分段控件（命令输出 / 部署输出 / 部署历史），
 // 下方是共用输出面板；部署开始时自动切到部署输出（在启动部署处切换）。
-func (a *App) remoteOutputBlock(c *ui.Context, p *storage.Project, s *remotepkg.State, srv *storage.Server) {
+func (a *App) remoteOutputBlock(c *ui.Context, p *domain.Project, s *remotepkg.State, srv *domain.Server) {
 	ui.Row(c).Gap(10).AlignItems(ui.Center).Children(func() {
 		ui.Text(c, "输出").FontSize(13).FontWeight(600).Shrink(0)
 		ui.Segmented(c, &s.OutView, "命令输出", "部署输出", "部署历史").Label("输出内容")
@@ -87,7 +86,7 @@ func (a *App) remoteOutputBlock(c *ui.Context, p *storage.Project, s *remotepkg.
 }
 
 // deployParams 构建部署参数区：构建命令、上传内容、排除规则、删除开关与发布后命令。
-func (a *App) deployParams(c *ui.Context, p *storage.Project, s *remotepkg.State, srv *storage.Server) {
+func (a *App) deployParams(c *ui.Context, p *domain.Project, s *remotepkg.State, srv *domain.Server) {
 	i := remotepkg.RefIndex(p, srv.ID)
 	if i < 0 {
 		return
@@ -114,7 +113,7 @@ func (a *App) deployParams(c *ui.Context, p *storage.Project, s *remotepkg.State
 				area := ui.TextArea(c, &s.ExcludesDraft).Placeholder("每行一条，如 node_modules、*.log").
 					Font("monospace").Height(60).Grow(1)
 				if area.Changed() {
-					ref.Excludes = taskpkg.ParseEnvLines(s.ExcludesDraft)
+					ref.Excludes = domain.ParseEnvLines(s.ExcludesDraft)
 					a.persist()
 				}
 			})
@@ -157,7 +156,7 @@ func (a *App) deployParams(c *ui.Context, p *storage.Project, s *remotepkg.State
 
 // remoteToolbar 构建顶部信息条：服务器名、目标文本、连接徽章，以及
 // 测试连接 / 在终端中打开与 ⋯ 溢出菜单（移除引用收进 ⋯）。
-func (a *App) remoteToolbar(c *ui.Context, p *storage.Project, srv *storage.Server) {
+func (a *App) remoteToolbar(c *ui.Context, p *domain.Project, srv *domain.Server) {
 	t := c.Theme()
 	ui.Row(c).Gap(10).AlignItems(ui.Center).Children(func() {
 		// 名称优先完整显示，空间不足时先压缩目标文本
@@ -180,7 +179,7 @@ func (a *App) remoteToolbar(c *ui.Context, p *storage.Project, srv *storage.Serv
 }
 
 // remoteTargetText 返回信息条显示的目标：deploy@host:22（端口为 0 时省略）。
-func remoteTargetText(srv *storage.Server) string {
+func remoteTargetText(srv *domain.Server) string {
 	text := srv.Host
 	if srv.User != "" {
 		text = srv.User + "@" + text
@@ -192,7 +191,7 @@ func remoteTargetText(srv *storage.Server) string {
 }
 
 // remoteCommandRow 构建命令行：单行输入（回车即运行）、运行 / 停止、清空与复制。
-func (a *App) remoteCommandRow(c *ui.Context, p *storage.Project, s *remotepkg.State, srv *storage.Server) {
+func (a *App) remoteCommandRow(c *ui.Context, p *domain.Project, s *remotepkg.State, srv *domain.Server) {
 	run := s.Runs[srv.ID]
 	running := run != nil && run.Status == exec.StatusRunning
 	// 目标为空（外部改动数据）时不允许运行：ssh 无目标可用。
@@ -225,7 +224,7 @@ func (a *App) remoteCommandRow(c *ui.Context, p *storage.Project, s *remotepkg.S
 
 // remoteDirInput 构建项目在这台服务器上的远端目录输入：留空时用服务器的默认目录。
 // 就地写入项目引用并落盘（与项目名称的编辑方式一致）。
-func (a *App) remoteDirInput(c *ui.Context, p *storage.Project, srv *storage.Server) {
+func (a *App) remoteDirInput(c *ui.Context, p *domain.Project, srv *domain.Server) {
 	i := remotepkg.RefIndex(p, srv.ID)
 	if i < 0 {
 		return

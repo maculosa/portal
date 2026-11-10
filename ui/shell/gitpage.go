@@ -7,11 +7,12 @@ package shell
 
 import (
 	"fmt"
+	"portal/internal/domain"
 	"strings"
 
 	"github.com/egoist/mygo/ui"
 
-	"portal/internal/platform"
+	"portal/internal/platform/gitx"
 	"portal/internal/storage"
 	"portal/internal/ui/design"
 	"portal/internal/ui/widget"
@@ -36,7 +37,7 @@ func gitPaneWidth(s *storage.Store) float32 {
 }
 
 // gitPage 构建 Git 页：左侧分支面板与右侧内容之间的分隔条可拖拽调整宽度。
-func (a *App) gitPage(c *ui.Context, p *storage.Project) {
+func (a *App) gitPage(c *ui.Context, p *domain.Project) {
 	a.gitCtl.EnsureLoaded(p.ID)
 	s := a.gitCtl.StateOf(p.ID)
 
@@ -148,7 +149,7 @@ func gitSectionHeader(c *ui.Context, s *git.State, title string) {
 }
 
 // gitBranchRow 构建分支列表里的一行：名字占满整行，第二行是上游状态与最后提交时间。
-func (a *App) gitBranchRow(c *ui.Context, b platform.Branch) {
+func (a *App) gitBranchRow(c *ui.Context, b gitx.Branch) {
 	t := c.Theme()
 	ui.Column(c).Gap(2).Padding(6, 8).Children(func() {
 		name := b.Name
@@ -163,7 +164,7 @@ func (a *App) gitBranchRow(c *ui.Context, b platform.Branch) {
 }
 
 // branchMeta 组合分支的第二行信息：上游状态与最后提交时间。
-func branchMeta(b platform.Branch) string {
+func branchMeta(b gitx.Branch) string {
 	parts := make([]string, 0, 2)
 	if summary := branchSummary(b); summary != "" {
 		parts = append(parts, summary)
@@ -269,7 +270,7 @@ func (a *App) gitDetail(c *ui.Context, s *git.State) {
 }
 
 // gitDetailBody 渲染详情内容：元信息、正文、变更文件表与汇总。
-func (a *App) gitDetailBody(c *ui.Context, d platform.CommitDetail) {
+func (a *App) gitDetailBody(c *ui.Context, d gitx.CommitDetail) {
 	t := c.Theme()
 	ui.Row(c).Gap(10).AlignItems(ui.Center).Children(func() {
 		ui.Text(c, d.Short).Font("monospace").Bold()

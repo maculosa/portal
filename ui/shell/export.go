@@ -6,7 +6,7 @@ import (
 	"path/filepath"
 	"time"
 
-	"portal/internal/platform"
+	"portal/internal/platform/dock"
 	"portal/internal/storage"
 )
 
@@ -102,7 +102,7 @@ func (a *App) exportLibrary(kind exportKind, includeSecrets bool) {
 				}
 				// 捕获当次导出的目录，避免下次导出改写这条提示的落点。
 				dir := filepath.Dir(saved)
-				a.notifySettingsAction(msg, "打开所在文件夹", func() { a.openIn(platform.KindFinder, dir) })
+				a.notifySettingsAction(msg, "打开所在文件夹", func() { a.openIn(dock.KindFinder, dir) })
 			}
 		})
 	}

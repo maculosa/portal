@@ -6,16 +6,14 @@
 package shell
 
 import (
-	"errors"
 	"fmt"
-	"os"
-	"path/filepath"
 	"strconv"
 	"strings"
 
 	"github.com/egoist/mygo/ui"
 
-	"portal/internal/platform"
+	"portal/internal/platform/keychain"
+	"portal/internal/service"
 )
 
 // vaultMinMasterLen 是新建 / 修改主密码的最小长度（按字符计）。
@@ -188,67 +186,35 @@ func (a *App) createVault() {
 	refs := a.store.SecretRefs()
 	k := a.keychain
 	params := a.vaultParams
-	path := filepath.Join(a.store.Dir(), vaultFileName)
 	f.busy = true
 
-	var (
-		v             *platform.Vault
-		entries       = map[string]string{}
-		readFailed    int
-		cleanupFailed int
-	)
+	var res service.VaultCreateResult
 	a.asyncRun(func() error {
-		if k != nil && k.Available() {
-			for _, ref := range refs {
-				pwd, err := k.Get(ref)
-				switch {
-				case errors.Is(err, platform.ErrNoSecret):
-					continue
-				case err != nil:
-					readFailed++
-					continue
-				}
-				entries[ref] = pwd
-			}
-		}
-		created, err := platform.CreateVault(path, master, entries, params)
-		if err != nil {
-			return err
-		}
-		v = created
-		if k != nil && k.Available() {
-			for ref := range entries {
-				if err := k.Delete(ref); err != nil {
-					cleanupFailed++
-				}
-			}
-		}
-		for ref := range entries {
-			entries[ref] = "" // 迁移完立即丢弃明文副本
-		}
-		return nil
+		r, err := a.svc.CreateVaultWithMigration(master, params, k, refs)
+		res = r
+		return err
 	}, func(err error) {
 		f.busy = false
 		if err != nil {
 			a.notifySettingsError("创建密码库失败：" + err.Error())
 			return
 		}
-		a.installVault(v)
+		a.installVault(res.Vault)
 		a.rememberVaultMaster(master)
 		f.createMaster, f.createConfirm = "", ""
-		f.migrated = len(entries)
+		f.migrated = res.Migrated
 		f.migratable, f.migratableOK, f.migratableRun = 0, true, false
 		f.migratableSeq++ // 丢弃创建前的探测结果
-		msg := fmt.Sprintf("密码库已创建，已迁移 %d 项。", len(entries))
-		if readFailed > 0 {
-			msg += fmt.Sprintf(" %d 项密码读取失败，仍保留在钥匙串。", readFailed)
+		msg := fmt.Sprintf("密码库已创建，已迁移 %d 项。", res.Migrated)
+		if res.ReadFailed > 0 {
+			msg += fmt.Sprintf(" %d 项密码读取失败，仍保留在钥匙串。", res.ReadFailed)
 		}
-		if cleanupFailed > 0 {
-			msg += fmt.Sprintf(" %d 项未能从钥匙串清理（不影响使用）。", cleanupFailed)
+		if res.CleanupFailed > 0 {
+			msg += fmt.Sprintf(" %d 项未能从钥匙串清理（不影响使用）。", res.CleanupFailed)
 		}
 		// 主体已完成；有密码留在钥匙串或没清理干净时降级为警告，提醒用户仍有残留。
 		kind := toastSuccess
-		if readFailed > 0 || cleanupFailed > 0 {
+		if res.ReadFailed > 0 || res.CleanupFailed > 0 {
 			kind = toastWarning
 		}
 		a.notifyInSettingsKind(kind, msg)
@@ -256,11 +222,11 @@ func (a *App) createVault() {
 }
 
 // installVault 让应用改用密码库：创建 / 恢复后调用。
-func (a *App) installVault(v *platform.Vault) {
+func (a *App) installVault(v *keychain.Vault) {
 	a.vault = v
 	a.vaultBroken = nil
 	if a.secretRouter == nil {
-		a.secretRouter = platform.NewSecretRouter(a.keychain, v, nil)
+		a.secretRouter = keychain.NewSecretRouter(a.keychain, v, nil)
 	} else {
 		a.secretRouter.UseVault(v)
 	}
@@ -326,17 +292,12 @@ func (a *App) askDeleteVault() {
 
 // deleteVault 删除密码库文件与托管项，回到钥匙串模式；元数据不动。
 func (a *App) deleteVault() {
-	path := filepath.Join(a.store.Dir(), vaultFileName)
 	k := a.keychain
 	var cleanupErr error
 	a.asyncRun(func() error {
-		if err := os.Remove(path); err != nil && !errors.Is(err, os.ErrNotExist) {
-			return err
-		}
-		if k != nil && k.Available() {
-			cleanupErr = k.Delete(platform.VaultMasterRef) // 尽力清理托管项
-		}
-		return nil
+		var err error
+		cleanupErr, err = a.svc.DeleteVaultFile(k)
+		return err
 	}, func(err error) {
 		if err != nil {
 			a.notifySettingsError("删除密码库失败：" + err.Error())

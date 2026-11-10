@@ -9,6 +9,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"portal/internal/domain"
 	"slices"
 	"strings"
 	"time"
@@ -27,7 +28,7 @@ var ErrDuplicatePath = errors.New("storage: duplicate project path")
 // 变更方法只修改内存，调用方在合适的时机调用 Save / SaveHistory 落盘。
 type Store struct {
 	dir           string                // 数据目录，portal.json 与历史文件所在位置
-	doc           Document              // 完整文档（设置 + 项目清单）
+	doc           domain.Document       // 完整文档（设置 + 项目清单）
 	history       historyDocument       // 任务运行历史（独立文件，见 history.go）
 	deployHistory deployHistoryDocument // 部署历史（独立文件，见 deployhistory.go）
 	warning       string                // Load 时的非致命问题描述，供界面提示
@@ -75,19 +76,19 @@ func (s *Store) recoverCorrupt(path string, cause error) {
 // applyDefaults 补齐读取后缺失的字段，使旧文件也能正常使用。
 func (s *Store) applyDefaults() {
 	if s.doc.Version <= 0 {
-		s.doc.Version = Version
+		s.doc.Version = domain.Version
 	}
 	if s.doc.Settings.Editor == "" {
 		s.doc.Settings.Editor = "code"
 	}
 	if s.doc.Projects == nil {
-		s.doc.Projects = []Project{}
+		s.doc.Projects = []domain.Project{}
 	}
 	if s.doc.Servers == nil {
-		s.doc.Servers = []Server{}
+		s.doc.Servers = []domain.Server{}
 	}
 	if s.doc.Accounts == nil {
-		s.doc.Accounts = []Account{}
+		s.doc.Accounts = []domain.Account{}
 	}
 }
 
@@ -101,20 +102,20 @@ type legacyDocV1 struct {
 
 // legacyAccountV1 是 v1 里项目下的账号：含旧版单账号字段与项目级子目录。
 type legacyAccountV1 struct {
-	ID          string       `json:"id"`
-	Name        string       `json:"name"`
-	URL         string       `json:"url"`
-	Account     string       `json:"account"`
-	Credentials []Credential `json:"credentials"`
-	ServerID    string       `json:"serverId"`
-	Dir         string       `json:"dir"`
+	ID          string              `json:"id"`
+	Name        string              `json:"name"`
+	URL         string              `json:"url"`
+	Account     string              `json:"account"`
+	Credentials []domain.Credential `json:"credentials"`
+	ServerID    string              `json:"serverId"`
+	Dir         string              `json:"dir"`
 }
 
 // migrateV1 把 v1 文档升级为当前结构：项目下的账号整体提升进全局账号库，
 // 项目侧改建引用（各自保留子目录）；每条凭据记下旧的钥匙串引用名（SecretRef），
 // 旧密码不做任何搬运即可继续使用。v1 文件里被新结构解出的空引用整表替换，不叠加。
 func (s *Store) migrateV1(data []byte) {
-	if s.doc.Version >= Version {
+	if s.doc.Version >= domain.Version {
 		return
 	}
 	// 双解码：新结构已经读不出旧账号，这里再按 v1 形状读一遍同一份数据。
@@ -122,30 +123,30 @@ func (s *Store) migrateV1(data []byte) {
 	if err := json.Unmarshal(data, &legacy); err != nil {
 		legacy = legacyDocV1{}
 	}
-	refs := make(map[string][]ProjectAccount, len(legacy.Projects))
+	refs := make(map[string][]domain.ProjectAccount, len(legacy.Projects))
 	for _, lp := range legacy.Projects {
 		for _, la := range lp.Accounts {
-			refs[lp.ID] = append(refs[lp.ID], ProjectAccount{AccountID: la.ID, Dir: la.Dir})
+			refs[lp.ID] = append(refs[lp.ID], domain.ProjectAccount{AccountID: la.ID, Dir: la.Dir})
 			s.doc.Accounts = append(s.doc.Accounts, la.upgrade(lp.ID))
 		}
 	}
 	for i := range s.doc.Projects {
 		s.doc.Projects[i].Accounts = refs[s.doc.Projects[i].ID]
 	}
-	s.doc.Version = Version
+	s.doc.Version = domain.Version
 }
 
 // upgrade 把一条 v1 账号升级为全局账号：旧的单账号字段迁移成凭据
 // （凭据 ID 沿用账号 ID，旧钥匙串引用继续有效），并为每条凭据记下旧引用名。
-func (la legacyAccountV1) upgrade(projectID string) Account {
+func (la legacyAccountV1) upgrade(projectID string) domain.Account {
 	creds := la.Credentials
 	if la.Account != "" && len(creds) == 0 {
-		creds = []Credential{{ID: la.ID, Account: la.Account}}
+		creds = []domain.Credential{{ID: la.ID, Account: la.Account}}
 	}
 	for i := range creds {
 		creds[i].SecretRef = "project:" + projectID + ":account:" + creds[i].ID
 	}
-	return Account{ID: la.ID, Name: la.Name, URL: la.URL, Credentials: creds, ServerID: la.ServerID}
+	return domain.Account{ID: la.ID, Name: la.Name, URL: la.URL, Credentials: creds, ServerID: la.ServerID}
 }
 
 // Save 把文档原子写入 portal.json。
@@ -169,10 +170,10 @@ func (s *Store) Path() string { return filepath.Join(s.dir, fileName) }
 func (s *Store) Dir() string { return s.dir }
 
 // Projects 返回项目清单。切片为内部数据，调用方只读、不得修改。
-func (s *Store) Projects() []Project { return s.doc.Projects }
+func (s *Store) Projects() []domain.Project { return s.doc.Projects }
 
 // Settings 返回应用级设置。
-func (s *Store) Settings() Settings { return s.doc.Settings }
+func (s *Store) Settings() domain.Settings { return s.doc.Settings }
 
 // SetTerminalApp 记录「在终端中打开」使用的终端应用 ID；空串回到自动。
 func (s *Store) SetTerminalApp(id string) {
@@ -324,11 +325,11 @@ func (s *Store) NeedsOnboarding() bool {
 }
 
 // Servers 返回全局服务器清单。切片为内部数据，调用方只读、不得修改。
-func (s *Store) Servers() []Server { return s.doc.Servers }
+func (s *Store) Servers() []domain.Server { return s.doc.Servers }
 
 // ServerByID 返回 ID 对应的服务器，便于在原地读取字段。
 // 指针指向内部切片，在下一次 AddServer/RemoveServer 之后可能失效，不要跨帧保存。
-func (s *Store) ServerByID(id string) (*Server, bool) {
+func (s *Store) ServerByID(id string) (*domain.Server, bool) {
 	for i := range s.doc.Servers {
 		if s.doc.Servers[i].ID == id {
 			return &s.doc.Servers[i], true
@@ -339,7 +340,7 @@ func (s *Store) ServerByID(id string) (*Server, bool) {
 
 // AddServer 把服务器追加到全局清单末尾；ID 为空时自动生成。
 // Host 的合法性由界面校验，这里只保证模型一致。
-func (s *Store) AddServer(srv Server) *Server {
+func (s *Store) AddServer(srv domain.Server) *domain.Server {
 	if srv.ID == "" {
 		srv.ID = NewID()
 	}
@@ -348,7 +349,7 @@ func (s *Store) AddServer(srv Server) *Server {
 }
 
 // UpdateServer 就地修改 ID 对应的服务器；未找到返回 false。
-func (s *Store) UpdateServer(id string, fn func(*Server)) bool {
+func (s *Store) UpdateServer(id string, fn func(*domain.Server)) bool {
 	srv, ok := s.ServerByID(id)
 	if !ok {
 		return false
@@ -373,7 +374,7 @@ func (s *Store) RemoveServer(id string) bool {
 	s.doc.Servers = slices.Delete(s.doc.Servers, idx, idx+1)
 	for i := range s.doc.Projects {
 		refs := s.doc.Projects[i].Servers
-		s.doc.Projects[i].Servers = slices.DeleteFunc(refs, func(r ProjectServer) bool {
+		s.doc.Projects[i].Servers = slices.DeleteFunc(refs, func(r domain.ProjectServer) bool {
 			return r.ServerID == id
 		})
 	}
@@ -384,7 +385,7 @@ func (s *Store) RemoveServer(id string) bool {
 func (s *Store) ServerRefCount(id string) int {
 	n := 0
 	for i := range s.doc.Projects {
-		if slices.ContainsFunc(s.doc.Projects[i].Servers, func(r ProjectServer) bool {
+		if slices.ContainsFunc(s.doc.Projects[i].Servers, func(r domain.ProjectServer) bool {
 			return r.ServerID == id
 		}) {
 			n++
@@ -396,7 +397,7 @@ func (s *Store) ServerRefCount(id string) int {
 // PinServer 把服务器置顶：记下置顶时间，并把服务器移到库首
 // （列表据此把它排在置顶区最前、体现「最近置顶的在前」）；未找到返回 false。
 func (s *Store) PinServer(id string) bool {
-	idx := slices.IndexFunc(s.doc.Servers, func(srv Server) bool { return srv.ID == id })
+	idx := slices.IndexFunc(s.doc.Servers, func(srv domain.Server) bool { return srv.ID == id })
 	if idx < 0 {
 		return false
 	}
@@ -412,7 +413,7 @@ func (s *Store) PinServer(id string) bool {
 // UnpinServer 取消服务器的置顶；未找到返回 false。
 // 位置不动：显示上它落在普通区最前（库内顺序不变）。
 func (s *Store) UnpinServer(id string) bool {
-	return s.UpdateServer(id, func(srv *Server) {
+	return s.UpdateServer(id, func(srv *domain.Server) {
 		srv.PinnedAt = time.Time{}
 	})
 }
@@ -424,11 +425,11 @@ func (s *Store) SetServerOrder(ids []string) bool {
 	if len(ids) != len(s.doc.Servers) {
 		return false
 	}
-	byID := make(map[string]Server, len(s.doc.Servers))
+	byID := make(map[string]domain.Server, len(s.doc.Servers))
 	for _, srv := range s.doc.Servers {
 		byID[srv.ID] = srv
 	}
-	ordered := make([]Server, 0, len(ids))
+	ordered := make([]domain.Server, 0, len(ids))
 	for _, id := range ids {
 		srv, ok := byID[id]
 		if !ok {
@@ -442,12 +443,12 @@ func (s *Store) SetServerOrder(ids []string) bool {
 }
 
 // Accounts 返回全局账号库清单。切片为内部数据，调用方只读、不得修改。
-func (s *Store) Accounts() []Account { return s.doc.Accounts }
+func (s *Store) Accounts() []domain.Account { return s.doc.Accounts }
 
 // AccountByID 返回 ID 对应的账号，便于在原地读取字段。
 // 指针指向内部切片，在 AddAccount / RemoveAccount / PinAccount / SetAccountOrder
 // 之后可能失效，不要跨帧保存。
-func (s *Store) AccountByID(id string) (*Account, bool) {
+func (s *Store) AccountByID(id string) (*domain.Account, bool) {
 	for i := range s.doc.Accounts {
 		if s.doc.Accounts[i].ID == id {
 			return &s.doc.Accounts[i], true
@@ -457,7 +458,7 @@ func (s *Store) AccountByID(id string) (*Account, bool) {
 }
 
 // AddAccount 把账号追加到全局库末尾；ID 为空时自动生成。
-func (s *Store) AddAccount(acc Account) *Account {
+func (s *Store) AddAccount(acc domain.Account) *domain.Account {
 	if acc.ID == "" {
 		acc.ID = NewID()
 	}
@@ -466,7 +467,7 @@ func (s *Store) AddAccount(acc Account) *Account {
 }
 
 // UpdateAccount 就地修改 ID 对应的账号；未找到返回 false。
-func (s *Store) UpdateAccount(id string, fn func(*Account)) bool {
+func (s *Store) UpdateAccount(id string, fn func(*domain.Account)) bool {
 	acc, ok := s.AccountByID(id)
 	if !ok {
 		return false
@@ -478,7 +479,7 @@ func (s *Store) UpdateAccount(id string, fn func(*Account)) bool {
 // PinAccount 把账号置顶：记下置顶时间，并把账号移到库首
 // （列表据此把它排在置顶区最前、体现「最近置顶的在前」）；未找到返回 false。
 func (s *Store) PinAccount(id string) bool {
-	idx := slices.IndexFunc(s.doc.Accounts, func(a Account) bool { return a.ID == id })
+	idx := slices.IndexFunc(s.doc.Accounts, func(a domain.Account) bool { return a.ID == id })
 	if idx < 0 {
 		return false
 	}
@@ -494,7 +495,7 @@ func (s *Store) PinAccount(id string) bool {
 // UnpinAccount 取消账号的置顶；未找到返回 false。
 // 位置不动：显示上它落在普通区最前（库内顺序不变）。
 func (s *Store) UnpinAccount(id string) bool {
-	return s.UpdateAccount(id, func(acc *Account) {
+	return s.UpdateAccount(id, func(acc *domain.Account) {
 		acc.PinnedAt = time.Time{}
 	})
 }
@@ -506,11 +507,11 @@ func (s *Store) SetAccountOrder(ids []string) bool {
 	if len(ids) != len(s.doc.Accounts) {
 		return false
 	}
-	byID := make(map[string]Account, len(s.doc.Accounts))
+	byID := make(map[string]domain.Account, len(s.doc.Accounts))
 	for _, acc := range s.doc.Accounts {
 		byID[acc.ID] = acc
 	}
-	ordered := make([]Account, 0, len(ids))
+	ordered := make([]domain.Account, 0, len(ids))
 	for _, id := range ids {
 		acc, ok := byID[id]
 		if !ok {
@@ -526,14 +527,14 @@ func (s *Store) SetAccountOrder(ids []string) bool {
 // RemoveAccount 删除 ID 对应的账号，并同步清理所有项目里对它的引用，
 // 避免留下悬空引用；未找到返回 false。
 func (s *Store) RemoveAccount(id string) bool {
-	idx := slices.IndexFunc(s.doc.Accounts, func(a Account) bool { return a.ID == id })
+	idx := slices.IndexFunc(s.doc.Accounts, func(a domain.Account) bool { return a.ID == id })
 	if idx < 0 {
 		return false
 	}
 	s.doc.Accounts = slices.Delete(s.doc.Accounts, idx, idx+1)
 	for i := range s.doc.Projects {
 		s.doc.Projects[i].Accounts = slices.DeleteFunc(s.doc.Projects[i].Accounts,
-			func(r ProjectAccount) bool { return r.AccountID == id })
+			func(r domain.ProjectAccount) bool { return r.AccountID == id })
 	}
 	return true
 }
@@ -542,7 +543,7 @@ func (s *Store) RemoveAccount(id string) bool {
 func (s *Store) AccountRefCount(id string) int {
 	n := 0
 	for i := range s.doc.Projects {
-		if slices.ContainsFunc(s.doc.Projects[i].Accounts, func(r ProjectAccount) bool {
+		if slices.ContainsFunc(s.doc.Projects[i].Accounts, func(r domain.ProjectAccount) bool {
 			return r.AccountID == id
 		}) {
 			n++
@@ -557,10 +558,10 @@ func (s *Store) AddAccountRef(projectID, accountID string) bool {
 	if !ok {
 		return false
 	}
-	if slices.ContainsFunc(p.Accounts, func(r ProjectAccount) bool { return r.AccountID == accountID }) {
+	if slices.ContainsFunc(p.Accounts, func(r domain.ProjectAccount) bool { return r.AccountID == accountID }) {
 		return true
 	}
-	p.Accounts = append(p.Accounts, ProjectAccount{AccountID: accountID})
+	p.Accounts = append(p.Accounts, domain.ProjectAccount{AccountID: accountID})
 	return true
 }
 
@@ -571,13 +572,13 @@ func (s *Store) RemoveAccountRef(projectID, accountID string) bool {
 		return false
 	}
 	before := len(p.Accounts)
-	p.Accounts = slices.DeleteFunc(p.Accounts, func(r ProjectAccount) bool { return r.AccountID == accountID })
+	p.Accounts = slices.DeleteFunc(p.Accounts, func(r domain.ProjectAccount) bool { return r.AccountID == accountID })
 	return len(p.Accounts) != before
 }
 
 // AccountRef 返回项目对账号的引用指针，供界面就地编辑子目录；
 // 未引用时返回 false。指针约定与 ServerByID 相同。
-func (s *Store) AccountRef(projectID, accountID string) (*ProjectAccount, bool) {
+func (s *Store) AccountRef(projectID, accountID string) (*domain.ProjectAccount, bool) {
 	p, ok := s.ByID(projectID)
 	if !ok {
 		return nil, false
@@ -593,7 +594,7 @@ func (s *Store) AccountRef(projectID, accountID string) (*ProjectAccount, bool) 
 // ByID 返回 ID 对应的项目指针，便于在原地读取字段。
 // 指针指向内部切片，在 Add / Remove / PinProject / SetProjectOrder
 // 之后可能失效，不要跨帧保存。
-func (s *Store) ByID(id string) (*Project, bool) {
+func (s *Store) ByID(id string) (*domain.Project, bool) {
 	for i := range s.doc.Projects {
 		if s.doc.Projects[i].ID == id {
 			return &s.doc.Projects[i], true
@@ -603,7 +604,7 @@ func (s *Store) ByID(id string) (*Project, bool) {
 }
 
 // ByPath 返回路径对应的项目，比较前对两边都做 filepath.Clean 归一化。
-func (s *Store) ByPath(path string) (*Project, bool) {
+func (s *Store) ByPath(path string) (*domain.Project, bool) {
 	clean := filepath.Clean(path)
 	for i := range s.doc.Projects {
 		if filepath.Clean(s.doc.Projects[i].Path) == clean {
@@ -615,7 +616,7 @@ func (s *Store) ByPath(path string) (*Project, bool) {
 
 // Add 以 path 创建新项目并追加到清单末尾，name 为空时取目录名。
 // 同一路径已存在时返回 ErrDuplicatePath；成功后由调用方决定何时 Save。
-func (s *Store) Add(path, name string) (*Project, error) {
+func (s *Store) Add(path, name string) (*domain.Project, error) {
 	if _, ok := s.ByPath(path); ok {
 		return nil, ErrDuplicatePath
 	}
@@ -624,7 +625,7 @@ func (s *Store) Add(path, name string) (*Project, error) {
 		name = filepath.Base(path)
 	}
 	now := time.Now()
-	s.doc.Projects = append(s.doc.Projects, Project{
+	s.doc.Projects = append(s.doc.Projects, domain.Project{
 		ID:        NewID(),
 		Name:      name,
 		Path:      path,
@@ -649,7 +650,7 @@ func (s *Store) Remove(id string) bool {
 // PinProject 把项目置顶：记下置顶时间，并把项目移到清单最前
 // （侧栏据此把它排在置顶区最前、体现「最近置顶的在前」）；未找到返回 false。
 func (s *Store) PinProject(id string) bool {
-	idx := slices.IndexFunc(s.doc.Projects, func(p Project) bool { return p.ID == id })
+	idx := slices.IndexFunc(s.doc.Projects, func(p domain.Project) bool { return p.ID == id })
 	if idx < 0 {
 		return false
 	}
@@ -665,7 +666,7 @@ func (s *Store) PinProject(id string) bool {
 // UnpinProject 取消项目的置顶；未找到返回 false。
 // 位置不动：显示上它回到自己的标签组（组内顺序不变）。
 func (s *Store) UnpinProject(id string) bool {
-	return s.Update(id, func(p *Project) {
+	return s.Update(id, func(p *domain.Project) {
 		p.PinnedAt = time.Time{}
 	})
 }
@@ -677,11 +678,11 @@ func (s *Store) SetProjectOrder(ids []string) bool {
 	if len(ids) != len(s.doc.Projects) {
 		return false
 	}
-	byID := make(map[string]Project, len(s.doc.Projects))
+	byID := make(map[string]domain.Project, len(s.doc.Projects))
 	for _, p := range s.doc.Projects {
 		byID[p.ID] = p
 	}
-	ordered := make([]Project, 0, len(ids))
+	ordered := make([]domain.Project, 0, len(ids))
 	for _, id := range ids {
 		p, ok := byID[id]
 		if !ok {
@@ -695,7 +696,7 @@ func (s *Store) SetProjectOrder(ids []string) bool {
 }
 
 // Update 就地修改 ID 对应的项目，并把 UpdatedAt 记为当前时间；未找到返回 false。
-func (s *Store) Update(id string, fn func(*Project)) bool {
+func (s *Store) Update(id string, fn func(*domain.Project)) bool {
 	p, ok := s.ByID(id)
 	if !ok {
 		return false

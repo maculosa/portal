@@ -2,6 +2,7 @@ package storage
 
 import (
 	"encoding/json"
+	"portal/internal/domain"
 	"time"
 )
 
@@ -49,7 +50,7 @@ type ServersDoc struct {
 // ServerExport 是一台服务器的导出投影：库内字段原样嵌入（Server 没有
 // 内部字段），勾选「包含密码」时附上 secrets。
 type ServerExport struct {
-	Server
+	domain.Server
 	// Secrets 是这台服务器读到的明文密码；一台都没读到时为 nil（省略）。
 	Secrets *ServerSecrets `json:"secrets,omitempty"`
 }
@@ -172,16 +173,16 @@ func (s *Store) ExportAccounts(includeSecrets bool, lookup SecretLookup) (Export
 
 // readServerSecrets 读取一台服务器的 SSH 与各面板密码。
 // 返回的 Secrets 在一项都没读到时为 nil；missing 是未读到的项数。
-func readServerSecrets(srv Server, lookup SecretLookup) (*ServerSecrets, int) {
+func readServerSecrets(srv domain.Server, lookup SecretLookup) (*ServerSecrets, int) {
 	out := ServerSecrets{}
 	missing := 0
-	if pwd, ok := readSecret(lookup, SSHSecretRef(srv.ID)); ok {
+	if pwd, ok := readSecret(lookup, domain.SSHSecretRef(srv.ID)); ok {
 		out.SSH = pwd
 	} else {
 		missing++
 	}
 	for _, p := range srv.Panels {
-		pwd, ok := readSecret(lookup, PanelSecretRef(srv.ID, p.ID))
+		pwd, ok := readSecret(lookup, domain.PanelSecretRef(srv.ID, p.ID))
 		if !ok {
 			missing++
 			continue

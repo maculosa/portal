@@ -5,7 +5,7 @@ import (
 	"slices"
 	"strings"
 
-	"portal/internal/platform"
+	"portal/internal/platform/keychain"
 	serverpkg "portal/ui/shell/server"
 )
 
@@ -76,13 +76,13 @@ func (a *App) copySecret(origin, ref, what string) {
 				notify = a.notifyInSettings
 			}
 			switch {
-			case errors.Is(err, platform.ErrNoSecret):
+			case errors.Is(err, keychain.ErrNoSecret):
 				notify("钥匙串里没有 " + what + "，先在表单里保存一次")
-			case errors.Is(err, platform.ErrVaultLocked):
+			case errors.Is(err, keychain.ErrVaultLocked):
 				notify("密码库已锁定，请先解锁")
-			case errors.Is(err, platform.ErrVaultAuth):
+			case errors.Is(err, keychain.ErrVaultAuth):
 				notify("密码库主密码不正确或文件已损坏")
-			case errors.Is(err, platform.ErrVaultFormat):
+			case errors.Is(err, keychain.ErrVaultFormat):
 				notify("密码库文件格式不正确")
 			case err != nil:
 				notify("读取钥匙串失败：" + err.Error())
@@ -120,7 +120,7 @@ func (a *App) deleteSecrets(refs []string) {
 		for _, ref := range refs {
 			err := a.secrets.Delete(ref)
 			// 锁定态删除密码库条目必然失败：只保留加密孤儿，不打断元数据删除。
-			if err != nil && !errors.Is(err, platform.ErrVaultLocked) {
+			if err != nil && !errors.Is(err, keychain.ErrVaultLocked) {
 				failed = append(failed, err.Error())
 			}
 		}

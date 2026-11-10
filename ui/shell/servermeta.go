@@ -7,11 +7,11 @@
 package shell
 
 import (
+	"portal/internal/domain"
 	"slices"
 
 	"github.com/egoist/mygo/ui"
 
-	"portal/internal/storage"
 	serverpkg "portal/ui/shell/server"
 )
 
@@ -24,11 +24,11 @@ func serverStatusName(code string) string { return serverpkg.ServerStatusName(co
 // serverStatusColor 返回状态显示名对应的语义色（列表卡片与表单共用）。
 func serverStatusColor(t *ui.Theme, name string) ui.Color {
 	switch serverpkg.ServerStatusCode(name) {
-	case storage.ServerStatusMaintenance:
+	case domain.ServerStatusMaintenance:
 		return t.Warning
-	case storage.ServerStatusStopped:
+	case domain.ServerStatusStopped:
 		return t.TextMuted
-	case storage.ServerStatusRetired:
+	case domain.ServerStatusRetired:
 		return t.Danger
 	default:
 		return t.Success

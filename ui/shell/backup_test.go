@@ -6,6 +6,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"portal/internal/domain"
 	"slices"
 	"strings"
 	"testing"
@@ -13,22 +14,23 @@ import (
 
 	"github.com/egoist/mygo/ui"
 
-	"portal/internal/platform"
+	"portal/internal/platform/keychain"
+	"portal/internal/platform/webdav"
 	"portal/internal/storage"
 	backuppkg "portal/ui/shell/backup"
 )
 
 // fakeNutstore 是内存里的坚果云实现：记录调用、按需注入失败，不发真实网络请求。
 type fakeNutstore struct {
-	files    map[string][]byte       // "dir/name" → 内容
-	modified map[string]time.Time    // "dir/name" → 修改时间（列表用）
-	auths    []platform.NutstoreAuth // 每次调用带的凭据
-	calls    []string                // 调用记录，形如 "upload:Portal/x.json"
-	err      error                   // 非空时所有调用都返回它
+	files    map[string][]byte     // "dir/name" → 内容
+	modified map[string]time.Time  // "dir/name" → 修改时间（列表用）
+	auths    []webdav.NutstoreAuth // 每次调用带的凭据
+	calls    []string              // 调用记录，形如 "upload:Portal/x.json"
+	err      error                 // 非空时所有调用都返回它
 }
 
 // Upload 记录一次上传并写入内存。
-func (f *fakeNutstore) Upload(auth platform.NutstoreAuth, dir, name string, data []byte) error {
+func (f *fakeNutstore) Upload(auth webdav.NutstoreAuth, dir, name string, data []byte) error {
 	f.auths = append(f.auths, auth)
 	f.calls = append(f.calls, "upload:"+dir+"/"+name)
 	if f.err != nil {
@@ -42,25 +44,25 @@ func (f *fakeNutstore) Upload(auth platform.NutstoreAuth, dir, name string, data
 }
 
 // List 返回 dir 下的文件。
-func (f *fakeNutstore) List(auth platform.NutstoreAuth, dir string) ([]platform.RemoteFile, error) {
+func (f *fakeNutstore) List(auth webdav.NutstoreAuth, dir string) ([]webdav.RemoteFile, error) {
 	f.auths = append(f.auths, auth)
 	f.calls = append(f.calls, "list:"+dir)
 	if f.err != nil {
 		return nil, f.err
 	}
-	var out []platform.RemoteFile
+	var out []webdav.RemoteFile
 	for key, data := range f.files {
 		gotDir, name, ok := strings.Cut(key, "/")
 		if !ok || gotDir != dir {
 			continue
 		}
-		out = append(out, platform.RemoteFile{Name: name, Size: int64(len(data)), Modified: f.modified[key]})
+		out = append(out, webdav.RemoteFile{Name: name, Size: int64(len(data)), Modified: f.modified[key]})
 	}
 	return out, nil
 }
 
 // Download 返回指定文件的内容。
-func (f *fakeNutstore) Download(auth platform.NutstoreAuth, dir, name string) ([]byte, error) {
+func (f *fakeNutstore) Download(auth webdav.NutstoreAuth, dir, name string) ([]byte, error) {
 	f.auths = append(f.auths, auth)
 	f.calls = append(f.calls, "download:"+dir+"/"+name)
 	if f.err != nil {
@@ -68,13 +70,13 @@ func (f *fakeNutstore) Download(auth platform.NutstoreAuth, dir, name string) ([
 	}
 	data, ok := f.files[dir+"/"+name]
 	if !ok {
-		return nil, platform.ErrNutstoreNotFound
+		return nil, webdav.ErrNutstoreNotFound
 	}
 	return data, nil
 }
 
 // Delete 删除指定文件（幂等）。
-func (f *fakeNutstore) Delete(auth platform.NutstoreAuth, dir, name string) error {
+func (f *fakeNutstore) Delete(auth webdav.NutstoreAuth, dir, name string) error {
 	f.auths = append(f.auths, auth)
 	f.calls = append(f.calls, "delete:"+dir+"/"+name)
 	if f.err != nil {
@@ -122,7 +124,7 @@ func configuredBackupApp(t *testing.T) (*App, *storage.Store, *ui.Tester, *fakeN
 	app, s, tt := backupApp(t, nut, sec)
 	app.nutstoreAccount = "me@example.com"
 	app.saveNutstoreAccount()
-	if err := sec.Set(storage.NutstoreSecretRef, "app-pwd"); err != nil {
+	if err := sec.Set(domain.NutstoreSecretRef, "app-pwd"); err != nil {
 		t.Fatal(err)
 	}
 	return app, s, tt, nut, sec
@@ -133,7 +135,7 @@ func configuredBackupApp(t *testing.T) (*App, *storage.Store, *ui.Tester, *fakeN
 func vaultBackupApp(t *testing.T, entries map[string]string, cfg config) (*App, *storage.Store, *ui.Tester, *fakeNutstore, string) {
 	t.Helper()
 	dir := t.TempDir()
-	seeded := map[string]string{storage.NutstoreSecretRef: "app-pwd"}
+	seeded := map[string]string{domain.NutstoreSecretRef: "app-pwd"}
 	for ref, pwd := range entries {
 		seeded[ref] = pwd
 	}
@@ -170,7 +172,7 @@ func seedBackupFiles(nut *fakeNutstore, day time.Time, meta, vault []byte) (meta
 func TestNutstoreCardRenders(t *testing.T) {
 	nut := &fakeNutstore{}
 	app, s, tt := backupApp(t, nut, &fakeSecrets{})
-	s.AddServer(storage.Server{ID: storage.NewID(), Name: "生产", Host: "prod"})
+	s.AddServer(domain.Server{ID: storage.NewID(), Name: "生产", Host: "prod"})
 
 	for _, want := range []string{"坚果云备份", "坚果云账号", "立即备份", "每天自动备份", "查看云端备份"} {
 		if !tt.HasText(want) {
@@ -226,7 +228,7 @@ func TestNutstoreAccountAndPasswordSaved(t *testing.T) {
 	if err := tt.Click("保存坚果云应用密码"); err != nil {
 		t.Fatalf("点击保存密码：%v", err)
 	}
-	if want := storage.NutstoreSecretRef + "=app-pwd"; !slices.Contains(sec.sets, want) {
+	if want := domain.NutstoreSecretRef + "=app-pwd"; !slices.Contains(sec.sets, want) {
 		t.Errorf("应写入钥匙串：期望 %q，得到 %v", want, sec.sets)
 	}
 	if app.backupCtl.State().PasswordDraft != "" {
@@ -244,11 +246,11 @@ func TestNutstoreAccountAndPasswordSaved(t *testing.T) {
 // 凭据正确、状态与提示更新。
 func TestBackupNowUploads(t *testing.T) {
 	app, s, tt, nut, _ := configuredBackupApp(t)
-	s.AddServer(storage.Server{ID: storage.NewID(), Name: "生产", Host: "prod"})
-	s.AddAccount(storage.Account{ID: storage.NewID(), Name: "前台"})
-	s.AppendRun(storage.RunRecord{
+	s.AddServer(domain.Server{ID: storage.NewID(), Name: "生产", Host: "prod"})
+	s.AddAccount(domain.Account{ID: storage.NewID(), Name: "前台"})
+	s.AppendRun(domain.RunRecord{
 		ProjectID: "p1", TaskID: "t1", TaskName: "构建", Command: "make build",
-		StartedAt: time.Now(), EndedAt: time.Now(), Status: storage.RunStatusExited,
+		StartedAt: time.Now(), EndedAt: time.Now(), Status: domain.RunStatusExited,
 		Lines: []string{"ok"},
 	})
 	if err := s.SaveHistory(); err != nil {
@@ -274,7 +276,7 @@ func TestBackupNowUploads(t *testing.T) {
 	if doc.Format != storage.BackupFormat || doc.Version != storage.BackupVersion || doc.IncludeSecrets {
 		t.Errorf("信封字段不符：%+v", doc)
 	}
-	var inner storage.Document
+	var inner domain.Document
 	if err := json.Unmarshal(doc.Document, &inner); err != nil {
 		t.Fatalf("document 解析失败：%v", err)
 	}
@@ -302,7 +304,7 @@ func TestBackupNowUploads(t *testing.T) {
 // 库文件字节与本地文件一致、不含明文密码，提示里标明含加密密码库。
 func TestBackupUploadsVaultCiphertext(t *testing.T) {
 	app, s, tt, nut, dir := vaultBackupApp(t, map[string]string{"server:s1:ssh": "plain-secret"}, config{})
-	s.AddServer(storage.Server{ID: storage.NewID(), Name: "生产", Host: "prod"})
+	s.AddServer(domain.Server{ID: storage.NewID(), Name: "生产", Host: "prod"})
 	if err := s.Save(); err != nil {
 		t.Fatal(err)
 	}
@@ -392,7 +394,7 @@ func TestBackupKeepsSevenEach(t *testing.T) {
 // 手动备份会先弹解锁，解锁后照常上传元数据与密码库。
 func TestAutoBackupPausedWhenLocked(t *testing.T) {
 	dir := t.TempDir()
-	createShellVault(t, dir, shellVaultMaster, map[string]string{storage.NutstoreSecretRef: "app-pwd"})
+	createShellVault(t, dir, shellVaultMaster, map[string]string{domain.NutstoreSecretRef: "app-pwd"})
 	nut := &fakeNutstore{}
 	app, s := testAppDir(t, dir, config{nutstore: nut})
 	app.nutstoreAccount = "me@example.com"
@@ -424,10 +426,10 @@ func TestAutoBackupPausedWhenLocked(t *testing.T) {
 // TestAutoBackupWithCustodyRuns 验证开启钥匙串托管时启动即自动解锁，自动备份照常执行。
 func TestAutoBackupWithCustodyRuns(t *testing.T) {
 	dir := t.TempDir()
-	createShellVault(t, dir, shellVaultMaster, map[string]string{storage.NutstoreSecretRef: "app-pwd"})
+	createShellVault(t, dir, shellVaultMaster, map[string]string{domain.NutstoreSecretRef: "app-pwd"})
 	setShellVaultCustody(t, dir, true)
 	sec := &fakeSecrets{}
-	sec.seed(platform.VaultMasterRef, shellVaultMaster)
+	sec.seed(keychain.VaultMasterRef, shellVaultMaster)
 	nut := &fakeNutstore{}
 	app, s := testAppDir(t, dir, config{nutstore: nut, secrets: sec})
 	if app.vault.Locked() {
@@ -455,8 +457,8 @@ func TestBackupListAndRestore(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	src.AddServer(storage.Server{ID: "s9", Name: "云端来的服务器", Host: "backup-host"})
-	src.AddAccount(storage.Account{ID: "a9", Name: "云端来的账号"})
+	src.AddServer(domain.Server{ID: "s9", Name: "云端来的服务器", Host: "backup-host"})
+	src.AddAccount(domain.Account{ID: "a9", Name: "云端来的账号"})
 	if err := src.Save(); err != nil {
 		t.Fatal(err)
 	}
@@ -474,10 +476,10 @@ func TestBackupListAndRestore(t *testing.T) {
 	app, s := testAppDir(t, dir, config{nutstore: nut, secrets: &fakeSecrets{}})
 	app.nutstoreAccount = "me@example.com"
 	app.saveNutstoreAccount()
-	if err := app.secrets.Set(storage.NutstoreSecretRef, "app-pwd"); err != nil {
+	if err := app.secrets.Set(domain.NutstoreSecretRef, "app-pwd"); err != nil {
 		t.Fatal(err)
 	}
-	s.AddServer(storage.Server{ID: "old", Name: "本地旧服务器", Host: "old"})
+	s.AddServer(domain.Server{ID: "old", Name: "本地旧服务器", Host: "old"})
 	if err := s.Save(); err != nil {
 		t.Fatal(err)
 	}
@@ -546,9 +548,9 @@ func TestRestoreKeepsTaskHistory(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	src.AppendRun(storage.RunRecord{
+	src.AppendRun(domain.RunRecord{
 		ProjectID: "p1", TaskID: "t1", TaskName: "构建", Command: "make cloud",
-		StartedAt: time.Now(), EndedAt: time.Now(), Status: storage.RunStatusExited,
+		StartedAt: time.Now(), EndedAt: time.Now(), Status: domain.RunStatusExited,
 	})
 	if err := src.SaveHistory(); err != nil {
 		t.Fatal(err)
@@ -567,12 +569,12 @@ func TestRestoreKeepsTaskHistory(t *testing.T) {
 	app, s := testAppDir(t, dir, config{nutstore: nut, secrets: &fakeSecrets{}})
 	app.nutstoreAccount = "me@example.com"
 	app.saveNutstoreAccount()
-	if err := app.secrets.Set(storage.NutstoreSecretRef, "app-pwd"); err != nil {
+	if err := app.secrets.Set(domain.NutstoreSecretRef, "app-pwd"); err != nil {
 		t.Fatal(err)
 	}
-	s.AppendRun(storage.RunRecord{
+	s.AppendRun(domain.RunRecord{
 		ProjectID: "p1", TaskID: "t1", TaskName: "构建", Command: "make local",
-		StartedAt: time.Now(), EndedAt: time.Now(), Status: storage.RunStatusExited,
+		StartedAt: time.Now(), EndedAt: time.Now(), Status: domain.RunStatusExited,
 	})
 	if err := s.SaveHistory(); err != nil {
 		t.Fatal(err)
@@ -614,11 +616,11 @@ func TestRestoreWithVault(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	remote.AddServer(storage.Server{ID: "s9", Name: "云端来的服务器", Host: "backup-host"})
+	remote.AddServer(domain.Server{ID: "s9", Name: "云端来的服务器", Host: "backup-host"})
 	if err := remote.Save(); err != nil {
 		t.Fatal(err)
 	}
-	createShellVault(t, remoteDir, shellVaultMaster, map[string]string{storage.SSHSecretRef("s9"): "remote-pw"})
+	createShellVault(t, remoteDir, shellVaultMaster, map[string]string{domain.SSHSecretRef("s9"): "remote-pw"})
 	meta, err := remote.Backup()
 	if err != nil {
 		t.Fatal(err)
@@ -631,7 +633,7 @@ func TestRestoreWithVault(t *testing.T) {
 	// 本机：旧服务器 + 另一个密码库。
 	dir := t.TempDir()
 	createShellVault(t, dir, shellVaultMaster, map[string]string{
-		"old": "old-pw", storage.NutstoreSecretRef: "app-pwd",
+		"old": "old-pw", domain.NutstoreSecretRef: "app-pwd",
 	})
 	localBefore, err := os.ReadFile(filepath.Join(dir, vaultFileName))
 	if err != nil {
@@ -646,11 +648,11 @@ func TestRestoreWithVault(t *testing.T) {
 		t.Fatalf("Unlock: %v", err)
 	}
 	app.rememberVaultMaster(shellVaultMaster)
-	s.AddServer(storage.Server{ID: "old", Name: "本地旧服务器", Host: "old"})
+	s.AddServer(domain.Server{ID: "old", Name: "本地旧服务器", Host: "old"})
 	if err := s.Save(); err != nil {
 		t.Fatal(err)
 	}
-	app.backupCtl.State().List = backuppkg.Entries([]platform.RemoteFile{{Name: vaultName}, {Name: metaName}})
+	app.backupCtl.State().List = backuppkg.Entries([]webdav.RemoteFile{{Name: vaultName}, {Name: metaName}})
 	app.backupCtl.State().ListLoaded = true
 
 	app.confirm = func(_, msg string) bool {
@@ -674,7 +676,7 @@ func TestRestoreWithVault(t *testing.T) {
 	if app.vault.Locked() {
 		t.Error("恢复后应保持解锁（用备份时的主密码）")
 	}
-	if pwd, err := app.vault.Get(storage.SSHSecretRef("s9")); err != nil || pwd != "remote-pw" {
+	if pwd, err := app.vault.Get(domain.SSHSecretRef("s9")); err != nil || pwd != "remote-pw" {
 		t.Errorf("恢复后的密码库应含云端条目：%q, %v", pwd, err)
 	}
 	if app.vault.Has("old") {
@@ -700,12 +702,12 @@ func TestRestoreVaultWrongMaster(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	remote.AddServer(storage.Server{ID: "s9", Name: "云端来的服务器", Host: "backup-host"})
+	remote.AddServer(domain.Server{ID: "s9", Name: "云端来的服务器", Host: "backup-host"})
 	if err := remote.Save(); err != nil {
 		t.Fatal(err)
 	}
 	otherMaster := "another master password"
-	createShellVault(t, remoteDir, otherMaster, map[string]string{storage.SSHSecretRef("s9"): "remote-pw"})
+	createShellVault(t, remoteDir, otherMaster, map[string]string{domain.SSHSecretRef("s9"): "remote-pw"})
 	meta, err := remote.Backup()
 	if err != nil {
 		t.Fatal(err)
@@ -717,7 +719,7 @@ func TestRestoreVaultWrongMaster(t *testing.T) {
 
 	dir := t.TempDir()
 	createShellVault(t, dir, shellVaultMaster, map[string]string{
-		"old": "old-pw", storage.NutstoreSecretRef: "app-pwd",
+		"old": "old-pw", domain.NutstoreSecretRef: "app-pwd",
 	})
 	localBefore, err := os.ReadFile(filepath.Join(dir, vaultFileName))
 	if err != nil {
@@ -732,11 +734,11 @@ func TestRestoreVaultWrongMaster(t *testing.T) {
 		t.Fatalf("Unlock: %v", err)
 	}
 	app.rememberVaultMaster(shellVaultMaster)
-	s.AddServer(storage.Server{ID: "old", Name: "本地旧服务器", Host: "old"})
+	s.AddServer(domain.Server{ID: "old", Name: "本地旧服务器", Host: "old"})
 	if err := s.Save(); err != nil {
 		t.Fatal(err)
 	}
-	app.backupCtl.State().List = backuppkg.Entries([]platform.RemoteFile{{Name: vaultName}, {Name: metaName}})
+	app.backupCtl.State().List = backuppkg.Entries([]webdav.RemoteFile{{Name: vaultName}, {Name: metaName}})
 
 	app.confirm = func(string, string) bool { return true }
 	app.backupCtl.Restore(metaName)
@@ -767,7 +769,7 @@ func TestRestoreV1PlaintextBackup(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	src.AddServer(storage.Server{ID: "s9", Name: "旧备份服务器", Host: "legacy-host"})
+	src.AddServer(domain.Server{ID: "s9", Name: "旧备份服务器", Host: "legacy-host"})
 	if err := src.Save(); err != nil {
 		t.Fatal(err)
 	}
@@ -781,7 +783,7 @@ func TestRestoreV1PlaintextBackup(t *testing.T) {
 		"createdAt":      time.Now(),
 		"includeSecrets": true,
 		"document":       json.RawMessage(raw),
-		"secrets":        map[string]string{storage.NutstoreSecretRef: "legacy-pw"},
+		"secrets":        map[string]string{domain.NutstoreSecretRef: "legacy-pw"},
 	}
 	data, err := json.Marshal(legacy)
 	if err != nil {
@@ -792,10 +794,10 @@ func TestRestoreV1PlaintextBackup(t *testing.T) {
 	app, s := testAppDir(t, t.TempDir(), config{nutstore: nut, secrets: &fakeSecrets{}})
 	app.nutstoreAccount = "me@example.com"
 	app.saveNutstoreAccount()
-	if err := app.secrets.Set(storage.NutstoreSecretRef, "app-pwd"); err != nil {
+	if err := app.secrets.Set(domain.NutstoreSecretRef, "app-pwd"); err != nil {
 		t.Fatal(err)
 	}
-	app.backupCtl.State().List = backuppkg.Entries([]platform.RemoteFile{{Name: name}})
+	app.backupCtl.State().List = backuppkg.Entries([]webdav.RemoteFile{{Name: name}})
 	app.backupCtl.State().ListLoaded = true
 
 	app.confirm = func(string, string) bool { return true }
@@ -805,7 +807,7 @@ func TestRestoreV1PlaintextBackup(t *testing.T) {
 		t.Errorf("应恢复旧备份的数据：%+v", got)
 	}
 	sec := app.keychain.(*fakeSecrets)
-	if got := sec.items[storage.NutstoreSecretRef]; got != "legacy-pw" {
+	if got := sec.items[domain.NutstoreSecretRef]; got != "legacy-pw" {
 		t.Errorf("旧备份的明文密码应写回钥匙串，得到 %q", got)
 	}
 	if !strings.Contains(app.settingsPending, "旧备份") || !strings.Contains(app.settingsPending, "明文密码") {
@@ -904,7 +906,7 @@ func TestBackupListShowsVault(t *testing.T) {
 // TestBackupFailureSurfacesAuthError 验证备份失败：提示可读文案并记下失败状态。
 func TestBackupFailureSurfacesAuthError(t *testing.T) {
 	app, _, tt, nut, _ := configuredBackupApp(t)
-	nut.err = platform.ErrNutstoreAuth
+	nut.err = webdav.ErrNutstoreAuth
 
 	if err := tt.Click("立即备份到坚果云"); err != nil {
 		t.Fatalf("点击立即备份：%v", err)
@@ -942,8 +944,8 @@ func TestNutstoreErrText(t *testing.T) {
 		err  error
 		want string
 	}{
-		{platform.ErrNutstoreAuth, "坚果云账号或应用密码不正确"},
-		{platform.ErrNutstoreNotFound, "云端文件不存在"},
+		{webdav.ErrNutstoreAuth, "坚果云账号或应用密码不正确"},
+		{webdav.ErrNutstoreNotFound, "云端文件不存在"},
 		{storage.ErrNotBackupFile, "这不是 Portal 的坚果云备份文件"},
 		{storage.ErrBackupTooNew, "备份来自更新版本的 Portal"},
 		{errors.New("某种未知错误"), "某种未知错误"},
@@ -985,7 +987,7 @@ func TestNeedAutoBackup(t *testing.T) {
 // TestBackupEntriesGroups 验证列表聚合：元数据与同日密码库配对、孤儿密码库忽略、
 // 按日期倒序（最新的在最前）。
 func TestBackupEntriesGroups(t *testing.T) {
-	files := []platform.RemoteFile{
+	files := []webdav.RemoteFile{
 		{Name: "notes.txt"},
 		{Name: "portal-backup-2026-10-12.json"},
 		{Name: "portal-vault-2026-10-14.portalvault"},

@@ -10,13 +10,13 @@ package git
 import (
 	"strings"
 
-	"portal/internal/platform"
+	"portal/internal/platform/gitx"
 )
 
 // BranchItem 是分支面板中的一行：Title 非空表示分节标题，否则 Branch 是一个分支。
 type BranchItem struct {
-	Title  string          // 分节标题（「本地」「远程」）；非空时该行是标题，不可选
-	Branch platform.Branch // 分支；Title 为空时有效
+	Title  string      // 分节标题（「本地」「远程」）；非空时该行是标题，不可选
+	Branch gitx.Branch // 分支；Title 为空时有效
 }
 
 // BranchItems 生成分支面板的行：本地与远程各自带一个分节标题。
@@ -25,7 +25,7 @@ type BranchItem struct {
 //   - branches：git 返回的分支列表（时间倒序）。
 //
 // 返回：按本地、远程分节排布的行。
-func BranchItems(branches []platform.Branch) []BranchItem {
+func BranchItems(branches []gitx.Branch) []BranchItem {
 	return BranchItemsFiltered(branches, "", nil)
 }
 
@@ -38,7 +38,7 @@ func BranchItems(branches []platform.Branch) []BranchItem {
 //   - collapsed：分节折叠状态，键为「本地」「远程」。
 //
 // 返回：过滤并分节后的行。
-func BranchItemsFiltered(branches []platform.Branch, filter string, collapsed map[string]bool) []BranchItem {
+func BranchItemsFiltered(branches []gitx.Branch, filter string, collapsed map[string]bool) []BranchItem {
 	rows := BranchRows(FilterBranches(branches, filter))
 	locals := 0
 	for _, b := range rows {
@@ -73,12 +73,12 @@ func BranchItemsFiltered(branches []platform.Branch, filter string, collapsed ma
 //   - filter：名称过滤词。
 //
 // 返回：名称包含过滤词的分支。
-func FilterBranches(branches []platform.Branch, filter string) []platform.Branch {
+func FilterBranches(branches []gitx.Branch, filter string) []gitx.Branch {
 	needle := strings.ToLower(strings.TrimSpace(filter))
 	if needle == "" {
 		return branches
 	}
-	var out []platform.Branch
+	var out []gitx.Branch
 	for _, b := range branches {
 		if strings.Contains(strings.ToLower(b.Name), needle) {
 			out = append(out, b)
@@ -93,8 +93,8 @@ func FilterBranches(branches []platform.Branch, filter string) []platform.Branch
 //   - branches：分支列表。
 //
 // 返回：本地在前、远程在后的分支列表。
-func BranchRows(branches []platform.Branch) []platform.Branch {
-	rows := make([]platform.Branch, 0, len(branches))
+func BranchRows(branches []gitx.Branch) []gitx.Branch {
+	rows := make([]gitx.Branch, 0, len(branches))
 	for _, b := range branches {
 		if b.Local {
 			rows = append(rows, b)
@@ -137,7 +137,7 @@ func BranchItemIndex(items []BranchItem, branch string) int {
 //   - hash：选中提交的哈希，空字符串表示未选中。
 //
 // 返回：行号；找不到时返回 -1。
-func CommitRowIndex(commits []platform.Commit, hash string) int {
+func CommitRowIndex(commits []gitx.Commit, hash string) int {
 	if hash == "" {
 		return -1
 	}

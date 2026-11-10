@@ -7,6 +7,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"portal/internal/domain"
 	"sort"
 	"strings"
 	"time"
@@ -116,7 +117,7 @@ func (d BackupDiff) IsClean() bool {
 // 参数：info 来自 InspectBackup；projects / servers / accounts 是本地当前清单
 // （一般直接传 Store 的 Projects / Servers / Accounts）。
 // 返回：两侧数量与按 ID 判定出的消失 / 新增条目名。
-func CompareBackup(info BackupInfo, projects []Project, servers []Server, accounts []Account) BackupDiff {
+func CompareBackup(info BackupInfo, projects []domain.Project, servers []domain.Server, accounts []domain.Account) BackupDiff {
 	diff := BackupDiff{
 		LocalProjects:  len(projects),
 		BackupProjects: info.Projects,
@@ -233,11 +234,11 @@ func InspectBackup(data []byte) (BackupInfo, error) {
 	if doc.Version > BackupVersion {
 		return BackupInfo{}, ErrBackupTooNew
 	}
-	var inner Document
+	var inner domain.Document
 	if err := json.Unmarshal(doc.Document, &inner); err != nil {
 		return BackupInfo{}, fmt.Errorf("%w：%v", ErrNotBackupFile, err)
 	}
-	if inner.Version > Version {
+	if inner.Version > domain.Version {
 		return BackupInfo{}, ErrBackupTooNew
 	}
 	return BackupInfo{
@@ -254,7 +255,7 @@ func InspectBackup(data []byte) (BackupInfo, error) {
 }
 
 // backupProjectRefs 提取备份里的项目条目（保持备份内顺序）。
-func backupProjectRefs(list []Project) []BackupEntryRef {
+func backupProjectRefs(list []domain.Project) []BackupEntryRef {
 	refs := make([]BackupEntryRef, 0, len(list))
 	for _, p := range list {
 		refs = append(refs, BackupEntryRef{ID: p.ID, Name: p.Name})
@@ -263,7 +264,7 @@ func backupProjectRefs(list []Project) []BackupEntryRef {
 }
 
 // backupServerRefs 提取备份里的服务器条目（保持备份内顺序）。
-func backupServerRefs(list []Server) []BackupEntryRef {
+func backupServerRefs(list []domain.Server) []BackupEntryRef {
 	refs := make([]BackupEntryRef, 0, len(list))
 	for _, s := range list {
 		refs = append(refs, BackupEntryRef{ID: s.ID, Name: s.Name})
@@ -272,7 +273,7 @@ func backupServerRefs(list []Server) []BackupEntryRef {
 }
 
 // backupAccountRefs 提取备份里的账号条目（保持备份内顺序）。
-func backupAccountRefs(list []Account) []BackupEntryRef {
+func backupAccountRefs(list []domain.Account) []BackupEntryRef {
 	refs := make([]BackupEntryRef, 0, len(list))
 	for _, ac := range list {
 		refs = append(refs, BackupEntryRef{ID: ac.ID, Name: ac.Name})
@@ -281,7 +282,7 @@ func backupAccountRefs(list []Account) []BackupEntryRef {
 }
 
 // stripNutstoreSettings 返回清掉坚果云本机配置的设置（供备份使用）。
-func stripNutstoreSettings(s Settings) Settings {
+func stripNutstoreSettings(s domain.Settings) domain.Settings {
 	s.NutstoreAccount = ""
 	s.NutstoreAutoBackup = false
 	s.LastBackupAt = time.Time{}
@@ -309,11 +310,11 @@ func (s *Store) Restore(data []byte, write SecretWriter) (RestoreResult, error) 
 	if doc.Version > BackupVersion {
 		return RestoreResult{}, ErrBackupTooNew
 	}
-	restored := Document{}
+	restored := domain.Document{}
 	if err := json.Unmarshal(doc.Document, &restored); err != nil {
 		return RestoreResult{}, fmt.Errorf("%w：%v", ErrNotBackupFile, err)
 	}
-	if restored.Version > Version {
+	if restored.Version > domain.Version {
 		return RestoreResult{}, ErrBackupTooNew
 	}
 	if err := checkRefIDs(restored); err != nil {
@@ -383,7 +384,7 @@ func (s *Store) savePreRestore() error {
 // checkRefIDs 校验备份里的服务器 / 面板 / 凭据 ID 能安全参与钥匙串引用名拼接。
 // 引用名靠冒号连接各段（server:<服务器ID>:panel:<面板ID>），ID 里若带冒号就可能与
 // 另一条引用撞成同一个名字，让密码读写跨条目错位；空 ID 也会撞名，一并拒绝。
-func checkRefIDs(doc Document) error {
+func checkRefIDs(doc domain.Document) error {
 	bad := func(kind string) error {
 		return fmt.Errorf("%w：备份里的%s ID 非法", ErrNotBackupFile, kind)
 	}

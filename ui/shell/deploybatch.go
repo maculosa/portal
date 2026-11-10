@@ -7,8 +7,8 @@ package shell
 
 import (
 	"github.com/egoist/mygo/ui"
+	"portal/internal/domain"
 
-	"portal/internal/storage"
 	"portal/internal/ui/widget"
 	remotepkg "portal/ui/shell/remote"
 )
@@ -34,7 +34,7 @@ func batchStatusColor(t *ui.Theme, b *remotepkg.Batch) ui.Color {
 
 // deployBatchRow 构建批量部署行：空闲时是策略勾选与启动按钮，
 // 进行中显示批次进度与「停止批量」，结束后保留一行汇总。
-func (a *App) deployBatchRow(c *ui.Context, p *storage.Project, s *remotepkg.State) {
+func (a *App) deployBatchRow(c *ui.Context, p *domain.Project, s *remotepkg.State) {
 	t := c.Theme()
 	b := s.Batch
 	ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {

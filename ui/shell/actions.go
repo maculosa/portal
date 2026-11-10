@@ -1,11 +1,13 @@
 package shell
 
 import (
-	"os"
+	"errors"
+	"portal/internal/domain"
 
 	"github.com/egoist/mygo"
 
-	"portal/internal/platform"
+	"portal/internal/platform/dock"
+	"portal/internal/service"
 	"portal/internal/storage"
 )
 
@@ -34,18 +36,17 @@ func (a *App) AddProjectByPicker() {
 // AddProject 添加路径对应的项目：校验目录、去重、落盘并选中。
 // 路径已在清单中时改为选中已有项目并提示，不产生重复条目。
 func (a *App) AddProject(path string) {
-	fi, err := os.Stat(path)
-	if err != nil || !fi.IsDir() {
+	p, err := a.svc.AddProject(path)
+	switch {
+	case errors.Is(err, service.ErrNotDirectory):
 		a.notifyError("不是有效的目录：" + path)
 		return
-	}
-	if existing, ok := a.store.ByPath(path); ok {
+	case errors.Is(err, storage.ErrDuplicatePath):
+		existing, _ := a.store.ByPath(path)
 		a.notifyError("项目已在清单中：" + existing.Name)
 		a.openProject(existing.ID)
 		return
-	}
-	p, err := a.store.Add(path, "")
-	if err != nil {
+	case err != nil:
 		a.notifyError("添加项目失败：" + err.Error())
 		return
 	}
@@ -56,7 +57,7 @@ func (a *App) AddProject(path string) {
 
 // RemoveProject 移除项目并把页面切回欢迎页。
 func (a *App) RemoveProject(id string) {
-	if !a.store.Remove(id) {
+	if !a.svc.RemoveProject(id) {
 		return
 	}
 	if a.notes.id == id {
@@ -65,10 +66,10 @@ func (a *App) RemoveProject(id string) {
 	a.taskCtl.StopProject(id)   // 不留该项目运行中的任务
 	a.remoteCtl.StopRemotes(id) // 断开该项目运行中的远端连接
 	a.remoteCtl.StopDeploys(id) // 中断该项目进行中的部署
-	if a.store.RemoveProjectRuns(id) > 0 {
+	if a.svc.RemoveProjectRuns(id) > 0 {
 		a.saveHistory() // 一并清理该项目的运行历史，避免留下孤儿记录
 	}
-	if a.store.RemoveProjectDeploys(id) > 0 {
+	if a.svc.RemoveProjectDeploys(id) > 0 {
 		a.saveDeployHistory() // 部署历史同样清理
 	}
 	a.taskCtl.Forget(id)   // 释放该项目的任务页状态
@@ -82,10 +83,9 @@ func (a *App) RemoveProject(id string) {
 
 // openProject 选中项目：记录最近打开时间、落盘、跳到概览页并触发探测。
 func (a *App) openProject(id string) {
-	if _, ok := a.store.ByID(id); !ok {
+	if !a.svc.TouchProject(id) {
 		return
 	}
-	a.store.Touch(id)
 	a.persist()
 	a.router.Push(projectRoute(id, tabNames[0]))
 	a.startProbe(id)
@@ -107,7 +107,7 @@ func (a *App) RefreshProject() {
 }
 
 // probeState 返回项目最近一次的探测结果：found 表示已有结果，probing 表示正在探测。
-func (a *App) probeState(id string) (info platform.Info, found, probing bool) {
+func (a *App) probeState(id string) (info dock.Info, found, probing bool) {
 	info, found = a.probes[id]
 	return info, found, a.probing[id]
 }
@@ -150,7 +150,7 @@ func (a *App) askConfirm(title, message, okLabel string, onOK func()) {
 }
 
 // askRemove 二次确认后移除项目。
-func (a *App) askRemove(p *storage.Project) {
+func (a *App) askRemove(p *domain.Project) {
 	id, name := p.ID, p.Name
 	a.askConfirm("移除项目", "确定把「"+name+"」从清单中移除吗？本地文件不会被删除。", "移除", func() {
 		a.RemoveProject(id)
@@ -168,7 +168,7 @@ func (a *App) startProbe(id string) {
 	seq, path := a.probeSeq[id], p.Path
 	a.probing[id] = true
 
-	var info platform.Info
+	var info dock.Info
 	a.asyncRun(func() error {
 		info = a.prober.Probe(path)
 		return nil
@@ -183,7 +183,7 @@ func (a *App) startProbe(id string) {
 
 // persist 把数据写入磁盘，失败时提示用户并返回 false。
 func (a *App) persist() bool {
-	if err := a.store.Save(); err != nil {
+	if err := a.svc.Persist(); err != nil {
 		a.notifyError("保存失败：" + err.Error())
 		return false
 	}
@@ -192,14 +192,14 @@ func (a *App) persist() bool {
 
 // saveHistory 把任务运行历史写入磁盘，失败时提示用户。
 func (a *App) saveHistory() {
-	if err := a.store.SaveHistory(); err != nil {
+	if err := a.svc.SaveHistory(); err != nil {
 		a.notifyError("保存任务历史失败：" + err.Error())
 	}
 }
 
 // saveDeployHistory 把部署历史写入磁盘，失败时提示用户。
 func (a *App) saveDeployHistory() {
-	if err := a.store.SaveDeployHistory(); err != nil {
+	if err := a.svc.SaveDeployHistory(); err != nil {
 		a.notifyError("保存部署历史失败：" + err.Error())
 	}
 }

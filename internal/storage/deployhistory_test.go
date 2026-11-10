@@ -6,6 +6,8 @@
 package storage
 
 import (
+	"portal/internal/domain"
+
 	"fmt"
 	"os"
 	"path/filepath"
@@ -14,19 +16,19 @@ import (
 )
 
 // deployTestRecord 构造一条测试用部署记录。
-func deployTestRecord(projectID, serverID string) DeployRecord {
-	return DeployRecord{
+func deployTestRecord(projectID, serverID string) domain.DeployRecord {
+	return domain.DeployRecord{
 		ProjectID:  projectID,
 		ServerID:   serverID,
 		ServerName: "生产 web 1",
 		StartedAt:  time.Now(),
 		EndedAt:    time.Now(),
-		Status:     DeployStatusSucceeded,
-		Stages: []DeployStageRecord{
+		Status:     domain.DeployStatusSucceeded,
+		Stages: []domain.DeployStageRecord{
 			{Step: "build", DurationMS: 1200},
 			{Step: "sync", DurationMS: 3400},
 		},
-		Config: DeployConfig{Dir: "/srv/app", Source: "dist", Build: "npm run build"},
+		Config: domain.DeployConfig{Dir: "/srv/app", Source: "dist", Build: "npm run build"},
 		Lines:  []string{"== 构建 ==", "ok"},
 	}
 }
@@ -127,7 +129,7 @@ func TestDeployHistoryPersistAndReload(t *testing.T) {
 		t.Fatalf("重新加载后应有 1 条记录，得到 %d", len(runs))
 	}
 	got := runs[0]
-	if got.ID != rec.ID || got.ServerName != "生产 web 1" || got.Status != DeployStatusSucceeded {
+	if got.ID != rec.ID || got.ServerName != "生产 web 1" || got.Status != domain.DeployStatusSucceeded {
 		t.Errorf("记录未完整还原：%+v", got)
 	}
 	if got.Config.Dir != "/srv/app" || got.Config.Source != "dist" || got.Config.Build != "npm run build" {

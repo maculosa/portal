@@ -6,21 +6,20 @@
 package palette
 
 import (
+	"portal/internal/domain"
 	"strings"
-
-	"portal/internal/storage"
 )
 
 // Host 是命令面板对宿主（shell.App）的能力契约：数据读取、导航跳转与跨模块联动。
 type Host interface {
 	// 数据读取
-	Projects() []storage.Project                    // 全部项目（含任务）
-	Servers() []storage.Server                      // 全局服务器库
-	Accounts() []storage.Account                    // 全局账号库
-	ProjectByID(id string) (*storage.Project, bool) // 按 ID 查项目（部署动作用）
-	ServerByID(id string) (*storage.Server, bool)   // 按 ID 查服务器（部署动作用）
-	CurrentProjectID() string                       // 当前项目 ID；空串表示不在项目页
-	DocCandidates(query string) []Candidate         // 文档正文搜索候选拼装（docsearch）
+	Projects() []domain.Project                    // 全部项目（含任务）
+	Servers() []domain.Server                      // 全局服务器库
+	Accounts() []domain.Account                    // 全局账号库
+	ProjectByID(id string) (*domain.Project, bool) // 按 ID 查项目（部署动作用）
+	ServerByID(id string) (*domain.Server, bool)   // 按 ID 查服务器（部署动作用）
+	CurrentProjectID() string                      // 当前项目 ID；空串表示不在项目页
+	DocCandidates(query string) []Candidate        // 文档正文搜索候选拼装（docsearch）
 
 	// 动作执行
 	AddProjectByPicker()         // 选择本地文件夹新建项目

@@ -1,11 +1,12 @@
 package shell
 
 import (
+	"portal/internal/domain"
 	"testing"
 
 	"github.com/egoist/mygo/ui"
 
-	"portal/internal/platform"
+	keychainpkg "portal/internal/platform/keychain"
 	"portal/internal/storage"
 	accpkg "portal/ui/shell/account"
 	serverpkg "portal/ui/shell/server"
@@ -110,12 +111,12 @@ func TestUnlockModalEscapeCancels(t *testing.T) {
 // 设置窗口发起的动作在主窗口不可见，且在设置窗口里完成解锁。
 func TestUnlockModalSettingsOrigin(t *testing.T) {
 	dir := t.TempDir()
-	createShellVault(t, dir, shellVaultMaster, map[string]string{storage.NutstoreSecretRef: "pw"})
+	createShellVault(t, dir, shellVaultMaster, map[string]string{domain.NutstoreSecretRef: "pw"})
 	app, _ := testAppDir(t, dir, config{})
 	settingsTT := ui.NewTester(app.settingsView, settingsWindowWidth, settingsWindowHeight)
 	mainTT := ui.NewTester(app.View, 1200, 800)
 
-	app.copySecret(vaultOriginSettings, storage.NutstoreSecretRef, "坚果云应用密码")
+	app.copySecret(vaultOriginSettings, domain.NutstoreSecretRef, "坚果云应用密码")
 	settingsTT.Frame()
 	mainTT.Frame()
 
@@ -198,7 +199,7 @@ func TestSaveServerLockedGate(t *testing.T) {
 	if len(servers) != 1 {
 		t.Fatalf("解锁后应保存服务器，得到 %d 台", len(servers))
 	}
-	if got, err := app.vault.Get(storage.SSHSecretRef(servers[0].ID)); err != nil || got != "hunter2" {
+	if got, err := app.vault.Get(domain.SSHSecretRef(servers[0].ID)); err != nil || got != "hunter2" {
 		t.Errorf("密码应写入密码库：%q, %v", got, err)
 	}
 	if d.SSHPassword != "" {
@@ -228,7 +229,7 @@ func TestSaveAccountLockedGate(t *testing.T) {
 	if len(accounts) != 1 {
 		t.Fatalf("解锁后应保存账号，得到 %d 个", len(accounts))
 	}
-	ref := storage.Credential{ID: credID}.SecretRefName()
+	ref := domain.Credential{ID: credID}.SecretRefName()
 	if got, err := app.vault.Get(ref); err != nil || got != "pw" {
 		t.Errorf("密码应写入密码库：%q, %v", got, err)
 	}
@@ -280,7 +281,7 @@ func TestUnlockModalKeychainButton(t *testing.T) {
 	dir := t.TempDir()
 	createShellVault(t, dir, shellVaultMaster, map[string]string{"ref": "pw"})
 	keychain := &fakeSecrets{}
-	keychain.seed(platform.VaultMasterRef, shellVaultMaster)
+	keychain.seed(keychainpkg.VaultMasterRef, shellVaultMaster)
 	app, _ := testAppDir(t, dir, config{secrets: keychain})
 	tt := ui.NewTester(app.View, 1200, 800)
 

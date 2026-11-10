@@ -2,9 +2,9 @@ package shell
 
 import (
 	"github.com/egoist/mygo/ui"
+	"portal/internal/domain"
 	"sort"
 
-	"portal/internal/storage"
 	"portal/internal/ui/design"
 	"portal/internal/ui/widget"
 )
@@ -134,7 +134,7 @@ func (a *App) missingProject(c *ui.Context, r *ui.Route) {
 //   - c：当前帧上下文；
 //   - p：当前项目；
 //   - tab：当前页签名。
-func (a *App) pageHeader(c *ui.Context, p *storage.Project, tab string) {
+func (a *App) pageHeader(c *ui.Context, p *domain.Project, tab string) {
 	t := c.Theme()
 	index := tabIndex(tab)
 	hint := a.hint(tab)
@@ -164,7 +164,7 @@ func (a *App) pageHeader(c *ui.Context, p *storage.Project, tab string) {
 // 参数：
 //   - c：当前帧上下文；
 //   - p：当前项目。
-func (a *App) pageActions(c *ui.Context, p *storage.Project) {
+func (a *App) pageActions(c *ui.Context, p *domain.Project) {
 	overflowMenu(c, "更多项目操作", "更多项目操作", func(m *ui.Menu) {
 		if m.Item("复制项目路径").Chosen() {
 			c.WriteClipboard(p.Path)
@@ -290,9 +290,9 @@ func (a *App) recentProjects(c *ui.Context, t *ui.Theme) {
 }
 
 // recentProjectsList 返回最近打开的至多 max 个项目（按 LastOpenedAt 降序，跳过零值）。
-func (a *App) recentProjectsList(max int) []storage.Project {
+func (a *App) recentProjectsList(max int) []domain.Project {
 	projects := a.store.Projects()
-	var opened []storage.Project
+	var opened []domain.Project
 	for _, p := range projects {
 		if !p.LastOpenedAt.IsZero() {
 			opened = append(opened, p)

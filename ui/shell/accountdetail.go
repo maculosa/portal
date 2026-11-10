@@ -6,18 +6,18 @@
 package shell
 
 import (
+	"portal/internal/domain"
 	"strings"
 
 	"github.com/egoist/mygo/ui"
 
-	"portal/internal/storage"
 	"portal/internal/ui/widget"
 	accpkg "portal/ui/shell/account"
 )
 
 // accountDetailPane 构建右侧面板：编辑态显示表单，否则显示账号详情；
 // 没有选中账号时给出引导。
-func (a *App) accountDetailPane(c *ui.Context, p *storage.Project, s *accpkg.State) {
+func (a *App) accountDetailPane(c *ui.Context, p *domain.Project, s *accpkg.State) {
 	t := c.Theme()
 	ui.Column(c).Fill().Gap(10).Padding(4, 10).Children(func() {
 		if s.Edit != nil {
@@ -55,7 +55,7 @@ func (a *App) accountDetailPane(c *ui.Context, p *storage.Project, s *accpkg.Sta
 // projectAccountDetail 构建项目里的账号详情：名称、定义式清单（含本项目的子目录）、
 // 凭据清单与动作行；动作是「打开域名」「编辑」，移除引用收进行尾 ⋯，
 // 删除账号只在账号管理页。
-func (a *App) projectAccountDetail(c *ui.Context, p *storage.Project, acc storage.Account, ref storage.ProjectAccount) {
+func (a *App) projectAccountDetail(c *ui.Context, p *domain.Project, acc domain.Account, ref domain.ProjectAccount) {
 	ui.Column(c).Gap(10).Children(func() {
 		ui.Text(c, acc.Name).FontSize(15).Bold().SingleLine()
 		ui.Column(c).Gap(6).Children(func() {
@@ -106,7 +106,7 @@ func (a *App) accountRefDirRow(c *ui.Context, projectID, accountID string) {
 
 // accountCredentialsBlock 构建详情里的凭据清单：每行账号、（可选）灰色备注与
 // 「复制账号 / 复制密码」；没有任何凭据时显示灰字占位。
-func (a *App) accountCredentialsBlock(c *ui.Context, acc storage.Account) {
+func (a *App) accountCredentialsBlock(c *ui.Context, acc domain.Account) {
 	t := c.Theme()
 	ui.Column(c).Gap(6).Children(func() {
 		ui.Row(c).Gap(8).Children(func() {
@@ -152,7 +152,7 @@ func (a *App) accountCredentialsBlock(c *ui.Context, acc storage.Account) {
 
 // accountServerRow 构建详情里的服务器行：未指定为灰字占位，已移除为危险色，
 // 其余显示「名称 · 目标文本」。
-func (a *App) accountServerRow(c *ui.Context, acc storage.Account) {
+func (a *App) accountServerRow(c *ui.Context, acc domain.Account) {
 	if acc.ServerID == "" {
 		accountField(c, "服务器", "", "未指定")
 		return

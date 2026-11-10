@@ -6,8 +6,9 @@
 package shell
 
 import (
-	"portal/internal/platform"
-	"portal/internal/storage"
+	"portal/internal/domain"
+	"portal/internal/platform/gitx"
+	"portal/internal/platform/remote"
 	remotepkg "portal/ui/shell/remote"
 )
 
@@ -15,12 +16,12 @@ import (
 var _ remotepkg.Host = (*App)(nil)
 
 // Sync 返回部署上传句柄。
-func (a *App) Sync() platform.SyncEngine {
+func (a *App) Sync() remote.SyncEngine {
 	return a.sync
 }
 
 // Git 返回只读 git 查询句柄。
-func (a *App) Git() platform.GitReader {
+func (a *App) Git() gitx.GitReader {
 	return a.git
 }
 
@@ -32,8 +33,8 @@ func (a *App) Git() platform.GitReader {
 //   - id：部署记录 ID。
 //
 // 返回：部署记录与是否存在。
-func (a *App) DeployRunByID(projectID, serverID, id string) (storage.DeployRecord, bool) {
-	return a.store.DeployRunByID(projectID, serverID, id)
+func (a *App) DeployRunByID(projectID, serverID, id string) (domain.DeployRecord, bool) {
+	return a.svc.DeployRunByID(projectID, serverID, id)
 }
 
 // DeleteDeployRun 删除一条部署记录。
@@ -45,15 +46,15 @@ func (a *App) DeployRunByID(projectID, serverID, id string) (storage.DeployRecor
 //
 // 返回：是否删除成功。
 func (a *App) DeleteDeployRun(projectID, serverID, id string) bool {
-	return a.store.DeleteDeployRun(projectID, serverID, id)
+	return a.svc.DeleteDeployRun(projectID, serverID, id)
 }
 
 // AppendDeploy 追加一条部署记录。
 //
 // 参数：
 //   - rec：要追加的记录。
-func (a *App) AppendDeploy(rec storage.DeployRecord) {
-	a.store.AppendDeploy(rec)
+func (a *App) AppendDeploy(rec domain.DeployRecord) {
+	a.svc.AppendDeploy(rec)
 }
 
 // RemoveRefDeploys 删除项目对某台服务器的全部部署记录。
@@ -64,5 +65,5 @@ func (a *App) AppendDeploy(rec storage.DeployRecord) {
 //
 // 返回：删除的条数。
 func (a *App) RemoveRefDeploys(projectID, serverID string) int {
-	return a.store.RemoveRefDeploys(projectID, serverID)
+	return a.svc.RemoveRefDeploys(projectID, serverID)
 }

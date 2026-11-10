@@ -3,19 +3,17 @@ package shell
 import (
 	"errors"
 	"fmt"
-	"path/filepath"
 	"time"
 
-	"portal/internal/platform"
+	"portal/internal/platform/keychain"
 )
 
 const (
-	// vaultFileName 是数据目录里的加密密码库文件名。
+	// vaultFileName 是数据目录里的加密密码库文件名（与 service.VaultFileName 同源同值，
+	// 测试与本包视图用这个短名引用）。
 	vaultFileName = "vault.portalvault"
 	// vaultIdleCheck 是闲置检查的间隔。
 	vaultIdleCheck = 15 * time.Second
-	// vaultDefaultAutoLockMinutes 是未设置时的默认自动锁定分钟数。
-	vaultDefaultAutoLockMinutes = 5
 )
 
 // 解锁弹层可能挂在两个窗口上：动作从哪儿发起，弹层就显示在哪儿。
@@ -87,15 +85,15 @@ type vaultFormState struct {
 // vaultErrText 把密码库错误映射为界面文案；不拼接任何密码内容。
 func vaultErrText(err error) string {
 	switch {
-	case errors.Is(err, platform.ErrVaultAuth):
+	case errors.Is(err, keychain.ErrVaultAuth):
 		return "主密码不正确或密码库文件已损坏"
-	case errors.Is(err, platform.ErrVaultFormat):
+	case errors.Is(err, keychain.ErrVaultFormat):
 		return "密码库文件格式不正确或版本不受支持"
-	case errors.Is(err, platform.ErrVaultLocked):
+	case errors.Is(err, keychain.ErrVaultLocked):
 		return "密码库已锁定，请先解锁"
-	case errors.Is(err, platform.ErrVaultNotExist):
+	case errors.Is(err, keychain.ErrVaultNotExist):
 		return "密码库文件不存在"
-	case errors.Is(err, platform.ErrVaultNotConfigured):
+	case errors.Is(err, keychain.ErrVaultNotConfigured):
 		return "密码库尚未创建"
 	default:
 		return err.Error()
@@ -118,16 +116,16 @@ func (a *App) clearVaultMaster() {
 // openVaultAtStartup 打开数据目录里的密码库并接好钥匙串 / 密码库路由：
 // 文件不存在时沿用钥匙串；存在但损坏或不可读时进入 broken 路由，绝不回退钥匙串。
 func (a *App) openVaultAtStartup() {
-	v, err := platform.OpenVault(filepath.Join(a.store.Dir(), vaultFileName))
+	v, err := a.svc.OpenVault()
 	switch {
 	case err == nil:
 		a.vault = v
-	case errors.Is(err, platform.ErrVaultNotExist):
+	case errors.Is(err, keychain.ErrVaultNotExist):
 		return // 未创建密码库：旧行为（直接用钥匙串）
 	default:
 		a.vaultBroken = err
 	}
-	a.secretRouter = platform.NewSecretRouter(a.keychain, a.vault, a.vaultBroken)
+	a.secretRouter = keychain.NewSecretRouter(a.keychain, a.vault, a.vaultBroken)
 	a.secrets = a.secretRouter
 	if a.vault != nil {
 		a.autoUnlockFromKeychain()
@@ -141,12 +139,12 @@ func (a *App) autoUnlockFromKeychain() {
 		return
 	}
 	k := a.keychain
-	if k == nil || !k.Available() || !k.Has(platform.VaultMasterRef) {
+	if k == nil || !k.Available() || !k.Has(keychain.VaultMasterRef) {
 		return
 	}
 	var master string
 	a.asyncRun(func() error {
-		got, err := k.Get(platform.VaultMasterRef)
+		got, err := k.Get(keychain.VaultMasterRef)
 		if err != nil {
 			return err
 		}
@@ -195,11 +193,7 @@ func (a *App) stopVaultAutoLock() {
 
 // vaultAutoLockMinutes 返回生效的自动锁定时长（分钟）：设置为 0 时用默认 5 分钟。
 func (a *App) vaultAutoLockMinutes() int {
-	minutes := a.store.Settings().VaultAutoLockMinutes
-	if minutes <= 0 {
-		return vaultDefaultAutoLockMinutes
-	}
-	return minutes
+	return a.svc.AutoLockMinutes()
 }
 
 // checkVaultIdle 在 now 时刻检查闲置时长；锁定态或未创建密码库时无事可做。

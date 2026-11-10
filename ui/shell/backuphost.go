@@ -7,13 +7,11 @@
 package shell
 
 import (
-	"errors"
-	"fmt"
-	"os"
-	"path/filepath"
+	"portal/internal/domain"
 	"time"
 
-	"portal/internal/platform"
+	"portal/internal/platform/keychain"
+	"portal/internal/platform/webdav"
 	"portal/internal/storage"
 	backuppkg "portal/ui/shell/backup"
 )
@@ -24,7 +22,7 @@ var _ backuppkg.Host = (*App)(nil)
 // Settings 返回当前设置快照。
 //
 // 返回：设置快照。
-func (a *App) Settings() storage.Settings {
+func (a *App) Settings() domain.Settings {
 	return a.store.Settings()
 }
 
@@ -34,14 +32,14 @@ func (a *App) Settings() storage.Settings {
 //   - at：尝试时间；
 //   - ok：是否成功。
 func (a *App) MarkBackupAttempt(at time.Time, ok bool) {
-	a.store.MarkBackupAttempt(at, ok)
+	a.svc.MarkBackupAttempt(at, ok)
 }
 
 // BackupData 构建本地备份数据。
 //
 // 返回：备份结果（含元数据字节）与错误。
 func (a *App) BackupData() (storage.BackupResult, error) {
-	return a.store.Backup()
+	return a.svc.BackupData()
 }
 
 // RestoreStorage 用元数据覆盖本地数据；密码写回走钥匙串。
@@ -51,34 +49,34 @@ func (a *App) BackupData() (storage.BackupResult, error) {
 //
 // 返回：恢复条目统计与错误。
 func (a *App) RestoreStorage(meta []byte) (storage.RestoreResult, error) {
-	return a.store.Restore(meta, a.secrets.Set)
+	return a.svc.RestoreStorage(meta, a.secrets.Set)
 }
 
 // Accounts 返回全部账号。
 //
 // 返回：账号列表。
-func (a *App) Accounts() []storage.Account {
+func (a *App) Accounts() []domain.Account {
 	return a.store.Accounts()
 }
 
 // Nutstore 返回坚果云 WebDAV 后端。
 //
 // 返回：应用持有的 NutstoreBackend。
-func (a *App) Nutstore() platform.NutstoreBackend {
+func (a *App) Nutstore() webdav.NutstoreBackend {
 	return a.nutstore
 }
 
 // Secrets 返回钥匙串存储。
 //
 // 返回：应用持有的 SecretStore。
-func (a *App) Secrets() platform.SecretStore {
+func (a *App) Secrets() keychain.SecretStore {
 	return a.secrets
 }
 
 // Vault 返回本地加密密码库。
 //
 // 返回：密码库指针；nil 表示未创建。
-func (a *App) Vault() *platform.Vault {
+func (a *App) Vault() *keychain.Vault {
 	return a.vault
 }
 
@@ -110,18 +108,11 @@ func (a *App) VaultFileName() string {
 //
 // 返回：字节、是否存在、错误。
 func (a *App) VaultBackupBytes() ([]byte, bool, error) {
-	data, err := os.ReadFile(filepath.Join(a.store.Dir(), vaultFileName))
-	if errors.Is(err, os.ErrNotExist) {
-		return nil, false, nil
-	}
-	if err != nil {
-		return nil, false, fmt.Errorf("读取密码库失败：%w", err)
-	}
-	return data, true, nil
+	return a.svc.VaultBackupBytes()
 }
 
-// InstallRestoredVault 用备份里的密码库字节替换本地文件：
-// 先另存当前库为 vault.portalvault.pre-restore.bak → 原子替换 → 重新接管。
+// InstallRestoredVault 用备份里的密码库字节替换本地文件并接管会话：
+// 文件替换与重开下沉到 service；解锁与密码路由切换涉及 App 会话状态，在此完成。
 // 本机已有密码库时用 master 解锁新库；本机还没有密码库时装为锁定态。
 //
 // 参数：
@@ -130,18 +121,7 @@ func (a *App) VaultBackupBytes() ([]byte, bool, error) {
 //
 // 返回：替换或解锁失败时的错误。
 func (a *App) InstallRestoredVault(data []byte, master string) error {
-	path := filepath.Join(a.store.Dir(), vaultFileName)
-	if cur, err := os.ReadFile(path); err == nil {
-		if err := os.WriteFile(path+".pre-restore.bak", cur, 0o600); err != nil {
-			return fmt.Errorf("另存当前密码库失败：%w", err)
-		}
-	} else if !errors.Is(err, os.ErrNotExist) {
-		return fmt.Errorf("读取当前密码库失败：%w", err)
-	}
-	if err := platform.ReplaceVaultFile(path, data); err != nil {
-		return err
-	}
-	v, err := platform.OpenVault(path)
+	v, err := a.svc.InstallVaultFile(data)
 	if err != nil {
 		return err
 	}
@@ -163,12 +143,12 @@ func (a *App) InstallRestoredVault(data []byte, master string) error {
 //
 // 参数：
 //   - v：接管的密码库。
-func (a *App) rebindVault(v *platform.Vault) {
+func (a *App) rebindVault(v *keychain.Vault) {
 	if a.secretRouter != nil {
 		a.secretRouter.UseVault(v)
 		return
 	}
-	a.secretRouter = platform.NewSecretRouter(a.keychain, v, nil)
+	a.secretRouter = keychain.NewSecretRouter(a.keychain, v, nil)
 	a.secrets = a.secretRouter
 }
 

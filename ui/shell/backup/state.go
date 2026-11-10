@@ -11,7 +11,7 @@ import (
 	"strings"
 	"time"
 
-	"portal/internal/platform"
+	"portal/internal/platform/webdav"
 	"portal/internal/storage"
 )
 
@@ -54,9 +54,9 @@ type State struct {
 // Entry 是云端同一天的一组备份：元数据 + 可选的加密密码库。
 // 旧备份只有元数据；v2 起每次备份都附带密码库（未创建密码库时除外）。
 type Entry struct {
-	Date     string               // 备份日期（YYYY-MM-DD），来自文件名
-	Document platform.RemoteFile  // 元数据 JSON
-	Vault    *platform.RemoteFile // 同日的密码库；旧备份或未创建密码库时为空
+	Date     string             // 备份日期（YYYY-MM-DD），来自文件名
+	Document webdav.RemoteFile  // 元数据 JSON
+	Vault    *webdav.RemoteFile // 同日的密码库；旧备份或未创建密码库时为空
 }
 
 // FileName 返回某一天的元数据备份文件名。
@@ -126,7 +126,7 @@ func trimBackupName(name, prefix, suffix string) (string, bool) {
 //   - files：云端目录的文件清单。
 //
 // 返回：按日期倒序的备份条目。
-func Entries(files []platform.RemoteFile) []Entry {
+func Entries(files []webdav.RemoteFile) []Entry {
 	byDate := map[string]*Entry{}
 	entry := func(date string) *Entry {
 		e := byDate[date]
@@ -158,14 +158,14 @@ func Entries(files []platform.RemoteFile) []Entry {
 }
 
 // filesOfKind 从列目录结果里取出某类文件，按名称倒序（最新的在最前）。
-func filesOfKind(files []platform.RemoteFile, prefix, suffix string) []platform.RemoteFile {
-	out := make([]platform.RemoteFile, 0, len(files))
+func filesOfKind(files []webdav.RemoteFile, prefix, suffix string) []webdav.RemoteFile {
+	out := make([]webdav.RemoteFile, 0, len(files))
 	for _, f := range files {
 		if strings.HasPrefix(f.Name, prefix) && strings.HasSuffix(f.Name, suffix) {
 			out = append(out, f)
 		}
 	}
-	slices.SortFunc(out, func(a, b platform.RemoteFile) int { return strings.Compare(b.Name, a.Name) })
+	slices.SortFunc(out, func(a, b webdav.RemoteFile) int { return strings.Compare(b.Name, a.Name) })
 	return out
 }
 

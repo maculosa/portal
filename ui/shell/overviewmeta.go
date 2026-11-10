@@ -6,12 +6,12 @@
 package shell
 
 import (
+	"portal/internal/domain"
 	"slices"
 	"strings"
 
 	"github.com/egoist/mygo/ui"
 
-	"portal/internal/storage"
 	"portal/internal/ui/design"
 	"portal/internal/ui/widget"
 )
@@ -23,7 +23,7 @@ import (
 // 参数：
 //   - c：当前帧上下文；
 //   - p：当前项目。
-func (a *App) projectMetaReadOnly(c *ui.Context, p *storage.Project) {
+func (a *App) projectMetaReadOnly(c *ui.Context, p *domain.Project) {
 	t := c.Theme()
 	value := func(label, text string, span int) widget.FormField {
 		return widget.FormField{Label: label, Span: span, Build: func() {
@@ -50,7 +50,7 @@ func (a *App) projectMetaReadOnly(c *ui.Context, p *storage.Project) {
 // 参数：
 //   - c：当前帧上下文；
 //   - p：当前项目。
-func (a *App) projectMetaForm(c *ui.Context, p *storage.Project) {
+func (a *App) projectMetaForm(c *ui.Context, p *domain.Project) {
 	widget.FormGrid(c,
 		widget.FormField{Label: "名称", Span: 6, Build: func() {
 			if ui.TextInput(c, &p.Name).Placeholder("项目名称").Label("项目名称").Changed() {
@@ -63,7 +63,7 @@ func (a *App) projectMetaForm(c *ui.Context, p *storage.Project) {
 				Label("项目所属").FillWidth()
 			if sel.Changed() {
 				if owner := ownerChoiceValue(choice); owner != p.Owner {
-					a.store.Update(p.ID, func(q *storage.Project) { q.Owner = owner })
+					a.store.Update(p.ID, func(q *domain.Project) { q.Owner = owner })
 					a.persist()
 				}
 			}
@@ -86,7 +86,7 @@ func (a *App) projectMetaForm(c *ui.Context, p *storage.Project) {
 
 // tagChips 构建标签列表，每枚标签右侧的 × 用于移除。
 // 移除统一在遍历结束后执行，避免遍历期间改动切片。
-func (a *App) tagChips(c *ui.Context, p *storage.Project) {
+func (a *App) tagChips(c *ui.Context, p *domain.Project) {
 	t := c.Theme()
 	if len(p.Tags) == 0 {
 		ui.Text(c, "暂无标签").FontSize(12).TextColor(t.TextMuted)
@@ -113,7 +113,7 @@ func (a *App) tagChips(c *ui.Context, p *storage.Project) {
 }
 
 // addTag 添加标签：忽略空串与重复，成功后清空输入草稿并落盘。
-func (a *App) addTag(p *storage.Project, tag string) {
+func (a *App) addTag(p *domain.Project, tag string) {
 	tag = strings.TrimSpace(tag)
 	if tag == "" {
 		return
@@ -123,13 +123,13 @@ func (a *App) addTag(p *storage.Project, tag string) {
 		a.notifyError("标签已存在：" + tag)
 		return
 	}
-	a.store.Update(p.ID, func(q *storage.Project) { q.Tags = append(q.Tags, tag) })
+	a.store.Update(p.ID, func(q *domain.Project) { q.Tags = append(q.Tags, tag) })
 	a.persist()
 }
 
 // removeTag 移除指定下标的标签并落盘。
-func (a *App) removeTag(p *storage.Project, index int) {
-	a.store.Update(p.ID, func(q *storage.Project) {
+func (a *App) removeTag(p *domain.Project, index int) {
+	a.store.Update(p.ID, func(q *domain.Project) {
 		if index >= 0 && index < len(q.Tags) {
 			q.Tags = slices.Delete(q.Tags, index, index+1)
 		}

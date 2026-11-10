@@ -10,7 +10,7 @@ import (
 // confirmFunc 询问用户是否继续；测试注入以避免弹出真实对话框。
 type confirmFunc func(title, message string) bool
 
-// dialogPicker 用系统的目录选择对话框实现 platform.Picker。
+// dialogPicker 用系统的目录选择对话框实现 dock.Picker。
 type dialogPicker struct {
 	win *mygo.Window // 对话框的父窗口，创建窗口后回填
 }

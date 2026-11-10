@@ -7,6 +7,8 @@
 package storage
 
 import (
+	"portal/internal/domain"
+
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -27,46 +29,14 @@ const (
 	HistoryMaxRuns    = 500                // 全部任务合计保留的记录条数
 )
 
-// 运行结束时写入历史的状态值；存稳定代码，界面负责中文显示。
-const (
-	RunStatusExited  = "exited"  // 正常退出（看退出码区分成功与否）
-	RunStatusStopped = "stopped" // 被用户主动停止
-)
-
-// RunRecord 是一次任务运行的完整记录，供重启后在任务页回溯。
-type RunRecord struct {
-	// ID 是记录的稳定标识（NewID 生成）。
-	ID string `json:"id"`
-	// ProjectID 是所属项目 ID。
-	ProjectID string `json:"projectId"`
-	// TaskID 是所属任务 ID；任务删除后记录会被清理。
-	TaskID string `json:"taskId"`
-	// TaskName 是运行时的任务名快照，任务改名后历史仍可读。
-	TaskName string `json:"taskName"`
-	// Command 是运行时的命令快照。
-	Command string `json:"command"`
-	// StartedAt 是开始时刻。
-	StartedAt time.Time `json:"startedAt"`
-	// EndedAt 是结束时刻。
-	EndedAt time.Time `json:"endedAt,omitzero"`
-	// Status 是结束状态，取 RunStatus* 常量。
-	Status string `json:"status"`
-	// Code 是退出码；被停止时为 -1。
-	Code int `json:"code"`
-	// Attempt 是第几次尝试：1 表示首次运行，2 起为失败后的自动重试。
-	Attempt int `json:"attempt,omitempty"`
-	// Lines 是保留的输出行（只保留末尾 HistoryLineLimit 行）。
-	Lines []string `json:"lines,omitempty"`
-	// Dropped 是输出超过上限、未能保留的更早行数，界面据此显式提示。
-	Dropped int `json:"dropped,omitempty"`
-}
+// 运行结束时写入历史的状态值与 RunRecord 在 internal/domain 包。
 
 // historyDocument 是 history.json 的根结构。
 type historyDocument struct {
 	// Version 是历史数据结构版本。
 	Version int `json:"version"`
 	// Runs 按开始先后存储（末尾最新），读取时由 TaskRuns 转成最新在前。
-	Runs []RunRecord `json:"runs,omitempty"`
+	Runs []domain.RunRecord `json:"runs,omitempty"`
 }
 
 // loadHistory 读取 dir 下的 history.json。
@@ -129,7 +99,7 @@ func (s *Store) SaveHistory() error {
 //
 // 返回：实际写入内存的记录（Lines、Dropped 可能已被裁剪）。
 // 调用方在合适时机调用 SaveHistory 落盘。
-func (s *Store) AppendRun(rec RunRecord) RunRecord {
+func (s *Store) AppendRun(rec domain.RunRecord) domain.RunRecord {
 	if rec.ID == "" {
 		rec.ID = NewID()
 	}
@@ -149,7 +119,7 @@ func (s *Store) AppendRun(rec RunRecord) RunRecord {
 // 全库再限制为最新 HistoryMaxRuns 条；记录的先后顺序保持不变。
 func (s *Store) trimRuns() {
 	seen := make(map[string]int, len(s.history.Runs))
-	kept := make([]RunRecord, 0, len(s.history.Runs))
+	kept := make([]domain.RunRecord, 0, len(s.history.Runs))
 	// 从新到旧扫描，保证每个任务留下的是最近的记录。
 	for i := len(s.history.Runs) - 1; i >= 0; i-- {
 		r := s.history.Runs[i]
@@ -169,8 +139,8 @@ func (s *Store) trimRuns() {
 
 // TaskRuns 返回某任务最近的运行记录，按开始时间倒序（最新在前）。
 // 返回的切片是副本，调用方可自由读取。
-func (s *Store) TaskRuns(projectID, taskID string) []RunRecord {
-	out := make([]RunRecord, 0, TaskHistoryLimit)
+func (s *Store) TaskRuns(projectID, taskID string) []domain.RunRecord {
+	out := make([]domain.RunRecord, 0, TaskHistoryLimit)
 	for i := len(s.history.Runs) - 1; i >= 0; i-- {
 		r := s.history.Runs[i]
 		if r.ProjectID == projectID && r.TaskID == taskID {
@@ -181,14 +151,14 @@ func (s *Store) TaskRuns(projectID, taskID string) []RunRecord {
 }
 
 // RunByID 返回某任务某条运行记录的副本；不存在时返回 false。
-func (s *Store) RunByID(projectID, taskID, runID string) (RunRecord, bool) {
+func (s *Store) RunByID(projectID, taskID, runID string) (domain.RunRecord, bool) {
 	for i := range s.history.Runs {
 		r := s.history.Runs[i]
 		if r.ProjectID == projectID && r.TaskID == taskID && r.ID == runID {
 			return r, true
 		}
 	}
-	return RunRecord{}, false
+	return domain.RunRecord{}, false
 }
 
 // DeleteRun 删除某任务的一条历史记录。
@@ -214,7 +184,7 @@ func (s *Store) DeleteRun(projectID, taskID, runID string) bool {
 // RemoveTaskRuns 删除某任务的全部历史，返回删除的条数；任务被删除时调用。
 func (s *Store) RemoveTaskRuns(projectID, taskID string) int {
 	before := len(s.history.Runs)
-	s.history.Runs = slices.DeleteFunc(s.history.Runs, func(r RunRecord) bool {
+	s.history.Runs = slices.DeleteFunc(s.history.Runs, func(r domain.RunRecord) bool {
 		return r.ProjectID == projectID && r.TaskID == taskID
 	})
 	return before - len(s.history.Runs)
@@ -234,7 +204,7 @@ type HistoryExport struct {
 	// ExportedAt 是导出时间。
 	ExportedAt time.Time `json:"exportedAt"`
 	// Runs 是全部运行记录，按开始先后排列（末尾最新）。
-	Runs []RunRecord `json:"runs"`
+	Runs []domain.RunRecord `json:"runs"`
 }
 
 // ExportHistory 把全部运行历史打包成可读 JSON，供设置页导出到本地文件。
@@ -242,7 +212,7 @@ type HistoryExport struct {
 //
 // 返回：Data 为两空格缩进 + 末尾换行的 JSON；Count 为导出的记录条数。
 func (s *Store) ExportHistory() (ExportResult, error) {
-	runs := make([]RunRecord, len(s.history.Runs))
+	runs := make([]domain.RunRecord, len(s.history.Runs))
 	copy(runs, s.history.Runs)
 	doc := HistoryExport{
 		Format:     ExportFormatHistory,
@@ -256,7 +226,7 @@ func (s *Store) ExportHistory() (ExportResult, error) {
 // RemoveProjectRuns 删除某项目的全部历史，返回删除的条数；项目被移除时调用。
 func (s *Store) RemoveProjectRuns(projectID string) int {
 	before := len(s.history.Runs)
-	s.history.Runs = slices.DeleteFunc(s.history.Runs, func(r RunRecord) bool {
+	s.history.Runs = slices.DeleteFunc(s.history.Runs, func(r domain.RunRecord) bool {
 		return r.ProjectID == projectID
 	})
 	return before - len(s.history.Runs)

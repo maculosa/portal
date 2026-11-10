@@ -9,12 +9,12 @@ package doc
 import (
 	"errors"
 	"os"
+	"portal/internal/domain"
 	"time"
 
 	"github.com/egoist/mygo/ui"
 
-	"portal/internal/platform"
-	"portal/internal/storage"
+	"portal/internal/platform/docs"
 )
 
 // SaveDebounce 是草稿停止输入后落盘的等待时间（与备注一致）。
@@ -27,11 +27,11 @@ type Host interface {
 	// Invalidate 请求窗口重绘。
 	Invalidate()
 	// Projects 返回全部项目的只读视图（正文索引构建用）。
-	Projects() []storage.Project
+	Projects() []domain.Project
 	// ProjectPath 返回项目在磁盘上的目录；项目不存在时 ok 为 false。
 	ProjectPath(id string) (path string, ok bool)
 	// DocReader 返回文档扫描与读写句柄。
-	DocReader() platform.DocReader
+	DocReader() docs.DocReader
 	// NotifySuccess 以成功样式提示一条消息。
 	NotifySuccess(msg string)
 	// NotifyWarn 以警告样式提示一条消息。
@@ -114,7 +114,7 @@ func (c *Controller) Scan(id string) {
 	}
 	s := c.StateOf(id)
 	s.Loaded = true
-	var docs []platform.Doc
+	var docs []docs.Doc
 	var err error
 	c.host.AsyncRun(func() error {
 		docs, err = c.host.DocReader().List(path)
@@ -178,11 +178,11 @@ func (c *Controller) Open(projectID, rel string) {
 	s.seq++
 	seq := s.seq
 	s.Selected = rel
-	s.File = platform.DocFile{}
+	s.File = docs.DocFile{}
 	s.Draft, s.seen = "", ""
 	s.Loading, s.Dirty, s.Saving, s.Conflict = true, false, false, false
 	s.OpenErr, s.SaveErr = "", ""
-	var file platform.DocFile
+	var file docs.DocFile
 	var err error
 	c.host.AsyncRun(func() error {
 		file, err = c.host.DocReader().Read(path, rel)
@@ -265,7 +265,7 @@ func (c *Controller) Flush(projectID string) {
 	}
 	root, rel, text, base := path, s.Selected, s.Draft, s.File.Stamp
 	s.Saving = true
-	var stamp platform.DocStamp
+	var stamp docs.DocStamp
 	var werr error
 	c.host.AsyncRun(func() error {
 		stamp, werr = c.host.DocReader().Write(root, rel, text, base)
@@ -284,7 +284,7 @@ func (c *Controller) Flush(projectID string) {
 			s.File.Content, s.File.Stamp = text, stamp
 			s.Dirty, s.SaveErr = false, ""
 			c.InvalidateSearch() // 正文变了，下次搜索重建索引
-		case errors.Is(werr, platform.ErrDocChanged):
+		case errors.Is(werr, docs.ErrDocChanged):
 			s.Conflict = true
 			c.host.NotifyWarn("磁盘上的文件已被外部修改，暂未保存")
 		default:
@@ -309,7 +309,7 @@ func (c *Controller) Overwrite(projectID string) {
 	}
 	root, rel, text := path, s.Selected, s.Draft
 	s.Saving = true
-	var stamp platform.DocStamp
+	var stamp docs.DocStamp
 	var werr error
 	c.host.AsyncRun(func() error {
 		stamp, werr = c.host.DocReader().WriteForce(root, rel, text)
@@ -359,7 +359,7 @@ func (c *Controller) FlushAll() {
 // 返回：适合直接展示的中文说明。
 func openError(err error) string {
 	switch {
-	case errors.Is(err, platform.ErrDocTooLarge):
+	case errors.Is(err, docs.ErrDocTooLarge):
 		return "文件超过 1 MiB，建议用编辑器打开"
 	case errors.Is(err, os.ErrNotExist):
 		return "文件不存在，可能已被移动或删除"
@@ -376,7 +376,7 @@ func openError(err error) string {
 // 返回：适合直接展示的中文说明。
 func writeError(err error) string {
 	switch {
-	case errors.Is(err, platform.ErrDocTooLarge):
+	case errors.Is(err, docs.ErrDocTooLarge):
 		return "内容超过 1 MiB，未写入"
 	case errors.Is(err, os.ErrNotExist):
 		return "文件不存在，可能已被移动或删除"

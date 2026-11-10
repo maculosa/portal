@@ -7,6 +7,7 @@ package account
 
 import (
 	"fmt"
+	"portal/internal/domain"
 	"strings"
 
 	"github.com/egoist/mygo/ui"
@@ -75,8 +76,8 @@ type LibState struct {
 
 // RefView 是「关联项目」块里的一行：项目与它的引用（含子目录）。
 type RefView struct {
-	Project storage.Project
-	Ref     storage.ProjectAccount
+	Project domain.Project
+	Ref     domain.ProjectAccount
 }
 
 // PaneWidth 返回设置里保存的账号列表宽度，未设置时用默认值。
@@ -124,7 +125,7 @@ func DraftHasPassword(d Draft) bool {
 //   - a / b：两组凭据。
 //
 // 返回：等价时为 true。
-func SameCredentials(a, b []storage.Credential) bool {
+func SameCredentials(a, b []domain.Credential) bool {
 	if len(a) != len(b) {
 		return false
 	}
@@ -144,14 +145,14 @@ func SameCredentials(a, b []storage.Credential) bool {
 //   - d：账号草稿。
 //
 // 返回：待落盘的账号。
-func BuildFromDraft(d Draft) storage.Account {
-	acc := storage.Account{ID: d.ID, Name: d.Name, URL: d.URL, ServerID: d.ServerID}
+func BuildFromDraft(d Draft) domain.Account {
+	acc := domain.Account{ID: d.ID, Name: d.Name, URL: d.URL, ServerID: d.ServerID}
 	for _, cred := range d.Credentials {
 		account, notes := strings.TrimSpace(cred.Account), strings.TrimSpace(cred.Notes)
 		if account == "" && cred.Password == "" {
 			continue
 		}
-		acc.Credentials = append(acc.Credentials, storage.Credential{
+		acc.Credentials = append(acc.Credentials, domain.Credential{
 			ID: cred.ID, Account: account, Notes: notes, SecretRef: cred.SecretRef,
 		})
 	}
@@ -165,7 +166,7 @@ func BuildFromDraft(d Draft) storage.Account {
 //   - accountID：要查找的账号 ID。
 //
 // 返回：行号；找不到或 accountID 为空时为 -1。
-func RefRowIndex(refs []storage.ProjectAccount, accountID string) int {
+func RefRowIndex(refs []domain.ProjectAccount, accountID string) int {
 	if accountID == "" {
 		return -1
 	}
@@ -198,13 +199,13 @@ func AccountValue(value, placeholder string) (string, bool) {
 //   - accountID：账号 ID。
 //
 // 返回：引用与是否存在。
-func ProjectAccountRef(p *storage.Project, accountID string) (storage.ProjectAccount, bool) {
+func ProjectAccountRef(p *domain.Project, accountID string) (domain.ProjectAccount, bool) {
 	for _, ref := range p.Accounts {
 		if ref.AccountID == accountID {
 			return ref, true
 		}
 	}
-	return storage.ProjectAccount{}, false
+	return domain.ProjectAccount{}, false
 }
 
 // CredentialName 返回凭据在界面上的名字：登录账号，留空时用序号（「第 2 个账号」）。

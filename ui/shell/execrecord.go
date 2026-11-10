@@ -8,10 +8,10 @@ package shell
 import (
 	"time"
 
-	"portal/internal/platform"
+	"portal/internal/domain"
+	execpkg "portal/internal/platform/exec"
 	"portal/internal/storage"
 	"portal/ui/shell/exec"
-	taskpkg "portal/ui/shell/tasks"
 )
 
 // startExecRun 记录一次运行的开始状态，并接线共用回调后交给 start 启动：
@@ -27,7 +27,7 @@ import (
 //
 // 返回启动错误；此时 run 已标记为「启动失败」，调用方只需提示用户。
 func (a *App) startExecRun(run *exec.Run, command string, meta exec.RecordMeta, finish exec.Finish,
-	start func(onLine func(line string), onExit func(code int, stopped bool)) (platform.Session, error)) error {
+	start func(onLine func(line string), onExit func(code int, stopped bool)) (execpkg.Session, error)) error {
 
 	run.Out.Reset()
 	run.Out.Append("$ " + command)
@@ -92,14 +92,14 @@ func (a *App) recordTaskRun(meta exec.RecordMeta, command string, started, ended
 	if !ok {
 		return
 	}
-	if _, ok := taskpkg.ByID(p, meta.TaskID); !ok {
+	if _, ok := domain.ByID(p, meta.TaskID); !ok {
 		return
 	}
-	status := storage.RunStatusExited
+	status := domain.RunStatusExited
 	if stopped {
-		status = storage.RunStatusStopped
+		status = domain.RunStatusStopped
 	}
-	a.store.AppendRun(storage.RunRecord{
+	a.store.AppendRun(domain.RunRecord{
 		ID:        storage.NewID(),
 		ProjectID: meta.ProjectID,
 		TaskID:    meta.TaskID,

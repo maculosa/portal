@@ -6,9 +6,8 @@
 package shell
 
 import (
+	"portal/internal/domain"
 	"slices"
-
-	"portal/internal/storage"
 )
 
 // moveAccountTo 处理拖拽落到某张卡片上：把拖拽的账号移到目标账号的位置（同段才生效）。
@@ -32,7 +31,7 @@ func (a *App) applyAccountOrder(ids []string) {
 // accountMoveOrder 计算把 draggedID 移到 targetID 位置后的显示顺序。
 // 两个账号必须同段（都置顶或都未置顶），跨段、找不到或落到自己身上返回 nil；
 // 返回完整的显示顺序，可直接交给 Store.SetAccountOrder 回写。
-func accountMoveOrder(accounts []storage.Account, draggedID, targetID string) []string {
+func accountMoveOrder(accounts []domain.Account, draggedID, targetID string) []string {
 	display := accountsInListOrder(accounts)
 	from, to := accountIndex(display, draggedID), accountIndex(display, targetID)
 	if from < 0 || to < 0 || from == to {
@@ -46,7 +45,7 @@ func accountMoveOrder(accounts []storage.Account, draggedID, targetID string) []
 
 // accountMoveToSectionEnd 计算把 draggedID 移到所在段末尾后的显示顺序；
 // 找不到账号或已在段末时返回 nil。
-func accountMoveToSectionEnd(accounts []storage.Account, draggedID string) []string {
+func accountMoveToSectionEnd(accounts []domain.Account, draggedID string) []string {
 	display := accountsInListOrder(accounts)
 	from := accountIndex(display, draggedID)
 	if from < 0 {
@@ -74,12 +73,12 @@ func moveInDisplay[T any](display []T, from, to int) []T {
 }
 
 // accountIndex 返回账号在清单里的下标；找不到返回 -1。
-func accountIndex(accounts []storage.Account, id string) int {
-	return slices.IndexFunc(accounts, func(a storage.Account) bool { return a.ID == id })
+func accountIndex(accounts []domain.Account, id string) int {
+	return slices.IndexFunc(accounts, func(a domain.Account) bool { return a.ID == id })
 }
 
 // accountIDs 取出账号清单的 ID 序列。
-func accountIDs(accounts []storage.Account) []string {
+func accountIDs(accounts []domain.Account) []string {
 	ids := make([]string, 0, len(accounts))
 	for _, acc := range accounts {
 		ids = append(ids, acc.ID)
@@ -104,7 +103,7 @@ func (a *App) applyProjectOrder(ids []string) {
 // 两者必须同段：都置顶，或都未置顶且同属一个标签组（第一个标签相同，含都未分组）；
 // 跨段 / 跨组、找不到或落到自己身上返回 nil。返回完整的显示顺序（与侧栏渲染一致），
 // 可直接交给 Store.SetProjectOrder 回写。
-func projectMoveOrder(projects []storage.Project, draggedID, targetID string) []string {
+func projectMoveOrder(projects []domain.Project, draggedID, targetID string) []string {
 	display := projectDisplayOrder(projects)
 	from, to := projectIndex(display, draggedID), projectIndex(display, targetID)
 	if from < 0 || to < 0 || from == to {
@@ -118,7 +117,7 @@ func projectMoveOrder(projects []storage.Project, draggedID, targetID string) []
 
 // projectSameSection 报告两个项目是否属于同一拖拽范围：都置顶，或都未置顶且
 // 归属相同（都未归属按同组算）。
-func projectSameSection(a, b storage.Project) bool {
+func projectSameSection(a, b domain.Project) bool {
 	aPinned, bPinned := !a.PinnedAt.IsZero(), !b.PinnedAt.IsZero()
 	if aPinned != bPinned {
 		return false
@@ -132,8 +131,8 @@ func projectSameSection(a, b storage.Project) bool {
 // projectDisplayOrder 返回项目列表的完整显示顺序（与侧栏渲染一致）：
 // 置顶区（库内顺序）+ 各归属组（组间按归属名排序、未归属最后；组内按库内顺序，
 // 有归属的单项目分组同样按标题成组）+ 「未归属」的孤项平铺在最后。
-func projectDisplayOrder(projects []storage.Project) []storage.Project {
-	var pinned, rest []storage.Project
+func projectDisplayOrder(projects []domain.Project) []domain.Project {
+	var pinned, rest []domain.Project
 	for _, p := range projects {
 		if p.PinnedAt.IsZero() {
 			rest = append(rest, p)
@@ -142,7 +141,7 @@ func projectDisplayOrder(projects []storage.Project) []storage.Project {
 		}
 	}
 	out := pinned
-	var singles []storage.Project
+	var singles []domain.Project
 	for _, g := range groupByOwner(rest) {
 		if len(g.projects) == 1 && g.title == unowned {
 			singles = append(singles, g.projects[0]) // 与渲染一致：未归属的孤项平铺在最后
@@ -154,12 +153,12 @@ func projectDisplayOrder(projects []storage.Project) []storage.Project {
 }
 
 // projectIndex 返回项目在清单里的下标；找不到返回 -1。
-func projectIndex(projects []storage.Project, id string) int {
-	return slices.IndexFunc(projects, func(p storage.Project) bool { return p.ID == id })
+func projectIndex(projects []domain.Project, id string) int {
+	return slices.IndexFunc(projects, func(p domain.Project) bool { return p.ID == id })
 }
 
 // projectIDs 取出项目清单的 ID 序列。
-func projectIDs(projects []storage.Project) []string {
+func projectIDs(projects []domain.Project) []string {
 	ids := make([]string, 0, len(projects))
 	for _, p := range projects {
 		ids = append(ids, p.ID)

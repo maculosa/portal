@@ -7,6 +7,7 @@ package shell
 
 import (
 	"fmt"
+	"portal/internal/domain"
 	"strings"
 	"time"
 
@@ -20,7 +21,7 @@ import (
 
 // deployHistoryBlock 构建部署历史：正在查看某条记录时显示它的输出，否则显示记录列表。
 // 记录被清理（如引用被移除）后自动退回列表。
-func (a *App) deployHistoryBlock(c *ui.Context, p *storage.Project, s *remotepkg.State, srv *storage.Server) {
+func (a *App) deployHistoryBlock(c *ui.Context, p *domain.Project, s *remotepkg.State, srv *domain.Server) {
 	if s.DeployHistID != "" {
 		if rec, ok := a.store.DeployRunByID(p.ID, srv.ID, s.DeployHistID); ok {
 			a.deployHistoryRecord(c, rec, s)
@@ -32,7 +33,7 @@ func (a *App) deployHistoryBlock(c *ui.Context, p *storage.Project, s *remotepkg
 }
 
 // deployHistoryList 构建部署历史列表：按开始时间倒序，点选一条即查看它的输出。
-func (a *App) deployHistoryList(c *ui.Context, p *storage.Project, s *remotepkg.State, srv *storage.Server) {
+func (a *App) deployHistoryList(c *ui.Context, p *domain.Project, s *remotepkg.State, srv *domain.Server) {
 	t := c.Theme()
 	records := a.store.DeployRuns(p.ID, srv.ID)
 	widget.Card(ui.Column(c).Grow(1).Gap(6).Padding(10), t).Children(func() {
@@ -66,7 +67,7 @@ func (a *App) deployHistoryList(c *ui.Context, p *storage.Project, s *remotepkg.
 }
 
 // deployHistoryRow 构建历史列表的一行：状态标记、开始时间与结果，第二行是各阶段耗时。
-func (a *App) deployHistoryRow(c *ui.Context, rec storage.DeployRecord) {
+func (a *App) deployHistoryRow(c *ui.Context, rec domain.DeployRecord) {
 	t := c.Theme()
 	marker, color := deployHistoryMarker(t, rec)
 	ui.Column(c).Gap(2).Padding(6, 8).Children(func() {
@@ -80,7 +81,7 @@ func (a *App) deployHistoryRow(c *ui.Context, rec storage.DeployRecord) {
 }
 
 // deployHistoryRecord 渲染一条历史记录：返回、重试、复制、删除，以及逐行输出。
-func (a *App) deployHistoryRecord(c *ui.Context, rec storage.DeployRecord, s *remotepkg.State) {
+func (a *App) deployHistoryRecord(c *ui.Context, rec domain.DeployRecord, s *remotepkg.State) {
 	t := c.Theme()
 	widget.Card(ui.Column(c).Grow(1).Gap(6).Padding(10), t).Children(func() {
 		ui.Row(c).Gap(10).AlignItems(ui.Center).Children(func() {
@@ -134,7 +135,7 @@ func (a *App) deployHistoryRecord(c *ui.Context, rec storage.DeployRecord, s *re
 }
 
 // copyDeployOutput 把一条部署记录的输出复制到剪贴板；没有输出时提示。
-func (a *App) copyDeployOutput(c *ui.Context, rec storage.DeployRecord) {
+func (a *App) copyDeployOutput(c *ui.Context, rec domain.DeployRecord) {
 	text := strings.Join(rec.Lines, "\n")
 	if text == "" {
 		a.notify("这条记录没有可复制的输出")
@@ -145,11 +146,11 @@ func (a *App) copyDeployOutput(c *ui.Context, rec storage.DeployRecord) {
 }
 
 // deployHistoryMarker 返回部署记录的状态标记与颜色。
-func deployHistoryMarker(t *ui.Theme, rec storage.DeployRecord) (string, ui.Color) {
+func deployHistoryMarker(t *ui.Theme, rec domain.DeployRecord) (string, ui.Color) {
 	switch rec.Status {
-	case storage.DeployStatusSucceeded:
+	case domain.DeployStatusSucceeded:
 		return "✓", t.Success
-	case storage.DeployStatusStopped:
+	case domain.DeployStatusStopped:
 		return "■", t.Warning
 	default:
 		return "✗", t.Danger
@@ -157,12 +158,12 @@ func deployHistoryMarker(t *ui.Theme, rec storage.DeployRecord) (string, ui.Colo
 }
 
 // deployOutcomeText 返回记录的结果文案（含失败阶段或原因），末尾带总耗时。
-func deployOutcomeText(rec storage.DeployRecord) string {
+func deployOutcomeText(rec domain.DeployRecord) string {
 	text := "成功"
 	switch rec.Status {
-	case storage.DeployStatusStopped:
+	case domain.DeployStatusStopped:
 		text = "已停止"
-	case storage.DeployStatusFailed:
+	case domain.DeployStatusFailed:
 		stage := deployStepLabel(rec.Stage)
 		switch {
 		case rec.Message != "":
@@ -177,7 +178,7 @@ func deployOutcomeText(rec storage.DeployRecord) string {
 }
 
 // deployStagesText 返回一条记录的第二行说明：各阶段耗时；没有阶段记录时给出远端目录。
-func deployStagesText(rec storage.DeployRecord) string {
+func deployStagesText(rec domain.DeployRecord) string {
 	parts := make([]string, 0, len(rec.Stages))
 	for _, st := range rec.Stages {
 		label := deployStepLabel(st.Step)
@@ -193,7 +194,7 @@ func deployStagesText(rec storage.DeployRecord) string {
 }
 
 // deployRowText 返回历史行的无障碍文案（时间 + 结果）。
-func deployRowText(rec storage.DeployRecord) string {
+func deployRowText(rec domain.DeployRecord) string {
 	return rec.StartedAt.Local().Format("01-02 15:04:05") + " " + deployOutcomeText(rec)
 }
 
@@ -222,7 +223,7 @@ func deployStepLabel(key string) string {
 }
 
 // deployCommitText 返回历史记录关联的提交说明；没有关联提交时为空串。
-func deployCommitText(rec storage.DeployRecord) string {
+func deployCommitText(rec domain.DeployRecord) string {
 	if rec.Commit == "" {
 		return ""
 	}
@@ -233,7 +234,7 @@ func deployCommitText(rec storage.DeployRecord) string {
 }
 
 // deployBatchText 返回历史记录所属批次的说明；单独部署时为空串。
-func deployBatchText(rec storage.DeployRecord) string {
+func deployBatchText(rec domain.DeployRecord) string {
 	if rec.Batch == "" {
 		return ""
 	}

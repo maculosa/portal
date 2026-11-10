@@ -6,11 +6,10 @@
 package shell
 
 import (
+	"portal/internal/domain"
 	"strings"
 
 	"github.com/egoist/mygo/ui"
-
-	"portal/internal/storage"
 )
 
 // accountLibPage 构建「账号管理」模块的一页：新建表单、编辑表单或账号详情。
@@ -55,7 +54,7 @@ func (a *App) accountLibPage(c *ui.Context, r *ui.Route, id string) {
 // 参数：
 //   - c：当前帧上下文；
 //   - acc：当前账号。
-func (a *App) accountLibHeader(c *ui.Context, acc storage.Account) {
+func (a *App) accountLibHeader(c *ui.Context, acc domain.Account) {
 	ui.Row(c).FillWidth().AlignItems(ui.Center).Children(func() {
 		ui.Text(c, acc.Name).FontSize(20).Bold().SingleLine().Grow(1)
 		overflowMenu(c, "更多账号操作", "更多账号操作", func(m *ui.Menu) {
@@ -121,7 +120,7 @@ func (a *App) libShortcuts(c *ui.Context, id string) {
 
 // accountMenu 构建账号列表项的右键菜单：菜单项与页面快捷键一一对应
 // （打开域名、复制域名、编辑、复制为新账号、置顶 / 取消置顶、删除账号）。
-func (a *App) accountMenu(c *ui.Context, m *ui.Menu, acc storage.Account) {
+func (a *App) accountMenu(c *ui.Context, m *ui.Menu, acc domain.Account) {
 	empty := strings.TrimSpace(acc.URL) == ""
 	if m.Item("打开域名").Shortcut(a.menuShortcut(actAccountOpenURL)).Disabled(empty).Chosen() {
 		a.accountCtl.OpenURL(acc.ID)
@@ -162,7 +161,7 @@ func (a *App) copyAccountURL(c *ui.Context, id string) {
 
 // accountLibDetail 构建账号详情：定义式清单、关联项目、凭据清单与动作行。
 // 账号名与删除入口在页头（见 accountLibHeader），这里不再重复。
-func (a *App) accountLibDetail(c *ui.Context, acc storage.Account) {
+func (a *App) accountLibDetail(c *ui.Context, acc domain.Account) {
 	ui.Column(c).Gap(10).Children(func() {
 		ui.Column(c).Gap(6).Children(func() {
 			accountField(c, "域名", acc.URL, "未填域名")

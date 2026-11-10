@@ -6,25 +6,25 @@
 package shell
 
 import (
+	"portal/internal/domain"
 	"strings"
 
 	"github.com/egoist/mygo/ui"
 
-	"portal/internal/storage"
 	"portal/ui/shell/exec"
 	taskpkg "portal/ui/shell/tasks"
 )
 
 // taskDetailPane 构建右侧面板：编辑态显示表单，否则显示工具行与实时输出；
 // 没有选中任务时给出引导。
-func (a *App) taskDetailPane(c *ui.Context, p *storage.Project, s *taskpkg.State) {
+func (a *App) taskDetailPane(c *ui.Context, p *domain.Project, s *taskpkg.State) {
 	t := c.Theme()
 	ui.Column(c).Fill().Gap(10).Padding(4, 10).Children(func() {
 		if s.Edit != nil {
 			a.taskEditForm(c, p, s)
 			return
 		}
-		task, ok := taskpkg.ByID(p, s.Selected)
+		task, ok := domain.ByID(p, s.Selected)
 		if !ok {
 			// 空列表与未选中是两回事：没有任务时只给创建入口，不再让人去点左侧。
 			if len(p.Tasks) == 0 {
@@ -44,7 +44,7 @@ func (a *App) taskDetailPane(c *ui.Context, p *storage.Project, s *taskpkg.State
 }
 
 // taskToolbar 构建工具行：任务名、状态与耗时，以及运行/停止/清空/复制/历史。
-func (a *App) taskToolbar(c *ui.Context, p *storage.Project, task storage.Task, s *taskpkg.State) {
+func (a *App) taskToolbar(c *ui.Context, p *domain.Project, task domain.Task, s *taskpkg.State) {
 	t := c.Theme()
 	run := s.Runs[task.ID]
 	running := run != nil && run.Status == exec.StatusRunning
@@ -84,9 +84,9 @@ func (a *App) taskToolbar(c *ui.Context, p *storage.Project, task storage.Task, 
 
 // taskEditForm 构建编辑表单：名称、命令、工作目录与环境变量，
 // 以及保存 / 取消；删除任务收进标题行右侧的 ⋯（新建的草稿没有删除）。
-func (a *App) taskEditForm(c *ui.Context, p *storage.Project, s *taskpkg.State) {
+func (a *App) taskEditForm(c *ui.Context, p *domain.Project, s *taskpkg.State) {
 	draft := s.Edit
-	_, editing := taskpkg.ByID(p, draft.ID)
+	_, editing := domain.ByID(p, draft.ID)
 	ui.Column(c).Fill().Gap(12).Children(func() {
 		title := "新建任务"
 		if editing {
@@ -122,17 +122,17 @@ func (a *App) taskEditForm(c *ui.Context, p *storage.Project, s *taskpkg.State) 
 			})
 			ui.Field(c, "定时运行", func() {
 				ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
-					label := taskpkg.ScheduleModeLabel(draft.ScheduleMode)
-					if ui.Select(c, &label, taskpkg.ScheduleOptions).Width(150).Changed() {
-						draft.ScheduleMode = taskpkg.ScheduleModeValue(label)
-						if draft.ScheduleMode == storage.ScheduleInterval && strings.TrimSpace(s.EveryDraft) == "" {
+					label := domain.ScheduleModeLabel(draft.ScheduleMode)
+					if ui.Select(c, &label, domain.ScheduleOptions).Width(150).Changed() {
+						draft.ScheduleMode = domain.ScheduleModeValue(label)
+						if draft.ScheduleMode == domain.ScheduleInterval && strings.TrimSpace(s.EveryDraft) == "" {
 							s.EveryDraft = "30"
 						}
 					}
 					switch draft.ScheduleMode {
-					case storage.ScheduleInterval:
+					case domain.ScheduleInterval:
 						ui.TextInput(c, &s.EveryDraft).Placeholder("分钟，如 30").Width(130)
-					case storage.ScheduleDaily:
+					case domain.ScheduleDaily:
 						ui.TextInput(c, &draft.ScheduleDailyAt).Placeholder("HH:MM，如 09:30").Width(130)
 					}
 				})

@@ -8,11 +8,12 @@ package server
 
 import (
 	"fmt"
+	"portal/internal/domain"
 	"slices"
 	"strings"
 	"time"
 
-	"portal/internal/platform"
+	"portal/internal/platform/remote"
 	"portal/internal/storage"
 )
 
@@ -37,15 +38,15 @@ type Host interface {
 	// Persist 把数据写入磁盘，失败时提示用户并返回 false。
 	Persist() bool
 	// ServerByID 返回服务器的只读视图；不存在时 ok 为 false。
-	ServerByID(id string) (*storage.Server, bool)
+	ServerByID(id string) (*domain.Server, bool)
 	// Servers 返回全部服务器。
-	Servers() []storage.Server
+	Servers() []domain.Server
 	// Projects 返回全部项目。
-	Projects() []storage.Project
+	Projects() []domain.Project
 	// AddServer 新增服务器并返回落库后的记录。
-	AddServer(srv storage.Server) storage.Server
+	AddServer(srv domain.Server) domain.Server
 	// UpdateServer 就地修改服务器；不存在时静默忽略。
-	UpdateServer(id string, fn func(*storage.Server))
+	UpdateServer(id string, fn func(*domain.Server))
 	// RemoveServer 删除服务器，返回是否删除成功。
 	RemoveServer(id string) bool
 	// PinServer 置顶服务器，返回是否置顶成功。
@@ -57,9 +58,9 @@ type Host interface {
 	// SaveDeployHistory 把部署历史写入磁盘，失败时提示用户。
 	SaveDeployHistory()
 	// Remote 返回远端命令执行句柄。
-	Remote() platform.RemoteRunner
+	Remote() remote.RemoteRunner
 	// Terminal 返回系统终端句柄。
-	Terminal() platform.SSHTerminal
+	Terminal() remote.SSHTerminal
 	// VaultLocked 报告密码库是否处于锁定态。
 	VaultLocked() bool
 	// WithVaultUnlocked 在解锁后执行 fn；锁定态先弹解锁层。
@@ -259,7 +260,7 @@ func (c *Controller) Save(d *Draft) {
 	}
 
 	if d.ForID == "new" {
-		srv := c.host.AddServer(storage.Server{
+		srv := c.host.AddServer(domain.Server{
 			Name: d.Name, Host: d.Host, Port: port, User: d.User, Dir: d.Dir,
 			Notes: d.Notes, Panels: panels,
 			Vendor: d.Vendor, Region: d.Region, Company: d.Company,
@@ -274,7 +275,7 @@ func (c *Controller) Save(d *Draft) {
 	}
 
 	removed := c.removedPanelIDs(d)
-	c.host.UpdateServer(d.ForID, func(srv *storage.Server) {
+	c.host.UpdateServer(d.ForID, func(srv *domain.Server) {
 		srv.Name, srv.Host, srv.Port, srv.User, srv.Dir = d.Name, d.Host, port, d.User, d.Dir
 		srv.Notes, srv.Panels = d.Notes, panels
 		srv.Vendor, srv.Region, srv.Company = d.Vendor, d.Region, d.Company
@@ -342,8 +343,8 @@ func (c *Controller) RemoveHint(serverID string) string {
 //   - serverID：服务器 ID。
 //
 // 返回：引用该服务器的项目列表。
-func (c *Controller) Referring(serverID string) []storage.Project {
-	var out []storage.Project
+func (c *Controller) Referring(serverID string) []domain.Project {
+	var out []domain.Project
 	projects := c.host.Projects()
 	for i := range projects {
 		if _, ok := projectRefOf(&projects[i], serverID); ok {
@@ -384,9 +385,9 @@ func (c *Controller) Remove(id string) {
 		return
 	}
 	// 删除记录前收集钥匙串引用：记录删掉后就找不到它的面板了。
-	refs := []string{storage.SSHSecretRef(id)}
+	refs := []string{domain.SSHSecretRef(id)}
 	for _, p := range srv.Panels {
-		refs = append(refs, storage.PanelSecretRef(id, p.ID))
+		refs = append(refs, domain.PanelSecretRef(id, p.ID))
 	}
 	if !c.host.RemoveServer(id) {
 		return
@@ -551,11 +552,11 @@ func (c *Controller) OpenTerminal(serverID string) {
 //   - dir：覆盖目录；空表示用服务器默认目录。
 //
 // 返回：远端执行目标。
-func targetOf(srv *storage.Server, dir string) platform.RemoteTarget {
+func targetOf(srv *domain.Server, dir string) remote.RemoteTarget {
 	if dir == "" {
 		dir = srv.Dir
 	}
-	return platform.RemoteTarget{Host: srv.Host, Port: srv.Port, User: srv.User, Dir: dir}
+	return remote.RemoteTarget{Host: srv.Host, Port: srv.Port, User: srv.User, Dir: dir}
 }
 
 // projectRefOf 返回项目对某台服务器的引用。
@@ -565,11 +566,11 @@ func targetOf(srv *storage.Server, dir string) platform.RemoteTarget {
 //   - serverID：服务器 ID。
 //
 // 返回：引用与是否存在。
-func projectRefOf(p *storage.Project, serverID string) (storage.ProjectServer, bool) {
+func projectRefOf(p *domain.Project, serverID string) (domain.ProjectServer, bool) {
 	for _, ref := range p.Servers {
 		if ref.ServerID == serverID {
 			return ref, true
 		}
 	}
-	return storage.ProjectServer{}, false
+	return domain.ProjectServer{}, false
 }

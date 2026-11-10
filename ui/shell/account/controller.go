@@ -7,6 +7,7 @@ package account
 
 import (
 	"fmt"
+	"portal/internal/domain"
 	"slices"
 	"strings"
 
@@ -17,13 +18,13 @@ import (
 // 模块只依赖接口，不反向引用 shell。
 type Host interface {
 	// AccountByID 返回账号的只读视图。
-	AccountByID(id string) (*storage.Account, bool)
+	AccountByID(id string) (*domain.Account, bool)
 	// Accounts 返回全部账号。
-	Accounts() []storage.Account
+	Accounts() []domain.Account
 	// AddAccount 新增账号。
-	AddAccount(acc storage.Account)
+	AddAccount(acc domain.Account)
 	// UpdateAccount 就地修改账号。
-	UpdateAccount(id string, fn func(*storage.Account)) bool
+	UpdateAccount(id string, fn func(*domain.Account)) bool
 	// RemoveAccount 删除账号（store 一并清理各项目引用）。
 	RemoveAccount(id string) bool
 	// AddAccountRef 让项目引用账号。
@@ -31,7 +32,7 @@ type Host interface {
 	// RemoveAccountRef 移除项目对账号的引用。
 	RemoveAccountRef(projectID, accountID string) bool
 	// AccountRef 返回项目引用上账号的记录（含子目录）。
-	AccountRef(projectID, accountID string) (*storage.ProjectAccount, bool)
+	AccountRef(projectID, accountID string) (*domain.ProjectAccount, bool)
 	// AccountRefCount 返回引用了该账号的项目数。
 	AccountRefCount(id string) int
 	// PinAccount 置顶账号。
@@ -39,11 +40,11 @@ type Host interface {
 	// UnpinAccount 取消置顶。
 	UnpinAccount(id string) bool
 	// Projects 返回全部项目。
-	Projects() []storage.Project
+	Projects() []domain.Project
 	// Servers 返回全部服务器。
-	Servers() []storage.Server
+	Servers() []domain.Server
 	// ServerByID 返回服务器的只读视图。
-	ServerByID(id string) (*storage.Server, bool)
+	ServerByID(id string) (*domain.Server, bool)
 	// Persist 尽力把内存数据写盘。
 	Persist() bool
 	// NotifySuccess 弹成功提示。
@@ -158,7 +159,7 @@ func (c *Controller) ServerOptions() (labels, ids []string) {
 //   - acc：已存账号。
 //
 // 返回：编辑草稿。
-func (c *Controller) DraftOf(acc storage.Account) *Draft {
+func (c *Controller) DraftOf(acc domain.Account) *Draft {
 	d := &Draft{ID: acc.ID, Name: acc.Name, URL: acc.URL}
 	d.ServerID, d.ServerLabel, d.ServerMissing = c.resolveServer(acc.ServerID)
 	for _, cred := range acc.Credentials {
@@ -251,20 +252,20 @@ func (c *Controller) DraftDirty(d *Draft) bool {
 //   - ensureRefProject：需要保证引用本账号的项目 ID（可空）。
 //
 // 返回：保存后的账号与是否成功。
-func (c *Controller) SaveDraft(d Draft, ensureRefProject string) (storage.Account, bool) {
+func (c *Controller) SaveDraft(d Draft, ensureRefProject string) (domain.Account, bool) {
 	d.Name = strings.TrimSpace(d.Name)
 	d.URL = strings.TrimSpace(d.URL)
 	if d.Name == "" {
 		c.host.NotifyError("服务名不能为空")
-		return storage.Account{}, false
+		return domain.Account{}, false
 	}
 	acc := BuildFromDraft(d)
 
-	var old storage.Account
+	var old domain.Account
 	existed := false
 	if cur, ok := c.host.AccountByID(acc.ID); ok {
 		old, existed = *cur, true // 先留一份旧值，供清理被移除凭据的钥匙串项
-		c.host.UpdateAccount(acc.ID, func(x *storage.Account) { *x = acc })
+		c.host.UpdateAccount(acc.ID, func(x *domain.Account) { *x = acc })
 	} else {
 		c.host.AddAccount(acc)
 	}
@@ -277,7 +278,7 @@ func (c *Controller) SaveDraft(d Draft, ensureRefProject string) (storage.Accoun
 	if existed {
 		var removed []string
 		for _, cred := range old.Credentials {
-			if !slices.ContainsFunc(acc.Credentials, func(n storage.Credential) bool { return n.ID == cred.ID }) {
+			if !slices.ContainsFunc(acc.Credentials, func(n domain.Credential) bool { return n.ID == cred.ID }) {
 				removed = append(removed, cred.SecretRefName())
 			}
 		}
@@ -292,7 +293,7 @@ func (c *Controller) SaveDraft(d Draft, ensureRefProject string) (storage.Accoun
 			continue
 		}
 		writes = append(writes, PasswordWrite{
-			Ref:      storage.Credential{ID: cred.ID, SecretRef: cred.SecretRef}.SecretRefName(),
+			Ref:      domain.Credential{ID: cred.ID, SecretRef: cred.SecretRef}.SecretRefName(),
 			Password: cred.Password,
 			What:     CredentialWhat(acc.Name, cred.Account, i),
 		})
@@ -322,10 +323,10 @@ func (c *Controller) AskRemoveCredential(d *Draft, index int) {
 //   - p：项目。
 //
 // 返回：未引用的账号列表。
-func (c *Controller) UnreferencedAccounts(p *storage.Project) []storage.Account {
-	var out []storage.Account
+func (c *Controller) UnreferencedAccounts(p *domain.Project) []domain.Account {
+	var out []domain.Account
 	for _, acc := range c.host.Accounts() {
-		if !slices.ContainsFunc(p.Accounts, func(r storage.ProjectAccount) bool { return r.AccountID == acc.ID }) {
+		if !slices.ContainsFunc(p.Accounts, func(r domain.ProjectAccount) bool { return r.AccountID == acc.ID }) {
 			out = append(out, acc)
 		}
 	}
@@ -359,14 +360,14 @@ func (c *Controller) AddRef(projectID, accountID string) string {
 //   - accountID：账号 ID。
 //
 // 返回：账号、引用与是否解析成功。
-func (c *Controller) ProjectAccount(p *storage.Project, accountID string) (storage.Account, storage.ProjectAccount, bool) {
+func (c *Controller) ProjectAccount(p *domain.Project, accountID string) (domain.Account, domain.ProjectAccount, bool) {
 	ref, ok := ProjectAccountRef(p, accountID)
 	if !ok {
-		return storage.Account{}, storage.ProjectAccount{}, false
+		return domain.Account{}, domain.ProjectAccount{}, false
 	}
 	acc, ok := c.host.AccountByID(accountID)
 	if !ok {
-		return storage.Account{}, storage.ProjectAccount{}, false
+		return domain.Account{}, domain.ProjectAccount{}, false
 	}
 	return *acc, ref, true
 }
@@ -377,7 +378,7 @@ func (c *Controller) ProjectAccount(p *storage.Project, accountID string) (stora
 //   - projectID：项目 ID；
 //   - acc：账号；
 //   - ref：项目对账号的引用。
-func (c *Controller) AskRemoveRef(projectID string, acc storage.Account, ref storage.ProjectAccount) {
+func (c *Controller) AskRemoveRef(projectID string, acc domain.Account, ref domain.ProjectAccount) {
 	if strings.TrimSpace(ref.Dir) != "" {
 		c.host.AskConfirm("移除引用", "「"+acc.Name+"」在本项目还有子目录配置（"+ref.Dir+"），移除引用会一并丢弃。", "移除", func() {
 			c.RemoveRef(projectID, acc.ID, acc.Name)
@@ -482,7 +483,7 @@ func (c *Controller) TakeDuplicateDraft() *Draft {
 //   - acc：来源账号。
 //
 // 返回：预填草稿。
-func (c *Controller) duplicateDraft(acc storage.Account) *Draft {
+func (c *Controller) duplicateDraft(acc domain.Account) *Draft {
 	d := &Draft{ID: storage.NewID(), Name: acc.Name, URL: acc.URL}
 	d.ServerID, d.ServerLabel, d.ServerMissing = c.resolveServer(acc.ServerID)
 	for _, cred := range acc.Credentials {
@@ -643,10 +644,10 @@ func (c *Controller) RefViews(accountID string) []RefView {
 //   - accountID：账号 ID。
 //
 // 返回：未引用该账号的项目列表。
-func (c *Controller) ProjectsWithoutRef(accountID string) []storage.Project {
-	var out []storage.Project
+func (c *Controller) ProjectsWithoutRef(accountID string) []domain.Project {
+	var out []domain.Project
 	for _, p := range c.host.Projects() {
-		if !slices.ContainsFunc(p.Accounts, func(r storage.ProjectAccount) bool { return r.AccountID == accountID }) {
+		if !slices.ContainsFunc(p.Accounts, func(r domain.ProjectAccount) bool { return r.AccountID == accountID }) {
 			out = append(out, p)
 		}
 	}

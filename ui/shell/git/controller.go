@@ -9,7 +9,7 @@ package git
 import (
 	"errors"
 
-	"portal/internal/platform"
+	"portal/internal/platform/gitx"
 )
 
 // Git 页的加载参数。
@@ -26,7 +26,7 @@ type Host interface {
 	// ProjectPath 返回项目在磁盘上的目录；项目不存在时 ok 为 false。
 	ProjectPath(id string) (path string, ok bool)
 	// GitReader 返回只读的 git 查询句柄。
-	GitReader() platform.GitReader
+	GitReader() gitx.GitReader
 	// NotifyError 以错误样式提示一条消息。
 	NotifyError(msg string)
 }
@@ -62,7 +62,7 @@ func (c *Controller) StateOf(id string) *State {
 	if s := c.states[id]; s != nil {
 		return s
 	}
-	s := &State{Details: map[string]platform.CommitDetail{}}
+	s := &State{Details: map[string]gitx.CommitDetail{}}
 	c.states[id] = s
 	return s
 }
@@ -118,8 +118,8 @@ func (c *Controller) Load(id string) {
 	c.seq[id]++
 	seq, branch := c.seq[id], s.Branch
 
-	var commits []platform.Commit
-	var branches []platform.Branch
+	var commits []gitx.Commit
+	var branches []gitx.Branch
 	c.host.AsyncRun(func() error {
 		var err error
 		if commits, err = c.host.GitReader().Log(path, branch, 0, PageSize); err != nil {
@@ -161,7 +161,7 @@ func (c *Controller) LoadMore(id string) {
 	s.LoadingMore = true
 	seq, branch, skip := c.seq[id], s.Branch, len(s.Commits)
 
-	var commits []platform.Commit
+	var commits []gitx.Commit
 	c.host.AsyncRun(func() error {
 		var err error
 		commits, err = c.host.GitReader().Log(path, branch, skip, PageSize)
@@ -198,7 +198,7 @@ func (c *Controller) LoadDetail(id, hash string) {
 	s.LoadingDetail = true
 	seq := c.seq[id]
 
-	var detail platform.CommitDetail
+	var detail gitx.CommitDetail
 	c.host.AsyncRun(func() error {
 		var err error
 		detail, err = c.host.GitReader().Detail(path, hash)
@@ -260,7 +260,7 @@ func (c *Controller) Refresh(id string) {
 		Query:             query,
 		BranchFilter:      filter,
 		CollapsedSections: collapsed,
-		Details:           map[string]platform.CommitDetail{},
+		Details:           map[string]gitx.CommitDetail{},
 		BranchList:        s.BranchList,
 	}
 	c.seq[id]++
@@ -273,7 +273,7 @@ func (c *Controller) Refresh(id string) {
 //   - s：项目状态；
 //   - err：加载失败的原因。
 func (c *Controller) applyError(s *State, err error) {
-	if errors.Is(err, platform.ErrNotRepository) {
+	if errors.Is(err, gitx.ErrNotRepository) {
 		s.NotRepo = true
 		return
 	}

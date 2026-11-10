@@ -6,12 +6,12 @@
 package shell
 
 import (
+	"portal/internal/domain"
 	"strings"
 	"time"
 
 	"github.com/egoist/mygo/ui"
 
-	"portal/internal/storage"
 	"portal/internal/ui/design"
 	"portal/internal/ui/widget"
 )
@@ -36,7 +36,7 @@ func notesAreaHeight(text string) float32 {
 //   - p：当前项目。
 //
 // 返回卡片容器，调用方负责它的宽度与高度分配。
-func (a *App) notesCard(c *ui.Context, p *storage.Project) *ui.Element {
+func (a *App) notesCard(c *ui.Context, p *domain.Project) *ui.Element {
 	t := c.Theme()
 	a.syncNotes(p)
 	return widget.Card(ui.Column(c).Gap(design.SpaceSM).Padding(design.SpaceMD), t).Children(func() {
@@ -54,7 +54,7 @@ func (a *App) notesCard(c *ui.Context, p *storage.Project) *ui.Element {
 }
 
 // syncNotes 在切换到另一个项目时落盘旧草稿并装载新项目的备注。
-func (a *App) syncNotes(p *storage.Project) {
+func (a *App) syncNotes(p *domain.Project) {
 	if a.notes.id == p.ID {
 		return
 	}
@@ -63,7 +63,7 @@ func (a *App) syncNotes(p *storage.Project) {
 }
 
 // trackNotes 维护备注草稿：记录输入停止时间，失焦或静置 notesDebounce 后落盘。
-func (a *App) trackNotes(c *ui.Context, p *storage.Project, area *ui.Element) {
+func (a *App) trackNotes(c *ui.Context, p *domain.Project, area *ui.Element) {
 	if a.notes.text != a.notes.seen {
 		a.notes.seen = a.notes.text
 		a.notes.at = time.Now()
@@ -87,9 +87,9 @@ func (a *App) trackNotes(c *ui.Context, p *storage.Project, area *ui.Element) {
 }
 
 // saveNotes 把备注草稿写回项目并落盘。
-func (a *App) saveNotes(p *storage.Project) {
+func (a *App) saveNotes(p *domain.Project) {
 	text := a.notes.text
-	a.store.Update(p.ID, func(q *storage.Project) { q.Notes = text })
+	a.store.Update(p.ID, func(q *domain.Project) { q.Notes = text })
 	a.notes.seen = text
 	a.persist()
 }

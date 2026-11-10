@@ -7,13 +7,13 @@ package shell
 
 import (
 	"fmt"
+	"portal/internal/domain"
 	"strings"
 	"time"
 
 	"github.com/egoist/mygo/ui"
 
-	"portal/internal/platform"
-	"portal/internal/storage"
+	"portal/internal/platform/dock"
 	"portal/internal/ui/design"
 	"portal/internal/ui/widget"
 )
@@ -23,18 +23,18 @@ const notesDebounce = 500 * time.Millisecond
 
 // openActions 是快捷打开的三个入口，按显示顺序排列。
 var openActions = []struct {
-	kind  platform.OpenKind
+	kind  dock.OpenKind
 	label string
 }{
-	{platform.KindFinder, "在访达中显示"},
-	{platform.KindTerminal, "在终端中打开"},
-	{platform.KindEditor, "用编辑器打开"},
+	{dock.KindFinder, "在访达中显示"},
+	{dock.KindTerminal, "在终端中打开"},
+	{dock.KindEditor, "用编辑器打开"},
 }
 
 // overview 构建项目概览页：状态摘要、项目信息与备注两栏。
 // 项目名与页签已上移到 pageHeader，这里不再重复标题，避免同一名字在一屏出现两次；
 // 「从清单中移除」收进页头的 ⋯ 菜单，页底不再常驻破坏性按钮。
-func (a *App) overview(c *ui.Context, p *storage.Project) {
+func (a *App) overview(c *ui.Context, p *domain.Project) {
 	if _, found, probing := a.probeState(p.ID); !found && !probing {
 		a.startProbe(p.ID) // 首次进入该项目时自动探测
 	}
@@ -62,7 +62,7 @@ func (a *App) overview(c *ui.Context, p *storage.Project) {
 //   - c：当前帧上下文；
 //   - p：当前项目；
 //   - info / found / probing：探测结果与状态。
-func (a *App) overviewSummary(c *ui.Context, p *storage.Project, info platform.Info, found, probing bool) {
+func (a *App) overviewSummary(c *ui.Context, p *domain.Project, info dock.Info, found, probing bool) {
 	t := c.Theme()
 	ui.Row(c).Gap(design.SpaceSM).AlignItems(ui.Center).Children(func() {
 		switch {
@@ -102,7 +102,7 @@ const (
 
 // gitTone 给 Git 指标选语义色：「不是仓库」是中性事实，不该用强调色；
 // 干净用正常色，有未提交变更用警示色。
-func gitTone(info platform.Info) pillTone {
+func gitTone(info dock.Info) pillTone {
 	switch {
 	case !info.IsGit:
 		return pillNormal
@@ -154,7 +154,7 @@ func formatDay(t time.Time) string {
 
 // missingBanner 构建路径失效的警示条：只交代原因与移除入口在页头 ⋯ 里，
 // 不再在横幅内重复放按钮（同一动作不在两处出现）。
-func (a *App) missingBanner(c *ui.Context, p *storage.Project) {
+func (a *App) missingBanner(c *ui.Context, p *domain.Project) {
 	t := c.Theme()
 	widget.Tile(ui.Row(c).Gap(12).AlignItems(ui.Center).Padding(10), t, widget.GlassCardRadius).
 		Border(1, t.Danger).Children(func() {
@@ -164,7 +164,7 @@ func (a *App) missingBanner(c *ui.Context, p *storage.Project) {
 }
 
 // gitSummary 把 git 探测结果归纳为一行中文描述。
-func gitSummary(info platform.Info) string {
+func gitSummary(info dock.Info) string {
 	switch {
 	case !info.IsGit:
 		return "Git：不是仓库"
@@ -178,7 +178,7 @@ func gitSummary(info platform.Info) string {
 }
 
 // stacksSummary 把技术栈归纳为一行中文描述。
-func stacksSummary(info platform.Info) string {
+func stacksSummary(info dock.Info) string {
 	if len(info.Stacks) == 0 {
 		return "技术栈：未识别"
 	}
@@ -186,7 +186,7 @@ func stacksSummary(info platform.Info) string {
 }
 
 // quickActions 构建快捷打开入口：与状态同卡，标签和按钮排在一条基线上。
-func (a *App) quickActions(c *ui.Context, p *storage.Project) {
+func (a *App) quickActions(c *ui.Context, p *domain.Project) {
 	t := c.Theme()
 	ui.Row(c).Gap(12).AlignItems(ui.Center).Children(func() {
 		// 小节标题只是分组提示，不能和卡片标题同重量，否则一屏里会冒出四个「标题」。
@@ -206,8 +206,8 @@ func (a *App) quickActions(c *ui.Context, p *storage.Project) {
 // openIn 在外部程序中打开路径；失败时提示原因。
 // 链接类地址只放行 http/https：面板与账号地址可能来自导入或备份恢复的数据，
 // 不能让 file://、smb:// 之类的协议直接交给系统处理程序。
-func (a *App) openIn(kind platform.OpenKind, path string) {
-	if kind == platform.KindURL && !isWebURL(path) {
+func (a *App) openIn(kind dock.OpenKind, path string) {
+	if kind == dock.KindURL && !isWebURL(path) {
 		a.notifyError("只能打开 http/https 链接")
 		return
 	}
@@ -230,7 +230,7 @@ func isWebURL(url string) bool {
 //   - p：当前项目。
 //
 // 返回卡片容器，调用方负责它的宽度与高度分配。
-func (a *App) projectInfoCard(c *ui.Context, p *storage.Project) *ui.Element {
+func (a *App) projectInfoCard(c *ui.Context, p *domain.Project) *ui.Element {
 	t := c.Theme()
 	return widget.Card(ui.Column(c).Gap(design.SpaceMD).Padding(design.SpaceMD), t).Children(func() {
 		editing := a.metaEditing == p.ID

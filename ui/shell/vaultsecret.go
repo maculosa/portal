@@ -10,7 +10,7 @@ import (
 
 	"github.com/egoist/mygo/ui"
 
-	"portal/internal/platform"
+	"portal/internal/platform/keychain"
 )
 
 // vaultRekeyForm 构建改密表单：锁定时要求旧主密码，解锁时只需新密码。
@@ -77,25 +77,13 @@ func (a *App) rekeyVault() {
 	f.busy = true
 	var custodyFailed bool
 	a.asyncRun(func() error {
-		if locked {
-			if err := v.Unlock(old); err != nil {
-				return err
-			}
-		}
-		if err := v.Rekey(next); err != nil {
-			return err
-		}
-		if updateCustody && k != nil && k.Available() {
-			if err := k.Set(platform.VaultMasterRef, next); err != nil {
-				_ = k.Delete(platform.VaultMasterRef)
-				custodyFailed = true
-			}
-		}
-		return nil
+		var err error
+		custodyFailed, err = a.svc.RekeyVault(v, old, next, locked, updateCustody, k)
+		return err
 	}, func(err error) {
 		f.busy = false
 		if err != nil {
-			if errors.Is(err, platform.ErrVaultAuth) {
+			if errors.Is(err, keychain.ErrVaultAuth) {
 				a.notifySettingsError("当前主密码不正确")
 				return
 			}
@@ -162,7 +150,7 @@ func (a *App) setVaultCustody(on bool) {
 			return
 		}
 		master := string(a.vaultMaster)
-		a.asyncRun(func() error { return k.Set(platform.VaultMasterRef, master) }, func(err error) {
+		a.asyncRun(func() error { return k.Set(keychain.VaultMasterRef, master) }, func(err error) {
 			if err != nil {
 				a.notifySettingsError("写入钥匙串失败：" + err.Error())
 				return
@@ -180,7 +168,7 @@ func (a *App) setVaultCustody(on bool) {
 		a.notifySettingsSuccess("已关闭钥匙串托管。")
 		return
 	}
-	a.asyncRun(func() error { return k.Delete(platform.VaultMasterRef) }, func(err error) {
+	a.asyncRun(func() error { return k.Delete(keychain.VaultMasterRef) }, func(err error) {
 		if err != nil {
 			a.notifySettingsWarn("已关闭钥匙串托管，但清理钥匙串失败：" + err.Error())
 			return

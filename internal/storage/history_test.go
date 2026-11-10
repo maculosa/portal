@@ -6,6 +6,8 @@
 package storage
 
 import (
+	"portal/internal/domain"
+
 	"fmt"
 	"os"
 	"path/filepath"
@@ -14,15 +16,15 @@ import (
 )
 
 // historyRecord 构造一条测试用运行记录。
-func historyRecord(projectID, taskID string) RunRecord {
-	return RunRecord{
+func historyRecord(projectID, taskID string) domain.RunRecord {
+	return domain.RunRecord{
 		ProjectID: projectID,
 		TaskID:    taskID,
 		TaskName:  "构建",
 		Command:   "make build",
 		StartedAt: time.Now(),
 		EndedAt:   time.Now(),
-		Status:    RunStatusExited,
+		Status:    domain.RunStatusExited,
 		Code:      0,
 		Lines:     []string{"step 1", "step 2"},
 	}

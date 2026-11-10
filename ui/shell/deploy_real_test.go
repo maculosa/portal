@@ -5,13 +5,13 @@ package shell
 import (
 	"os"
 	"path/filepath"
+	"portal/internal/domain"
 	"slices"
 	"strings"
 	"testing"
 	"time"
 
-	"portal/internal/platform"
-	"portal/internal/storage"
+	"portal/internal/platform/remote"
 	"portal/ui/shell/exec"
 	remotepkg "portal/ui/shell/remote"
 )
@@ -51,10 +51,10 @@ func realDeployApp(t *testing.T, host, build string) (*App, string, string) {
 	projDir := mkProject(t, "real-deploy")
 	app.AddProject(projDir)
 	pid := app.store.Projects()[0].ID
-	srv := app.store.AddServer(storage.Server{Name: "验证机", Host: host, Dir: "/tmp/portal-verify"})
+	srv := app.store.AddServer(domain.Server{Name: "验证机", Host: host, Dir: "/tmp/portal-verify"})
 	sid := srv.ID
-	app.store.Update(pid, func(p *storage.Project) {
-		p.Servers = []storage.ProjectServer{{
+	app.store.Update(pid, func(p *domain.Project) {
+		p.Servers = []domain.ProjectServer{{
 			ServerID: sid, Dir: "/tmp/portal-verify",
 			Build: build, Source: "dist", Post: "true",
 		}}
@@ -133,9 +133,9 @@ func TestDeployRealSyncArgv(t *testing.T) {
 	}
 	var lines []string
 	done := make(chan int, 1)
-	_, err := platform.NewSync().Start(
-		platform.RemoteTarget{Host: "nope.invalid", Dir: "/tmp/portal-verify"},
-		src, platform.SyncOptions{Excludes: []string{"node_modules"}},
+	_, err := remote.NewSync().Start(
+		remote.RemoteTarget{Host: "nope.invalid", Dir: "/tmp/portal-verify"},
+		src, remote.SyncOptions{Excludes: []string{"node_modules"}},
 		func(line string) { lines = append(lines, line) },
 		func(code int, stopped bool) { done <- code })
 	if err != nil {

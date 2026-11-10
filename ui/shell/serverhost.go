@@ -7,8 +7,8 @@
 package shell
 
 import (
-	"portal/internal/platform"
-	"portal/internal/storage"
+	"portal/internal/domain"
+	"portal/internal/platform/remote"
 	serverpkg "portal/ui/shell/server"
 )
 
@@ -21,21 +21,21 @@ var _ serverpkg.Host = (*App)(nil)
 //   - id：服务器 ID。
 //
 // 返回：服务器指针与是否存在。
-func (a *App) ServerByID(id string) (*storage.Server, bool) {
+func (a *App) ServerByID(id string) (*domain.Server, bool) {
 	return a.store.ServerByID(id)
 }
 
 // Servers 返回全部服务器。
 //
 // 返回：服务器列表。
-func (a *App) Servers() []storage.Server {
+func (a *App) Servers() []domain.Server {
 	return a.store.Servers()
 }
 
 // Projects 返回全部项目。
 //
 // 返回：项目列表。
-func (a *App) Projects() []storage.Project {
+func (a *App) Projects() []domain.Project {
 	return a.store.Projects()
 }
 
@@ -45,7 +45,7 @@ func (a *App) Projects() []storage.Project {
 //   - srv：待新增的服务器。
 //
 // 返回：带 ID 的服务器记录。
-func (a *App) AddServer(srv storage.Server) storage.Server {
+func (a *App) AddServer(srv domain.Server) domain.Server {
 	return *a.store.AddServer(srv)
 }
 
@@ -54,7 +54,7 @@ func (a *App) AddServer(srv storage.Server) storage.Server {
 // 参数：
 //   - id：服务器 ID；
 //   - fn：修改函数。
-func (a *App) UpdateServer(id string, fn func(*storage.Server)) {
+func (a *App) UpdateServer(id string, fn func(*domain.Server)) {
 	a.store.UpdateServer(id, fn)
 }
 
@@ -106,14 +106,14 @@ func (a *App) SaveDeployHistory() {
 // Remote 返回远端命令执行句柄。
 //
 // 返回：应用持有的 RemoteRunner。
-func (a *App) Remote() platform.RemoteRunner {
+func (a *App) Remote() remote.RemoteRunner {
 	return a.remote
 }
 
 // Terminal 返回系统终端句柄。
 //
 // 返回：应用持有的 SSHTerminal。
-func (a *App) Terminal() platform.SSHTerminal {
+func (a *App) Terminal() remote.SSHTerminal {
 	return a.sshTerminal
 }
 
@@ -151,7 +151,7 @@ func (a *App) SaveSecrets(d *serverpkg.Draft, serverID string, removedPanels []s
 	writes := make([]secretWrite, 0, len(d.Panels)+1)
 	if d.SSHPassword != "" {
 		writes = append(writes, secretWrite{
-			ref: storage.SSHSecretRef(serverID), password: d.SSHPassword, what: sshSecretWhat,
+			ref: domain.SSHSecretRef(serverID), password: d.SSHPassword, what: sshSecretWhat,
 			clear: func() { d.SSHPassword = "" },
 		})
 	}
@@ -161,7 +161,7 @@ func (a *App) SaveSecrets(d *serverpkg.Draft, serverID string, removedPanels []s
 			continue
 		}
 		writes = append(writes, secretWrite{
-			ref: storage.PanelSecretRef(serverID, p.ID), password: p.Password,
+			ref: domain.PanelSecretRef(serverID, p.ID), password: p.Password,
 			what:  serverpkg.PanelName(*p) + "的密码",
 			clear: func() { p.Password = "" },
 		})
@@ -169,7 +169,7 @@ func (a *App) SaveSecrets(d *serverpkg.Draft, serverID string, removedPanels []s
 	if len(removedPanels) > 0 {
 		refs := make([]string, 0, len(removedPanels))
 		for _, id := range removedPanels {
-			refs = append(refs, storage.PanelSecretRef(serverID, id))
+			refs = append(refs, domain.PanelSecretRef(serverID, id))
 		}
 		a.deleteSecrets(refs)
 	}

@@ -7,7 +7,7 @@
 package shell
 
 import (
-	"portal/internal/platform"
+	"portal/internal/platform/docs"
 	"portal/ui/shell/doc"
 )
 
@@ -17,7 +17,7 @@ var _ doc.Host = (*App)(nil)
 // DocReader 返回文档扫描与读写句柄。
 //
 // 返回：应用持有的 DocReader。
-func (a *App) DocReader() platform.DocReader {
+func (a *App) DocReader() docs.DocReader {
 	return a.docs
 }
 

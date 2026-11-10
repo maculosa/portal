@@ -6,11 +6,11 @@
 package shell
 
 import (
+	"portal/internal/domain"
 	"strings"
 
 	"github.com/egoist/mygo/ui"
 
-	"portal/internal/storage"
 	"portal/internal/ui/widget"
 	serverpkg "portal/ui/shell/server"
 )
@@ -138,7 +138,7 @@ func (a *App) sshRefFor(d *serverpkg.Draft) string {
 	if d.ForID == "new" {
 		return ""
 	}
-	return storage.SSHSecretRef(d.ForID)
+	return domain.SSHSecretRef(d.ForID)
 }
 
 // panelRefFor 返回面板草稿密码的钥匙串引用名；新建服务器尚未落盘时返回空串。
@@ -146,7 +146,7 @@ func (a *App) panelRefFor(d *serverpkg.Draft, p serverpkg.PanelDraft) string {
 	if d.ForID == "new" {
 		return ""
 	}
-	return storage.PanelSecretRef(d.ForID, p.ID)
+	return domain.PanelSecretRef(d.ForID, p.ID)
 }
 
 // passwordRow 构建一行密码编辑：输入框 + 复制密码 + ⋯（清除密码收在 ⋯ 里，清除前二次确认）。

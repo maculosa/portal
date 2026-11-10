@@ -7,7 +7,7 @@
 package shell
 
 import (
-	"portal/internal/platform"
+	"portal/internal/platform/gitx"
 	"portal/ui/shell/git"
 )
 
@@ -40,7 +40,7 @@ func (a *App) ProjectPath(id string) (string, bool) {
 // GitReader 返回只读的 git 查询句柄。
 //
 // 返回：应用持有的 GitReader。
-func (a *App) GitReader() platform.GitReader {
+func (a *App) GitReader() gitx.GitReader {
 	return a.git
 }
 

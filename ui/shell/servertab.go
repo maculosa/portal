@@ -6,11 +6,11 @@
 package shell
 
 import (
+	"portal/internal/domain"
 	"time"
 
 	"github.com/egoist/mygo/ui"
 
-	"portal/internal/storage"
 	"portal/internal/ui/widget"
 	"portal/ui/shell/exec"
 	remotepkg "portal/ui/shell/remote"
@@ -18,7 +18,7 @@ import (
 
 // serverTabPage 构建项目页的「服务器」页签：左侧引用列表，右侧命令区与实时输出。
 // 与任务页一样自管滚动，外层不再套 Scroll。
-func (a *App) serverTabPage(c *ui.Context, p *storage.Project) {
+func (a *App) serverTabPage(c *ui.Context, p *domain.Project) {
 	s := a.remoteCtl.StateOf(p.ID)
 	a.serverTabShortcuts(c, p, s)
 	if s.Selected == "" && len(p.Servers) > 0 {
@@ -34,7 +34,7 @@ func (a *App) serverTabPage(c *ui.Context, p *storage.Project) {
 }
 
 // remoteListPane 构建左侧面板：引用列表与「＋ 引用服务器」入口。
-func (a *App) remoteListPane(c *ui.Context, p *storage.Project, s *remotepkg.State) {
+func (a *App) remoteListPane(c *ui.Context, p *domain.Project, s *remotepkg.State) {
 	t := c.Theme()
 	ui.Column(c).Fill().Gap(8).Padding(4, 10).Children(func() {
 		ui.Text(c, "本项目引用的服务器").FontSize(12).TextColor(t.TextMuted)
@@ -58,7 +58,7 @@ func (a *App) remoteListPane(c *ui.Context, p *storage.Project, s *remotepkg.Sta
 }
 
 // remoteRefList 构建引用列表：状态标记 + 名称，点选查看，双击即运行。
-func (a *App) remoteRefList(c *ui.Context, p *storage.Project, s *remotepkg.State) {
+func (a *App) remoteRefList(c *ui.Context, p *domain.Project, s *remotepkg.State) {
 	t := c.Theme()
 	s.ListRow = remoteRowIndex(p.Servers, s.Selected)
 	s.List.Selected = &s.ListRow
@@ -90,7 +90,7 @@ func (a *App) remoteRefList(c *ui.Context, p *storage.Project, s *remotepkg.Stat
 
 // remoteRefRow 构建引用列表的一行：状态标记与名称，第二行是状态说明；
 // 服务器已删除时显示占位行。
-func (a *App) remoteRefRow(c *ui.Context, ref storage.ProjectServer, srv *storage.Server, found bool, run *exec.Run) {
+func (a *App) remoteRefRow(c *ui.Context, ref domain.ProjectServer, srv *domain.Server, found bool, run *exec.Run) {
 	t := c.Theme()
 	name := "已移除的服务器"
 	marker, color := "!", t.Danger
@@ -122,7 +122,7 @@ func remoteRowStatus(found bool, run *exec.Run) string {
 }
 
 // remoteRefName 返回引用列表里显示的名称；服务器已删除时返回占位名。
-func (a *App) remoteRefName(ref storage.ProjectServer) string {
+func (a *App) remoteRefName(ref domain.ProjectServer) string {
 	if srv, ok := a.store.ServerByID(ref.ServerID); ok {
 		return srv.Name
 	}
@@ -130,7 +130,7 @@ func (a *App) remoteRefName(ref storage.ProjectServer) string {
 }
 
 // remoteRowIndex 返回选中服务器在引用列表里的行号；不在列表里时返回 -1。
-func remoteRowIndex(refs []storage.ProjectServer, serverID string) int {
+func remoteRowIndex(refs []domain.ProjectServer, serverID string) int {
 	if serverID == "" {
 		return -1
 	}
@@ -143,7 +143,7 @@ func remoteRowIndex(refs []storage.ProjectServer, serverID string) int {
 }
 
 // remoteCandidates 构建可引用的服务器清单，点击即加入引用。
-func (a *App) remoteCandidates(c *ui.Context, p *storage.Project, s *remotepkg.State) {
+func (a *App) remoteCandidates(c *ui.Context, p *domain.Project, s *remotepkg.State) {
 	t := c.Theme()
 	cands := a.remoteCtl.UnreferencedServers(p)
 	widget.Card(ui.Column(c).Gap(4).Padding(8), t).Children(func() {
@@ -170,7 +170,7 @@ func (a *App) remoteCandidates(c *ui.Context, p *storage.Project, s *remotepkg.S
 
 // remoteDetailPane 构建右侧面板：顶部信息条、远端命令与部署两个小节、输出区；
 // 没有选中引用时给出引导，服务器已删除时提供清理入口。
-func (a *App) remoteDetailPane(c *ui.Context, p *storage.Project, s *remotepkg.State) {
+func (a *App) remoteDetailPane(c *ui.Context, p *domain.Project, s *remotepkg.State) {
 	t := c.Theme()
 	ui.Column(c).Fill().Gap(10).Padding(4, 10).Children(func() {
 		ref, ok := remotepkg.ProjectRefOf(p, s.Selected)

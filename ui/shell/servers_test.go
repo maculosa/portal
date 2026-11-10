@@ -1,11 +1,11 @@
 package shell
 
 import (
+	"portal/internal/domain"
 	"slices"
 	"strings"
 	"testing"
 
-	"portal/internal/storage"
 	"portal/ui/shell/exec"
 	serverpkg "portal/ui/shell/server"
 )
@@ -18,10 +18,10 @@ func remoteTestApp(t *testing.T, remote *fakeRemote, cfg config) (*App, string, 
 	app, s := testApp(t, cfg)
 	app.AddProject(mkProject(t, "remote-proj"))
 	pid := s.Projects()[0].ID
-	srv := s.AddServer(storage.Server{Name: "生产 web 1", Host: "dev-box", User: "deploy", Dir: "~/apps"})
+	srv := s.AddServer(domain.Server{Name: "生产 web 1", Host: "dev-box", User: "deploy", Dir: "~/apps"})
 	sid := srv.ID
-	app.store.Update(pid, func(p *storage.Project) {
-		p.Servers = []storage.ProjectServer{{ServerID: sid, Dir: "/srv/app"}}
+	app.store.Update(pid, func(p *domain.Project) {
+		p.Servers = []domain.ProjectServer{{ServerID: sid, Dir: "/srv/app"}}
 	})
 	return app, pid, sid
 }
@@ -65,7 +65,7 @@ func TestRunRemoteOutputAndStatus(t *testing.T) {
 func TestRunRemoteDirFallback(t *testing.T) {
 	remote := &fakeRemote{}
 	app, pid, sid := remoteTestApp(t, remote, config{})
-	app.store.Update(pid, func(p *storage.Project) { p.Servers[0].Dir = "" })
+	app.store.Update(pid, func(p *domain.Project) { p.Servers[0].Dir = "" })
 
 	st := app.remoteCtl.StateOf(pid)
 	st.Cmd = "uname -a"
@@ -119,7 +119,7 @@ func TestRunRemoteIgnoresRepeat(t *testing.T) {
 // addServer 往全局库加一台服务器并返回其 ID。
 func addServer(t *testing.T, app *App, name string) string {
 	t.Helper()
-	srv := app.store.AddServer(storage.Server{Name: name, Host: "host-" + name})
+	srv := app.store.AddServer(domain.Server{Name: name, Host: "host-" + name})
 	return srv.ID
 }
 
@@ -132,9 +132,9 @@ func TestRunRemoteConcurrentLimit(t *testing.T) {
 	for i := 0; i < 5; i++ {
 		ids = append(ids, addServer(t, app, "机器"+string(rune('A'+i))))
 	}
-	app.store.Update(pid, func(p *storage.Project) {
+	app.store.Update(pid, func(p *domain.Project) {
 		for _, id := range ids {
-			p.Servers = append(p.Servers, storage.ProjectServer{ServerID: id})
+			p.Servers = append(p.Servers, domain.ProjectServer{ServerID: id})
 		}
 	})
 

@@ -8,7 +8,7 @@ import (
 
 	"github.com/egoist/mygo/ui"
 
-	"portal/internal/platform"
+	docspkg "portal/internal/platform/docs"
 	"portal/internal/storage"
 )
 
@@ -206,7 +206,7 @@ func TestDocPageStates(t *testing.T) {
 
 	// 扫描失败
 	app2, pid2, docs2 := docsTestApp(t, nil)
-	docs2.listErr = platform.ErrDocTooLarge // 任意错误，只看提示形式
+	docs2.listErr = docspkg.ErrDocTooLarge // 任意错误，只看提示形式
 	tt2 := docView(t, app2, pid2)
 	if !tt2.HasText("扫描失败：") {
 		t.Errorf("扫描失败应有提示：%q", tt2.Texts())
@@ -226,7 +226,7 @@ func TestDocPageStates(t *testing.T) {
 // TestDocPageOpenError 验证文件过大时的提示与「在编辑器中打开」入口。
 func TestDocPageOpenError(t *testing.T) {
 	app, pid, docs := docsTestApp(t, map[string]string{"big.md": "x"})
-	docs.readErr["big.md"] = platform.ErrDocTooLarge
+	docs.readErr["big.md"] = docspkg.ErrDocTooLarge
 	tt := docView(t, app, pid)
 	if err := tt.Click("big.md"); err != nil {
 		t.Fatalf("点选文件：%v", err)

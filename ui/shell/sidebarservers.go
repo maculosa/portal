@@ -6,14 +6,14 @@
 package shell
 
 import (
+	"portal/internal/domain"
 	"slices"
 	"sort"
 	"strings"
 
 	"github.com/egoist/mygo/ui"
 
-	"portal/internal/platform"
-	"portal/internal/storage"
+	"portal/internal/platform/dock"
 	"portal/internal/ui/design"
 	"portal/internal/ui/widget"
 )
@@ -79,7 +79,7 @@ func (a *App) serverSidebar(c *ui.Context) {
 
 // serverDisplay 返回服务器侧栏的显示内容：置顶区（平铺在最前）与公司分组。
 // 搜索时置顶的并入搜索结果一组并排在最前。
-func (a *App) serverDisplay() (pinned []storage.Server, groups []serverGroup) {
+func (a *App) serverDisplay() (pinned []domain.Server, groups []serverGroup) {
 	matched := a.matchedServers()
 	if len(matched) == 0 {
 		return nil, nil
@@ -94,7 +94,7 @@ func (a *App) serverDisplay() (pinned []storage.Server, groups []serverGroup) {
 }
 
 // splitPinned 把服务器清单拆成置顶区和普通区（保持库内顺序）。
-func splitPinned(servers []storage.Server) (pinned, rest []storage.Server) {
+func splitPinned(servers []domain.Server) (pinned, rest []domain.Server) {
 	for _, srv := range servers {
 		if !srv.PinnedAt.IsZero() {
 			pinned = append(pinned, srv)
@@ -106,8 +106,8 @@ func splitPinned(servers []storage.Server) (pinned, rest []storage.Server) {
 }
 
 // serverGroupsOf 把非置顶服务器按公司分组（公司名排序，「未填公司」固定最后）。
-func serverGroupsOf(servers []storage.Server) []serverGroup {
-	byCompany := map[string][]storage.Server{}
+func serverGroupsOf(servers []domain.Server) []serverGroup {
+	byCompany := map[string][]domain.Server{}
 	for _, srv := range servers {
 		company := strings.TrimSpace(srv.Company)
 		if company == "" {
@@ -135,7 +135,7 @@ func serverGroupsOf(servers []storage.Server) []serverGroup {
 // 选中时两行都随选中项前景色，次要色只在未选中时使用。
 // 卡片带右键菜单：测试连接 / 在终端中打开 / 面板操作（打开面板、复制账号、复制密码）/
 // 置顶 / 删除，菜单项显示对应快捷键；置顶且未选中的卡片铺强调色淡底做区隔。
-func (a *App) serverSidebarCard(c *ui.Context, srv storage.Server, chosen bool) {
+func (a *App) serverSidebarCard(c *ui.Context, srv domain.Server, chosen bool) {
 	t := c.Theme()
 	item := ui.SidebarItem(c, serverRoute(srv.ID), nil, srv.Name)
 	item.MinHeight(design.RowLoose) // 两行卡片：按侧栏最宽松的一档行高对齐
@@ -164,7 +164,7 @@ func (a *App) serverSidebarCard(c *ui.Context, srv storage.Server, chosen bool) 
 // serverMenu 构建服务器列表项的右键菜单：连接与终端之后是面板操作一组
 // （打开面板、复制账号、复制密码），再是置顶 / 取消置顶与删除服务器；
 // 菜单项与全局服务器模块快捷键一一对应（键位见 keymap.go，可在设置里自定义）。
-func (a *App) serverMenu(c *ui.Context, m *ui.Menu, srv storage.Server) {
+func (a *App) serverMenu(c *ui.Context, m *ui.Menu, srv domain.Server) {
 	if m.Item("测试连接").Shortcut(a.menuShortcut(actServerTest)).Chosen() {
 		a.serverCtl.TestConnection(srv.ID)
 	}
@@ -190,7 +190,7 @@ func (a *App) serverMenu(c *ui.Context, m *ui.Menu, srv storage.Server) {
 // panelMenuGroup 构建「打开面板 / 复制账号 / 复制密码」这一组菜单项。
 // 单面板时三项直接可点（不可用时禁用）；多面板时各自展开子菜单逐面板列出；
 // 完全没有面板时只留一个禁用的「打开面板」提示入口。
-func (a *App) panelMenuGroup(c *ui.Context, m *ui.Menu, srv storage.Server) {
+func (a *App) panelMenuGroup(c *ui.Context, m *ui.Menu, srv domain.Server) {
 	if len(srv.Panels) == 0 {
 		m.Item("打开面板").Disabled(true)
 		return
@@ -220,15 +220,15 @@ func (a *App) panelMenuGroup(c *ui.Context, m *ui.Menu, srv storage.Server) {
 }
 
 // openPanelMenuItem 添加一项「打开面板」：地址为空时禁用，点击走系统浏览器。
-func (a *App) openPanelMenuItem(m *ui.Menu, label string, p storage.Panel) {
+func (a *App) openPanelMenuItem(m *ui.Menu, label string, p domain.Panel) {
 	url := strings.TrimSpace(p.URL)
 	if m.Item(label).Disabled(url == "").Chosen() {
-		a.openIn(platform.KindURL, normalizeAddr(url))
+		a.openIn(dock.KindURL, normalizeAddr(url))
 	}
 }
 
 // copyPanelAccountMenuItem 添加一项「复制账号」：账号为空时禁用。
-func (a *App) copyPanelAccountMenuItem(c *ui.Context, m *ui.Menu, label string, p storage.Panel) {
+func (a *App) copyPanelAccountMenuItem(c *ui.Context, m *ui.Menu, label string, p domain.Panel) {
 	if m.Item(label).Disabled(strings.TrimSpace(p.Account) == "").Chosen() {
 		c.WriteClipboard(p.Account)
 		a.notifySuccess(panelDisplayName(p) + "的账号已复制到剪贴板")
@@ -237,25 +237,25 @@ func (a *App) copyPanelAccountMenuItem(c *ui.Context, m *ui.Menu, label string, 
 
 // copyPanelPasswordMenuItem 添加一项「复制密码」：沿用密码行的可用性规则，
 // 钥匙串没密码或密码功能不可用时禁用；锁定态可点，点击后先解锁再判断条目是否存在。
-func (a *App) copyPanelPasswordMenuItem(m *ui.Menu, label string, srv storage.Server, p storage.Panel) {
-	ref := storage.PanelSecretRef(srv.ID, p.ID)
+func (a *App) copyPanelPasswordMenuItem(m *ui.Menu, label string, srv domain.Server, p domain.Panel) {
+	ref := domain.PanelSecretRef(srv.ID, p.ID)
 	if m.Item(label).Disabled(!a.secretCopyable(ref)).Chosen() {
 		a.copySecret(vaultOriginMain, ref, panelDisplayName(p)+"的密码")
 	}
 }
 
-// panelDisplayName 返回一个 storage.Panel 在菜单里的显示名：
+// panelDisplayName 返回一个 domain.Panel 在菜单里的显示名：
 // 优先 Label，空时回落为 Kind（如 PanelKindBT → 「宝塔面板」，未知则用「其他面板」）。
-func panelDisplayName(p storage.Panel) string {
+func panelDisplayName(p domain.Panel) string {
 	if label := strings.TrimSpace(p.Label); label != "" {
 		return label
 	}
 	switch p.Kind {
-	case storage.PanelKindBT:
+	case domain.PanelKindBT:
 		return "宝塔面板"
-	case storage.PanelKind1Panel:
+	case domain.PanelKind1Panel:
 		return "1Panel"
-	case storage.PanelKindOther:
+	case domain.PanelKindOther:
 		return "其他面板"
 	default:
 		return "面板"
@@ -264,13 +264,13 @@ func panelDisplayName(p storage.Panel) string {
 
 // matchedServers 返回命中搜索词的服务器；匹配 名称 / IP / 公司 / 厂商 / 地区 / 标签
 // （大小写不敏感），搜索词为空时返回全部。
-func (a *App) matchedServers() []storage.Server {
+func (a *App) matchedServers() []domain.Server {
 	query := strings.ToLower(strings.TrimSpace(a.serverQuery))
 	servers := a.store.Servers()
 	if query == "" {
 		return servers
 	}
-	var out []storage.Server
+	var out []domain.Server
 	for _, srv := range servers {
 		if serverMatches(srv, query) {
 			out = append(out, srv)
@@ -280,7 +280,7 @@ func (a *App) matchedServers() []storage.Server {
 }
 
 // serverMatches 报告服务器是否命中（已转小写的）搜索词。
-func serverMatches(srv storage.Server, query string) bool {
+func serverMatches(srv domain.Server, query string) bool {
 	fields := append([]string{srv.Name, srv.Host, srv.Company, srv.Vendor, srv.Region}, srv.Tags...)
 	for _, field := range fields {
 		if strings.Contains(strings.ToLower(field), query) {

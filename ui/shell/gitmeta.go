@@ -9,7 +9,7 @@ import (
 	"fmt"
 	"time"
 
-	"portal/internal/platform"
+	"portal/internal/platform/gitx"
 	"portal/ui/shell/git"
 )
 
@@ -41,7 +41,7 @@ func logEmptyHint(s *git.State) string {
 }
 
 // filesSummary 汇总变更文件数量与增删行数。
-func filesSummary(files []platform.FileChange) string {
+func filesSummary(files []gitx.FileChange) string {
 	adds, dels, binary := 0, 0, 0
 	for _, f := range files {
 		adds += f.Adds
@@ -58,7 +58,7 @@ func filesSummary(files []platform.FileChange) string {
 }
 
 // fileStatText 返回单个文件的行数文案。
-func fileStatText(f platform.FileChange) string {
+func fileStatText(f gitx.FileChange) string {
 	if f.Binary {
 		return "二进制"
 	}
@@ -66,7 +66,7 @@ func fileStatText(f platform.FileChange) string {
 }
 
 // branchSummary 把分支的上游状态归纳为一行中文描述（无上游时为空）。
-func branchSummary(b platform.Branch) string {
+func branchSummary(b gitx.Branch) string {
 	switch {
 	case b.UpstreamGone:
 		return "上游已失效"

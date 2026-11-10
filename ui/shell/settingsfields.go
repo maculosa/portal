@@ -12,13 +12,13 @@ import (
 	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/ui"
 
-	"portal/internal/platform"
+	"portal/internal/platform/dock"
 	"portal/internal/ui/widget"
 )
 
 // appSettingBody 构建「个人偏好 · 默认应用」的控件：终端与编辑器各占半行。
 func (a *App) appSettingBody(c *ui.Context) {
-	widget.FormGrid(c, a.appSettingField(c, platform.AppTerminal), a.appSettingField(c, platform.AppEditor))
+	widget.FormGrid(c, a.appSettingField(c, dock.AppTerminal), a.appSettingField(c, dock.AppEditor))
 }
 
 // notifySettingBody 构建「个人偏好 · 任务通知」的开关：默认开启，改动即时落盘。
@@ -90,7 +90,7 @@ func (a *App) aboutSettingBody(c *ui.Context) {
 				icon: folderOpenIcon, text: "在访达中显示", label: "在访达中显示数据目录",
 				meaning: "在访达中打开 Portal 的数据目录",
 			}).Clicked() {
-				if err := a.opener.Open(platform.KindFinder, filepath.Dir(path)); err != nil {
+				if err := a.opener.Open(dock.KindFinder, filepath.Dir(path)); err != nil {
 					a.notifySettingsError("打开失败：" + err.Error())
 				}
 			}
@@ -149,7 +149,7 @@ func (a *App) exportSettingRow(c *ui.Context, kind exportKind) {
 
 // appSettingField 构建一项应用设置：label 在上、下拉在下，说明垫在控件下方。
 // 下拉的显示值每帧由设置推导（设置是唯一来源），选择后立即落盘。
-func (a *App) appSettingField(c *ui.Context, kind platform.AppKind) widget.FormField {
+func (a *App) appSettingField(c *ui.Context, kind dock.AppKind) widget.FormField {
 	label := kindAppLabel(kind)
 	options := append([]string{appAutoLabel}, appNames(a.appList(kind))...)
 	value := a.appSettingLabel(kind)
@@ -166,7 +166,7 @@ func (a *App) appSettingField(c *ui.Context, kind platform.AppKind) widget.FormF
 // appSettingLabel 返回设置页下拉应显示的文本：
 // 设置值为空或不在候选表内时显示「自动（当前生效名）」，让用户看到自动会选谁；
 // 否则显示对应应用名。
-func (a *App) appSettingLabel(kind platform.AppKind) string {
+func (a *App) appSettingLabel(kind dock.AppKind) string {
 	id := a.appSettingID(kind)
 	if id != "" {
 		for _, choice := range a.appList(kind) {
@@ -180,15 +180,15 @@ func (a *App) appSettingLabel(kind platform.AppKind) string {
 }
 
 // appSettingHint 返回设置项下方的说明：应用用途。
-func (a *App) appSettingHint(kind platform.AppKind) string {
-	if kind == platform.AppEditor {
+func (a *App) appSettingHint(kind dock.AppKind) string {
+	if kind == dock.AppEditor {
 		return "用于打开文档与项目目录"
 	}
 	return "用于远端命令、ssh 会话与新终端窗口"
 }
 
 // applyAppSetting 处理设置页的选择：名字反查 ID 落盘；「自动」清空设置。
-func (a *App) applyAppSetting(kind platform.AppKind, value string) {
+func (a *App) applyAppSetting(kind dock.AppKind, value string) {
 	if value == appAutoLabel {
 		if a.appSettingID(kind) != "" {
 			a.saveAppSetting(kind, "")
@@ -211,16 +211,16 @@ func (a *App) applyAppSetting(kind platform.AppKind, value string) {
 }
 
 // appSettingID 返回某类已保存的应用 ID（空表示自动）。
-func (a *App) appSettingID(kind platform.AppKind) string {
-	if kind == platform.AppEditor {
+func (a *App) appSettingID(kind dock.AppKind) string {
+	if kind == dock.AppEditor {
 		return a.store.Settings().Editor
 	}
 	return a.store.Settings().Terminal
 }
 
 // saveAppSetting 保存某类的应用选择并落盘。
-func (a *App) saveAppSetting(kind platform.AppKind, id string) {
-	if kind == platform.AppEditor {
+func (a *App) saveAppSetting(kind dock.AppKind, id string) {
+	if kind == dock.AppEditor {
 		a.store.SetEditorApp(id)
 	} else {
 		a.store.SetTerminalApp(id)

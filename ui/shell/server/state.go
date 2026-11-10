@@ -8,12 +8,11 @@ package server
 
 import (
 	"fmt"
+	"portal/internal/domain"
 	"slices"
 	"strconv"
 	"strings"
 	"time"
-
-	"portal/internal/storage"
 )
 
 // 服务器页页签：状态驱动，切换只改内存状态、不推路由。
@@ -28,8 +27,8 @@ var (
 	ServerStatusNames = []string{"运行中", "维护中", "已停止", "已下线"}
 	// ServerStatusCodes 是与显示名对应的存储代码。
 	ServerStatusCodes = []string{
-		storage.ServerStatusRunning, storage.ServerStatusMaintenance,
-		storage.ServerStatusStopped, storage.ServerStatusRetired,
+		domain.ServerStatusRunning, domain.ServerStatusMaintenance,
+		domain.ServerStatusStopped, domain.ServerStatusRetired,
 	}
 )
 
@@ -38,7 +37,7 @@ var (
 	// PanelKindNames 是「面板类型」下拉的显示名。
 	PanelKindNames = []string{"宝塔", "1Panel", "其他"}
 	// PanelKindCodes 是与显示名对应的存储代码。
-	PanelKindCodes = []string{storage.PanelKindBT, storage.PanelKind1Panel, storage.PanelKindOther}
+	PanelKindCodes = []string{domain.PanelKindBT, domain.PanelKind1Panel, domain.PanelKindOther}
 )
 
 // Draft 是全服务器页面的表单草稿。
@@ -68,7 +67,7 @@ type Draft struct {
 	// Tags 是标签草稿；新增与移除都随「保存」生效。
 	Tags []string
 	// Spec 是配置规格草稿（CPU / 内存 / 磁盘 / 带宽 / 系统 / 到期时间）。
-	Spec storage.ServerSpec
+	Spec domain.ServerSpec
 	// Status 是状态草稿（下拉的显示名），保存时转回存储代码。
 	Status string
 }
@@ -117,7 +116,7 @@ func ServerStatusCode(name string) string {
 	if i := slices.Index(ServerStatusNames, name); i >= 0 {
 		return ServerStatusCodes[i]
 	}
-	return storage.ServerStatusRunning
+	return domain.ServerStatusRunning
 }
 
 // NormalizeServerStatus 把已存的任意状态值规范成已知代码（空与未知回落「运行中」）。
@@ -130,7 +129,7 @@ func NormalizeServerStatus(code string) string {
 	if slices.Contains(ServerStatusCodes, code) {
 		return code
 	}
-	return storage.ServerStatusRunning
+	return domain.ServerStatusRunning
 }
 
 // PanelKindName 返回类型代码在界面上的显示名；未知代码回落为「其他」。
@@ -156,7 +155,7 @@ func PanelKindCode(name string) string {
 	if i := slices.Index(PanelKindNames, name); i >= 0 {
 		return PanelKindCodes[i]
 	}
-	return storage.PanelKindOther
+	return domain.PanelKindOther
 }
 
 // PanelKindDefaultName 返回类型代码的默认显示名（显示名留空时使用）。
@@ -167,9 +166,9 @@ func PanelKindCode(name string) string {
 // 返回：默认显示名。
 func PanelKindDefaultName(kind string) string {
 	switch kind {
-	case storage.PanelKindBT:
+	case domain.PanelKindBT:
 		return "宝塔面板"
-	case storage.PanelKind1Panel:
+	case domain.PanelKind1Panel:
 		return "1Panel"
 	default:
 		return "面板"
@@ -246,7 +245,7 @@ func NormalizeTags(tags []string) []string {
 //   - spec：原始配置规格。
 //
 // 返回：整理后的配置规格。
-func NormalizeSpec(spec storage.ServerSpec) storage.ServerSpec {
+func NormalizeSpec(spec domain.ServerSpec) domain.ServerSpec {
 	spec.CPU = strings.TrimSpace(spec.CPU)
 	spec.Memory = strings.TrimSpace(spec.Memory)
 	spec.Disk = strings.TrimSpace(spec.Disk)
@@ -298,7 +297,7 @@ func draftHasPassword(d *Draft) bool {
 //   - saved：已存面板。
 //
 // 返回：逐位一致时为 true。
-func samePanelDrafts(drafts []PanelDraft, saved []storage.Panel) bool {
+func samePanelDrafts(drafts []PanelDraft, saved []domain.Panel) bool {
 	if len(drafts) != len(saved) {
 		return false
 	}
@@ -320,17 +319,17 @@ func samePanelDrafts(drafts []PanelDraft, saved []storage.Panel) bool {
 //   - d：服务器草稿（会被就地整理）。
 //
 // 返回：可写入存储的面板列表。
-func normalizePanels(d *Draft) []storage.Panel {
+func normalizePanels(d *Draft) []domain.Panel {
 	if len(d.Panels) == 0 {
 		return nil
 	}
-	panels := make([]storage.Panel, 0, len(d.Panels))
+	panels := make([]domain.Panel, 0, len(d.Panels))
 	for i := range d.Panels {
 		p := &d.Panels[i]
 		p.Label = strings.TrimSpace(p.Label)
 		p.URL = NormalizeAddr(p.URL)
 		p.Account = strings.TrimSpace(p.Account)
-		panels = append(panels, storage.Panel{
+		panels = append(panels, domain.Panel{
 			ID: p.ID, Kind: PanelKindCode(p.Kind), Label: p.Label, URL: p.URL, Account: p.Account,
 		})
 	}

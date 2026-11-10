@@ -3,12 +3,12 @@ package shell
 import (
 	"os"
 	"path/filepath"
+	"portal/internal/domain"
 	"strings"
 	"testing"
 
 	"github.com/egoist/mygo/ui"
 
-	"portal/internal/storage"
 	"portal/ui/shell/exec"
 )
 
@@ -33,7 +33,7 @@ func TestServerTabEmptyAndAddRef(t *testing.T) {
 	app, s := testApp(t, config{remote: remote})
 	app.AddProject(mkProject(t, "proj"))
 	pid := s.Projects()[0].ID
-	s.AddServer(storage.Server{Name: "生产 web 1", Host: "dev-box"})
+	s.AddServer(domain.Server{Name: "生产 web 1", Host: "dev-box"})
 	tt := serverTabView(t, app, pid)
 
 	if tt.HasText("即将实现") {
@@ -201,8 +201,8 @@ func TestServerTabDanglingRef(t *testing.T) {
 	app, pid, sid := serverTabApp(t, remote, config{})
 	// 模拟外部改动：先删服务器再把它塞回引用，绕过 store 的引用清理。
 	app.store.RemoveServer(sid)
-	app.store.Update(pid, func(p *storage.Project) {
-		p.Servers = append(p.Servers, storage.ProjectServer{ServerID: sid})
+	app.store.Update(pid, func(p *domain.Project) {
+		p.Servers = append(p.Servers, domain.ProjectServer{ServerID: sid})
 	})
 	tt := serverTabView(t, app, pid)
 
@@ -228,9 +228,9 @@ func TestServerTabEmptyHostDisablesRun(t *testing.T) {
 	app, s := testApp(t, config{remote: remote})
 	app.AddProject(mkProject(t, "proj"))
 	pid := s.Projects()[0].ID
-	srv := s.AddServer(storage.Server{Name: "未填目标", Host: ""}) // 外部改动数据才能出现
-	s.Update(pid, func(p *storage.Project) {
-		p.Servers = []storage.ProjectServer{{ServerID: srv.ID}}
+	srv := s.AddServer(domain.Server{Name: "未填目标", Host: ""}) // 外部改动数据才能出现
+	s.Update(pid, func(p *domain.Project) {
+		p.Servers = []domain.ProjectServer{{ServerID: srv.ID}}
 	})
 	tt := serverTabView(t, app, pid)
 
@@ -251,7 +251,7 @@ func serverTabDeployApp(t *testing.T, runner *fakeRunner, remote *fakeRemote, sy
 	t.Helper()
 	cfg.runner, cfg.sync = runner, sync
 	app, pid, sid := remoteTestApp(t, remote, cfg)
-	app.store.Update(pid, func(p *storage.Project) {
+	app.store.Update(pid, func(p *domain.Project) {
 		p.Servers[0].Build = "npm run build"
 		p.Servers[0].Source = "dist"
 		p.Servers[0].Post = "systemctl --user restart portal"
@@ -327,7 +327,7 @@ func TestServerTabDeployStopsFromUI(t *testing.T) {
 	runner, remote := &fakeRunner{}, &fakeRemote{}
 	sync := &fakeSync{hold: true}
 	app, pid, _ := serverTabDeployApp(t, runner, remote, sync, config{})
-	app.store.Update(pid, func(p *storage.Project) { p.Servers[0].Build, p.Servers[0].Post = "", "" })
+	app.store.Update(pid, func(p *domain.Project) { p.Servers[0].Build, p.Servers[0].Post = "", "" })
 	tt := serverTabView(t, app, pid)
 
 	if err := tt.Click("一键部署"); err != nil {
@@ -395,11 +395,11 @@ func TestServerTabDeployParamsInputVisible(t *testing.T) {
 	for _, tc := range []struct {
 		label string // 字段标签，用于定位其右侧的输入框区域
 		text  string // 键入内容，落盘后据此断言
-		read  func(p *storage.Project) string
+		read  func(p *domain.Project) string
 	}{
-		{"构建命令", "make-visible", func(p *storage.Project) string { return p.Servers[0].Build }},
-		{"上传内容", "dist-visible", func(p *storage.Project) string { return p.Servers[0].Source }},
-		{"发布后命令", "restart-visible", func(p *storage.Project) string { return p.Servers[0].Post }},
+		{"构建命令", "make-visible", func(p *domain.Project) string { return p.Servers[0].Build }},
+		{"上传内容", "dist-visible", func(p *domain.Project) string { return p.Servers[0].Source }},
+		{"发布后命令", "restart-visible", func(p *domain.Project) string { return p.Servers[0].Post }},
 	} {
 		r, ok := tt.Find(tc.label)
 		if !ok {

@@ -6,12 +6,12 @@
 package shell
 
 import (
+	"portal/internal/domain"
 	"testing"
 
-	"portal/internal/platform"
+	execpkg "portal/internal/platform/exec"
 	"portal/internal/storage"
 	"portal/ui/shell/exec"
-	taskpkg "portal/ui/shell/tasks"
 )
 
 // scriptedRunner 按预置的退出码序列执行，用于模拟「失败后再重试」的过程。
@@ -31,7 +31,7 @@ type scriptedRunner struct {
 //
 // 返回：空会话与 nil 错误。
 func (r *scriptedRunner) Start(dir, command string, env []string,
-	onLine func(string), onExit func(int, bool)) (platform.Session, error) {
+	onLine func(string), onExit func(int, bool)) (execpkg.Session, error) {
 	index := r.started
 	if index >= len(r.codes) {
 		index = len(r.codes) - 1
@@ -51,14 +51,14 @@ func (retrySession) Stop() {}
 // retryTask 给项目添加一条带重试配置的任务并返回任务 ID。
 func retryTask(t *testing.T, app *App, projectID string, codes []int, retries, delay int) string {
 	t.Helper()
-	task := storage.Task{
+	task := domain.Task{
 		ID:         storage.NewID(),
 		Name:       "重试任务",
 		Command:    "make test",
 		RetryCount: retries,
 		RetryDelay: delay,
 	}
-	if !app.store.Update(projectID, func(p *storage.Project) { p.Tasks = append(p.Tasks, task) }) {
+	if !app.store.Update(projectID, func(p *domain.Project) { p.Tasks = append(p.Tasks, task) }) {
 		t.Fatalf("项目 %s 不存在", projectID)
 	}
 	return task.ID
@@ -169,8 +169,8 @@ func TestNormalizeTaskRetry(t *testing.T) {
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			draft := storage.Task{}
-			err := taskpkg.NormalizeRetry(&draft, tc.count, tc.delay)
+			draft := domain.Task{}
+			err := domain.NormalizeRetry(&draft, tc.count, tc.delay)
 			ok := err == nil
 			if ok != tc.wantOK {
 				t.Fatalf("校验结果应为 %v，实际 %v（err=%v）", tc.wantOK, ok, err)
@@ -184,10 +184,10 @@ func TestNormalizeTaskRetry(t *testing.T) {
 
 // TestAttemptText 验证历史记录里的尝试序号文案。
 func TestAttemptText(t *testing.T) {
-	if got := attemptText(storage.RunRecord{Attempt: 1}); got != "" {
+	if got := attemptText(domain.RunRecord{Attempt: 1}); got != "" {
 		t.Errorf("首次运行不应显示尝试序号，实际 %q", got)
 	}
-	if got := attemptText(storage.RunRecord{Attempt: 3}); got != "第 3 次尝试" {
+	if got := attemptText(domain.RunRecord{Attempt: 3}); got != "第 3 次尝试" {
 		t.Errorf("重试序号文案异常：%q", got)
 	}
 }

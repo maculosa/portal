@@ -6,6 +6,7 @@
 package shell
 
 import (
+	"portal/internal/domain"
 	"testing"
 	"time"
 
@@ -19,25 +20,25 @@ func TestTaskScheduleDue(t *testing.T) {
 	base := time.Date(2026, 11, 7, 10, 0, 0, 0, time.Local)
 	cases := []struct {
 		name string
-		task storage.Task
+		task domain.Task
 		last time.Time
 		now  time.Time
 		want bool
 	}{
-		{"未配置计划", storage.Task{}, base, base.Add(time.Hour), false},
-		{"间隔首次只登记", storage.Task{ScheduleMode: storage.ScheduleInterval, ScheduleEvery: 10}, time.Time{}, base, false},
-		{"间隔未到期", storage.Task{ScheduleMode: storage.ScheduleInterval, ScheduleEvery: 10}, base, base.Add(9 * time.Minute), false},
-		{"间隔到期", storage.Task{ScheduleMode: storage.ScheduleInterval, ScheduleEvery: 10}, base, base.Add(10 * time.Minute), true},
-		{"间隔非法值", storage.Task{ScheduleMode: storage.ScheduleInterval}, base, base.Add(time.Hour), false},
-		{"每天首次只登记", storage.Task{ScheduleMode: storage.ScheduleDaily, ScheduleDailyAt: "09:30"}, time.Time{}, base, false},
-		{"每天未到时刻", storage.Task{ScheduleMode: storage.ScheduleDaily, ScheduleDailyAt: "11:00"}, base, base.Add(30 * time.Minute), false},
-		{"每天到点", storage.Task{ScheduleMode: storage.ScheduleDaily, ScheduleDailyAt: "10:30"}, base, base.Add(30 * time.Minute), true},
-		{"每天已跑过", storage.Task{ScheduleMode: storage.ScheduleDaily, ScheduleDailyAt: "10:30"}, base.Add(30 * time.Minute), base.Add(40 * time.Minute), false},
-		{"每天时间非法", storage.Task{ScheduleMode: storage.ScheduleDaily, ScheduleDailyAt: "9点半"}, base, base.Add(6 * time.Hour), false},
+		{"未配置计划", domain.Task{}, base, base.Add(time.Hour), false},
+		{"间隔首次只登记", domain.Task{ScheduleMode: domain.ScheduleInterval, ScheduleEvery: 10}, time.Time{}, base, false},
+		{"间隔未到期", domain.Task{ScheduleMode: domain.ScheduleInterval, ScheduleEvery: 10}, base, base.Add(9 * time.Minute), false},
+		{"间隔到期", domain.Task{ScheduleMode: domain.ScheduleInterval, ScheduleEvery: 10}, base, base.Add(10 * time.Minute), true},
+		{"间隔非法值", domain.Task{ScheduleMode: domain.ScheduleInterval}, base, base.Add(time.Hour), false},
+		{"每天首次只登记", domain.Task{ScheduleMode: domain.ScheduleDaily, ScheduleDailyAt: "09:30"}, time.Time{}, base, false},
+		{"每天未到时刻", domain.Task{ScheduleMode: domain.ScheduleDaily, ScheduleDailyAt: "11:00"}, base, base.Add(30 * time.Minute), false},
+		{"每天到点", domain.Task{ScheduleMode: domain.ScheduleDaily, ScheduleDailyAt: "10:30"}, base, base.Add(30 * time.Minute), true},
+		{"每天已跑过", domain.Task{ScheduleMode: domain.ScheduleDaily, ScheduleDailyAt: "10:30"}, base.Add(30 * time.Minute), base.Add(40 * time.Minute), false},
+		{"每天时间非法", domain.Task{ScheduleMode: domain.ScheduleDaily, ScheduleDailyAt: "9点半"}, base, base.Add(6 * time.Hour), false},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			due, _ := taskpkg.ScheduleDue(tc.task, tc.last, tc.now)
+			due, _ := domain.ScheduleDue(tc.task, tc.last, tc.now)
 			if due != tc.want {
 				t.Errorf("到期判断应为 %v，得到 %v", tc.want, due)
 			}
@@ -50,8 +51,8 @@ func TestTaskSchedulerStartsDueTask(t *testing.T) {
 	runner := &fakeRunner{lines: []string{"ok"}}
 	app, pid := tasksTestApp(t, runner)
 	taskID := addTask(t, app, pid, "巡检", "true")
-	app.store.Update(pid, func(p *storage.Project) {
-		p.Tasks[0].ScheduleMode = storage.ScheduleInterval
+	app.store.Update(pid, func(p *domain.Project) {
+		p.Tasks[0].ScheduleMode = domain.ScheduleInterval
 		p.Tasks[0].ScheduleEvery = 5
 	})
 
@@ -77,8 +78,8 @@ func TestTaskSchedulerStartsDueTask(t *testing.T) {
 func TestTaskSchedulerSkipsRunningTask(t *testing.T) {
 	app, pid := tasksTestApp(t, &fakeRunner{lines: []string{"ok"}})
 	taskID := addTask(t, app, pid, "长任务", "sleep 60")
-	app.store.Update(pid, func(p *storage.Project) {
-		p.Tasks[0].ScheduleMode = storage.ScheduleDaily
+	app.store.Update(pid, func(p *domain.Project) {
+		p.Tasks[0].ScheduleMode = domain.ScheduleDaily
 		p.Tasks[0].ScheduleDailyAt = "11:00"
 	})
 
@@ -98,7 +99,7 @@ func TestSaveTaskScheduleValidation(t *testing.T) {
 		app.taskCtl.BeginCreate(pid)
 		s := app.taskCtl.StateOf(pid)
 		s.Edit.Command = "make check"
-		s.Edit.ScheduleMode = storage.ScheduleInterval
+		s.Edit.ScheduleMode = domain.ScheduleInterval
 		s.EveryDraft = "0"
 		return s
 	}
@@ -122,15 +123,15 @@ func TestSaveTaskScheduleValidation(t *testing.T) {
 	if len(p.Tasks) != 1 {
 		t.Fatalf("合法计划应保存成功，得到 %d 个任务", len(p.Tasks))
 	}
-	if got := p.Tasks[0]; got.ScheduleMode != storage.ScheduleInterval || got.ScheduleEvery != 90 || got.ScheduleDailyAt != "" {
+	if got := p.Tasks[0]; got.ScheduleMode != domain.ScheduleInterval || got.ScheduleEvery != 90 || got.ScheduleDailyAt != "" {
 		t.Errorf("间隔计划保存异常：%+v", got)
 	}
-	if summary := taskpkg.ScheduleSummary(p.Tasks[0]); summary != "每 90 分钟" {
+	if summary := domain.ScheduleSummary(p.Tasks[0]); summary != "每 90 分钟" {
 		t.Errorf("计划说明异常：%q", summary)
 	}
 
 	s = newDraft()
-	s.Edit.ScheduleMode = storage.ScheduleDaily
+	s.Edit.ScheduleMode = domain.ScheduleDaily
 	s.Edit.ScheduleDailyAt = "25:00"
 	app.taskCtl.Save(pid)
 	if s.Edit == nil {
@@ -145,8 +146,8 @@ func TestSaveTaskScheduleValidation(t *testing.T) {
 func TestTaskSchedulePersistsAndRenders(t *testing.T) {
 	app, pid := tasksTestApp(t, &fakeRunner{})
 	taskID := addTask(t, app, pid, "备份", "make backup")
-	app.store.Update(pid, func(p *storage.Project) {
-		p.Tasks[0].ScheduleMode = storage.ScheduleDaily
+	app.store.Update(pid, func(p *domain.Project) {
+		p.Tasks[0].ScheduleMode = domain.ScheduleDaily
 		p.Tasks[0].ScheduleDailyAt = "09:30"
 	})
 	app.persist()
@@ -159,11 +160,11 @@ func TestTaskSchedulePersistsAndRenders(t *testing.T) {
 	if !ok {
 		t.Fatal("重新加载后应仍有该项目")
 	}
-	task, ok := taskpkg.ByID(rp, taskID)
+	task, ok := domain.ByID(rp, taskID)
 	if !ok {
 		t.Fatal("重新加载后应仍有该任务")
 	}
-	if task.ScheduleMode != storage.ScheduleDaily || task.ScheduleDailyAt != "09:30" {
+	if task.ScheduleMode != domain.ScheduleDaily || task.ScheduleDailyAt != "09:30" {
 		t.Errorf("计划未落盘：%+v", task)
 	}
 

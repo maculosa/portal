@@ -5,6 +5,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"portal/internal/domain"
 	"slices"
 	"strings"
 	"testing"
@@ -20,9 +21,9 @@ func backupStore(t *testing.T) (*Store, string) {
 		t.Fatalf("Load: %v", err)
 	}
 	s.AddServer(sampleServer("s1"))
-	s.AddAccount(Account{
+	s.AddAccount(domain.Account{
 		ID: "a1", Name: "前台", URL: "https://crm.example.com",
-		Credentials: []Credential{{ID: "c1", Account: "admin", Notes: "主账号"}},
+		Credentials: []domain.Credential{{ID: "c1", Account: "admin", Notes: "主账号"}},
 	})
 	if err := s.Save(); err != nil {
 		t.Fatalf("Save: %v", err)
@@ -33,10 +34,10 @@ func backupStore(t *testing.T) (*Store, string) {
 // sampleSecrets 返回上面那批数据的钥匙串内容（v1 旧备份用）。
 func sampleSecrets() map[string]string {
 	return map[string]string{
-		SSHSecretRef("s1"):                   "ssh-pwd",
-		PanelSecretRef("s1", "p1"):           "panel-pwd",
-		PanelSecretRef("s1", "p2"):           "panel2-pwd",
-		Credential{ID: "c1"}.SecretRefName(): "cred-pwd",
+		domain.SSHSecretRef("s1"):                   "ssh-pwd",
+		domain.PanelSecretRef("s1", "p1"):           "panel-pwd",
+		domain.PanelSecretRef("s1", "p2"):           "panel2-pwd",
+		domain.Credential{ID: "c1"}.SecretRefName(): "cred-pwd",
 	}
 }
 
@@ -133,7 +134,7 @@ func TestBackupMetadataOnly(t *testing.T) {
 		t.Error("备份只含配置，不应带运行历史")
 	}
 
-	var inner Document
+	var inner domain.Document
 	if err := json.Unmarshal(doc.Document, &inner); err != nil {
 		t.Fatalf("document 解析失败：%v", err)
 	}
@@ -165,7 +166,7 @@ func TestInspectBackup(t *testing.T) {
 		t.Errorf("预检应带时间与条目数：%+v", info)
 	}
 
-	legacy := v1Backup(t, s, map[string]string{SSHSecretRef("s1"): "ssh-pwd"})
+	legacy := v1Backup(t, s, map[string]string{domain.SSHSecretRef("s1"): "ssh-pwd"})
 	info, err = InspectBackup(legacy)
 	if err != nil {
 		t.Fatalf("InspectBackup v1: %v", err)
@@ -201,9 +202,9 @@ func TestCompareBackup(t *testing.T) {
 		ServerRefs:  []BackupEntryRef{{ID: "s1", Name: "共享服务器"}},
 		AccountRefs: []BackupEntryRef{{ID: "a2", Name: "云端账号"}},
 	}
-	projects := []Project{{ID: "p1", Name: "共享项目"}, {ID: "p2", Name: "本地独有项目"}}
-	servers := []Server{{ID: "s1", Name: "共享服务器"}}
-	accounts := []Account{{ID: "a1", Name: "本地账号"}}
+	projects := []domain.Project{{ID: "p1", Name: "共享项目"}, {ID: "p2", Name: "本地独有项目"}}
+	servers := []domain.Server{{ID: "s1", Name: "共享服务器"}}
+	accounts := []domain.Account{{ID: "a1", Name: "本地账号"}}
 
 	diff := CompareBackup(info, projects, servers, accounts)
 	if diff.LocalProjects != 2 || diff.BackupProjects != 2 || diff.LocalAccounts != 1 || diff.BackupAccounts != 1 {
@@ -228,7 +229,7 @@ func TestCompareBackup(t *testing.T) {
 		t.Error("存在差异时 IsClean 应为 false")
 	}
 
-	clean := CompareBackup(info, []Project{{ID: "p1"}, {ID: "p3"}}, servers, []Account{{ID: "a2"}})
+	clean := CompareBackup(info, []domain.Project{{ID: "p1"}, {ID: "p3"}}, servers, []domain.Account{{ID: "a2"}})
 	if !clean.IsClean() {
 		t.Errorf("两侧条目一致时 IsClean 应为 true：%+v", clean)
 	}
@@ -265,13 +266,13 @@ func TestRestoreReplacesData(t *testing.T) {
 	// 目标库：另一个目录，先有一份不同的数据与历史（数据被替换，历史应保留）。
 	dst, dir := backupStore(t)
 	dst.RemoveServer("s1")
-	dst.AddServer(Server{ID: "old", Name: "旧服务器", Host: "old"})
+	dst.AddServer(domain.Server{ID: "old", Name: "旧服务器", Host: "old"})
 	if err := dst.Save(); err != nil {
 		t.Fatalf("Save: %v", err)
 	}
-	dst.AppendRun(RunRecord{
+	dst.AppendRun(domain.RunRecord{
 		ProjectID: "p9", TaskID: "t9", TaskName: "旧任务", Command: "make old",
-		StartedAt: time.Now(), EndedAt: time.Now(), Status: RunStatusExited,
+		StartedAt: time.Now(), EndedAt: time.Now(), Status: domain.RunStatusExited,
 	})
 	if err := dst.SaveHistory(); err != nil {
 		t.Fatalf("SaveHistory: %v", err)
@@ -310,7 +311,7 @@ func TestRestoreReplacesData(t *testing.T) {
 	if err != nil {
 		t.Fatalf("应有恢复前兜底文件：%v", err)
 	}
-	var old Document
+	var old domain.Document
 	if err := json.Unmarshal(bak, &old); err != nil {
 		t.Fatalf("兜底文件解析失败：%v", err)
 	}
@@ -368,7 +369,7 @@ func TestRestoreLegacyKeepsLocalHistory(t *testing.T) {
 	}
 	oldHistory, err := json.Marshal(historyDocument{
 		Version: HistoryVersion,
-		Runs:    []RunRecord{historyRecord("p1", "t1")},
+		Runs:    []domain.RunRecord{historyRecord("p1", "t1")},
 	})
 	if err != nil {
 		t.Fatalf("Marshal history: %v", err)

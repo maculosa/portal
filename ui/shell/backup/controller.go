@@ -8,10 +8,12 @@ package backup
 import (
 	"errors"
 	"fmt"
+	"portal/internal/domain"
 	"strings"
 	"time"
 
-	"portal/internal/platform"
+	"portal/internal/platform/keychain"
+	"portal/internal/platform/webdav"
 	"portal/internal/storage"
 )
 
@@ -27,7 +29,7 @@ type Host interface {
 	// Persist 尽力把内存数据写盘。
 	Persist() bool
 	// Settings 返回当前设置快照。
-	Settings() storage.Settings
+	Settings() domain.Settings
 	// MarkBackupAttempt 记录一次备份尝试的时间与成败。
 	MarkBackupAttempt(at time.Time, ok bool)
 	// BackupData 构建本地备份数据。
@@ -35,17 +37,17 @@ type Host interface {
 	// RestoreStorage 用元数据覆盖本地数据（密码写回走宿主的密钥存储）。
 	RestoreStorage(meta []byte) (storage.RestoreResult, error)
 	// Projects / Servers / Accounts 返回本地条目（恢复前做差异对比）。
-	Projects() []storage.Project
-	Servers() []storage.Server
-	Accounts() []storage.Account
+	Projects() []domain.Project
+	Servers() []domain.Server
+	Accounts() []domain.Account
 	// Nutstore 返回坚果云 WebDAV 后端。
-	Nutstore() platform.NutstoreBackend
+	Nutstore() webdav.NutstoreBackend
 	// Secrets 返回钥匙串存储。
-	Secrets() platform.SecretStore
+	Secrets() keychain.SecretStore
 	// VaultLocked 报告密码库是否锁定。
 	VaultLocked() bool
 	// Vault 返回本地加密密码库；nil 表示未创建。
-	Vault() *platform.Vault
+	Vault() *keychain.Vault
 	// WithSettingsVaultUnlocked 解锁后执行 fn；锁定态先弹解锁层（挂在设置窗口）。
 	WithSettingsVaultUnlocked(what string, fn func())
 	// VaultMaster 返回解锁期间记住的主密码。
@@ -109,23 +111,23 @@ func (c *Controller) ClearList() {
 
 // nutstoreAuth 返回当前配置的坚果云凭据：账号来自设置，应用密码来自钥匙串。
 // 任一缺失时返回 false。
-func (c *Controller) nutstoreAuth() (platform.NutstoreAuth, bool) {
+func (c *Controller) nutstoreAuth() (webdav.NutstoreAuth, bool) {
 	account := strings.TrimSpace(c.host.Settings().NutstoreAccount)
 	if account == "" {
-		return platform.NutstoreAuth{}, false
+		return webdav.NutstoreAuth{}, false
 	}
-	pwd, err := c.host.Secrets().Get(storage.NutstoreSecretRef)
+	pwd, err := c.host.Secrets().Get(domain.NutstoreSecretRef)
 	if err != nil || pwd == "" {
-		return platform.NutstoreAuth{}, false
+		return webdav.NutstoreAuth{}, false
 	}
-	return platform.NutstoreAuth{Account: account, Password: pwd}, true
+	return webdav.NutstoreAuth{Account: account, Password: pwd}, true
 }
 
 // HasNutstorePassword 报告钥匙串里有没有坚果云应用密码。
 //
 // 返回：已有应用密码时为 true。
 func (c *Controller) HasNutstorePassword() bool {
-	pwd, err := c.host.Secrets().Get(storage.NutstoreSecretRef)
+	pwd, err := c.host.Secrets().Get(domain.NutstoreSecretRef)
 	return err == nil && pwd != ""
 }
 
@@ -150,7 +152,7 @@ func (c *Controller) SavePassword() {
 		return
 	}
 	c.host.WithSettingsVaultUnlocked("保存应用密码", func() {
-		if err := c.host.Secrets().Set(storage.NutstoreSecretRef, c.state.PasswordDraft); err != nil {
+		if err := c.host.Secrets().Set(domain.NutstoreSecretRef, c.state.PasswordDraft); err != nil {
 			c.host.NotifySettingsError("保存应用密码失败：" + c.host.VaultErrText(err))
 			return
 		}
@@ -162,7 +164,7 @@ func (c *Controller) SavePassword() {
 // ClearPassword 清除应用密码（危险动作，调用方先确认）；锁定态先解锁。
 func (c *Controller) ClearPassword() {
 	c.host.WithSettingsVaultUnlocked("清除应用密码", func() {
-		if err := c.host.Secrets().Delete(storage.NutstoreSecretRef); err != nil {
+		if err := c.host.Secrets().Delete(domain.NutstoreSecretRef); err != nil {
 			c.host.NotifySettingsError("清除应用密码失败：" + c.host.VaultErrText(err))
 			return
 		}
@@ -232,7 +234,7 @@ func (c *Controller) LoadList() {
 		}
 		c.state.ListLoading = true
 		c.host.Invalidate()
-		var files []platform.RemoteFile
+		var files []webdav.RemoteFile
 		c.host.AsyncRun(func() error {
 			var err error
 			files, err = c.host.Nutstore().List(auth, NutstoreDir)
@@ -256,7 +258,7 @@ func (c *Controller) entry(name string) (Entry, bool) {
 			return e, true
 		}
 	}
-	return Entry{Document: platform.RemoteFile{Name: name}}, false
+	return Entry{Document: webdav.RemoteFile{Name: name}}, false
 }
 
 // StartAutoBackup 启动自动备份的检查循环（应用启动时调用一次）。
@@ -365,8 +367,8 @@ func (c *Controller) Restore(name string) {
 // 替换数据放在主线程：它是整库写入，不能与界面读取并发；写入期间的短暂停顿可接受
 // （恢复是罕见的主动操作，期间卡片显示「恢复中…」）。
 // 密码库先预检主密码：不匹配时元数据与本地密码库都不动。
-func (c *Controller) runRestore(auth platform.NutstoreAuth, name string, meta []byte,
-	vaultFile *platform.RemoteFile) {
+func (c *Controller) runRestore(auth webdav.NutstoreAuth, name string, meta []byte,
+	vaultFile *webdav.RemoteFile) {
 
 	c.state.Restoring = true
 	c.host.Invalidate()
@@ -389,13 +391,13 @@ func (c *Controller) runRestore(auth platform.NutstoreAuth, name string, meta []
 		// 本机已有密码库时，备份必须能用当前主密码解开才能继续；
 		// 本机还没有密码库时只能先装上，等用户用备份时的主密码解锁。
 		if c.host.Vault() != nil {
-			return platform.VerifyVault(vaultData, master)
+			return keychain.VerifyVault(vaultData, master)
 		}
 		return nil
 	}, func(err error) {
 		c.state.Restoring = false
 		if err != nil {
-			if errors.Is(err, platform.ErrVaultAuth) {
+			if errors.Is(err, keychain.ErrVaultAuth) {
 				c.host.NotifySettingsError("恢复失败：备份的密码库使用了不同的主密码，未恢复任何数据")
 				return
 			}
@@ -516,7 +518,7 @@ func (c *Controller) runBackup(auto bool) {
 
 // pruneBackups 删除多余的云端备份：元数据与密码库两类各自按名称倒序保留最近 7 份。
 // 只在后台协程里调用（全程是网络请求）。
-func (c *Controller) pruneBackups(auth platform.NutstoreAuth) error {
+func (c *Controller) pruneBackups(auth webdav.NutstoreAuth) error {
 	files, err := c.host.Nutstore().List(auth, NutstoreDir)
 	if err != nil {
 		return err
@@ -551,9 +553,9 @@ func (c *Controller) ErrText(err error) string {
 		return ""
 	}
 	switch {
-	case errors.Is(err, platform.ErrNutstoreAuth):
+	case errors.Is(err, webdav.ErrNutstoreAuth):
 		return "坚果云账号或应用密码不正确（应用密码在坚果云「账户信息 → 安全选项 → 第三方应用管理」里生成）"
-	case errors.Is(err, platform.ErrNutstoreNotFound):
+	case errors.Is(err, webdav.ErrNutstoreNotFound):
 		return "云端文件不存在"
 	case errors.Is(err, storage.ErrNotBackupFile):
 		return "这不是 Portal 的坚果云备份文件"

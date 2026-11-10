@@ -8,16 +8,16 @@ import (
 
 	"github.com/egoist/mygo/ui"
 
-	"portal/internal/platform"
+	"portal/internal/platform/gitx"
 	"portal/internal/storage"
 	gitpkg "portal/ui/shell/git"
 )
 
 // fakeGit 是预设数据的 GitReader：按 skip/limit 模拟分页并记录调用。
 type fakeGit struct {
-	commits     []platform.Commit
-	branches    []platform.Branch
-	detail      platform.CommitDetail
+	commits     []gitx.Commit
+	branches    []gitx.Branch
+	detail      gitx.CommitDetail
 	logErr      error
 	detailErr   error
 	logCalls    []string // "分支:skip:limit"
@@ -25,7 +25,7 @@ type fakeGit struct {
 }
 
 // Log 返回从 skip 开始的一页提交。
-func (f *fakeGit) Log(_, branch string, skip, limit int) ([]platform.Commit, error) {
+func (f *fakeGit) Log(_, branch string, skip, limit int) ([]gitx.Commit, error) {
 	f.logCalls = append(f.logCalls, fmt.Sprintf("%s:%d:%d", branch, skip, limit))
 	if f.logErr != nil {
 		return nil, f.logErr
@@ -37,22 +37,22 @@ func (f *fakeGit) Log(_, branch string, skip, limit int) ([]platform.Commit, err
 }
 
 // Branches 返回预设分支。
-func (f *fakeGit) Branches(string) ([]platform.Branch, error) { return f.branches, nil }
+func (f *fakeGit) Branches(string) ([]gitx.Branch, error) { return f.branches, nil }
 
 // Detail 返回预设详情。
-func (f *fakeGit) Detail(_, hash string) (platform.CommitDetail, error) {
+func (f *fakeGit) Detail(_, hash string) (gitx.CommitDetail, error) {
 	f.detailCalls = append(f.detailCalls, hash)
 	if f.detailErr != nil {
-		return platform.CommitDetail{}, f.detailErr
+		return gitx.CommitDetail{}, f.detailErr
 	}
 	return f.detail, nil
 }
 
 // fakeCommits 生成 n 条假提交（哈希唯一，便于断言）。
-func fakeCommits(n int) []platform.Commit {
-	commits := make([]platform.Commit, n)
+func fakeCommits(n int) []gitx.Commit {
+	commits := make([]gitx.Commit, n)
 	for i := range commits {
-		commits[i] = platform.Commit{
+		commits[i] = gitx.Commit{
 			Hash:    fmt.Sprintf("hash%04d", i),
 			Short:   fmt.Sprintf("h%04d", i),
 			Subject: fmt.Sprintf("提交 %d", i),
@@ -74,7 +74,7 @@ func gitTestApp(t *testing.T, git *fakeGit) (*App, string) {
 func TestGitLoadState(t *testing.T) {
 	git := &fakeGit{
 		commits:  fakeCommits(3),
-		branches: []platform.Branch{{Name: "main", Local: true, Current: true}},
+		branches: []gitx.Branch{{Name: "main", Local: true, Current: true}},
 	}
 	app, id := gitTestApp(t, git)
 
@@ -145,9 +145,9 @@ func TestGitLoadCap(t *testing.T) {
 func TestGitDetailCache(t *testing.T) {
 	git := &fakeGit{
 		commits: fakeCommits(2),
-		detail: platform.CommitDetail{
-			Commit: platform.Commit{Hash: "hash0000"},
-			Files:  []platform.FileChange{{Status: "M", Path: "a.txt", Adds: 1}},
+		detail: gitx.CommitDetail{
+			Commit: gitx.Commit{Hash: "hash0000"},
+			Files:  []gitx.FileChange{{Status: "M", Path: "a.txt", Adds: 1}},
 		},
 	}
 	app, id := gitTestApp(t, git)
@@ -174,7 +174,7 @@ func TestGitDetailCache(t *testing.T) {
 
 // TestGitNotRepository 验证非仓库记为空态且不报错提示。
 func TestGitNotRepository(t *testing.T) {
-	app, id := gitTestApp(t, &fakeGit{logErr: platform.ErrNotRepository})
+	app, id := gitTestApp(t, &fakeGit{logErr: gitx.ErrNotRepository})
 	app.pending = ""
 
 	app.gitCtl.EnsureLoaded(id)
@@ -209,7 +209,7 @@ func TestGitErrorNotifies(t *testing.T) {
 func TestGitBranchSwitch(t *testing.T) {
 	git := &fakeGit{
 		commits:  fakeCommits(1),
-		branches: []platform.Branch{{Name: "main", Local: true, Current: true}, {Name: "feature", Local: true}},
+		branches: []gitx.Branch{{Name: "main", Local: true, Current: true}, {Name: "feature", Local: true}},
 	}
 	app, id := gitTestApp(t, git)
 	app.gitCtl.EnsureLoaded(id)
@@ -251,7 +251,7 @@ func TestGitRefresh(t *testing.T) {
 
 // TestVisibleCommits 验证搜索词按提交信息与作者过滤。
 func TestVisibleCommits(t *testing.T) {
-	st := &gitpkg.State{Commits: []platform.Commit{
+	st := &gitpkg.State{Commits: []gitx.Commit{
 		{Subject: "修复登录", Author: "lqf"},
 		{Subject: "feat: 搜索", Author: "ada"},
 	}}
@@ -276,7 +276,7 @@ func TestVisibleCommits(t *testing.T) {
 func TestGitDetailCopyHash(t *testing.T) {
 	git := &fakeGit{
 		commits: fakeCommits(1),
-		detail:  platform.CommitDetail{Commit: platform.Commit{Hash: "hash0000", Short: "h0000", Subject: "第一条"}},
+		detail:  gitx.CommitDetail{Commit: gitx.Commit{Hash: "hash0000", Short: "h0000", Subject: "第一条"}},
 	}
 	app, id := gitTestApp(t, git)
 	tt := gitView(t, app, id)
@@ -323,7 +323,7 @@ func TestGitPaneWidthPersisted(t *testing.T) {
 func TestGitPaneDrag(t *testing.T) {
 	git := &fakeGit{
 		commits:  fakeCommits(2),
-		branches: []platform.Branch{{Name: "main", Local: true, Current: true}},
+		branches: []gitx.Branch{{Name: "main", Local: true, Current: true}},
 	}
 	app, id := gitTestApp(t, git)
 	tt := gitView(t, app, id)
@@ -355,7 +355,7 @@ func gitView(t *testing.T, app *App, id string) *ui.Tester {
 func TestGitPageShowsLogAndBranches(t *testing.T) {
 	git := &fakeGit{
 		commits: fakeCommits(3),
-		branches: []platform.Branch{
+		branches: []gitx.Branch{
 			{Name: "main", Local: true, Current: true},
 			{Name: "origin/main", Local: false},
 		},
@@ -378,7 +378,7 @@ func TestGitPageShowsLogAndBranches(t *testing.T) {
 func TestGitBranchFilterAndCollapse(t *testing.T) {
 	git := &fakeGit{
 		commits: fakeCommits(1),
-		branches: []platform.Branch{
+		branches: []gitx.Branch{
 			{Name: "main", Local: true, Current: true},
 			{Name: "feature-x", Local: true},
 			{Name: "origin/main", Local: false},
@@ -438,10 +438,10 @@ func TestGitBranchFilterAndCollapse(t *testing.T) {
 func TestGitPageSelectCommitShowsDetail(t *testing.T) {
 	git := &fakeGit{
 		commits: fakeCommits(2),
-		detail: platform.CommitDetail{
-			Commit: platform.Commit{Hash: "hash0000", Short: "h0000", Subject: "第一条", Author: "tester"},
+		detail: gitx.CommitDetail{
+			Commit: gitx.Commit{Hash: "hash0000", Short: "h0000", Subject: "第一条", Author: "tester"},
 			Body:   "正文内容",
-			Files:  []platform.FileChange{{Status: "M", Path: "ui/shell/git.go", Adds: 3, Dels: 1}},
+			Files:  []gitx.FileChange{{Status: "M", Path: "ui/shell/git.go", Adds: 3, Dels: 1}},
 		},
 	}
 	app, id := gitTestApp(t, git)
@@ -465,7 +465,7 @@ func TestGitPageSelectCommitShowsDetail(t *testing.T) {
 func TestGitPageBranchClick(t *testing.T) {
 	git := &fakeGit{
 		commits:  fakeCommits(1),
-		branches: []platform.Branch{{Name: "main", Local: true, Current: true}, {Name: "feature", Local: true}},
+		branches: []gitx.Branch{{Name: "main", Local: true, Current: true}, {Name: "feature", Local: true}},
 	}
 	app, id := gitTestApp(t, git)
 	tt := gitView(t, app, id)
@@ -505,7 +505,7 @@ func TestGitPageSearchFilters(t *testing.T) {
 
 // TestGitPageNotRepositoryState 验证非仓库时的空态文案。
 func TestGitPageNotRepositoryState(t *testing.T) {
-	app, id := gitTestApp(t, &fakeGit{logErr: platform.ErrNotRepository})
+	app, id := gitTestApp(t, &fakeGit{logErr: gitx.ErrNotRepository})
 	tt := gitView(t, app, id)
 
 	if !tt.HasText("该目录不在 git 仓库中") {
@@ -516,14 +516,14 @@ func TestGitPageNotRepositoryState(t *testing.T) {
 // TestBranchSummary 验证分支上游状态的中文归纳。
 func TestBranchSummary(t *testing.T) {
 	cases := []struct {
-		branch platform.Branch
+		branch gitx.Branch
 		want   string
 	}{
-		{platform.Branch{Upstream: "origin/main", Ahead: 1, Behind: 2}, "↑1 ↓2"},
-		{platform.Branch{Upstream: "origin/main", Ahead: 3}, "↑3"},
-		{platform.Branch{Upstream: "origin/main", Behind: 4}, "↓4"},
-		{platform.Branch{UpstreamGone: true}, "上游已失效"},
-		{platform.Branch{}, ""},
+		{gitx.Branch{Upstream: "origin/main", Ahead: 1, Behind: 2}, "↑1 ↓2"},
+		{gitx.Branch{Upstream: "origin/main", Ahead: 3}, "↑3"},
+		{gitx.Branch{Upstream: "origin/main", Behind: 4}, "↓4"},
+		{gitx.Branch{UpstreamGone: true}, "上游已失效"},
+		{gitx.Branch{}, ""},
 	}
 	for _, tc := range cases {
 		if got := branchSummary(tc.branch); got != tc.want {

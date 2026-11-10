@@ -3,10 +3,10 @@ package shell
 import (
 	"os"
 	"path/filepath"
+	"portal/internal/domain"
 	"strings"
 	"testing"
 
-	"portal/internal/storage"
 	"portal/ui/shell/exec"
 )
 
@@ -18,10 +18,10 @@ func batchTestApp(t *testing.T, remote *fakeRemote, sync *fakeSync, cfg config) 
 	app, s := testApp(t, cfg)
 	app.AddProject(mkProject(t, "batch-proj"))
 	pid := s.Projects()[0].ID
-	one := s.AddServer(storage.Server{Name: "生产 web 1", Host: "dev-box"})
-	two := s.AddServer(storage.Server{Name: "生产 web 2", Host: "dev-box"})
-	app.store.Update(pid, func(p *storage.Project) {
-		p.Servers = []storage.ProjectServer{
+	one := s.AddServer(domain.Server{Name: "生产 web 1", Host: "dev-box"})
+	two := s.AddServer(domain.Server{Name: "生产 web 2", Host: "dev-box"})
+	app.store.Update(pid, func(p *domain.Project) {
+		p.Servers = []domain.ProjectServer{
 			{ServerID: one.ID, Dir: "/srv/one", Source: "dist"},
 			{ServerID: two.ID, Dir: "/srv/two", Source: "dist"},
 		}
@@ -73,7 +73,7 @@ func TestBatchSequential(t *testing.T) {
 // TestBatchStopOnFail 验证默认「失败即停」：第一台失败后不再开始第二台。
 func TestBatchStopOnFail(t *testing.T) {
 	app, pid, sid1, sid2 := batchTestApp(t, &fakeRemote{}, &fakeSync{}, config{})
-	app.store.Update(pid, func(p *storage.Project) { p.Servers[0].Source = "nope" }) // 本地内容不存在
+	app.store.Update(pid, func(p *domain.Project) { p.Servers[0].Source = "nope" }) // 本地内容不存在
 
 	app.remoteCtl.StartDeployBatch(pid)
 
@@ -85,7 +85,7 @@ func TestBatchStopOnFail(t *testing.T) {
 		t.Error("失败即停后不应开始第二台")
 	}
 	runs := app.store.DeployRuns(pid, sid1)
-	if len(runs) != 1 || runs[0].Status != storage.DeployStatusFailed {
+	if len(runs) != 1 || runs[0].Status != domain.DeployStatusFailed {
 		t.Fatalf("第一台应写入失败历史：%+v", runs)
 	}
 	if got := app.store.DeployRuns(pid, sid2); len(got) != 0 {
@@ -98,7 +98,7 @@ func TestBatchContinueOnFail(t *testing.T) {
 	app, pid, _, sid2 := batchTestApp(t, &fakeRemote{}, &fakeSync{}, config{})
 	s := app.remoteCtl.StateOf(pid)
 	s.BatchContinue = true
-	app.store.Update(pid, func(p *storage.Project) { p.Servers[0].Source = "nope" })
+	app.store.Update(pid, func(p *domain.Project) { p.Servers[0].Source = "nope" })
 
 	app.remoteCtl.StartDeployBatch(pid)
 
@@ -110,7 +110,7 @@ func TestBatchContinueOnFail(t *testing.T) {
 		t.Fatalf("第二台应部署成功：%+v", run)
 	}
 	if got := app.store.DeployRuns(pid, sid2); len(got) != 1 ||
-		got[0].Status != storage.DeployStatusSucceeded {
+		got[0].Status != domain.DeployStatusSucceeded {
 		t.Errorf("第二台历史应为成功：%+v", got)
 	}
 }
@@ -119,7 +119,7 @@ func TestBatchContinueOnFail(t *testing.T) {
 func TestBatchPreflightAborts(t *testing.T) {
 	remote, sync := &fakeRemote{}, &fakeSync{}
 	app, pid, sid1, _ := batchTestApp(t, remote, sync, config{})
-	app.store.Update(pid, func(p *storage.Project) { p.Servers[1].ServerID = "gone" }) // 引用已删除的服务器
+	app.store.Update(pid, func(p *domain.Project) { p.Servers[1].ServerID = "gone" }) // 引用已删除的服务器
 
 	app.remoteCtl.StartDeployBatch(pid)
 

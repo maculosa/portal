@@ -9,13 +9,15 @@ package remote
 import (
 	"fmt"
 	"os"
+	"portal/internal/domain"
 	"slices"
 	"strings"
 	"time"
 
 	"github.com/egoist/mygo/ui"
 
-	"portal/internal/platform"
+	execpkg "portal/internal/platform/exec"
+	"portal/internal/platform/remote"
 	"portal/internal/storage"
 	"portal/ui/shell/exec"
 )
@@ -95,7 +97,7 @@ func (s *State) DeployRunFor(serverID string) *DeployRun {
 }
 
 // SyncExcludesDraft 把排除规则草稿与当前服务器的引用同步（切换服务器时重载）。
-func (s *State) SyncExcludesDraft(serverID string, ref *storage.ProjectServer) {
+func (s *State) SyncExcludesDraft(serverID string, ref *domain.ProjectServer) {
 	if s.ExcludesFor == serverID {
 		return
 	}
@@ -104,7 +106,7 @@ func (s *State) SyncExcludesDraft(serverID string, ref *storage.ProjectServer) {
 }
 
 // SyncKeepDraft 把保留版本数草稿与当前服务器的引用同步（切换服务器时重载）。
-func (s *State) SyncKeepDraft(serverID string, ref *storage.ProjectServer) {
+func (s *State) SyncKeepDraft(serverID string, ref *domain.ProjectServer) {
 	if s.KeepFor == serverID {
 		return
 	}
@@ -140,25 +142,25 @@ func PaneWidth(s *storage.Store) float32 {
 }
 
 // TargetOf 构造远端执行目标：dir 非空时覆盖服务器默认目录（项目引用优先）。
-func TargetOf(srv *storage.Server, dir string) platform.RemoteTarget {
+func TargetOf(srv *domain.Server, dir string) remote.RemoteTarget {
 	if dir == "" {
 		dir = srv.Dir
 	}
-	return platform.RemoteTarget{Host: srv.Host, Port: srv.Port, User: srv.User, Dir: dir}
+	return remote.RemoteTarget{Host: srv.Host, Port: srv.Port, User: srv.User, Dir: dir}
 }
 
 // ProjectRefOf 返回项目对某台服务器的引用。
-func ProjectRefOf(p *storage.Project, serverID string) (storage.ProjectServer, bool) {
+func ProjectRefOf(p *domain.Project, serverID string) (domain.ProjectServer, bool) {
 	for _, ref := range p.Servers {
 		if ref.ServerID == serverID {
 			return ref, true
 		}
 	}
-	return storage.ProjectServer{}, false
+	return domain.ProjectServer{}, false
 }
 
 // RefIndex 返回项目里对某台服务器的引用下标；未引用时返回 -1。
-func RefIndex(p *storage.Project, serverID string) int {
+func RefIndex(p *domain.Project, serverID string) int {
 	for i, ref := range p.Servers {
 		if ref.ServerID == serverID {
 			return i
@@ -210,19 +212,19 @@ func StepName(step Step) string {
 
 // DeployRun 是一次部署的状态（一个「项目 × 服务器」同一时刻只允许一次）。
 type DeployRun struct {
-	Step       Step             // 当前阶段
-	Out        exec.Buffer      // 全部阶段的输出（阶段标题分隔）
-	List       ui.ListState     // 输出列表（跟随末尾）
-	Status     exec.Status      // 复用共用的运行状态
-	Code       int              // 结束阶段的退出码
-	Started    time.Time        // 开始时刻
-	Ended      time.Time        // 结束时刻；进行中为零值
-	Err        string           // 启动失败等非退出码原因
-	Session    platform.Session // 当前阶段的会话（用于停止）
-	ShowHidden bool             // 是否已展开被折叠的更早输出
-	Stages     []StageTiming    // 已结束阶段的耗时，结束后写入部署历史
-	StageAt    time.Time        // 当前阶段的开始时刻；零值表示没有阶段在计时
-	Recorded   bool             // 本次部署是否已写入部署历史（避免重复记录）
+	Step       Step            // 当前阶段
+	Out        exec.Buffer     // 全部阶段的输出（阶段标题分隔）
+	List       ui.ListState    // 输出列表（跟随末尾）
+	Status     exec.Status     // 复用共用的运行状态
+	Code       int             // 结束阶段的退出码
+	Started    time.Time       // 开始时刻
+	Ended      time.Time       // 结束时刻；进行中为零值
+	Err        string          // 启动失败等非退出码原因
+	Session    execpkg.Session // 当前阶段的会话（用于停止）
+	ShowHidden bool            // 是否已展开被折叠的更早输出
+	Stages     []StageTiming   // 已结束阶段的耗时，结束后写入部署历史
+	StageAt    time.Time       // 当前阶段的开始时刻；零值表示没有阶段在计时
+	Recorded   bool            // 本次部署是否已写入部署历史（避免重复记录）
 }
 
 // StageTiming 记录一个阶段的耗时与退出码，供结束后写入部署历史。
@@ -249,25 +251,25 @@ type Plan struct {
 	projectID  string
 	serverID   string
 	serverName string
-	projectDir string                // 本地项目根（构建的工作目录）
-	source     string                // 上传内容在项目内的相对目录（历史快照用）
-	local      string                // 上传内容的本地绝对目录
-	target     platform.RemoteTarget // 远端目标（Dir 为基目录）
-	build      string                // 本地构建命令（可空）
-	excludes   []string              // 上传排除规则
-	delete     bool                  // 上传时删除远端多余文件
-	post       string                // 远端发布后命令（可空）
-	health     string                // 远端健康检查命令（可空）
-	autoRoll   bool                  // 健康检查失败时是否自动回滚
-	keep       int                   // 远端保留的发布版本数；0 表示不清理
-	commit     string                // 部署时本地 HEAD 的短哈希（非 git 仓库为空）
-	commitMsg  string                // 部署时 HEAD 提交的标题
-	releaseID  string                // 本次发布的版本号（releases 下的目录名；回滚为空）
-	releaseDir string                // 远端发布目录：<基目录>/releases/<版本号>
-	currentDir string                // 远端 current 软链：<基目录>/current
-	batch      string                // 批量部署的批次号；单独部署为空
-	batchIndex int                   // 本台在批次里的台号（1 起始）；0 表示不在批次里
-	batchTotal int                   // 批次的目标服务器数；0 表示不在批次里
+	projectDir string              // 本地项目根（构建的工作目录）
+	source     string              // 上传内容在项目内的相对目录（历史快照用）
+	local      string              // 上传内容的本地绝对目录
+	target     remote.RemoteTarget // 远端目标（Dir 为基目录）
+	build      string              // 本地构建命令（可空）
+	excludes   []string            // 上传排除规则
+	delete     bool                // 上传时删除远端多余文件
+	post       string              // 远端发布后命令（可空）
+	health     string              // 远端健康检查命令（可空）
+	autoRoll   bool                // 健康检查失败时是否自动回滚
+	keep       int                 // 远端保留的发布版本数；0 表示不清理
+	commit     string              // 部署时本地 HEAD 的短哈希（非 git 仓库为空）
+	commitMsg  string              // 部署时 HEAD 提交的标题
+	releaseID  string              // 本次发布的版本号（releases 下的目录名；回滚为空）
+	releaseDir string              // 远端发布目录：<基目录>/releases/<版本号>
+	currentDir string              // 远端 current 软链：<基目录>/current
+	batch      string              // 批量部署的批次号；单独部署为空
+	batchIndex int                 // 本台在批次里的台号（1 起始）；0 表示不在批次里
+	batchTotal int                 // 批次的目标服务器数；0 表示不在批次里
 }
 
 // SetReleaseAt 按给定时刻生成本次发布的版本号与相关远端目录。
@@ -360,7 +362,7 @@ func BatchStatusText(b *Batch) string {
 func RollbackScript(base string) string {
 	return strings.Join([]string{
 		"set -e",
-		"cd " + platform.QuoteRemotePath(base),
+		"cd " + remote.QuoteRemotePath(base),
 		`cur=$(basename "$(readlink current 2>/dev/null || true)")`,
 		`prev=$(ls -1 releases 2>/dev/null | sort | awk -v c="$cur" '$0 < c' | tail -n 1)`,
 		`if [ -z "$prev" ]; then echo "没有更早的发布版本可回滚" >&2; exit 3; fi`,
@@ -380,7 +382,7 @@ func RollbackScript(base string) string {
 func PruneScript(base string, keep int) string {
 	return strings.Join([]string{
 		"set -e",
-		"cd " + platform.QuoteRemotePath(base),
+		"cd " + remote.QuoteRemotePath(base),
 		`cur=$(basename "$(readlink current 2>/dev/null || true)")`,
 		`prev=$(ls -1 releases 2>/dev/null | sort | awk -v c="$cur" '$0 < c' | tail -n 1)`,
 		fmt.Sprintf("keep=%d", keep),

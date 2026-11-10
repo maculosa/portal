@@ -6,10 +6,9 @@
 package tasks
 
 import (
-	"strconv"
+	"portal/internal/domain"
 	"time"
 
-	"portal/internal/storage"
 	"portal/ui/shell/exec"
 )
 
@@ -74,7 +73,7 @@ func (c *Controller) RunDueTasks(now time.Time) int {
 	for _, p := range c.host.Projects() {
 		for _, task := range p.Tasks {
 			key := p.ID + "/" + task.ID
-			due, next := ScheduleDue(task, c.sched.last[key], now)
+			due, next := domain.ScheduleDue(task, c.sched.last[key], now)
 			c.sched.last[key] = next
 			if !due {
 				continue
@@ -87,109 +86,4 @@ func (c *Controller) RunDueTasks(now time.Time) int {
 		}
 	}
 	return fired
-}
-
-// ScheduleDue 判断任务在 now 是否该由定时器启动，并返回更新后的运行基准。
-// last 为零表示首次检查：只把 now 记为基准、不立即运行，
-// 避免应用启动瞬间把所有定时任务一起拉起来。
-//
-// 参数：
-//   - task：任务定义（读取 ScheduleMode / ScheduleEvery / ScheduleDailyAt）；
-//   - last：该任务上次自动运行的时间；零值表示还没登记过；
-//   - now：当前时间。
-//
-// 返回：
-//   - 第一个值：是否应该启动；
-//   - 第二个值：写回的新基准时间。
-func ScheduleDue(task storage.Task, last, now time.Time) (bool, time.Time) {
-	switch task.ScheduleMode {
-	case storage.ScheduleInterval:
-		if task.ScheduleEvery <= 0 {
-			return false, last
-		}
-		if last.IsZero() {
-			return false, now
-		}
-		if now.Sub(last) >= time.Duration(task.ScheduleEvery)*time.Minute {
-			return true, now
-		}
-		return false, last
-	case storage.ScheduleDaily:
-		hour, minute, ok := ParseDailyAt(task.ScheduleDailyAt)
-		if !ok {
-			return false, last
-		}
-		target := time.Date(now.Year(), now.Month(), now.Day(), hour, minute, 0, 0, now.Location())
-		if last.IsZero() {
-			return false, now
-		}
-		if now.Before(target) || !last.Before(target) {
-			return false, last
-		}
-		return true, now
-	default:
-		return false, last
-	}
-}
-
-// ScheduleSummary 返回任务定时计划的一句话说明；不定时返回空串。
-// 参数：
-//   - task：任务定义。
-//
-// 返回：如「每 30 分钟」「每天 09:30」，不定时时为空串。
-func ScheduleSummary(task storage.Task) string {
-	switch task.ScheduleMode {
-	case storage.ScheduleInterval:
-		if task.ScheduleEvery <= 0 {
-			return ""
-		}
-		if task.ScheduleEvery%60 == 0 {
-			return "每 " + strconv.Itoa(task.ScheduleEvery/60) + " 小时"
-		}
-		return "每 " + strconv.Itoa(task.ScheduleEvery) + " 分钟"
-	case storage.ScheduleDaily:
-		if _, _, ok := ParseDailyAt(task.ScheduleDailyAt); !ok {
-			return ""
-		}
-		return "每天 " + task.ScheduleDailyAt
-	default:
-		return ""
-	}
-}
-
-// ScheduleOptions 是编辑表单里「定时运行」下拉的选项，顺序与 ScheduleModeLabel 的映射一致。
-var ScheduleOptions = []string{"不定时", "每隔一段时间", "每天固定时间"}
-
-// ScheduleModeLabel 把存储里的模式值转成下拉显示文本。
-//
-// 参数：
-//   - mode：Task.ScheduleMode 的取值。
-//
-// 返回：下拉显示文本；未知值按「不定时」处理。
-func ScheduleModeLabel(mode string) string {
-	switch mode {
-	case storage.ScheduleInterval:
-		return ScheduleOptions[1]
-	case storage.ScheduleDaily:
-		return ScheduleOptions[2]
-	default:
-		return ScheduleOptions[0]
-	}
-}
-
-// ScheduleModeValue 把下拉显示文本转成存储里的模式值。
-//
-// 参数：
-//   - label：下拉显示文本。
-//
-// 返回：storage.ScheduleInterval / storage.ScheduleDaily，或空串表示不定时。
-func ScheduleModeValue(label string) string {
-	switch label {
-	case ScheduleOptions[1]:
-		return storage.ScheduleInterval
-	case ScheduleOptions[2]:
-		return storage.ScheduleDaily
-	default:
-		return ""
-	}
 }

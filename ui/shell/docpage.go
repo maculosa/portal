@@ -8,11 +8,13 @@ package shell
 import (
 	"fmt"
 	"path/filepath"
+	"portal/internal/domain"
 	"strings"
 
 	"github.com/egoist/mygo/ui"
 
-	"portal/internal/platform"
+	"portal/internal/platform/dock"
+	"portal/internal/platform/docs"
 	"portal/internal/storage"
 	"portal/internal/ui/widget"
 	"portal/ui/shell/doc"
@@ -33,7 +35,7 @@ const (
 
 // docPage 构建文档页：左侧文件列表，右侧工具行与编辑/预览。
 // 与 Git 页、任务页一样自管滚动，外层不再套 Scroll。
-func (a *App) docPage(c *ui.Context, p *storage.Project) {
+func (a *App) docPage(c *ui.Context, p *domain.Project) {
 	a.docCtl.EnsureLoaded(p.ID)
 	s := a.docCtl.StateOf(p.ID)
 	if s.Missing {
@@ -57,7 +59,7 @@ func docNotice(c *ui.Context, title, hint string) {
 }
 
 // docListPane 构建左侧面板：过滤框、按目录分组的文件列表与底部说明。
-func (a *App) docListPane(c *ui.Context, p *storage.Project, s *doc.State) {
+func (a *App) docListPane(c *ui.Context, p *domain.Project, s *doc.State) {
 	t := c.Theme()
 	ui.Column(c).Fill().Gap(8).Padding(4, 10).Children(func() {
 		ui.TextInput(c, &s.Filter).Placeholder("搜索文档…").Label("搜索文档")
@@ -107,7 +109,7 @@ func (a *App) docListPane(c *ui.Context, p *storage.Project, s *doc.State) {
 }
 
 // docRow 构建文件列表里的一行：文件名与「大小 · 修改时间」。
-func (a *App) docRow(c *ui.Context, d platform.Doc) {
+func (a *App) docRow(c *ui.Context, d docs.Doc) {
 	t := c.Theme()
 	ui.Column(c).Gap(2).Padding(6, 8).Children(func() {
 		ui.Text(c, d.Name).SingleLine()
@@ -117,7 +119,7 @@ func (a *App) docRow(c *ui.Context, d platform.Doc) {
 }
 
 // docDetailPane 构建右侧面板：工具行、冲突说明与内容区（编辑或预览）。
-func (a *App) docDetailPane(c *ui.Context, p *storage.Project, s *doc.State) {
+func (a *App) docDetailPane(c *ui.Context, p *domain.Project, s *doc.State) {
 	t := c.Theme()
 	ui.Column(c).Fill().Gap(10).Padding(4, 10).Children(func() {
 		if s.Selected == "" {
@@ -155,7 +157,7 @@ func (a *App) docDetailPane(c *ui.Context, p *storage.Project, s *doc.State) {
 }
 
 // docToolbar 构建工具行：相对路径、保存状态、编辑/预览切换与两个动作。
-func (a *App) docToolbar(c *ui.Context, p *storage.Project, s *doc.State) {
+func (a *App) docToolbar(c *ui.Context, p *domain.Project, s *doc.State) {
 	t := c.Theme()
 	ui.Row(c).Gap(10).AlignItems(ui.Center).Children(func() {
 		ui.Text(c, s.Selected).Font("monospace").SingleLine().Grow(1)
@@ -171,7 +173,7 @@ func (a *App) docToolbar(c *ui.Context, p *storage.Project, s *doc.State) {
 }
 
 // docEditor 构建编辑区：等宽多行输入撑满内容区，停止输入或失焦后自动保存。
-func (a *App) docEditor(c *ui.Context, p *storage.Project, s *doc.State) {
+func (a *App) docEditor(c *ui.Context, p *domain.Project, s *doc.State) {
 	area := ui.TextArea(c, &s.Draft).Font("monospace").Fill().Label("文档编辑区")
 	a.docCtl.TrackDraft(c, p.ID, area)
 }
@@ -179,12 +181,12 @@ func (a *App) docEditor(c *ui.Context, p *storage.Project, s *doc.State) {
 // docItem 是文件列表里的一行：分节标题（title 非空）或一个文件。
 type docItem struct {
 	title string
-	doc   platform.Doc
+	doc   docs.Doc
 }
 
 // docItems 把文件按目录分组为列表行；根目录一组标题为「根」。
 // filter 非空时按相对路径子串过滤（大小写不敏感）。
-func docItems(docs []platform.Doc, filter string) []docItem {
+func docItems(docs []docs.Doc, filter string) []docItem {
 	needle := strings.ToLower(filter)
 	var out []docItem
 	lastDir := ""
@@ -231,7 +233,7 @@ func docEmptyHint(s *doc.State) string {
 func docListFooter(s *doc.State) string {
 	text := fmt.Sprintf("共 %d 个文件", len(s.Docs))
 	if s.Truncated() {
-		text += fmt.Sprintf("（已达上限 %d，仅显示前 %d 个）", platform.DocScanLimit, platform.DocScanLimit)
+		text += fmt.Sprintf("（已达上限 %d，仅显示前 %d 个）", docs.DocScanLimit, docs.DocScanLimit)
 	}
 	return text
 }
@@ -287,9 +289,9 @@ func docSizeText(size int64) string {
 }
 
 // openDocInEditor 在配置的编辑器里打开当前文档。
-func (a *App) openDocInEditor(p *storage.Project, s *doc.State) {
+func (a *App) openDocInEditor(p *domain.Project, s *doc.State) {
 	if s.Selected == "" {
 		return
 	}
-	a.openIn(platform.KindEditor, filepath.Join(p.Path, filepath.FromSlash(s.Selected)))
+	a.openIn(dock.KindEditor, filepath.Join(p.Path, filepath.FromSlash(s.Selected)))
 }

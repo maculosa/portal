@@ -6,6 +6,8 @@
 package shell
 
 import (
+	"portal/internal/domain"
+
 	"strings"
 	"testing"
 	"time"
@@ -28,7 +30,7 @@ func TestTaskHistoryRecordedAndViewed(t *testing.T) {
 		t.Fatalf("运行结束应写入 1 条历史，得到 %d", len(runs))
 	}
 	rec := runs[0]
-	if rec.TaskName != "构建" || rec.Command != "make build" || rec.Status != storage.RunStatusExited || rec.Code != 0 {
+	if rec.TaskName != "构建" || rec.Command != "make build" || rec.Status != domain.RunStatusExited || rec.Code != 0 {
 		t.Errorf("历史记录字段异常：%+v", rec)
 	}
 	if got := strings.Join(rec.Lines, ","); got != "building…,done" {
@@ -105,14 +107,14 @@ func TestTaskHistoryShowsTruncationHint(t *testing.T) {
 	app, pid := tasksTestApp(t, &fakeRunner{})
 	taskID := addTask(t, app, pid, "构建", "make build")
 	now := time.Now()
-	app.store.AppendRun(storage.RunRecord{
+	app.store.AppendRun(domain.RunRecord{
 		ProjectID: pid,
 		TaskID:    taskID,
 		TaskName:  "构建",
 		Command:   "make build",
 		StartedAt: now,
 		EndedAt:   now.Add(2 * time.Second),
-		Status:    storage.RunStatusExited,
+		Status:    domain.RunStatusExited,
 		Lines:     []string{"tail line"},
 		Dropped:   12,
 	})
@@ -179,13 +181,13 @@ func TestTaskHistoryFilter(t *testing.T) {
 	app, pid := tasksTestApp(t, &fakeRunner{})
 	taskID := addTask(t, app, pid, "构建", "make a")
 	now := time.Now()
-	app.store.AppendRun(storage.RunRecord{
+	app.store.AppendRun(domain.RunRecord{
 		ProjectID: pid, TaskID: taskID, TaskName: "构建", Command: "make a",
-		StartedAt: now, EndedAt: now, Status: storage.RunStatusExited, Lines: []string{"all good"},
+		StartedAt: now, EndedAt: now, Status: domain.RunStatusExited, Lines: []string{"all good"},
 	})
-	app.store.AppendRun(storage.RunRecord{
+	app.store.AppendRun(domain.RunRecord{
 		ProjectID: pid, TaskID: taskID, TaskName: "构建", Command: "make b",
-		StartedAt: now.Add(time.Second), EndedAt: now.Add(time.Second), Status: storage.RunStatusExited,
+		StartedAt: now.Add(time.Second), EndedAt: now.Add(time.Second), Status: domain.RunStatusExited,
 		Lines: []string{"compile failed"},
 	})
 	tt := taskView(t, app, pid)

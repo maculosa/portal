@@ -7,6 +7,7 @@ package shell
 
 import (
 	"fmt"
+	"portal/internal/domain"
 	"slices"
 
 	"github.com/egoist/mygo/ui"
@@ -18,7 +19,7 @@ import (
 
 // accountEditForm 构建项目页签的编辑表单：共用字段 + 保存 / 取消。
 // 删除账号只在「账号管理」页；这里从草稿去掉引用用详情里的「移除引用」。
-func (a *App) accountEditForm(c *ui.Context, p *storage.Project, s *accpkg.State) {
+func (a *App) accountEditForm(c *ui.Context, p *domain.Project, s *accpkg.State) {
 	draft := s.Edit
 	_, editing := a.store.AccountByID(draft.ID)
 	title := "新建账号"
@@ -85,7 +86,7 @@ func (a *App) accountCredentialsEditor(c *ui.Context, d *accpkg.Draft, editing b
 					// 新建尚未落盘时引用留空：钥匙串项要等首次保存后才存在，复制 / 清除不可用。
 					ref := ""
 					if editing {
-						ref = storage.Credential{ID: cred.ID, SecretRef: cred.SecretRef}.SecretRefName()
+						ref = domain.Credential{ID: cred.ID, SecretRef: cred.SecretRef}.SecretRefName()
 					}
 					a.passwordRow(c, &cred.Password, ref, accpkg.CredentialWhat(d.Name, cred.Account, index))
 					overflowMenu(c, fmt.Sprintf("更多凭据操作 %d", index+1), "更多凭据操作", func(m *ui.Menu) {

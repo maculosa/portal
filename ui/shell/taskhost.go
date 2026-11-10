@@ -7,8 +7,8 @@
 package shell
 
 import (
-	"portal/internal/platform"
-	"portal/internal/storage"
+	"portal/internal/domain"
+	execpkg "portal/internal/platform/exec"
 	"portal/ui/shell/exec"
 	taskpkg "portal/ui/shell/tasks"
 )
@@ -39,7 +39,7 @@ func (a *App) Invalidate() {
 //   - id：项目 ID。
 //
 // 返回：项目指针与是否存在。
-func (a *App) ProjectByID(id string) (*storage.Project, bool) {
+func (a *App) ProjectByID(id string) (*domain.Project, bool) {
 	return a.store.ByID(id)
 }
 
@@ -50,7 +50,7 @@ func (a *App) ProjectByID(id string) (*storage.Project, bool) {
 //   - fn：修改函数。
 //
 // 返回：项目存在并已修改时为 true。
-func (a *App) UpdateProject(id string, fn func(*storage.Project)) bool {
+func (a *App) UpdateProject(id string, fn func(*domain.Project)) bool {
 	return a.store.Update(id, fn)
 }
 
@@ -69,7 +69,7 @@ func (a *App) SaveHistory() {
 // Runner 返回任务进程启停句柄。
 //
 // 返回：应用持有的 Runner。
-func (a *App) Runner() platform.Runner {
+func (a *App) Runner() execpkg.Runner {
 	return a.runner
 }
 
@@ -84,7 +84,7 @@ func (a *App) Runner() platform.Runner {
 //
 // 返回启动错误。
 func (a *App) StartRun(run *exec.Run, command string, meta exec.RecordMeta, finish exec.Finish,
-	start func(onLine func(string), onExit func(int, bool)) (platform.Session, error)) error {
+	start func(onLine func(string), onExit func(int, bool)) (execpkg.Session, error)) error {
 
 	return a.startExecRun(run, command, meta, finish, start)
 }
@@ -97,7 +97,7 @@ func (a *App) StartRun(run *exec.Run, command string, meta exec.RecordMeta, fini
 //
 // 返回：删除的条数。
 func (a *App) RemoveTaskRuns(projectID, taskID string) int {
-	return a.store.RemoveTaskRuns(projectID, taskID)
+	return a.svc.RemoveTaskRuns(projectID, taskID)
 }
 
 // DeleteRun 删除一条运行记录。
@@ -108,5 +108,5 @@ func (a *App) RemoveTaskRuns(projectID, taskID string) int {
 //
 // 返回：是否删除成功。
 func (a *App) DeleteRun(projectID, taskID, runID string) bool {
-	return a.store.DeleteRun(projectID, taskID, runID)
+	return a.svc.DeleteRun(projectID, taskID, runID)
 }

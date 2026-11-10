@@ -5,6 +5,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"portal/internal/domain"
 	"slices"
 	"strings"
 	"testing"
@@ -22,7 +23,7 @@ func TestSaveLoadRoundTrip(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Add: %v", err)
 	}
-	s.Update(p.ID, func(p *Project) {
+	s.Update(p.ID, func(p *domain.Project) {
 		p.Notes = "# 备注\n构建用 make"
 		p.Description = "示例项目"
 		p.Tags = []string{"go", "demo"}
@@ -115,7 +116,7 @@ func TestUpdateRemoveTouch(t *testing.T) {
 	s, _ := Load(t.TempDir())
 	p, _ := s.Add("/tmp/one", "One")
 
-	if !s.Update(p.ID, func(p *Project) { p.Name = "Renamed" }) {
+	if !s.Update(p.ID, func(p *domain.Project) { p.Name = "Renamed" }) {
 		t.Fatal("Update 应命中已存在的 ID")
 	}
 	if got, _ := s.ByID(p.ID); got.Name != "Renamed" {
@@ -127,7 +128,7 @@ func TestUpdateRemoveTouch(t *testing.T) {
 	if got, _ := s.ByID(p.ID); got.LastOpenedAt.IsZero() {
 		t.Error("Touch 应记录 LastOpenedAt")
 	}
-	if s.Update("不存在的 ID", func(*Project) {}) {
+	if s.Update("不存在的 ID", func(*domain.Project) {}) {
 		t.Error("Update 未命中时应返回 false")
 	}
 	if !s.Remove(p.ID) {
@@ -240,8 +241,8 @@ func TestTaskRoundTrip(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	s.Update(p.ID, func(p *Project) {
-		p.Tasks = []Task{{
+	s.Update(p.ID, func(p *domain.Project) {
+		p.Tasks = []domain.Task{{
 			ID:      NewID(),
 			Name:    "启动开发服务",
 			Command: "npm run dev",
@@ -300,7 +301,7 @@ func TestServerRoundTrip(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	srv := s.AddServer(Server{
+	srv := s.AddServer(domain.Server{
 		Name: "生产 web 1",
 		Host: "deploy@10.0.0.8",
 		Port: 2202,
@@ -311,8 +312,8 @@ func TestServerRoundTrip(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	s.Update(p.ID, func(p *Project) {
-		p.Servers = []ProjectServer{{ServerID: srv.ID, Dir: "/srv/app"}}
+	s.Update(p.ID, func(p *domain.Project) {
+		p.Servers = []domain.ProjectServer{{ServerID: srv.ID, Dir: "/srv/app"}}
 	})
 	if err := s.Save(); err != nil {
 		t.Fatal(err)
@@ -346,7 +347,7 @@ func TestServerOmitEmpty(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	s.AddServer(Server{Name: "别名机", Host: "dev-box"}) // Port/User/Dir 均为空
+	s.AddServer(domain.Server{Name: "别名机", Host: "dev-box"}) // Port/User/Dir 均为空
 	if err := s.Save(); err != nil {
 		t.Fatal(err)
 	}
@@ -381,18 +382,18 @@ func TestServerOmitEmpty(t *testing.T) {
 // TestRemoveServerClearsRefs 验证删除服务器会清理所有项目里的引用。
 func TestRemoveServerClearsRefs(t *testing.T) {
 	s, _ := Load(t.TempDir())
-	srvA := s.AddServer(Server{Name: "A", Host: "a"})
-	srvB := s.AddServer(Server{Name: "B", Host: "b"})
+	srvA := s.AddServer(domain.Server{Name: "A", Host: "a"})
+	srvB := s.AddServer(domain.Server{Name: "B", Host: "b"})
 	// 指针在下一次增删后可能失效，先取出稳定 ID 再操作。
 	idA, idB := srvA.ID, srvB.ID
 	p1, _ := s.Add("/tmp/p1", "")
 	p2, _ := s.Add("/tmp/p2", "")
 	p1ID, p2ID := p1.ID, p2.ID
-	s.Update(p1ID, func(p *Project) {
-		p.Servers = []ProjectServer{{ServerID: idA}, {ServerID: idB}}
+	s.Update(p1ID, func(p *domain.Project) {
+		p.Servers = []domain.ProjectServer{{ServerID: idA}, {ServerID: idB}}
 	})
-	s.Update(p2ID, func(p *Project) {
-		p.Servers = []ProjectServer{{ServerID: idA}}
+	s.Update(p2ID, func(p *domain.Project) {
+		p.Servers = []domain.ProjectServer{{ServerID: idA}}
 	})
 
 	if !s.RemoveServer(idA) {
@@ -420,16 +421,16 @@ func TestRemoveServerClearsRefs(t *testing.T) {
 // TestUpdateServer 验证就地修改服务器字段。
 func TestUpdateServer(t *testing.T) {
 	s, _ := Load(t.TempDir())
-	srv := s.AddServer(Server{Name: "旧名", Host: "old-host"})
+	srv := s.AddServer(domain.Server{Name: "旧名", Host: "old-host"})
 
-	if !s.UpdateServer(srv.ID, func(srv *Server) { srv.Name = "新名"; srv.Port = 22 }) {
+	if !s.UpdateServer(srv.ID, func(srv *domain.Server) { srv.Name = "新名"; srv.Port = 22 }) {
 		t.Fatal("UpdateServer 应命中已存在的 ID")
 	}
 	got, _ := s.ServerByID(srv.ID)
 	if got.Name != "新名" || got.Port != 22 {
 		t.Errorf("字段未更新：%+v", got)
 	}
-	if s.UpdateServer("不存在的 ID", func(*Server) {}) {
+	if s.UpdateServer("不存在的 ID", func(*domain.Server) {}) {
 		t.Error("UpdateServer 未命中时应返回 false")
 	}
 }
@@ -465,13 +466,13 @@ func TestServerNotesAndPanelsRoundTrip(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	srv := s.AddServer(Server{
+	srv := s.AddServer(domain.Server{
 		Name:  "生产 web 1",
 		Host:  "dev-box",
 		Notes: "# 备注\n面板到期 2026-12",
-		Panels: []Panel{
-			{ID: NewID(), Kind: PanelKindBT, Label: "宝塔", URL: "http://1.2.3.4:8888/abc", Account: "admin"},
-			{ID: NewID(), Kind: PanelKind1Panel, URL: "https://1.2.3.4:9999/entrance"},
+		Panels: []domain.Panel{
+			{ID: NewID(), Kind: domain.PanelKindBT, Label: "宝塔", URL: "http://1.2.3.4:8888/abc", Account: "admin"},
+			{ID: NewID(), Kind: domain.PanelKind1Panel, URL: "https://1.2.3.4:9999/entrance"},
 		},
 	})
 	if err := s.Save(); err != nil {
@@ -492,11 +493,11 @@ func TestServerNotesAndPanelsRoundTrip(t *testing.T) {
 	if len(got.Panels) != 2 {
 		t.Fatalf("面板数量为 %d，期望 2：%+v", len(got.Panels), got.Panels)
 	}
-	if p := got.Panels[0]; p.ID == "" || p.Kind != PanelKindBT || p.Label != "宝塔" ||
+	if p := got.Panels[0]; p.ID == "" || p.Kind != domain.PanelKindBT || p.Label != "宝塔" ||
 		p.URL != "http://1.2.3.4:8888/abc" || p.Account != "admin" {
 		t.Errorf("第一个面板不一致：%+v", p)
 	}
-	if p := got.Panels[1]; p.Kind != PanelKind1Panel || p.Label != "" || p.Account != "" {
+	if p := got.Panels[1]; p.Kind != domain.PanelKind1Panel || p.Label != "" || p.Account != "" {
 		t.Errorf("第二个面板不一致：%+v", p)
 	}
 }
@@ -506,7 +507,7 @@ func TestServerNotesAndPanelsRoundTrip(t *testing.T) {
 func TestServerNotesPanelsOmitEmpty(t *testing.T) {
 	dir := t.TempDir()
 	s, _ := Load(dir)
-	s.AddServer(Server{Name: "干净机", Host: "dev-box"})
+	s.AddServer(domain.Server{Name: "干净机", Host: "dev-box"})
 	if err := s.Save(); err != nil {
 		t.Fatal(err)
 	}
@@ -523,7 +524,7 @@ func TestServerNotesPanelsOmitEmpty(t *testing.T) {
 	// 只有类型与 ID 的面板：可空字段不应写出。
 	dir2 := t.TempDir()
 	s2, _ := Load(dir2)
-	s2.AddServer(Server{Name: "面板机", Host: "dev-box", Panels: []Panel{{ID: NewID(), Kind: PanelKindBT}}})
+	s2.AddServer(domain.Server{Name: "面板机", Host: "dev-box", Panels: []domain.Panel{{ID: NewID(), Kind: domain.PanelKindBT}}})
 	if err := s2.Save(); err != nil {
 		t.Fatal(err)
 	}
@@ -531,7 +532,7 @@ func TestServerNotesPanelsOmitEmpty(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(string(data2), "panels") || !strings.Contains(string(data2), PanelKindBT) {
+	if !strings.Contains(string(data2), "panels") || !strings.Contains(string(data2), domain.PanelKindBT) {
 		t.Fatalf("面板应被写出：%s", data2)
 	}
 	for _, key := range []string{"label", "url", "account"} {
@@ -548,11 +549,11 @@ func TestServerAssetFieldsRoundTrip(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	spec := ServerSpec{CPU: "2", Memory: "4", Disk: "80", Bandwidth: "5", OS: "CentOS 7.9", Expiry: "2026-12-31"}
-	srv := s.AddServer(Server{
+	spec := domain.ServerSpec{CPU: "2", Memory: "4", Disk: "80", Bandwidth: "5", OS: "CentOS 7.9", Expiry: "2026-12-31"}
+	srv := s.AddServer(domain.Server{
 		Name: "生产 web 1", Host: "8.140.53.83",
 		Vendor: "阿里云", Region: "华东1（杭州）", Company: "宸阳",
-		Tags: []string{"生产", "核心"}, Spec: spec, Status: ServerStatusMaintenance,
+		Tags: []string{"生产", "核心"}, Spec: spec, Status: domain.ServerStatusMaintenance,
 	})
 	if err := s.Save(); err != nil {
 		t.Fatal(err)
@@ -575,7 +576,7 @@ func TestServerAssetFieldsRoundTrip(t *testing.T) {
 	if got.Spec != spec {
 		t.Errorf("配置规格不一致：%+v", got.Spec)
 	}
-	if got.Status != ServerStatusMaintenance {
+	if got.Status != domain.ServerStatusMaintenance {
 		t.Errorf("状态不一致：%q", got.Status)
 	}
 }
@@ -584,7 +585,7 @@ func TestServerAssetFieldsRoundTrip(t *testing.T) {
 func TestServerAssetOmitEmpty(t *testing.T) {
 	dir := t.TempDir()
 	s, _ := Load(dir)
-	s.AddServer(Server{Name: "干净机", Host: "dev-box"})
+	s.AddServer(domain.Server{Name: "干净机", Host: "dev-box"})
 	if err := s.Save(); err != nil {
 		t.Fatal(err)
 	}
@@ -606,14 +607,14 @@ func TestProjectServerDeployParamsRoundTrip(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	srv := s.AddServer(Server{Name: "生产", Host: "dev-box"})
+	srv := s.AddServer(domain.Server{Name: "生产", Host: "dev-box"})
 	sid := srv.ID
 	p, err := s.Add(filepath.Join(dir, "proj"), "")
 	if err != nil {
 		t.Fatal(err)
 	}
-	s.Update(p.ID, func(p *Project) {
-		p.Servers = []ProjectServer{{
+	s.Update(p.ID, func(p *domain.Project) {
+		p.Servers = []domain.ProjectServer{{
 			ServerID: sid, Dir: "/srv/app",
 			Build: "npm run build", Source: "dist",
 			Excludes:         []string{"node_modules", "*.log"},
@@ -647,13 +648,13 @@ func TestProjectServerDeployParamsRoundTrip(t *testing.T) {
 func TestProjectServerDeployOmitEmpty(t *testing.T) {
 	dir := t.TempDir()
 	s, _ := Load(dir)
-	srv := s.AddServer(Server{Name: "生产", Host: "dev-box"})
+	srv := s.AddServer(domain.Server{Name: "生产", Host: "dev-box"})
 	p, err := s.Add(filepath.Join(dir, "proj"), "")
 	if err != nil {
 		t.Fatal(err)
 	}
-	s.Update(p.ID, func(p *Project) {
-		p.Servers = []ProjectServer{{ServerID: srv.ID, Dir: "/srv/app"}}
+	s.Update(p.ID, func(p *domain.Project) {
+		p.Servers = []domain.ProjectServer{{ServerID: srv.ID, Dir: "/srv/app"}}
 	})
 	if err := s.Save(); err != nil {
 		t.Fatal(err)
@@ -676,19 +677,19 @@ func TestAccountLibraryRoundTrip(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	srv := s.AddServer(Server{Name: "生产 web 1", Host: "dev-box"})
+	srv := s.AddServer(domain.Server{Name: "生产 web 1", Host: "dev-box"})
 	p, err := s.Add(filepath.Join(dir, "proj"), "")
 	if err != nil {
 		t.Fatal(err)
 	}
-	creds := []Credential{
+	creds := []domain.Credential{
 		{ID: NewID(), Account: "admin", Notes: "仅后台使用"},
 		{ID: NewID()},
 		{ID: NewID(), Account: "只读"},
 	}
-	acc1 := s.AddAccount(Account{Name: "前台", URL: "https://admin.example.com",
+	acc1 := s.AddAccount(domain.Account{Name: "前台", URL: "https://admin.example.com",
 		Credentials: creds, ServerID: srv.ID})
-	acc2 := s.AddAccount(Account{Name: "宝塔"})
+	acc2 := s.AddAccount(domain.Account{Name: "宝塔"})
 	if !s.AddAccountRef(p.ID, acc1.ID) || !s.AddAccountRef(p.ID, acc2.ID) {
 		t.Fatal("引用账号失败")
 	}
@@ -821,8 +822,8 @@ func TestAccountLibraryMigrationV1(t *testing.T) {
 	if p3, _ := s.ByID("p3"); len(p3.Accounts) != 0 {
 		t.Errorf("没有旧账号的项目不应有引用：%+v", p3.Accounts)
 	}
-	if s.doc.Version != Version {
-		t.Errorf("迁移后版本应为 %d，得到 %d", Version, s.doc.Version)
+	if s.doc.Version != domain.Version {
+		t.Errorf("迁移后版本应为 %d，得到 %d", domain.Version, s.doc.Version)
 	}
 
 	// 保存后为新结构：顶层账号库写出，项目下是引用（accountId），不再有凭据对象
@@ -843,8 +844,8 @@ func TestAccountLibraryMigrationV1(t *testing.T) {
 	if err := json.Unmarshal(data, &doc); err != nil {
 		t.Fatal(err)
 	}
-	if doc.Version != Version || len(doc.Accounts) != 3 {
-		t.Fatalf("保存后应为 v%d 且写出 3 个账号：%s", Version, data)
+	if doc.Version != domain.Version || len(doc.Accounts) != 3 {
+		t.Fatalf("保存后应为 v%d 且写出 3 个账号：%s", domain.Version, data)
 	}
 	ref := doc.Projects[0].Accounts[0]
 	if ref["accountId"] != "a1" || ref["dir"] != "apps/admin" {
@@ -859,7 +860,7 @@ func TestAccountLibraryMigrationV1(t *testing.T) {
 func TestAccountPinRoundTrip(t *testing.T) {
 	dir := t.TempDir()
 	s, _ := Load(dir)
-	acc := s.AddAccount(Account{Name: "前台"})
+	acc := s.AddAccount(domain.Account{Name: "前台"})
 	if s.PinAccount("missing") {
 		t.Error("置顶不存在的账号应返回 false")
 	}
@@ -910,9 +911,9 @@ func accountOrder(s *Store) []string {
 func TestPinAccountMovesToFront(t *testing.T) {
 	dir := t.TempDir()
 	s, _ := Load(dir)
-	s.AddAccount(Account{ID: "a", Name: "A"})
-	s.AddAccount(Account{ID: "b", Name: "B"})
-	s.AddAccount(Account{ID: "c", Name: "C"})
+	s.AddAccount(domain.Account{ID: "a", Name: "A"})
+	s.AddAccount(domain.Account{ID: "b", Name: "B"})
+	s.AddAccount(domain.Account{ID: "c", Name: "C"})
 
 	if !s.PinAccount("c") {
 		t.Fatal("置顶应成功")
@@ -939,9 +940,9 @@ func TestPinAccountMovesToFront(t *testing.T) {
 func TestSetAccountOrder(t *testing.T) {
 	dir := t.TempDir()
 	s, _ := Load(dir)
-	s.AddAccount(Account{ID: "a", Name: "A"})
-	s.AddAccount(Account{ID: "b", Name: "B"})
-	s.AddAccount(Account{ID: "c", Name: "C"})
+	s.AddAccount(domain.Account{ID: "a", Name: "A"})
+	s.AddAccount(domain.Account{ID: "b", Name: "B"})
+	s.AddAccount(domain.Account{ID: "c", Name: "C"})
 
 	if s.SetAccountOrder([]string{"a", "b"}) {
 		t.Error("数量不一致应拒绝")
@@ -1082,8 +1083,8 @@ func TestOwnerList(t *testing.T) {
 	}
 
 	ids := addProjects(t, s, dir, "a", "b")
-	s.Update(ids[0], func(p *Project) { p.Owner = "宸阳" })
-	srv := s.AddServer(Server{Name: "s1", Host: "h", Company: "宸阳"})
+	s.Update(ids[0], func(p *domain.Project) { p.Owner = "宸阳" })
+	srv := s.AddServer(domain.Server{Name: "s1", Host: "h", Company: "宸阳"})
 	if pj, sv := s.OwnerUsage("宸阳"); pj != 1 || sv != 1 {
 		t.Errorf("引用计数不符：项目 %d 服务器 %d", pj, sv)
 	}
@@ -1129,7 +1130,7 @@ func TestAccountRefAPI(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	acc := s.AddAccount(Account{Name: "前台"})
+	acc := s.AddAccount(domain.Account{Name: "前台"})
 	if !s.AddAccountRef(p1.ID, acc.ID) {
 		t.Fatal("添加引用失败")
 	}
@@ -1223,7 +1224,7 @@ func TestForwardCompatibleRead(t *testing.T) {
 func TestPinServer(t *testing.T) {
 	dir := t.TempDir()
 	s, _ := Load(dir)
-	srv := s.AddServer(Server{Name: "web1"})
+	srv := s.AddServer(domain.Server{Name: "web1"})
 	if s.PinServer("missing") {
 		t.Error("置顶不存在的服务器应返回 false")
 	}
@@ -1274,9 +1275,9 @@ func serverOrder(s *Store) []string {
 func TestPinServerMovesToFront(t *testing.T) {
 	dir := t.TempDir()
 	s, _ := Load(dir)
-	s.AddServer(Server{ID: "a", Name: "A"})
-	s.AddServer(Server{ID: "b", Name: "B"})
-	s.AddServer(Server{ID: "c", Name: "C"})
+	s.AddServer(domain.Server{ID: "a", Name: "A"})
+	s.AddServer(domain.Server{ID: "b", Name: "B"})
+	s.AddServer(domain.Server{ID: "c", Name: "C"})
 
 	if !s.PinServer("c") {
 		t.Fatal("置顶应成功")
@@ -1303,9 +1304,9 @@ func TestPinServerMovesToFront(t *testing.T) {
 // TestSetServerOrder 验证按 ID 序列重排服务器；非法序列被拒绝且不改动。
 func TestSetServerOrder(t *testing.T) {
 	s, _ := Load(t.TempDir())
-	s.AddServer(Server{ID: "a", Name: "A"})
-	s.AddServer(Server{ID: "b", Name: "B"})
-	s.AddServer(Server{ID: "c", Name: "C"})
+	s.AddServer(domain.Server{ID: "a", Name: "A"})
+	s.AddServer(domain.Server{ID: "b", Name: "B"})
+	s.AddServer(domain.Server{ID: "c", Name: "C"})
 
 	if !s.SetServerOrder([]string{"c", "b", "a"}) {
 		t.Fatal("合法重排应成功")
@@ -1327,11 +1328,11 @@ func TestSetServerOrder(t *testing.T) {
 // TestServerRefCount 验证服务器引用计数：跨多个项目引用正确、删除服务器时清理干净。
 func TestServerRefCount(t *testing.T) {
 	s, _ := Load(t.TempDir())
-	srv := s.AddServer(Server{ID: "srv1", Name: "web"})
+	srv := s.AddServer(domain.Server{ID: "srv1", Name: "web"})
 
 	// 直接往文档里加两个项目（测试辅助，不走 UI Add）。
-	p1 := Project{ID: "p1", Name: "P1", Path: "/tmp/p1"}
-	p2 := Project{ID: "p2", Name: "P2", Path: "/tmp/p2"}
+	p1 := domain.Project{ID: "p1", Name: "P1", Path: "/tmp/p1"}
+	p2 := domain.Project{ID: "p2", Name: "P2", Path: "/tmp/p2"}
 	s.doc.Projects = append(s.doc.Projects, p1, p2)
 
 	// 空库不应有人引用。
@@ -1339,21 +1340,21 @@ func TestServerRefCount(t *testing.T) {
 		t.Errorf("无引用时应为 0，得到 %d", n)
 	}
 	// p1 引用一次。
-	s.doc.Projects[0].Servers = []ProjectServer{{ServerID: srv.ID}}
+	s.doc.Projects[0].Servers = []domain.ProjectServer{{ServerID: srv.ID}}
 	if n := s.ServerRefCount(srv.ID); n != 1 {
 		t.Errorf("应被 1 个项目引用，得到 %d", n)
 	}
 	// p2 也引用一次，总数为 2。
-	s.doc.Projects[1].Servers = []ProjectServer{{ServerID: srv.ID}}
+	s.doc.Projects[1].Servers = []domain.ProjectServer{{ServerID: srv.ID}}
 	if n := s.ServerRefCount(srv.ID); n != 2 {
 		t.Errorf("应被 2 个项目引用，得到 %d", n)
 	}
 	// 删除服务器后引用一并清理。
 	s.RemoveServer(srv.ID)
-	if slices.ContainsFunc(s.doc.Projects[0].Servers, func(r ProjectServer) bool { return r.ServerID == srv.ID }) {
+	if slices.ContainsFunc(s.doc.Projects[0].Servers, func(r domain.ProjectServer) bool { return r.ServerID == srv.ID }) {
 		t.Error("删除服务器应清理 p1 的引用")
 	}
-	if slices.ContainsFunc(s.doc.Projects[1].Servers, func(r ProjectServer) bool { return r.ServerID == srv.ID }) {
+	if slices.ContainsFunc(s.doc.Projects[1].Servers, func(r domain.ProjectServer) bool { return r.ServerID == srv.ID }) {
 		t.Error("删除服务器应清理 p2 的引用")
 	}
 }

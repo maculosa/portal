@@ -7,6 +7,7 @@ package shell
 
 import (
 	"path/filepath"
+	"portal/internal/domain"
 	"strings"
 
 	"github.com/egoist/mygo/ui"
@@ -21,8 +22,8 @@ const unowned = "未归属"
 
 // group 是侧边栏里的一个项目分组。
 type group struct {
-	title    string            // 分组标题（归属名、「未归属」或「搜索结果」）
-	projects []storage.Project // 组内项目，保持清单顺序
+	title    string           // 分组标题（归属名、「未归属」或「搜索结果」）
+	projects []domain.Project // 组内项目，保持清单顺序
 }
 
 // sidebar 构建模块侧栏：按当前模块分派到项目列表、服务器列表或账号列表；
@@ -85,8 +86,8 @@ func sidebarSubtext(chosen bool, text *ui.Element, secondary ui.Color) {
 
 // serverGroup 是服务器侧栏里的一个公司分组。
 type serverGroup struct {
-	title   string           // 分组标题（公司名、「未填公司」或「搜索结果」）
-	servers []storage.Server // 组内服务器，保持清单顺序
+	title   string          // 分组标题（公司名、「未填公司」或「搜索结果」）
+	servers []domain.Server // 组内服务器，保持清单顺序
 }
 
 // noCompany 是所属公司为空时的分组标题。

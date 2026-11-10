@@ -5,6 +5,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"portal/internal/domain"
 	"slices"
 	"strings"
 	"testing"
@@ -45,8 +46,8 @@ func exportSettingsApp(t *testing.T, saver fileSaver, secrets *fakeSecrets) (*Ap
 func TestSettingsExportSection(t *testing.T) {
 	saver := &fakeFileSaver{}
 	_, s, tt := exportSettingsApp(t, saver, &fakeSecrets{})
-	s.AddServer(storage.Server{ID: storage.NewID(), Name: "生产", Host: "prod"})
-	s.AddAccount(storage.Account{ID: storage.NewID(), Name: "前台"})
+	s.AddServer(domain.Server{ID: storage.NewID(), Name: "生产", Host: "prod"})
+	s.AddAccount(domain.Account{ID: storage.NewID(), Name: "前台"})
 	tt.Frame() // 数据在测试器首帧之后写入，重绘一帧再断言
 
 	for _, want := range []string{"导出", "包含密码", "共 1 台", "共 1 个", "还没有运行历史可导出"} {
@@ -79,8 +80,8 @@ func TestExportServersWithoutSecrets(t *testing.T) {
 	out := filepath.Join(t.TempDir(), "portal-servers.json")
 	saver := &fakeFileSaver{path: out}
 	app, s, tt := exportSettingsApp(t, saver, &fakeSecrets{})
-	s.AddServer(storage.Server{
-		ID: storage.NewID(), Name: "生产", Host: "prod", Status: storage.ServerStatusRunning,
+	s.AddServer(domain.Server{
+		ID: storage.NewID(), Name: "生产", Host: "prod", Status: domain.ServerStatusRunning,
 	})
 	confirmed := false
 	app.confirm = func(string, string) bool { confirmed = true; return false }
@@ -143,8 +144,8 @@ func TestExportAccountSecretsConfirm(t *testing.T) {
 	saver := &fakeFileSaver{path: out}
 	secrets := &fakeSecrets{}
 	app, s, tt := exportSettingsApp(t, saver, secrets)
-	cred := storage.Credential{ID: storage.NewID(), Account: "admin"}
-	s.AddAccount(storage.Account{ID: storage.NewID(), Name: "前台", Credentials: []storage.Credential{cred}})
+	cred := domain.Credential{ID: storage.NewID(), Account: "admin"}
+	s.AddAccount(domain.Account{ID: storage.NewID(), Name: "前台", Credentials: []domain.Credential{cred}})
 	secrets.seed(cred.SecretRefName(), "pwd-1")
 
 	allow := false
@@ -197,7 +198,7 @@ func TestExportSecretsMissingHint(t *testing.T) {
 	out := filepath.Join(t.TempDir(), "portal-servers.json")
 	saver := &fakeFileSaver{path: out}
 	app, s, tt := exportSettingsApp(t, saver, &fakeSecrets{})
-	srv := storage.Server{ID: storage.NewID(), Name: "生产", Host: "prod"}
+	srv := domain.Server{ID: storage.NewID(), Name: "生产", Host: "prod"}
 	s.AddServer(srv)
 	app.confirm = func(string, string) bool { return true }
 
@@ -216,7 +217,7 @@ func TestExportSecretsMissingHint(t *testing.T) {
 func TestExportSaveCancelled(t *testing.T) {
 	saver := &fakeFileSaver{} // path 为空：用户取消
 	_, s, tt := exportSettingsApp(t, saver, &fakeSecrets{})
-	s.AddServer(storage.Server{ID: storage.NewID(), Name: "生产", Host: "prod"})
+	s.AddServer(domain.Server{ID: storage.NewID(), Name: "生产", Host: "prod"})
 
 	if err := tt.Click("导出服务器"); err != nil {
 		t.Fatalf("点击导出服务器：%v", err)
@@ -233,7 +234,7 @@ func TestExportSaveCancelled(t *testing.T) {
 func TestExportSaveDialogError(t *testing.T) {
 	saver := &fakeFileSaver{err: errors.New("panel broken")}
 	_, s, tt := exportSettingsApp(t, saver, &fakeSecrets{})
-	s.AddServer(storage.Server{ID: storage.NewID(), Name: "生产", Host: "prod"})
+	s.AddServer(domain.Server{ID: storage.NewID(), Name: "生产", Host: "prod"})
 
 	if err := tt.Click("导出服务器"); err != nil {
 		t.Fatalf("点击导出服务器：%v", err)
@@ -278,9 +279,9 @@ func TestExportTaskHistory(t *testing.T) {
 	out := filepath.Join(t.TempDir(), "portal-history.json")
 	saver := &fakeFileSaver{path: out}
 	app, s, tt := exportSettingsApp(t, saver, &fakeSecrets{})
-	s.AppendRun(storage.RunRecord{
+	s.AppendRun(domain.RunRecord{
 		ProjectID: "p1", TaskID: "t1", TaskName: "构建", Command: "make build",
-		StartedAt: time.Now(), EndedAt: time.Now(), Status: storage.RunStatusExited,
+		StartedAt: time.Now(), EndedAt: time.Now(), Status: domain.RunStatusExited,
 		Lines: []string{"step 1", "step 2"},
 	})
 	confirmed := false

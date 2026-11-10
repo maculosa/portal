@@ -7,8 +7,8 @@ package shell
 
 import (
 	"github.com/egoist/mygo/ui"
+	"portal/internal/domain"
 
-	"portal/internal/storage"
 	"portal/internal/ui/widget"
 	accpkg "portal/ui/shell/account"
 )
@@ -22,7 +22,7 @@ const accountNotesWidth = 180
 
 // accountPage 构建项目页的「账号」页签：左侧本项目引用的账号列表，右侧详情或编辑表单。
 // 与任务页一样自管滚动，外层不再套 Scroll。
-func (a *App) accountPage(c *ui.Context, p *storage.Project) {
+func (a *App) accountPage(c *ui.Context, p *domain.Project) {
 	s := a.accountCtl.StateOf(p.ID)
 	a.accountShortcuts(c, p, s)
 	if s.Selected == "" && len(p.Accounts) > 0 {
@@ -40,7 +40,7 @@ func (a *App) accountPage(c *ui.Context, p *storage.Project) {
 //
 // 四个快捷键每帧都注册、只对动作设条件：注册发生在上一次构建里、按键在下一次构建时投递，
 // 若把注册也放进条件里，状态刚变化后的第一次按键会被吞掉。
-func (a *App) accountShortcuts(c *ui.Context, p *storage.Project, s *accpkg.State) {
+func (a *App) accountShortcuts(c *ui.Context, p *domain.Project, s *accpkg.State) {
 	newAccount := a.shortcut(c, actAccountNew)
 	editAccount := a.shortcut(c, actAccountEdit)
 	save := a.shortcut(c, actAccountSave)
@@ -60,7 +60,7 @@ func (a *App) accountShortcuts(c *ui.Context, p *storage.Project, s *accpkg.Stat
 
 // accountListPane 构建左侧面板：本项目引用的账号列表、新建与引用入口。
 // 快捷键提示统一显示在页签行右侧（见 shortcutHint），这里不再占两行。
-func (a *App) accountListPane(c *ui.Context, p *storage.Project, s *accpkg.State) {
+func (a *App) accountListPane(c *ui.Context, p *domain.Project, s *accpkg.State) {
 	t := c.Theme()
 	ui.Column(c).Fill().Gap(8).Padding(4, 10).Children(func() {
 		ui.Text(c, "本项目引用的账号").FontSize(12).TextColor(t.TextMuted)
@@ -85,7 +85,7 @@ func (a *App) accountListPane(c *ui.Context, p *storage.Project, s *accpkg.State
 }
 
 // accountList 构建引用列表：解析全局账号库显示服务名 + 域名，点选查看详情。
-func (a *App) accountList(c *ui.Context, p *storage.Project, s *accpkg.State) {
+func (a *App) accountList(c *ui.Context, p *domain.Project, s *accpkg.State) {
 	t := c.Theme()
 	s.ListRow = accpkg.RefRowIndex(p.Accounts, s.Selected)
 	s.List.Selected = &s.ListRow
@@ -111,7 +111,7 @@ func (a *App) accountList(c *ui.Context, p *storage.Project, s *accpkg.State) {
 
 // accountRefRow 构建列表里的一行：服务名与域名（域名留空时显示灰色占位）；
 // 账号已不存在（手改文件等）时显示危险占位行，可移除引用。
-func (a *App) accountRefRow(c *ui.Context, ref storage.ProjectAccount) {
+func (a *App) accountRefRow(c *ui.Context, ref domain.ProjectAccount) {
 	t := c.Theme()
 	acc, ok := a.store.AccountByID(ref.AccountID)
 	if !ok {
@@ -132,7 +132,7 @@ func (a *App) accountRefRow(c *ui.Context, ref storage.ProjectAccount) {
 }
 
 // refAccountName 返回引用在列表里的无障碍名：账号名；账号已移除时为占位名。
-func (a *App) refAccountName(p *storage.Project, i int) string {
+func (a *App) refAccountName(p *domain.Project, i int) string {
 	if acc, ok := a.store.AccountByID(p.Accounts[i].AccountID); ok {
 		return acc.Name
 	}
@@ -140,7 +140,7 @@ func (a *App) refAccountName(p *storage.Project, i int) string {
 }
 
 // accountCandidates 构建可引用的账号清单（全局库里未被本项目引用的），点击即加入引用。
-func (a *App) accountCandidates(c *ui.Context, p *storage.Project, s *accpkg.State) {
+func (a *App) accountCandidates(c *ui.Context, p *domain.Project, s *accpkg.State) {
 	t := c.Theme()
 	cands := a.accountCtl.UnreferencedAccounts(p)
 	widget.Card(ui.Column(c).Gap(4).Padding(8), t).Children(func() {

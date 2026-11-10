@@ -10,7 +10,7 @@ import (
 
 	"github.com/egoist/mygo/ui"
 
-	"portal/internal/platform"
+	"portal/internal/platform/dock"
 	"portal/internal/ui/widget"
 	serverpkg "portal/ui/shell/server"
 )
@@ -89,7 +89,7 @@ func (a *App) panelSummary(c *ui.Context, d *serverpkg.Draft, p *serverpkg.Panel
 				icon: externalIcon, text: "打开面板", label: "打开面板 " + name,
 				meaning: "在浏览器中打开 " + name,
 			}).Clicked() {
-				a.openIn(platform.KindURL, serverpkg.NormalizeAddr(p.URL))
+				a.openIn(dock.KindURL, serverpkg.NormalizeAddr(p.URL))
 			}
 		}
 		if strings.TrimSpace(p.Account) != "" {

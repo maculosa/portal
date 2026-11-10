@@ -7,6 +7,7 @@
 package shell
 
 import (
+	"portal/internal/domain"
 	"testing"
 
 	"portal/internal/storage"
@@ -24,8 +25,8 @@ import (
 // 返回：新任务 ID；项目不存在时直接失败。
 func addBatchTask(t *testing.T, app *App, projectID, name, command string, retries int) string {
 	t.Helper()
-	task := storage.Task{ID: storage.NewID(), Name: name, Command: command, RetryCount: retries}
-	if !app.store.Update(projectID, func(p *storage.Project) { p.Tasks = append(p.Tasks, task) }) {
+	task := domain.Task{ID: storage.NewID(), Name: name, Command: command, RetryCount: retries}
+	if !app.store.Update(projectID, func(p *domain.Project) { p.Tasks = append(p.Tasks, task) }) {
 		t.Fatalf("项目 %s 不存在", projectID)
 	}
 	return task.ID

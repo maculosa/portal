@@ -7,14 +7,14 @@ package shell
 
 import (
 	"github.com/egoist/mygo/ui"
+	"portal/internal/domain"
 
-	"portal/internal/storage"
 	"portal/internal/ui/widget"
 )
 
 // accountRefsBlock 构建「关联项目」块：每个引用一行——项目名、子目录（改动即落盘）与
 // 移除关联；「＋ 关联项目」展开候选面板（未被引用的项目，点击即关联）。
-func (a *App) accountRefsBlock(c *ui.Context, acc storage.Account) {
+func (a *App) accountRefsBlock(c *ui.Context, acc domain.Account) {
 	t := c.Theme()
 	refs := a.accountCtl.RefViews(acc.ID)
 	lib := a.accountCtl.Lib()
@@ -60,7 +60,7 @@ func (a *App) accountRefsBlock(c *ui.Context, acc storage.Account) {
 }
 
 // accountRefCandidates 构建候选项目面板：点击即把账号关联到该项目。
-func (a *App) accountRefCandidates(c *ui.Context, acc storage.Account) {
+func (a *App) accountRefCandidates(c *ui.Context, acc domain.Account) {
 	t := c.Theme()
 	cands := a.accountCtl.ProjectsWithoutRef(acc.ID)
 	widget.Card(ui.Column(c).Gap(4).Padding(8), t).Children(func() {

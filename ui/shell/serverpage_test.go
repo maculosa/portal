@@ -2,13 +2,12 @@ package shell
 
 import (
 	"errors"
+	"portal/internal/domain"
 	"slices"
 	"strings"
 	"testing"
 
 	"github.com/egoist/mygo/ui"
-
-	"portal/internal/storage"
 )
 
 // serverView 打开全局服务器页「详情」页签并返回无窗口测试器。
@@ -34,7 +33,7 @@ func serverPanelsView(t *testing.T, app *App, id string) *ui.Tester {
 // TestSidebarShowsServers 验证服务器模块侧栏：切到服务器模块后渲染全局库与新建入口，且可点入。
 func TestSidebarShowsServers(t *testing.T) {
 	app, s := testApp(t, config{})
-	srv := s.AddServer(storage.Server{Name: "生产 web 1", Host: "dev-box"})
+	srv := s.AddServer(domain.Server{Name: "生产 web 1", Host: "dev-box"})
 	tt := ui.NewTester(app.View, 1100, 720)
 
 	if err := tt.Click("切换到服务器"); err != nil {
@@ -121,7 +120,7 @@ func TestServerPageCreateValidation(t *testing.T) {
 // TestServerPageSectionsAndHints 验证分区标题、字段标签与紧随控件的小字说明。
 func TestServerPageSectionsAndHints(t *testing.T) {
 	app, s := testApp(t, config{})
-	srv := s.AddServer(storage.Server{Name: "生产 web 1", Host: "dev-box"})
+	srv := s.AddServer(domain.Server{Name: "生产 web 1", Host: "dev-box"})
 	tt := serverView(t, app, srv.ID)
 
 	for _, want := range []string{
@@ -156,7 +155,7 @@ func TestServerPageSectionsAndHints(t *testing.T) {
 // TestServerPageTabSwitch 验证页签栏切换路由：详情 ↔ 管理面板，状态落在 URL 里。
 func TestServerPageTabSwitch(t *testing.T) {
 	app, s := testApp(t, config{})
-	srv := s.AddServer(storage.Server{Name: "生产", Host: "dev-box"})
+	srv := s.AddServer(domain.Server{Name: "生产", Host: "dev-box"})
 	tt := serverView(t, app, srv.ID)
 	if err := tt.Click("管理面板"); err != nil {
 		t.Fatalf("切到管理面板页签：%v", err)
@@ -188,9 +187,9 @@ func TestServerPageRefsBadge(t *testing.T) {
 	app, s := testApp(t, config{})
 	app.AddProject(mkProject(t, "被引用的项目"))
 	pid := s.Projects()[0].ID
-	srv := s.AddServer(storage.Server{Name: "生产 web 1", Host: "dev-box"})
-	s.Update(pid, func(p *storage.Project) {
-		p.Servers = []storage.ProjectServer{{ServerID: srv.ID, Dir: "/srv/app"}}
+	srv := s.AddServer(domain.Server{Name: "生产 web 1", Host: "dev-box"})
+	s.Update(pid, func(p *domain.Project) {
+		p.Servers = []domain.ProjectServer{{ServerID: srv.ID, Dir: "/srv/app"}}
 	})
 	tt := serverView(t, app, srv.ID)
 
@@ -208,7 +207,7 @@ func TestServerPageRefsBadge(t *testing.T) {
 	}
 
 	// 没有引用时显示灰字提示，不可点击（点了也不会出现清单）
-	srv2 := s.AddServer(storage.Server{Name: "闲置", Host: "dev-box"})
+	srv2 := s.AddServer(domain.Server{Name: "闲置", Host: "dev-box"})
 	tt2 := serverView(t, app, srv2.ID)
 	if !tt2.HasText("暂无项目引用") {
 		t.Fatalf("无引用应显示灰字提示：%q", tt2.Texts())
@@ -225,7 +224,7 @@ func TestServerPageRefsBadge(t *testing.T) {
 // 保存后仍保留原值（清单条目被删过也不丢数据）。
 func TestServerCompanyOrphanKept(t *testing.T) {
 	app, s := testApp(t, config{})
-	srv := s.AddServer(storage.Server{Name: "旧机", Host: "old", Company: "旧公司"})
+	srv := s.AddServer(domain.Server{Name: "旧机", Host: "old", Company: "旧公司"})
 	tt := serverView(t, app, srv.ID)
 
 	if err := tt.Click("所属公司"); err != nil {
@@ -251,7 +250,7 @@ func TestServerPageAssetEditing(t *testing.T) {
 	if !s.AddOwner("宸阳") { // 所属公司改成从设置页维护的归属清单里选，先预置清单
 		t.Fatal("预置归属清单失败")
 	}
-	srv := s.AddServer(storage.Server{Name: "生产 web 1", Host: "dev-box"})
+	srv := s.AddServer(domain.Server{Name: "生产 web 1", Host: "dev-box"})
 	sid := srv.ID
 	tt := serverView(t, app, sid)
 
@@ -316,11 +315,11 @@ func TestServerPageAssetEditing(t *testing.T) {
 	if len(got.Tags) != 2 || got.Tags[0] != "生产" || got.Tags[1] != "核心" {
 		t.Errorf("标签未落盘：%q", got.Tags)
 	}
-	want := storage.ServerSpec{CPU: "2", Memory: "4", Disk: "80", Bandwidth: "5", OS: "CentOS 7.9", Expiry: "2026-12-31"}
+	want := domain.ServerSpec{CPU: "2", Memory: "4", Disk: "80", Bandwidth: "5", OS: "CentOS 7.9", Expiry: "2026-12-31"}
 	if got.Spec != want {
 		t.Errorf("配置规格未落盘：%+v", got.Spec)
 	}
-	if got.Status != storage.ServerStatusMaintenance {
+	if got.Status != domain.ServerStatusMaintenance {
 		t.Errorf("状态未落盘：%q", got.Status)
 	}
 }
@@ -329,7 +328,7 @@ func TestServerPageAssetEditing(t *testing.T) {
 // 点 × 只改草稿、「保存」后生效；「取消」恢复已存标签。
 func TestServerPageAssetTagRemoveAndCancel(t *testing.T) {
 	app, s := testApp(t, config{})
-	srv := s.AddServer(storage.Server{Name: "生产", Host: "dev-box", Tags: []string{"生产", "核心"}})
+	srv := s.AddServer(domain.Server{Name: "生产", Host: "dev-box", Tags: []string{"生产", "核心"}})
 	sid := srv.ID
 	tt := serverView(t, app, sid)
 
@@ -369,7 +368,7 @@ func TestServerPageAssetTagRemoveAndCancel(t *testing.T) {
 // TestServerPageAssetBadge 验证页头资产摘要：公司 · 厂商 · 地区，缺项跳过、全空不显示。
 func TestServerPageAssetBadge(t *testing.T) {
 	app, s := testApp(t, config{})
-	full := s.AddServer(storage.Server{
+	full := s.AddServer(domain.Server{
 		Name: "全信息", Host: "dev-box", Company: "宸阳", Vendor: "阿里云", Region: "华东1（杭州）",
 	})
 	tt := serverView(t, app, full.ID)
@@ -377,7 +376,7 @@ func TestServerPageAssetBadge(t *testing.T) {
 		t.Errorf("应显示完整资产摘要：%q", tt.Texts())
 	}
 
-	partial := s.AddServer(storage.Server{Name: "部分信息", Host: "dev-box", Vendor: "腾讯云"})
+	partial := s.AddServer(domain.Server{Name: "部分信息", Host: "dev-box", Vendor: "腾讯云"})
 	tt2 := serverView(t, app, partial.ID)
 	if !tt2.HasText("腾讯云") {
 		t.Errorf("应显示已有项：%q", tt2.Texts())
@@ -386,7 +385,7 @@ func TestServerPageAssetBadge(t *testing.T) {
 		t.Errorf("缺项不应留下多余分隔：%q", tt2.Texts())
 	}
 
-	empty := s.AddServer(storage.Server{Name: "无信息", Host: "dev-box"})
+	empty := s.AddServer(domain.Server{Name: "无信息", Host: "dev-box"})
 	tt3 := serverView(t, app, empty.ID)
 	if tt3.HasText(" · ") {
 		t.Errorf("全空时不应显示摘要：%q", tt3.Texts())
@@ -396,7 +395,7 @@ func TestServerPageAssetBadge(t *testing.T) {
 // TestServerPageAssetDirty 验证未保存指示被资产字段与标签触发。
 func TestServerPageAssetDirty(t *testing.T) {
 	app, s := testApp(t, config{})
-	srv := s.AddServer(storage.Server{Name: "生产", Host: "dev-box"})
+	srv := s.AddServer(domain.Server{Name: "生产", Host: "dev-box"})
 	sid := srv.ID
 	tt := serverView(t, app, sid)
 
@@ -446,8 +445,8 @@ func TestServerPageAssetDirty(t *testing.T) {
 // 保存与取消后消失；新建页不显示。
 func TestServerPageDirtyIndicator(t *testing.T) {
 	app, s := testApp(t, config{})
-	srv := s.AddServer(storage.Server{Name: "生产", Host: "dev-box", Panels: []storage.Panel{
-		{ID: "p1", Kind: storage.PanelKindBT, URL: "http://a", Account: "admin"},
+	srv := s.AddServer(domain.Server{Name: "生产", Host: "dev-box", Panels: []domain.Panel{
+		{ID: "p1", Kind: domain.PanelKindBT, URL: "http://a", Account: "admin"},
 	}})
 	sid := srv.ID
 	tt := serverView(t, app, sid)
@@ -544,10 +543,10 @@ func TestServerPageEditCancelAndDelete(t *testing.T) {
 	app.AddProject(mkProject(t, "被引用的项目"))
 	pid := s.Projects()[0].ID
 
-	srv := s.AddServer(storage.Server{Name: "生产 web 1", Host: "dev-box", Dir: "~/apps"})
+	srv := s.AddServer(domain.Server{Name: "生产 web 1", Host: "dev-box", Dir: "~/apps"})
 	sid := srv.ID
-	app.store.Update(pid, func(p *storage.Project) {
-		p.Servers = []storage.ProjectServer{{ServerID: sid, Dir: "/srv/app"}}
+	app.store.Update(pid, func(p *domain.Project) {
+		p.Servers = []domain.ProjectServer{{ServerID: sid, Dir: "/srv/app"}}
 	})
 	tt := serverView(t, app, sid)
 
@@ -614,7 +613,7 @@ func TestServerPageEditCancelAndDelete(t *testing.T) {
 // TestServerPageDeleteCancel 验证取消删除时不删除服务器。
 func TestServerPageDeleteCancel(t *testing.T) {
 	app, s := testApp(t, config{confirm: func(string, string) bool { return false }})
-	srv := s.AddServer(storage.Server{Name: "保留", Host: "dev-box"})
+	srv := s.AddServer(domain.Server{Name: "保留", Host: "dev-box"})
 	tt := serverView(t, app, srv.ID)
 
 	if err := tt.Click("更多服务器操作"); err != nil {
@@ -632,7 +631,7 @@ func TestServerPageDeleteCancel(t *testing.T) {
 func TestServerPageTestConnection(t *testing.T) {
 	remote := &fakeRemote{lines: []string{"portal-ok"}}
 	app, s := testApp(t, config{remote: remote})
-	srv := s.AddServer(storage.Server{Name: "可达", Host: "dev-box"})
+	srv := s.AddServer(domain.Server{Name: "可达", Host: "dev-box"})
 	tt := serverView(t, app, srv.ID)
 
 	if err := tt.Click("测试连接"); err != nil {
@@ -648,7 +647,7 @@ func TestServerPageTestConnection(t *testing.T) {
 	// 失败：显示可读原因
 	remote2 := &fakeRemote{code: 255}
 	app2, s2 := testApp(t, config{remote: remote2})
-	srv2 := s2.AddServer(storage.Server{Name: "不可达", Host: "bad-host"})
+	srv2 := s2.AddServer(domain.Server{Name: "不可达", Host: "bad-host"})
 	tt2 := serverView(t, app2, srv2.ID)
 	if err := tt2.Click("测试连接"); err != nil {
 		t.Fatalf("点击测试连接：%v", err)
@@ -662,7 +661,7 @@ func TestServerPageTestConnection(t *testing.T) {
 func TestServerPageOpenTerminal(t *testing.T) {
 	term := &fakeSSHTerminal{}
 	app, s := testApp(t, config{sshTerminal: term})
-	srv := s.AddServer(storage.Server{Name: "调试机", Host: "10.0.0.8", Port: 2222, User: "deploy"})
+	srv := s.AddServer(domain.Server{Name: "调试机", Host: "10.0.0.8", Port: 2222, User: "deploy"})
 	tt := serverView(t, app, srv.ID)
 
 	if err := tt.Click("在终端中打开"); err != nil {
@@ -681,7 +680,7 @@ func TestServerPageSecretRow(t *testing.T) {
 	secrets := &fakeSecrets{}
 	confirmed := false
 	app, s := testApp(t, config{secrets: secrets, confirm: func(string, string) bool { return confirmed }})
-	srv := s.AddServer(storage.Server{Name: "生产", Host: "dev-box"})
+	srv := s.AddServer(domain.Server{Name: "生产", Host: "dev-box"})
 	tt := serverView(t, app, srv.ID)
 
 	if !tt.HasText("密码保存在 macOS 钥匙串") {
@@ -742,7 +741,7 @@ func TestServerPageSecretRow(t *testing.T) {
 // TestServerPageCopyMissingSecret 验证钥匙串里没有密码时「复制密码」按钮禁用。
 func TestServerPageCopyMissingSecret(t *testing.T) {
 	app, s := testApp(t, config{secrets: &fakeSecrets{}})
-	srv := s.AddServer(storage.Server{Name: "生产", Host: "dev-box"})
+	srv := s.AddServer(domain.Server{Name: "生产", Host: "dev-box"})
 	tt := serverView(t, app, srv.ID)
 
 	// 钥匙串里没有密码时复制 / 清除收起：按钮不出现，剪贴板也不变。
@@ -761,9 +760,9 @@ func TestServerPageCopyMissingSecret(t *testing.T) {
 func TestServerPageCopySecretError(t *testing.T) {
 	secrets := &fakeSecrets{err: errors.New("用户拒绝了钥匙串访问")}
 	app, s := testApp(t, config{secrets: secrets})
-	srv := s.AddServer(storage.Server{Name: "生产", Host: "dev-box"})
+	srv := s.AddServer(domain.Server{Name: "生产", Host: "dev-box"})
 	// 预置密码到钥匙串，让 Has 返回 true，按钮可点击。
-	secrets.seed(storage.SSHSecretRef(srv.ID), "ssh-pwd")
+	secrets.seed(domain.SSHSecretRef(srv.ID), "ssh-pwd")
 	tt := serverView(t, app, srv.ID)
 
 	if err := tt.Click("复制 SSH 密码"); err != nil {
@@ -779,7 +778,7 @@ func TestServerPagePanelCard(t *testing.T) {
 	secrets := &fakeSecrets{}
 	opener := &fakeOpener{}
 	app, s := testApp(t, config{secrets: secrets, opener: opener})
-	srv := s.AddServer(storage.Server{Name: "生产", Host: "dev-box"})
+	srv := s.AddServer(domain.Server{Name: "生产", Host: "dev-box"})
 	sid := srv.ID
 	tt := serverPanelsView(t, app, sid)
 
@@ -813,7 +812,7 @@ func TestServerPagePanelCard(t *testing.T) {
 	if got.Panels[0].URL != "http://1.2.3.4:8888/abc" {
 		t.Errorf("地址应补 scheme：%q", got.Panels[0].URL)
 	}
-	if want := storage.PanelSecretRef(sid, pid) + "=panel-pwd"; !slices.Contains(secrets.sets, want) {
+	if want := domain.PanelSecretRef(sid, pid) + "=panel-pwd"; !slices.Contains(secrets.sets, want) {
 		t.Errorf("面板密码应写入钥匙串：%q", secrets.sets)
 	}
 
@@ -843,7 +842,7 @@ func TestServerPagePanelCard(t *testing.T) {
 	if len(got.Panels) != 0 {
 		t.Errorf("保存后面板应被移除：%+v", got.Panels)
 	}
-	if !slices.Contains(secrets.deletes, storage.PanelSecretRef(sid, pid)) {
+	if !slices.Contains(secrets.deletes, domain.PanelSecretRef(sid, pid)) {
 		t.Errorf("被删面板的钥匙串项应被清理：%q", secrets.deletes)
 	}
 }
@@ -851,9 +850,9 @@ func TestServerPagePanelCard(t *testing.T) {
 // TestServerPagePanelSummary 验证面板默认折叠成一行摘要：类型 · 地址 · 账号，缺项显示灰色占位。
 func TestServerPagePanelSummary(t *testing.T) {
 	app, s := testApp(t, config{})
-	srv := s.AddServer(storage.Server{Name: "生产", Host: "dev-box", Panels: []storage.Panel{
-		{ID: "p1", Kind: storage.PanelKindBT, URL: "https://1.2.3.4:8888/abc", Account: "admin"},
-		{ID: "p2", Kind: storage.PanelKind1Panel},
+	srv := s.AddServer(domain.Server{Name: "生产", Host: "dev-box", Panels: []domain.Panel{
+		{ID: "p1", Kind: domain.PanelKindBT, URL: "https://1.2.3.4:8888/abc", Account: "admin"},
+		{ID: "p2", Kind: domain.PanelKind1Panel},
 	}})
 	tt := serverPanelsView(t, app, srv.ID)
 
@@ -870,8 +869,8 @@ func TestServerPagePanelSummary(t *testing.T) {
 // TestServerPagePanelExpandCollapse 验证面板字段区的展开 / 收起，新建的面板默认展开。
 func TestServerPagePanelExpandCollapse(t *testing.T) {
 	app, s := testApp(t, config{})
-	srv := s.AddServer(storage.Server{Name: "生产", Host: "dev-box", Panels: []storage.Panel{
-		{ID: "p1", Kind: storage.PanelKindBT, URL: "http://a", Account: "admin"},
+	srv := s.AddServer(domain.Server{Name: "生产", Host: "dev-box", Panels: []domain.Panel{
+		{ID: "p1", Kind: domain.PanelKindBT, URL: "http://a", Account: "admin"},
 	}})
 	tt := serverPanelsView(t, app, srv.ID)
 
@@ -899,8 +898,8 @@ func TestServerPagePanelExpandCollapse(t *testing.T) {
 // TestServerPagePanelEditPersists 验证展开后编辑字段并随「保存」落盘。
 func TestServerPagePanelEditPersists(t *testing.T) {
 	app, s := testApp(t, config{})
-	srv := s.AddServer(storage.Server{Name: "生产", Host: "dev-box", Panels: []storage.Panel{
-		{ID: "p1", Kind: storage.PanelKindBT, URL: "http://a", Account: "admin"},
+	srv := s.AddServer(domain.Server{Name: "生产", Host: "dev-box", Panels: []domain.Panel{
+		{ID: "p1", Kind: domain.PanelKindBT, URL: "http://a", Account: "admin"},
 	}})
 	tt := serverPanelsView(t, app, srv.ID)
 
@@ -924,10 +923,10 @@ func TestServerPagePanelEditPersists(t *testing.T) {
 func TestServerPagePanelCopyPassword(t *testing.T) {
 	secrets := &fakeSecrets{}
 	app, s := testApp(t, config{secrets: secrets})
-	srv := s.AddServer(storage.Server{Name: "生产", Host: "dev-box", Panels: []storage.Panel{
-		{ID: "p1", Kind: storage.PanelKindBT, URL: "http://a", Account: "admin"},
+	srv := s.AddServer(domain.Server{Name: "生产", Host: "dev-box", Panels: []domain.Panel{
+		{ID: "p1", Kind: domain.PanelKindBT, URL: "http://a", Account: "admin"},
 	}})
-	secrets.seed(storage.PanelSecretRef(srv.ID, "p1"), "panel-pwd")
+	secrets.seed(domain.PanelSecretRef(srv.ID, "p1"), "panel-pwd")
 	tt := serverPanelsView(t, app, srv.ID)
 
 	if err := tt.Click("复制密码 宝塔面板"); err != nil {
@@ -942,8 +941,8 @@ func TestServerPagePanelCopyPassword(t *testing.T) {
 
 	// 钥匙串里没有：按钮禁用，点击不应写入剪贴板
 	app2, s2 := testApp(t, config{secrets: &fakeSecrets{}})
-	srv2 := s2.AddServer(storage.Server{Name: "生产", Host: "dev-box", Panels: []storage.Panel{
-		{ID: "p1", Kind: storage.PanelKindBT},
+	srv2 := s2.AddServer(domain.Server{Name: "生产", Host: "dev-box", Panels: []domain.Panel{
+		{ID: "p1", Kind: domain.PanelKindBT},
 	}})
 	tt2 := serverPanelsView(t, app2, srv2.ID)
 	// 钥匙串里没有：按钮收起，剪贴板不变
@@ -976,8 +975,8 @@ func TestServerPagePanelCopyPasswordDisabledOnCreate(t *testing.T) {
 // TestServerPageCopyPanelAccount 验证复制面板账号进剪贴板。
 func TestServerPageCopyPanelAccount(t *testing.T) {
 	app, s := testApp(t, config{})
-	srv := s.AddServer(storage.Server{Name: "生产", Host: "dev-box", Panels: []storage.Panel{
-		{ID: "p1", Kind: storage.PanelKindBT, Label: "宝塔", URL: "http://a", Account: "admin"},
+	srv := s.AddServer(domain.Server{Name: "生产", Host: "dev-box", Panels: []domain.Panel{
+		{ID: "p1", Kind: domain.PanelKindBT, Label: "宝塔", URL: "http://a", Account: "admin"},
 	}})
 	tt := serverPanelsView(t, app, srv.ID)
 
@@ -995,7 +994,7 @@ func TestServerPageCopyPanelAccount(t *testing.T) {
 // TestServerPageNotes 验证备注文本区随保存落盘。
 func TestServerPageNotes(t *testing.T) {
 	app, s := testApp(t, config{})
-	srv := s.AddServer(storage.Server{Name: "生产", Host: "dev-box"})
+	srv := s.AddServer(domain.Server{Name: "生产", Host: "dev-box"})
 	tt := serverView(t, app, srv.ID)
 
 	if err := tt.Click("服务器备注"); err != nil {
@@ -1015,7 +1014,7 @@ func TestServerPageNotes(t *testing.T) {
 func TestServerPageSecretsUnsupported(t *testing.T) {
 	secrets := &fakeSecrets{unsupported: true}
 	app, s := testApp(t, config{secrets: secrets})
-	srv := s.AddServer(storage.Server{Name: "生产", Host: "dev-box"})
+	srv := s.AddServer(domain.Server{Name: "生产", Host: "dev-box"})
 	tt := serverView(t, app, srv.ID)
 
 	if !tt.HasText("当前平台不支持系统钥匙串，密码请用系统工具管理") {

@@ -9,7 +9,7 @@ package shell
 import (
 	"github.com/egoist/mygo/ui"
 
-	"portal/internal/platform"
+	"portal/internal/platform/dock"
 	"portal/internal/ui/design"
 	palpkg "portal/ui/shell/palette"
 )
@@ -220,15 +220,15 @@ func paletteCategoryIcon(category string) *ui.SVG {
 //   - kind：打开方式（访达 / 终端 / 编辑器 / URL）。
 //
 // 返回对应图标；未知方式兜底为外部打开图标。
-func openKindIcon(kind platform.OpenKind) *ui.SVG {
+func openKindIcon(kind dock.OpenKind) *ui.SVG {
 	switch kind {
-	case platform.KindFinder:
+	case dock.KindFinder:
 		return folderOpenIcon
-	case platform.KindTerminal:
+	case dock.KindTerminal:
 		return terminalIcon
-	case platform.KindEditor:
+	case dock.KindEditor:
 		return editIcon
-	case platform.KindURL:
+	case dock.KindURL:
 		return externalIcon
 	}
 	return externalIcon

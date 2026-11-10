@@ -11,7 +11,13 @@ package shell
 import (
 	"github.com/egoist/mygo/ui"
 
-	"portal/internal/platform"
+	"portal/internal/platform/dock"
+	"portal/internal/platform/docs"
+	execpkg "portal/internal/platform/exec"
+	"portal/internal/platform/gitx"
+	"portal/internal/platform/keychain"
+	"portal/internal/platform/remote"
+	"portal/internal/platform/webdav"
 	"portal/internal/storage"
 )
 
@@ -56,17 +62,17 @@ type controlsHost interface {
 
 // services 是模块可以使用的平台服务：全部是只读句柄，模块不负责创建或关闭它们。
 type services struct {
-	Picker      platform.Picker          // 选择本地文件夹
-	Opener      platform.Opener          // 在外部程序中打开
-	Prober      platform.Prober          // 项目探测
-	Git         platform.GitReader       // 只读 git 查询
-	Runner      platform.Runner          // 任务进程启停
-	Docs        platform.DocReader       // 项目文档扫描与读写
-	Remote      platform.RemoteRunner    // 远端命令执行
-	SSHTerminal platform.SSHTerminal     // 在终端中打开 ssh 会话
-	Secrets     platform.SecretStore     // 密码存储（钥匙串或密码库）
-	Sync        platform.SyncEngine      // 部署上传（rsync）
-	Nutstore    platform.NutstoreBackend // 坚果云备份（WebDAV）
+	Picker      dock.Picker            // 选择本地文件夹
+	Opener      dock.Opener            // 在外部程序中打开
+	Prober      dock.Prober            // 项目探测
+	Git         gitx.GitReader         // 只读 git 查询
+	Runner      execpkg.Runner         // 任务进程启停
+	Docs        docs.DocReader         // 项目文档扫描与读写
+	Remote      remote.RemoteRunner    // 远端命令执行
+	SSHTerminal remote.SSHTerminal     // 在终端中打开 ssh 会话
+	Secrets     keychain.SecretStore   // 密码存储（钥匙串或密码库）
+	Sync        remote.SyncEngine      // 部署上传（rsync）
+	Nutstore    webdav.NutstoreBackend // 坚果云备份（WebDAV）
 }
 
 // servicesHost 返回模块可用的平台服务集合。

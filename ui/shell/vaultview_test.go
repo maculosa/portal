@@ -6,25 +6,26 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"portal/internal/domain"
 	"strings"
 	"testing"
 
 	"github.com/egoist/mygo/ui"
 
-	"portal/internal/platform"
+	"portal/internal/platform/keychain"
 	"portal/internal/storage"
 )
 
 // seedVaultRefs 在储物里放一台带面板的服务器与一个带凭据的账号，
 // 返回 storage.SecretRefs() 枚举出的全部密码引用名（含坚果云那一条）。
 func seedVaultRefs(s *storage.Store) []string {
-	s.AddServer(storage.Server{
+	s.AddServer(domain.Server{
 		ID: "srv-1", Name: "生产", Host: "prod",
-		Panels: []storage.Panel{{ID: "panel-1", Kind: storage.PanelKindBT}},
+		Panels: []domain.Panel{{ID: "panel-1", Kind: domain.PanelKindBT}},
 	})
-	s.AddAccount(storage.Account{
+	s.AddAccount(domain.Account{
 		ID: "acc-1", Name: "前台",
-		Credentials: []storage.Credential{{ID: "cred-1", Account: "admin"}},
+		Credentials: []domain.Credential{{ID: "cred-1", Account: "admin"}},
 	})
 	return s.SecretRefs()
 }
@@ -212,7 +213,7 @@ func TestVaultCreateMigratesKeychain(t *testing.T) {
 	refs := seedVaultRefs(s)
 	seeded := map[string]string{}
 	for _, ref := range refs {
-		if ref == storage.NutstoreSecretRef {
+		if ref == domain.NutstoreSecretRef {
 			continue // 坚果云密码不存在：迁移时跳过
 		}
 		value := "pw:" + ref
@@ -242,7 +243,7 @@ func TestVaultCreateMigratesKeychain(t *testing.T) {
 			t.Errorf("已迁移的钥匙串项应被清理：%q", ref)
 		}
 	}
-	if _, err := app.vault.Get(storage.NutstoreSecretRef); !errors.Is(err, platform.ErrNoSecret) {
+	if _, err := app.vault.Get(domain.NutstoreSecretRef); !errors.Is(err, keychain.ErrNoSecret) {
 		t.Errorf("不存在的项不应迁移，得到 %v", err)
 	}
 	if len(sec.deletes) != len(seeded) {
@@ -336,7 +337,7 @@ func TestVaultCreatePartialFailures(t *testing.T) {
 	if app.vault == nil {
 		t.Fatalf("部分失败仍应创建密码库：%q", tt.Texts())
 	}
-	if _, err := app.vault.Get(refs[0]); !errors.Is(err, platform.ErrNoSecret) {
+	if _, err := app.vault.Get(refs[0]); !errors.Is(err, keychain.ErrNoSecret) {
 		t.Errorf("读取失败的项不应进入密码库，得到 %v", err)
 	}
 	for _, ref := range []string{refs[2], refs[3]} {
@@ -453,7 +454,7 @@ func TestVaultCustodyToggle(t *testing.T) {
 	if !app.store.Settings().VaultKeychainCustody {
 		t.Error("开启后设置应为 true")
 	}
-	if got := sec.items[platform.VaultMasterRef]; got != shellVaultMaster {
+	if got := sec.items[keychain.VaultMasterRef]; got != shellVaultMaster {
 		t.Errorf("钥匙串应保存主密码，得到 %q", got)
 	}
 	if !tt.HasText("已交给系统钥匙串保管") {
@@ -474,7 +475,7 @@ func TestVaultCustodyToggle(t *testing.T) {
 	if app.store.Settings().VaultKeychainCustody {
 		t.Error("关闭后设置应为 false")
 	}
-	if sec.Has(platform.VaultMasterRef) {
+	if sec.Has(keychain.VaultMasterRef) {
 		t.Error("关闭后应删除钥匙串里的主密码")
 	}
 	if !tt.HasText("已关闭钥匙串托管") {
@@ -499,7 +500,7 @@ func TestVaultCustodyLockedAndUnsupported(t *testing.T) {
 		if app.store.Settings().VaultKeychainCustody {
 			t.Error("锁定时不应开启托管")
 		}
-		if sec.Has(platform.VaultMasterRef) {
+		if sec.Has(keychain.VaultMasterRef) {
 			t.Error("锁定时不应写入钥匙串")
 		}
 	})
@@ -540,7 +541,7 @@ func TestVaultRekeyUnlocked(t *testing.T) {
 	}
 
 	app.vault.Lock()
-	if err := app.vault.Unlock(shellVaultMaster); !errors.Is(err, platform.ErrVaultAuth) {
+	if err := app.vault.Unlock(shellVaultMaster); !errors.Is(err, keychain.ErrVaultAuth) {
 		t.Errorf("旧主密码应失效，得到 %v", err)
 	}
 	if err := app.vault.Unlock("new-master-123"); err != nil {
@@ -596,9 +597,9 @@ func TestVaultRekeyCustodySyncFailure(t *testing.T) {
 	createShellVault(t, dir, shellVaultMaster, nil)
 	setShellVaultCustody(t, dir, true)
 	sec := &fakeSecrets{setErrs: map[string]error{
-		platform.VaultMasterRef: errors.New("钥匙串拒绝写入"),
+		keychain.VaultMasterRef: errors.New("钥匙串拒绝写入"),
 	}}
-	sec.seed(platform.VaultMasterRef, shellVaultMaster)
+	sec.seed(keychain.VaultMasterRef, shellVaultMaster)
 	app, _, tt := vaultSettingsDir(t, dir, config{secrets: sec})
 	if app.vault.Locked() {
 		t.Fatal("托管应自动解锁")
@@ -613,7 +614,7 @@ func TestVaultRekeyCustodySyncFailure(t *testing.T) {
 	if app.store.Settings().VaultKeychainCustody {
 		t.Error("更新托管失败应关闭开关")
 	}
-	if sec.Has(platform.VaultMasterRef) {
+	if sec.Has(keychain.VaultMasterRef) {
 		t.Error("更新托管失败应删除钥匙串里的旧主密码")
 	}
 	if !tt.HasText("已关闭托管") {
@@ -662,7 +663,7 @@ func TestVaultDeleteBroken(t *testing.T) {
 		t.Fatal(err)
 	}
 	sec := &fakeSecrets{}
-	sec.seed(platform.VaultMasterRef, "orphan")
+	sec.seed(keychain.VaultMasterRef, "orphan")
 	var prompts []string
 	app, _, tt := vaultSettingsDir(t, dir, config{
 		secrets: sec,
@@ -701,7 +702,7 @@ func TestVaultDeleteBroken(t *testing.T) {
 	if app.secretRouter != nil && app.secretRouter.Configured() {
 		t.Error("删除后路由应回到钥匙串模式")
 	}
-	if sec.Has(platform.VaultMasterRef) {
+	if sec.Has(keychain.VaultMasterRef) {
 		t.Error("删除后应清理钥匙串里的托管主密码")
 	}
 	if !tt.HasText("密码库尚未创建") {
@@ -718,7 +719,7 @@ func TestVaultDeleteValidVault(t *testing.T) {
 	createShellVault(t, dir, shellVaultMaster, nil)
 	setShellVaultCustody(t, dir, true)
 	sec := &fakeSecrets{}
-	sec.seed(platform.VaultMasterRef, shellVaultMaster)
+	sec.seed(keychain.VaultMasterRef, shellVaultMaster)
 	sec.seed("ref", "keychain-pw")
 	app, _, _ := vaultSettingsDir(t, dir, config{secrets: sec})
 
