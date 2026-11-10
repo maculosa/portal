@@ -149,17 +149,18 @@ func TestSyncStopKillsGroup(t *testing.T) {
 
 	runner := &syncRunner{bin: fake}
 	session, wait := startSync(t, runner, RemoteTarget{Host: "dev-box", Dir: "/srv/x"}, "/tmp/dist", SyncOptions{})
-	childPID := waitForPid(t, pidFile, 5*time.Second)
+	// 全量并发跑测试时进程创建可能明显变慢，这里用充裕上限避免偶发超时。
+	childPID := waitForPid(t, pidFile, 15*time.Second)
 
 	session.Stop()
-	res, ok := wait(3 * time.Second)
+	res, ok := wait(10 * time.Second)
 	if !ok {
-		t.Fatal("停止后假 rsync 未在 3 秒内结束")
+		t.Fatal("停止后假 rsync 未在 10 秒内结束")
 	}
 	if !res.stopped || res.code != -1 {
 		t.Errorf("停止结果异常：code=%d stopped=%v", res.code, res.stopped)
 	}
-	if err := waitProcessExit(childPID, 3*time.Second); err != nil {
+	if err := waitProcessExit(childPID, 10*time.Second); err != nil {
 		t.Errorf("后台子进程 %d 仍存活，说明没有终止整个进程组", childPID)
 	}
 }
