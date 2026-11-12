@@ -51,6 +51,20 @@ go install github.com/golangci/golangci-lint/v2/cmd/golangci-lint@latest
 覆盖率统一用 `-coverpkg=./internal/...` 口径，避免「包只被其他包的测试覆盖就显示 0%」的误判。
 阈值由 `Makefile` 的 `COVER_MIN` 控制，可在命令行覆盖：`make cover-check COVER_MIN=80`。
 
+### 持续集成
+
+GitCode 流水线配置文件是 [.gitcode/workflows/ci.yml](.gitcode/workflows/ci.yml)，触发后依次执行
+`make doctor`、`fmt-check`、`vet`、`lint`、`cover-check`，与本地 `make ci` 等价。
+
+GitCode 官方托管资源池目前只有 `ubuntu-latest` / `euler-latest`，没有 macOS，而本项目只支持 macOS 构建，
+因此流水线跑在**自建 Runner** 上，标签为 `[self-hosted, macOS, arm64]`：
+
+1. 在 macOS 机器上注册 GitCode 自建 Runner，标签填写 `macOS` 与对应架构（`arm64` 或 `x64`）；
+2. 该机器需安装 Go（版本见 `go.mod`）、`go tool mygo` 可用的 Go 环境，以及 golangci-lint；
+3. Runner 未注册前，流水线任务会一直排队，不会失败也不会执行。
+
+`.github/workflows/ci.yml` 保留给 GitHub 侧镜像仓库使用，GitCode 不读取该目录。
+
 ## 打包与发布
 
 ```bash

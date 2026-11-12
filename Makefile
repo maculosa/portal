@@ -97,7 +97,7 @@ cover: ## 运行测试并输出总覆盖率（统计 internal 全部包）
 	go test -count=1 -coverpkg=$(COVER_PKG) -coverprofile=$(COVER_FILE) ./...
 	go tool cover -func=$(COVER_FILE) | tail -n 1
 
-cover-check: cover ## 校验总覆盖率不低于 COVER_MIN（默认 70）
+cover-check: cover ## 校验总覆盖率不低于 COVER_MIN（默认 85）
 	@total=$$(go tool cover -func=$(COVER_FILE) | tail -n 1 | grep -oE '[0-9]+(\.[0-9]+)?%' | tr -d '%'); \
 	if [ -z "$$total" ]; then printf "错误：未能从 $(COVER_FILE) 解析总覆盖率\n"; exit 1; fi; \
 	awk -v t="$$total" -v m="$(COVER_MIN)" 'BEGIN { \

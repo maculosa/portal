@@ -1,0 +1,40 @@
+# 文件：.gitcode/workflows/ci.yml
+# 功能：GitCode（AtomGit Action）流水线。GitCode 只识别 .gitcode/workflows/ 下的工作流，
+#      且官方托管资源池目前只有 ubuntu / euler，没有 macOS，因此这里用自建 macOS Runner，
+#      标签为 [self-hosted, macOS, arm64]，与机器架构不同的改成 arm64 / x64 即可。
+# 说明：所有检查统一走 Makefile 入口（与本地 make ci 完全一致），避免两套规则漂移。
+name: CI
+
+on:
+  push:
+    branches:
+      - main
+  pull_request:
+    branches:
+      - main
+
+jobs:
+  check:
+    name: 格式、静态检查、lint 与测试
+    # 自建 Runner 的标签，需与注册时填写的标签一致；未注册前该任务会一直排队。
+    runs-on: [self-hosted, macOS, arm64]
+    timeout-minutes: 60
+    steps:
+      - name: 拉取代码
+        uses: checkout
+
+      - name: 环境自检（Go、mygo、签名身份）
+        run: make doctor
+
+      - name: 格式检查
+        run: make fmt-check
+
+      - name: go vet
+        run: make vet
+
+      - name: golangci-lint
+        # 依赖 Runner 上已安装 golangci-lint，缺失时该步骤会给出安装命令并失败。
+        run: make lint
+
+      - name: 测试与覆盖率阈值
+        run: make cover-check
