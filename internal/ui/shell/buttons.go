@@ -114,9 +114,13 @@ func (a *App) buttonTip(action, meaning string) string {
 // 返回值可直接链式调用 .Disabled / .Clicked；无障碍名固定为 s.text（不含快捷键），
 // 因此测试与读屏都按纯动作名定位。
 func (a *App) iconButton(c *ui.Context, s buttonSpec) *ui.Element {
-	b := ui.Button(c, "")
+	// 只创建一次按钮：先 Button 再改用 PrimaryButton 会把空按钮留在父容器里，
+	// 多出一条没有文字的空按钮。
+	var b *ui.Element
 	if s.primary {
 		b = ui.PrimaryButton(c, "")
+	} else {
+		b = ui.Button(c, "")
 	}
 	b.Label(s.name()).Gap(design.SpaceXXS)
 	if tip := a.buttonTip(s.action, s.meaningOrText()); tip != "" {
@@ -170,9 +174,12 @@ func (a *App) iconOnlyButtonWith(c *ui.Context, ic *ui.SVG, action, label, meani
 	if tip == "" {
 		tip = label
 	}
-	b := ui.Button(c, "")
+	// 同上：主色按钮不能靠「先建普通按钮再换掉」得到，否则父容器里会留一个空按钮。
+	var b *ui.Element
 	if primary {
 		b = ui.PrimaryButton(c, "")
+	} else {
+		b = ui.Button(c, "")
 	}
 	b.Label(label).Padding(design.SpaceXS, design.SpaceSM).Radius(design.RadiusMD).Gap(design.SpaceXXS).Tooltip(tip)
 	b.Children(func() {

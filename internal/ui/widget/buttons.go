@@ -27,9 +27,13 @@ func iconTextButton(c *ui.Context, ic *ui.SVG, text, tip string, primary bool) *
 	if tip == "" {
 		tip = text
 	}
-	b := ui.Button(c, "")
+	// 两种按钮都必须只创建一次：先 Button 再改用 PrimaryButton 会让空按钮留在父容器里，
+	// 渲染成一条没有文字的空按钮（侧栏空态里那根灰色小长条）。
+	var b *ui.Element
 	if primary {
 		b = ui.PrimaryButton(c, "")
+	} else {
+		b = ui.Button(c, "")
 	}
 	b.Label(text).Gap(design.SpaceXXS).Tooltip(tip)
 	b.Children(func() {
