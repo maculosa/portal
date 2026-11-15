@@ -32,9 +32,9 @@ RELEASE_DIR   := release
 COVER_FILE    := coverage.out
 
 # ---- 交叉编译与打包目标 -----------------------------------------------
-CROSS_TARGETS ?= darwin/arm64 darwin/amd64 linux/amd64 windows/amd64
-# 发布时覆盖 macOS 双架构与 Windows、Linux 安装包。
-PLATFORMS     ?= darwin/amd64,darwin/arm64,windows/amd64,linux/amd64
+CROSS_TARGETS ?= darwin/arm64 darwin/amd64 linux/amd64 linux/arm64 windows/amd64
+# 发布时覆盖 macOS 双架构、Windows 与 Linux 双架构安装包。
+PLATFORMS     ?= darwin/amd64,darwin/arm64,windows/amd64,linux/amd64,linux/arm64
 RELEASE_ARGS  ?=
 
 # 纯 Go 项目，始终保持零 cgo 依赖。
