@@ -8,6 +8,8 @@
 package shell
 
 import (
+	"strings"
+
 	"github.com/egoist/mygo/ui"
 
 	"cc.banmao.portal/portal/internal/domain"
@@ -150,6 +152,70 @@ func (a *App) AccountMenuShortcut(action string) (ui.Modifiers, ui.Key) {
 //   - id：账号 ID。
 func (a *App) CopyAccountURL(c *ui.Context, id string) {
 	a.copyAccountURL(c, id)
+}
+
+// AutoFillAllowed 报告是否允许「打开并登录」自动填充账号密码。
+//
+// 返回：设置为开启时为 true。
+func (a *App) AutoFillAllowed() bool { return a.store.Settings().AutoFillPassword }
+
+// OpenAccountLogin 在应用内窗口打开账号域名，并填入指定凭据的账号与密码。
+// 密码库锁定态先解锁；读取密码失败时仍打开页面（能填账号就只填账号）。
+//
+// 参数：
+//   - accountID：账号 ID；
+//   - credentialID：凭据 ID。
+func (a *App) OpenAccountLogin(accountID, credentialID string) {
+	acc, ok := a.store.AccountByID(accountID)
+	if !ok {
+		a.notifyError("账号不存在")
+		return
+	}
+	account := *acc // 拷一份：后台回调期间内部切片可能变化
+	if strings.TrimSpace(account.URL) == "" {
+		a.notifyError("这个账号没有填域名")
+		return
+	}
+	var cred domain.Credential
+	found := false
+	for _, c := range account.Credentials {
+		if c.ID == credentialID {
+			cred, found = c, true
+			break
+		}
+	}
+	if !found {
+		a.notifyError("这条凭据已不存在")
+		return
+	}
+	host, ok := webHost(account.URL)
+	if !ok {
+		a.notifyError("账号域名不是有效的 http/https 地址")
+		return
+	}
+
+	a.withUnlocked(vaultOriginMain, "打开并登录", func() {
+		var password string
+		a.asyncRun(func() error {
+			var err error
+			password, err = a.secrets.Get(cred.SecretRefName())
+			return err
+		}, func(err error) {
+			if err != nil {
+				if strings.TrimSpace(cred.Account) == "" {
+					a.notifyError("这条凭据没有可填的账号或密码，将只打开页面")
+					a.openAccountWindow(account, nil)
+					return
+				}
+				a.notifyWarn("读取密码失败（" + vaultErrText(err) + "），将只填入账号")
+				a.openAccountWindow(account, &webFill{username: cred.Account, host: host})
+				return
+			}
+			a.openAccountWindow(account, &webFill{
+				username: cred.Account, password: password, host: host,
+			})
+		})
+	})
 }
 
 // ShowLibrary 跳转到账号管理的落地页。

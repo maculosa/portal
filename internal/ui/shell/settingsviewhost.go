@@ -31,6 +31,8 @@ func (a *App) SettingsForm() *settingsstate.FormState { return &a.formsCtl.FormS
 func (a *App) SettingsStatus() settingspage.Status {
 	st := settingspage.Status{
 		TaskNotifyOn:       !a.store.Settings().TaskNotifyOff,
+		LinksInBrowser:     a.store.Settings().LinksInBrowser,
+		AutoFillPassword:   a.store.Settings().AutoFillPassword,
 		ThemeLabel:         themeLabel(themeChoice(a.store.Settings().Theme)),
 		Owners:             a.store.Owners(),
 		ShortcutRecording:  a.shortcutCtl.Recording() != "",
@@ -180,6 +182,18 @@ func (a *App) SettingsApplyApp(kind settingspage.AppKind, value string) {
 // 参数：
 //   - on：true 表示开启通知。
 func (a *App) SettingsSetTaskNotify(on bool) { a.setTaskNotify(on) }
+
+// SettingsSetLinksInBrowser 设置「打开域名」是否交给系统默认浏览器。
+//
+// 参数：
+//   - on：true 表示交给系统浏览器，false 表示应用内窗口。
+func (a *App) SettingsSetLinksInBrowser(on bool) { a.setLinksInBrowser(on) }
+
+// SettingsSetAutoFillPassword 开关「打开并登录」自动填充。
+//
+// 参数：
+//   - on：是否允许自动填充。
+func (a *App) SettingsSetAutoFillPassword(on bool) { a.setAutoFillPassword(on) }
 
 // SettingsSetTheme 应用并保存主题下拉的选择。
 //

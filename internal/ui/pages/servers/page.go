@@ -71,12 +71,16 @@ type Host interface {
 	SecretAvailable() bool
 	// SecretCopyable 报告某个钥匙串引用是否存在且可复制。
 	SecretCopyable(ref string) bool
+	// AutoFillAllowed 报告是否允许「打开并登录」自动填充账号密码。
+	AutoFillAllowed() bool
+	// OpenPanel 打开服务器面板：按设置用系统浏览器或应用内窗口。
+	OpenPanel(serverID, panelID, title, url string)
+	// OpenPanelLogin 在应用内打开面板并填入账号与密码。
+	OpenPanelLogin(serverID, panelID, title, url, account string)
 	// PasswordRow 构建一行密码编辑（输入框 + 复制 + ⋯ 清除）。
 	PasswordRow(c *ui.Context, draft *string, ref, what string)
 	// CopySecret 复制一个钥匙串条目（锁定态先解锁）。
 	CopySecret(ref, what string)
-	// OpenURL 用系统浏览器打开地址。
-	OpenURL(url string)
 	// OpenProject 跳转到项目页。
 	OpenProject(id string)
 	// NotifySuccess 以成功样式提示一条消息。

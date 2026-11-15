@@ -165,6 +165,8 @@ type ShortcutGroup struct {
 type Status struct {
 	Apps               []AppSetting    // 终端与编辑器下拉
 	TaskNotifyOn       bool            // 任务结束是否发系统通知
+	LinksInBrowser     bool            // 「打开域名」是否交给系统默认浏览器
+	AutoFillPassword   bool            // 是否允许「打开并登录」自动填充账号密码
 	ThemeLabel         string          // 主题下拉的当前显示值
 	Owners             []string        // 资产归属清单
 	ExportRows         []ExportRow     // 三个导出入口

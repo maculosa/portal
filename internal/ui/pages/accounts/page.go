@@ -75,6 +75,10 @@ type Host interface {
 	CopySecret(ref, what string)
 	// CopyAccountURL 把账号域名复制到剪贴板并提示。
 	CopyAccountURL(c *ui.Context, id string)
+	// AutoFillAllowed 报告是否允许「打开并登录」自动填充账号密码。
+	AutoFillAllowed() bool
+	// OpenAccountLogin 在应用内打开账号域名并填入指定凭据的账号密码。
+	OpenAccountLogin(accountID, credentialID string)
 	// Persist 把内存里的项目改动写入磁盘。
 	Persist() bool
 	// NotifySuccess 以成功样式提示一条消息。
@@ -263,7 +267,7 @@ func projectDetail(c *ui.Context, h Host, p *domain.Project, acc domain.Account,
 		credentialsBlock(c, h, acc)
 		ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
 			if h.AccountButton(c, Button{
-				Icon: externalIcon, Text: "打开域名", Meaning: "在浏览器中打开账号对应的域名",
+				Icon: externalIcon, Text: "打开域名", Meaning: "打开账号对应的域名",
 			}).Disabled(strings.TrimSpace(acc.URL) == "").Clicked() {
 				ctl.OpenURL(acc.ID)
 			}

@@ -1,0 +1,127 @@
+// 文件：webview_test.go
+// 功能：应用内网页窗口的纯逻辑测试：域名解析与校验、注入脚本生成、
+//       打开方式分流与设置持久化。
+// 作者：Portal
+// 日期：2026-11-15
+
+package shell
+
+import (
+	"slices"
+	"strings"
+	"testing"
+
+	"cc.banmao.portal/portal/internal/domain"
+	"cc.banmao.portal/portal/internal/storage"
+)
+
+// TestWebHost 验证网址到 host 的解析：补协议、大小写、端口与非 http/https 的处理。
+func TestWebHost(t *testing.T) {
+	cases := []struct {
+		raw   string
+		want  string
+		valid bool
+	}{
+		{"example.com", "example.com", true},
+		{"Admin.Example.COM", "admin.example.com", true},
+		{"https://admin.example.com:8443/login", "admin.example.com", true},
+		{"http://1.2.3.4:8888/abc", "1.2.3.4", true},
+		{"ftp://example.com", "", false},
+		{"", "", false},
+		{"http://[::1", "", false},
+	}
+	for _, tc := range cases {
+		got, ok := webHost(tc.raw)
+		if ok != tc.valid || got != tc.want {
+			t.Errorf("webHost(%q) = (%q, %v)，期望 (%q, %v)", tc.raw, got, ok, tc.want, tc.valid)
+		}
+	}
+}
+
+// TestSameWebHost 验证页面地址与目标 host 的一致性判断：忽略端口与大小写，空值不匹配。
+func TestSameWebHost(t *testing.T) {
+	cases := []struct {
+		pageURL string
+		target  string
+		want    bool
+	}{
+		{"https://admin.example.com/login", "admin.example.com", true},
+		{"http://admin.example.com:8080/", "admin.example.com", true},
+		{"https://ADMIN.example.com", "admin.example.com", true},
+		{"https://sso.example.com/login", "admin.example.com", false},
+		{"", "admin.example.com", false},
+		{"https://admin.example.com", "", false},
+	}
+	for _, tc := range cases {
+		if got := sameWebHost(tc.pageURL, tc.target); got != tc.want {
+			t.Errorf("sameWebHost(%q, %q) = %v，期望 %v", tc.pageURL, tc.target, got, tc.want)
+		}
+	}
+}
+
+// TestAccountFillScript 验证注入脚本：凭据被 JSON 转义、使用原生 setter 与事件，
+// 且只填不提交。
+func TestAccountFillScript(t *testing.T) {
+	script := accountFillScript("admin\"\n<script>", "p@ss\"word")
+
+	for _, want := range []string{
+		`Object.getOwnPropertyDescriptor`,
+		`HTMLInputElement.prototype`,
+		`input[type="password"]`,
+		`dispatchEvent(new Event('input'`,
+		`dispatchEvent(new Event('change'`,
+		`getClientRects`,
+		`admin\"\n\u003cscript\u003e`, // JSON 转义：引号、换行与尖括号不会截断脚本
+	} {
+		if !strings.Contains(script, want) {
+			t.Errorf("脚本缺少 %q：\n%s", want, script)
+		}
+	}
+	for _, unwanted := range []string{".submit(", ".click("} {
+		if strings.Contains(script, unwanted) {
+			t.Errorf("脚本不应包含 %q（只填不提交）：\n%s", unwanted, script)
+		}
+	}
+}
+
+// TestOpenAccountURLHonorsSetting 验证「打开域名」按设置分流：默认应用内不调用系统浏览器，
+// 切换后交给系统浏览器。
+func TestOpenAccountURLHonorsSetting(t *testing.T) {
+	opener := &fakeOpener{}
+	app, s := testApp(t, config{opener: opener})
+	acc := s.AddAccount(domain.Account{ID: storage.NewID(), Name: "前台", URL: "admin.example.com"})
+
+	app.OpenAccountURL(acc.ID)
+	if len(opener.calls) != 0 {
+		t.Fatalf("默认应在应用内打开，不应调用系统浏览器：%q", opener.calls)
+	}
+
+	s.SetLinksInBrowser(true)
+	app.OpenAccountURL(acc.ID)
+	if want := "url:http://admin.example.com"; !slices.Contains(opener.calls, want) {
+		t.Errorf("切换后调用为 %q，期望含 %q", opener.calls, want)
+	}
+}
+
+// TestLinkOpenSettingsPersist 验证两个设置开关写入后立即生效并落盘。
+func TestLinkOpenSettingsPersist(t *testing.T) {
+	dir := t.TempDir()
+	app, s := testAppDir(t, dir, config{})
+
+	if app.AutoFillAllowed() {
+		t.Fatal("默认不应允许自动填充")
+	}
+	app.setLinksInBrowser(true)
+	app.setAutoFillPassword(true)
+	if !s.Settings().LinksInBrowser || !s.Settings().AutoFillPassword {
+		t.Fatalf("内存设置未更新：%+v", s.Settings())
+	}
+	if !app.AutoFillAllowed() {
+		t.Error("开启后 AutoFillAllowed 应为 true")
+	}
+
+	_, again := testAppDir(t, dir, config{})
+	if !again.Settings().LinksInBrowser || !again.Settings().AutoFillPassword {
+		t.Errorf("设置未落盘：%+v", again.Settings())
+	}
+}

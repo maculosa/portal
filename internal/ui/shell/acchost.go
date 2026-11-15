@@ -6,6 +6,8 @@
 package shell
 
 import (
+	"strings"
+
 	"cc.banmao.portal/portal/internal/domain"
 	accpkg "cc.banmao.portal/portal/internal/ui/accountstate"
 
@@ -65,8 +67,27 @@ func (a *App) WritePasswords(writes []accpkg.PasswordWrite, okMsg, failHint stri
 	a.writeSecrets(sw, okMsg, failHint)
 }
 
-// OpenURL 在浏览器打开域名（补协议等规范化由 openIn 前的 normalizeAddr 完成）。
+// OpenURL 在系统浏览器打开链接；服务器面板等宿主使用。
+//
+// 参数：
+//   - raw：网址或域名，协议由 normalizeAddr 补齐。
 func (a *App) OpenURL(raw string) { a.openIn(dock.KindURL, normalizeAddr(raw)) }
+
+// OpenAccountURL 打开账号域名：按设置交给系统浏览器，或在应用内网页窗口打开。
+//
+// 参数：
+//   - id：账号 ID。
+func (a *App) OpenAccountURL(id string) {
+	acc, ok := a.store.AccountByID(id)
+	if !ok || strings.TrimSpace(acc.URL) == "" {
+		return
+	}
+	if a.store.Settings().LinksInBrowser {
+		a.openIn(dock.KindURL, normalizeAddr(acc.URL))
+		return
+	}
+	a.openAccountWindow(*acc, nil)
+}
 
 // CurrentAccountID 返回当前路由所在账号的 ID；不在账号详情页时返回空串。
 func (a *App) CurrentAccountID() string { return a.currentAccountID() }

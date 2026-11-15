@@ -310,6 +310,7 @@ func TestAccountLibRefs(t *testing.T) {
 func TestAccountLibMenu(t *testing.T) {
 	opener := &fakeOpener{}
 	app, s := testApp(t, config{opener: opener, confirm: func(string, string) bool { return true }})
+	s.SetLinksInBrowser(true) // 本用例验证交给系统浏览器；应用内打开由 webview 用例覆盖
 	// 记 ID 字符串而不是 AddAccount 返回的指针：删除会把被删元素的槽位清零。
 	firstID, secondID := storage.NewID(), storage.NewID()
 	s.AddAccount(domain.Account{ID: firstID, Name: "前台", URL: "admin.example.com"})
@@ -552,6 +553,7 @@ func TestAccountLibDuplicateCancel(t *testing.T) {
 func TestAccountLibListShortcuts(t *testing.T) {
 	opener := &fakeOpener{}
 	app, s := testApp(t, config{opener: opener, confirm: func(string, string) bool { return true }})
+	s.SetLinksInBrowser(true) // 本用例验证交给系统浏览器；应用内打开由 webview 用例覆盖
 	acc := s.AddAccount(domain.Account{ID: storage.NewID(), Name: "前台", URL: "admin.example.com"})
 	s.AddAccount(domain.Account{ID: storage.NewID(), Name: "宝塔"})
 	app.router.Push(accountRoute(acc.ID))

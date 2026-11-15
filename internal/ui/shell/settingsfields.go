@@ -113,3 +113,31 @@ func (a *App) saveAppSetting(kind dock.AppKind, id string) {
 	}
 	a.persist()
 }
+
+// setLinksInBrowser 保存「打开域名」的打开方式并落盘。
+//
+// 参数：
+//   - on：true 表示交给系统默认浏览器，false 表示在应用内网页窗口打开。
+func (a *App) setLinksInBrowser(on bool) {
+	a.store.SetLinksInBrowser(on)
+	a.persist()
+	if on {
+		a.notifySettingsSuccess("「打开域名」将使用系统默认浏览器")
+		return
+	}
+	a.notifySettingsSuccess("「打开域名」将在应用内窗口打开")
+}
+
+// setAutoFillPassword 保存「打开并登录」的自动填充开关并落盘。
+//
+// 参数：
+//   - on：是否允许自动填充账号密码。
+func (a *App) setAutoFillPassword(on bool) {
+	a.store.SetAutoFillPassword(on)
+	a.persist()
+	if on {
+		a.notifySettingsSuccess("已开启自动填充：账号详情里会出现「登录」")
+		return
+	}
+	a.notifySettingsSuccess("已关闭自动填充")
+}

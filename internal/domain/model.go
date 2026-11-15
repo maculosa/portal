@@ -76,6 +76,12 @@ type Settings struct {
 	// TaskNotifyOff 为真时关闭「任务结束发系统通知」。
 	// 用反向字段是为了让默认值（字段缺失）等于开启，无需迁移旧数据。
 	TaskNotifyOff bool `json:"taskNotifyOff,omitempty"`
+	// LinksInBrowser 为真时「打开域名」交给系统默认浏览器；
+	// 默认（字段缺失）为在 Portal 的应用内网页窗口打开。
+	LinksInBrowser bool `json:"linksInBrowser,omitempty"`
+	// AutoFillPassword 为真时账号详情里的「登录」按钮会填入账号与密码。
+	// 默认关闭；只填不提交，且要求页面域名与账号域名一致。
+	AutoFillPassword bool `json:"autoFillPassword,omitempty"`
 }
 
 // Account 是全局账号库里的一个账号：服务名、域名、凭据列表与关联服务器。

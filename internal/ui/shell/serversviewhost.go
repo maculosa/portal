@@ -9,9 +9,12 @@ package shell
 
 import (
 	"slices"
+	"strings"
 
 	"github.com/egoist/mygo/ui"
 
+	"cc.banmao.portal/portal/internal/domain"
+	"cc.banmao.portal/portal/internal/platform/dock"
 	serverspage "cc.banmao.portal/portal/internal/ui/pages/servers"
 	"cc.banmao.portal/portal/internal/ui/serverstate"
 )
@@ -195,6 +198,95 @@ func (a *App) SecretAvailable() bool {
 // 返回：可复制时为 true。
 func (a *App) SecretCopyable(ref string) bool {
 	return a.secretCopyable(ref)
+}
+
+// OpenPanel 打开服务器面板：按设置交给系统浏览器，或在应用内网页窗口打开。
+//
+// 参数：
+//   - serverID：服务器 ID；"new" 表示尚未保存的新建服务器；
+//   - panelID：面板 ID；
+//   - title：窗口标题；
+//   - rawURL：面板地址。
+func (a *App) OpenPanel(serverID, panelID, title, rawURL string) {
+	a.openPanelPage(serverID, panelID, title, rawURL, nil)
+}
+
+// OpenPanelLogin 在应用内打开服务器面板，并填入账号与密码。
+// 密码库锁定态先解锁；读取密码失败时仍打开页面（能填账号就只填账号）。
+//
+// 参数：
+//   - serverID：服务器 ID；"new" 表示尚未保存的新建服务器；
+//   - panelID：面板 ID；
+//   - title：窗口标题；
+//   - rawURL：面板地址；
+//   - account：面板账号，可空。
+func (a *App) OpenPanelLogin(serverID, panelID, title, rawURL, account string) {
+	host, ok := webHost(rawURL)
+	if !ok {
+		a.notifyError("面板地址不是有效的 http/https 链接")
+		return
+	}
+	key := panelWebKey(serverID, panelID)
+	a.withUnlocked(vaultOriginMain, "打开并登录", func() {
+		// 新建服务器还没落盘，密码不可能在钥匙串里：直接只填账号。
+		if serverID == "new" {
+			a.openWebWindow(key, title, rawURL, &webFill{username: account, host: host})
+			return
+		}
+		ref := domain.PanelSecretRef(serverID, panelID)
+		var password string
+		a.asyncRun(func() error {
+			var err error
+			password, err = a.secrets.Get(ref)
+			return err
+		}, func(err error) {
+			if err != nil {
+				if strings.TrimSpace(account) == "" {
+					a.notifyError("这个面板没有可填的账号或密码，将只打开页面")
+					a.openWebWindow(key, title, rawURL, nil)
+					return
+				}
+				a.notifyWarn("读取密码失败（" + vaultErrText(err) + "），将只填入账号")
+				a.openWebWindow(key, title, rawURL, &webFill{username: account, host: host})
+				return
+			}
+			a.openWebWindow(key, title, rawURL, &webFill{
+				username: account, password: password, host: host,
+			})
+		})
+	})
+}
+
+// openPanelPage 校验面板地址并按设置打开：系统浏览器或应用内窗口。
+//
+// 参数：
+//   - serverID：服务器 ID；
+//   - panelID：面板 ID；
+//   - title：窗口标题；
+//   - rawURL：面板地址；
+//   - fill：登录填充任务；nil 表示只打开页面。
+func (a *App) openPanelPage(serverID, panelID, title, rawURL string, fill *webFill) {
+	rawURL = strings.TrimSpace(rawURL)
+	if !isWebURL(normalizeAddr(rawURL)) {
+		a.notifyError("面板地址不是有效的 http/https 链接")
+		return
+	}
+	if fill == nil && a.store.Settings().LinksInBrowser {
+		a.openIn(dock.KindURL, normalizeAddr(rawURL))
+		return
+	}
+	a.openWebWindow(panelWebKey(serverID, panelID), title, rawURL, fill)
+}
+
+// panelWebKey 返回面板应用内窗口的复用键：不同服务器 / 面板各自一个窗口。
+//
+// 参数：
+//   - serverID：服务器 ID；
+//   - panelID：面板 ID。
+//
+// 返回：窗口复用键。
+func panelWebKey(serverID, panelID string) string {
+	return "panel:" + serverID + ":" + panelID
 }
 
 // PasswordRow 构建一行密码编辑（输入框 + 复制 + ⋯ 清除）。

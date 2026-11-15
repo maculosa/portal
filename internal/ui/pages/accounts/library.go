@@ -135,7 +135,7 @@ func libraryDetail(c *ui.Context, h Host, acc domain.Account) {
 		credentialsBlock(c, h, acc)
 		ui.Row(c).Gap(8).Children(func() {
 			if h.AccountButton(c, Button{
-				Icon: externalIcon, Text: "打开域名", Meaning: "在浏览器中打开账号对应的域名",
+				Icon: externalIcon, Text: "打开域名", Meaning: "打开账号对应的域名",
 			}).Disabled(strings.TrimSpace(acc.URL) == "").Clicked() {
 				ctl.OpenURL(acc.ID)
 			}

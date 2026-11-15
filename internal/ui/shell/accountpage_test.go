@@ -481,6 +481,7 @@ func TestAccountCopyPasswordMissing(t *testing.T) {
 func TestAccountOpenURLAndCopyAccount(t *testing.T) {
 	opener := &fakeOpener{}
 	app, s := testApp(t, config{opener: opener})
+	s.SetLinksInBrowser(true) // 本用例验证交给系统浏览器；应用内打开由 webview 用例覆盖
 	p, err := s.Add(mkProject(t, "demo"), "demo")
 	if err != nil {
 		t.Fatal(err)

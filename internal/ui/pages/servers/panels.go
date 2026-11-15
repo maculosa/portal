@@ -92,12 +92,23 @@ func panelSummary(c *ui.Context, h Host, d *serverstate.Draft, p *serverstate.Pa
 		}
 		ui.Spacer(c)
 		// 动作按钮只在能用时出现：缺地址 / 缺账号 / 钥匙串没密码时不收进一排失效按钮。
+		ref := panelRefFor(d, *p)
 		if strings.TrimSpace(p.URL) != "" {
 			if h.LibraryButton(c, Button{
 				Icon: externalIcon, Text: "打开面板", Label: "打开面板 " + name,
-				Meaning: "在浏览器中打开 " + name,
+				Meaning: "打开面板对应的网址",
 			}).Clicked() {
-				h.OpenURL(serverstate.NormalizeAddr(p.URL))
+				h.OpenPanel(d.ForID, p.ID, name, p.URL)
+			}
+		}
+		// 打开并登录：只在设置开启自动填充时出现；没有账号也没有密码时不显示。
+		if strings.TrimSpace(p.URL) != "" && h.AutoFillAllowed() &&
+			(strings.TrimSpace(p.Account) != "" || h.SecretCopyable(ref)) {
+			if h.LibraryButton(c, Button{
+				Icon: externalIcon, Text: "登录", Label: "打开并登录 " + name,
+				Meaning: "在应用内打开面板，并填入这条面板的账号与密码（不自动提交）",
+			}).Clicked() {
+				h.OpenPanelLogin(d.ForID, p.ID, name, p.URL, p.Account)
 			}
 		}
 		if strings.TrimSpace(p.Account) != "" {
@@ -111,7 +122,7 @@ func panelSummary(c *ui.Context, h Host, d *serverstate.Draft, p *serverstate.Pa
 		}
 		// 复制密码沿用密码行的可用性规则：密码功能可用、服务器已落盘；
 		// 锁定态也可点，点击后先解锁再判断条目是否存在。
-		if ref := panelRefFor(d, *p); h.SecretCopyable(ref) {
+		if h.SecretCopyable(ref) {
 			if h.LibraryButton(c, Button{
 				Icon: copyIcon, Text: "复制密码", Label: "复制密码 " + name,
 				Meaning: "把 " + name + " 的密码复制到剪贴板",

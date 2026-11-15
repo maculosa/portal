@@ -319,3 +319,52 @@ func TestForwardCompatibleRead(t *testing.T) {
 }
 
 // TestPinServer 验证置顶 / 取消服务器：写入 / 读回、空文件不落 pinnedAt 键。
+
+// TestLinkOpenSettings 验证「应用内打开」与「自动填充」两个设置的默认值与读写。
+func TestLinkOpenSettings(t *testing.T) {
+	dir := t.TempDir()
+	s, err := Load(dir)
+	if err != nil {
+		t.Fatalf("Load: %v", err)
+	}
+	if s.Settings().LinksInBrowser || s.Settings().AutoFillPassword {
+		t.Fatalf("默认应为应用内打开（LinksInBrowser=false）且不自动填充：%+v", s.Settings())
+	}
+	s.SetLinksInBrowser(true)
+	s.SetAutoFillPassword(true)
+	if err := s.Save(); err != nil {
+		t.Fatalf("Save: %v", err)
+	}
+
+	again, err := Load(dir)
+	if err != nil {
+		t.Fatalf("Load again: %v", err)
+	}
+	if !again.Settings().LinksInBrowser {
+		t.Error("LinksInBrowser 应随文件保存为 true")
+	}
+	if !again.Settings().AutoFillPassword {
+		t.Error("AutoFillPassword 应随文件保存为 true")
+	}
+}
+
+// TestLinkOpenSettingsOldFile 验证旧数据缺字段时按默认值处理：应用内打开、不自动填充。
+func TestLinkOpenSettingsOldFile(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, fileName)
+	data := []byte(`{"version":2,"settings":{"editor":"code"},"projects":[]}`)
+	if err := os.WriteFile(path, data, 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	s, err := Load(dir)
+	if err != nil {
+		t.Fatalf("Load: %v", err)
+	}
+	if s.Settings().LinksInBrowser {
+		t.Error("旧数据缺失 linksInBrowser 时应按应用内打开处理")
+	}
+	if s.Settings().AutoFillPassword {
+		t.Error("旧数据缺失 autoFillPassword 时应保持关闭")
+	}
+}

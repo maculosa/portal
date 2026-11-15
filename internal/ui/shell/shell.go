@@ -96,9 +96,10 @@ type App struct {
 	vaultMaster  []byte                 // 解锁期间记住的主密码（托管 / 轮换用），锁定时清零
 	vaultForm    vaultstate.FormState   // 设置页「密码库」分类的表单与会话状态
 
-	win         *mygo.Window // 主窗口引用，创建后由 SetWindow 回填
-	settingsWin *mygo.Window // 设置窗口引用；nil 表示未打开（关闭后清空）
-	onboardWin  *mygo.Window // 首次使用引导窗口引用；nil 表示未打开或已完成
+	win         *mygo.Window          // 主窗口引用，创建后由 SetWindow 回填
+	settingsWin *mygo.Window          // 设置窗口引用；nil 表示未打开（关闭后清空）
+	onboardWin  *mygo.Window          // 首次使用引导窗口引用；nil 表示未打开或已完成
+	webviews    map[string]*webWindow // 复用键 → 应用内网页窗口
 
 	openSettings windowOpener // 打开设置窗口：生产创建真实窗口，测试注入替换
 	notifySystem notifyFunc   // 系统通知：生产用系统命令（osascript / notify-send），测试注入记录器

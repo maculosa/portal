@@ -45,6 +45,25 @@ func notifySettingBody(c *ui.Context, h Host, st Status) {
 	}
 }
 
+// linkSettingBody 构建「个人偏好 · 打开链接」的两个开关：应用内打开与自动填充。
+// 两个开关都改了立即落盘，不需要重启。
+//
+// 参数：
+//   - c：绘制上下文；
+//   - h：宿主能力；
+//   - st：本帧状态快照。
+func linkSettingBody(c *ui.Context, h Host, st Status) {
+	inApp := !st.LinksInBrowser
+	if ui.Checkbox(c, &inApp, "在应用内打开链接").Label("在应用内打开链接").Changed() {
+		h.SettingsSetLinksInBrowser(!inApp)
+	}
+	fill := st.AutoFillPassword
+	if ui.Checkbox(c, &fill, "允许「打开并登录」自动填充账号密码").
+		Label("允许「打开并登录」自动填充账号密码").Changed() {
+		h.SettingsSetAutoFillPassword(fill)
+	}
+}
+
 // themeSettingBody 构建「通用设置 · 基础设置 · 主题」的下拉：
 // 显示值每帧由已存设置推导，选择后立即应用并落盘。
 //

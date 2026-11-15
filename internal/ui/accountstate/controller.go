@@ -61,8 +61,8 @@ type Host interface {
 	WritePasswords(writes []PasswordWrite, okMsg, failHint string)
 	// DeleteSecrets 删除钥匙串里的若干引用（失败只提示）。
 	DeleteSecrets(refs []string)
-	// OpenURL 在浏览器打开域名（宿主负责补协议等规范化）。
-	OpenURL(raw string)
+	// OpenAccountURL 打开账号域名；由宿主按设置决定用系统浏览器还是应用内窗口。
+	OpenAccountURL(id string)
 	// CurrentAccountID 返回当前路由所在账号的 ID；不在账号详情页时返回空串。
 	CurrentAccountID() string
 	// PushAccount 推进到某个账号的详情路由。
@@ -420,7 +420,8 @@ func (c *Controller) Exists(id string) bool {
 	return ok
 }
 
-// OpenURL 在浏览器打开账号的域名；没有域名时忽略（菜单项与按钮同时禁用）。
+// OpenURL 打开账号的域名；没有域名时忽略（菜单项与按钮同时禁用）。
+// 实际用浏览器还是应用内窗口由宿主的设置决定。
 //
 // 参数：
 //   - id：账号 ID。
@@ -429,7 +430,7 @@ func (c *Controller) OpenURL(id string) {
 	if !ok || strings.TrimSpace(acc.URL) == "" {
 		return
 	}
-	c.host.OpenURL(acc.URL)
+	c.host.OpenAccountURL(id)
 }
 
 // Edit 切到该账号并进入编辑态（右键菜单里编辑的未必是当前选中的账号）。

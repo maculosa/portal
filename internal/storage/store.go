@@ -207,6 +207,17 @@ func (s *Store) SetTaskNotify(on bool) {
 	s.doc.Settings.TaskNotifyOff = !on
 }
 
+// SetLinksInBrowser 记录「打开域名」是否交给系统默认浏览器；
+// false 表示在 Portal 的应用内网页窗口打开（默认）。
+func (s *Store) SetLinksInBrowser(on bool) {
+	s.doc.Settings.LinksInBrowser = on
+}
+
+// SetAutoFillPassword 开关「打开并登录」自动填充账号密码。
+func (s *Store) SetAutoFillPassword(on bool) {
+	s.doc.Settings.AutoFillPassword = on
+}
+
 // MarkBackupAttempt 记录一次备份尝试的结果：时间无论成败都写，
 // 供「每天一次」的判断（见 ui/shell 的 needAutoBackup）与界面展示。
 func (s *Store) MarkBackupAttempt(at time.Time, ok bool) {

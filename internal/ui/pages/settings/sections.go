@@ -49,6 +49,14 @@ func sections(h Host, st Status) []Section {
 						"正看着该任务的输出且窗口在前台时不打扰。",
 					Body: func(c *ui.Context) { notifySettingBody(c, h, st) },
 				},
+				{
+					Title: "打开链接",
+					Hint: "「打开域名」与服务器「打开面板」默认在 Portal 自己的网页窗口里打开；" +
+						"应用内网页由系统 WebView 渲染，Windows 需要 WebView2 运行时（Windows 10/11 通常已自带）。" +
+						"「打开并登录」只填入账号与密码，不点击登录、不提交表单；" +
+						"页面域名与目标域名不一致时不会填充。",
+					Body: func(c *ui.Context) { linkSettingBody(c, h, st) },
+				},
 			},
 		},
 		{

@@ -99,6 +99,15 @@ func credentialsBlock(c *ui.Context, h Host, acc domain.Account) {
 				}).Disabled(!h.SecretCopyable(ref)).Clicked() {
 					h.CopySecret(ref, accountstate.CredentialWhat(acc.Name, cred.Account, i))
 				}
+				// 打开并登录：只在设置开启自动填充时出现；没有账号也没有密码时禁用。
+				if h.AutoFillAllowed() {
+					if h.AccountButton(c, Button{
+						Icon: externalIcon, Text: "登录", Label: "打开并登录 " + name,
+						Meaning: "在应用内打开域名，并填入这条凭据的账号与密码（不自动提交）",
+					}).Disabled(strings.TrimSpace(cred.Account) == "" && !h.SecretCopyable(ref)).Clicked() {
+						h.OpenAccountLogin(acc.ID, cred.ID)
+					}
+				}
 			})
 		}
 	})

@@ -160,6 +160,7 @@ func TestServerPagePanelCard(t *testing.T) {
 	secrets := &fakeSecrets{}
 	opener := &fakeOpener{}
 	app, s := testApp(t, config{secrets: secrets, opener: opener})
+	s.SetLinksInBrowser(true) // 本用例验证交给系统浏览器；应用内打开见 TestServerPagePanelOpenInApp
 	srv := s.AddServer(domain.Server{Name: "生产", Host: "dev-box"})
 	sid := srv.ID
 	tt := serverPanelsView(t, app, sid)
@@ -226,6 +227,40 @@ func TestServerPagePanelCard(t *testing.T) {
 	}
 	if !slices.Contains(secrets.deletes, domain.PanelSecretRef(sid, pid)) {
 		t.Errorf("被删面板的钥匙串项应被清理：%q", secrets.deletes)
+	}
+}
+
+// TestServerPagePanelOpenInApp 验证面板默认走应用内窗口（不调用系统浏览器），
+// 以及开启自动填充后才出现「登录」按钮。
+func TestServerPagePanelOpenInApp(t *testing.T) {
+	secrets := &fakeSecrets{}
+	opener := &fakeOpener{}
+	app, s := testApp(t, config{secrets: secrets, opener: opener})
+	srv := s.AddServer(domain.Server{Name: "生产", Host: "dev-box", Panels: []domain.Panel{
+		{ID: "p1", Kind: domain.PanelKindBT, URL: "1.2.3.4:8888/abc", Account: "admin"},
+	}})
+	tt := serverPanelsView(t, app, srv.ID)
+
+	if _, ok := tt.Find("打开并登录 宝塔面板"); ok {
+		t.Fatalf("默认关闭自动填充时不应出现「登录」：%q", tt.Texts())
+	}
+	if err := tt.Click("打开面板 宝塔面板"); err != nil {
+		t.Fatalf("打开面板：%v", err)
+	}
+	if len(opener.calls) != 0 {
+		t.Fatalf("默认应在应用内打开，不应调用系统浏览器：%q", opener.calls)
+	}
+
+	s.SetAutoFillPassword(true)
+	tt = serverPanelsView(t, app, srv.ID)
+	if _, ok := tt.Find("打开并登录 宝塔面板"); !ok {
+		t.Fatalf("开启自动填充后应出现「登录」：%q", tt.Texts())
+	}
+	if err := tt.Click("打开并登录 宝塔面板"); err != nil {
+		t.Fatalf("打开并登录：%v", err)
+	}
+	if len(opener.calls) != 0 {
+		t.Fatalf("「登录」应走应用内窗口：%q", opener.calls)
 	}
 }
 

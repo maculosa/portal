@@ -55,6 +55,10 @@ type Host interface {
 	SettingsApplyApp(kind AppKind, value string)
 	// SettingsSetTaskNotify 开关「任务结束发系统通知」。
 	SettingsSetTaskNotify(on bool)
+	// SettingsSetLinksInBrowser 设置「打开域名」是否交给系统默认浏览器。
+	SettingsSetLinksInBrowser(on bool)
+	// SettingsSetAutoFillPassword 开关「打开并登录」自动填充账号密码。
+	SettingsSetAutoFillPassword(on bool)
 	// SettingsSetTheme 应用并保存主题下拉的选择（显示名）。
 	SettingsSetTheme(label string)
 	// SettingsAddOwner 把输入草稿加进归属清单。
