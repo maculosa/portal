@@ -21,10 +21,16 @@ make run           # 构建后立即运行
 ```bash
 make package                          # release/<版本>/ 下生成 Portal.app 与 Portal <版本>.dmg
 make package PLATFORMS=darwin/arm64   # 只打某个平台
+make package PLATFORMS=linux/amd64    # 只打 Linux 产物
 ```
 
 打包由 `go tool mygo build` 完成，参数与 `mygo.json` 一致。`.app` 打包完成后脚本会
 逐个执行 `codesign --verify --strict`，不通过即失败。
+
+Linux 上执行 `make package` 不涉及代码签名与 dmg 说明注入，mygo 直接生成
+`.deb`、`Portal-<版本>-linux-<架构>.tar.gz` 与 `install.sh`；也可在 macOS 上交叉打包
+Linux 产物。运行 Linux 版本需要 GTK 3、WebKitGTK 与 `xdg-utils`，详情见 README。
+`make build` 在 Linux 上就是普通的零 cgo 构建，产物为 `bin/portal`。
 
 ## 版本号
 

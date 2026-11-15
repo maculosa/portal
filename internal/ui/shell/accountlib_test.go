@@ -25,7 +25,7 @@ func TestAccountLibEntry(t *testing.T) {
 		t.Errorf("应进入第一个账号 %q，得到 %q", want, got)
 	}
 	// 侧栏：搜索框、两行列表与新建入口；内容区是账号详情
-	for _, want := range []string{"搜索账号", "前台", "未填域名", "新建账号 ⌘N", "未被任何项目引用", "更多账号操作"} {
+	for _, want := range []string{"搜索账号", "前台", "未填域名", "新建账号 " + bindingLabel(ui.Cmd, ui.KeyN), "未被任何项目引用", "更多账号操作"} {
 		if !tt.HasText(want) {
 			t.Errorf("账号管理页应显示 %q：%q", want, tt.Texts())
 		}

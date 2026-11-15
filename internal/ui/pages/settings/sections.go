@@ -56,7 +56,7 @@ func sections(h Host, st Status) []Section {
 			Subs: []Sub{
 				{
 					Title: "基础设置",
-					Hint:  "主题决定 Portal 的配色；「跟随系统」会随 macOS 的浅色 / 深色外观切换。",
+					Hint:  "主题决定 Portal 的配色；「跟随系统」会随系统的浅色 / 深色外观切换。",
 					Body:  func(c *ui.Context) { themeSettingBody(c, h, st) },
 				},
 			},

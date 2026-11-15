@@ -7,6 +7,8 @@ package overview
 
 import (
 	"github.com/egoist/mygo/ui"
+
+	"cc.banmao.portal/portal/internal/platform/dock"
 )
 
 // Button 描述概览页上的一个「图标 + 文字」按钮。
@@ -39,7 +41,7 @@ type Probe struct {
 type OpenKind string
 
 const (
-	OpenFinder   OpenKind = "finder"   // 在访达中显示
+	OpenFinder   OpenKind = "finder"   // 在文件管理器中显示
 	OpenTerminal OpenKind = "terminal" // 在终端中打开
 	OpenEditor   OpenKind = "editor"   // 用编辑器打开
 )
@@ -52,7 +54,7 @@ type OpenAction struct {
 
 // OpenActions 是快捷打开的三个入口，按显示顺序排列；页头 ⋯ 菜单也复用这份顺序与文案。
 var OpenActions = []OpenAction{
-	{OpenFinder, "在访达中显示"},
+	{OpenFinder, dock.RevealInFileManagerLabel()},
 	{OpenTerminal, "在终端中打开"},
 	{OpenEditor, "用编辑器打开"},
 }

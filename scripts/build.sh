@@ -5,6 +5,7 @@
 #       编译都会变化的 cdhash；这里优先使用固定在钥匙串里的自签名证书（Portal Dev）
 #       与固定标识 cc.banmao.portal，与 .app 打包保持一致。证书缺失时依次退回
 #       Apple Development 与 ad-hoc，保证换一台机器也能构建。
+#       Linux 没有代码签名概念，直接构建零 cgo 的二进制。
 #       产物固定放在 bin/，避免可执行文件与工作目录同名时被 codesign 误判成旧式 bundle。
 # 用法：./scripts/build.sh，运行：./bin/portal
 set -euo pipefail
@@ -36,9 +37,17 @@ pick_identity() {
     echo "-"
 }
 
-IDENTITY=$(pick_identity)
-
 mkdir -p bin
+
+# 非 macOS：跳过签名，直接构建并替换正式产物。
+if [ "$(uname -s)" != "Darwin" ]; then
+    CGO_ENABLED=0 go build -o bin/portal.tmp ./cmd/portal
+    mv -f bin/portal.tmp bin/portal
+    echo "已构建 bin/portal（$(uname -s)，无需代码签名）"
+    exit 0
+fi
+
+IDENTITY=$(pick_identity)
 
 CGO_ENABLED=0 go build -o bin/portal.tmp ./cmd/portal
 

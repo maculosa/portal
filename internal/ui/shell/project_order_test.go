@@ -9,6 +9,7 @@ import (
 
 	"github.com/egoist/mygo/ui"
 
+	"cc.banmao.portal/portal/internal/platform/dock"
 	"cc.banmao.portal/portal/internal/storage"
 )
 
@@ -25,14 +26,14 @@ func TestProjectMenu(t *testing.T) {
 	if err := tt.RightClick("solo"); err != nil {
 		t.Fatalf("右键项目项：%v", err)
 	}
-	want := []string{"在访达中显示", "在终端中打开", "用编辑器打开", "复制路径", "-", "置顶", "-", "从清单中移除"}
+	want := []string{dock.RevealInFileManagerLabel(), "在终端中打开", "用编辑器打开", "复制路径", "-", "置顶", "-", "从清单中移除"}
 	if got := tt.Menu(); !slices.Equal(got, want) {
 		t.Fatalf("菜单条目为 %q，期望 %q", got, want)
 	}
 
 	// 打开三件套：分别调 opener
 	for _, step := range []struct{ item, want string }{
-		{"在访达中显示", "finder:" + soloDir},
+		{dock.RevealInFileManagerLabel(), "finder:" + soloDir},
 		{"在终端中打开", "terminal:" + soloDir},
 		{"用编辑器打开", "editor:" + soloDir},
 	} {
@@ -147,7 +148,7 @@ func TestProjectListShortcuts(t *testing.T) {
 	if len(s.Projects()) != 1 {
 		t.Fatalf("任务页签下 ⌘⌫ 不应移除项目：%+v", s.Projects())
 	}
-	if !tt.HasText("在「概览」页签可按 ⌘⌫ 移除项目") {
+	if !tt.HasText("在「概览」页签可按 " + bindingLabel(ui.Cmd, ui.KeyBackspace) + " 移除项目") {
 		t.Errorf("应提示快捷键的生效页签：%q", tt.Texts())
 	}
 	if err := tt.Click("概览"); err != nil {

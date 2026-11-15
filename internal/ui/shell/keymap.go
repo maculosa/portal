@@ -6,11 +6,13 @@
 package shell
 
 import (
+	"runtime"
 	"strconv"
 	"strings"
 
 	"github.com/egoist/mygo/ui"
 
+	"cc.banmao.portal/portal/internal/platform/dock"
 	"cc.banmao.portal/portal/internal/ui/accountstate"
 	"cc.banmao.portal/portal/internal/ui/remotestate"
 	"cc.banmao.portal/portal/internal/ui/serverstate"
@@ -114,7 +116,7 @@ func shortcutActions() []shortcutAction {
 	return append(acts,
 		shortcutAction{actProjectPin, groupProject, "置顶 / 取消置顶", ui.Cmd, ui.KeyP},
 		shortcutAction{actProjectCopyPath, groupProject, "复制路径", ui.Cmd | ui.Shift, ui.KeyC},
-		shortcutAction{actProjectFinder, groupProject, "在访达中显示", ui.Cmd | ui.Shift, ui.KeyF},
+		shortcutAction{actProjectFinder, groupProject, dock.RevealInFileManagerLabel(), ui.Cmd | ui.Shift, ui.KeyF},
 		shortcutAction{actProjectTerminal, groupProject, "在终端中打开", ui.Cmd | ui.Shift, ui.KeyT},
 		shortcutAction{actProjectEditor, groupProject, "用编辑器打开", ui.Cmd | ui.Shift, ui.KeyE},
 		shortcutAction{actProjectRemove, groupProject, "从清单中移除", ui.Cmd, ui.KeyBackspace},
@@ -245,16 +247,44 @@ func init() {
 	}
 }
 
-// 修饰键与它们在持久化文本、界面显示里的写法（顺序固定，避免同义键位写出两种文本）。
-var modifierForms = []struct {
+// modifierForm 描述一个修饰键在持久化文本与界面显示里的写法。
+type modifierForm struct {
 	bit   ui.Modifiers
 	token string
 	label string
-}{
-	{ui.Cmd, "cmd", "⌘"},
-	{ui.Alt, "alt", "⌥"},
-	{ui.Ctrl, "ctrl", "⌃"},
-	{ui.Shift, "shift", "⇧"},
+}
+
+// modifierForms 是修饰键与它们在持久化文本、界面显示里的写法（顺序固定，避免同义键位写出两种文本）。
+// 非 macOS 上 ui.Cmd 与 ui.Ctrl 是同一个键，只保留 cmd 一项，避免同一键位被写两遍。
+var modifierForms = buildModifierForms()
+
+// buildModifierForms 按平台构造修饰键表：
+// macOS 用 ⌘⌥⌃⇧ 符号，其他平台用 Ctrl/Alt/Shift 文本。
+func buildModifierForms() []modifierForm {
+	forms := []modifierForm{
+		{ui.Cmd, "cmd", modifierLabel("⌘", "Ctrl+")},
+		{ui.Alt, "alt", modifierLabel("⌥", "Alt+")},
+	}
+	if ui.Cmd != ui.Ctrl {
+		forms = append(forms, modifierForm{ui.Ctrl, "ctrl", modifierLabel("⌃", "Ctrl+")})
+	}
+	return append(forms, modifierForm{ui.Shift, "shift", modifierLabel("⇧", "Shift+")})
+}
+
+// modifierLabel 按平台选择修饰键的界面写法。
+func modifierLabel(mac, other string) string {
+	if runtime.GOOS == "darwin" {
+		return mac
+	}
+	return other
+}
+
+// modifierNamesHint 返回录制提示里可用的修饰键名称。
+func modifierNamesHint() string {
+	if runtime.GOOS == "darwin" {
+		return "⌘、⌥ 或 ⌃"
+	}
+	return "Ctrl 或 Alt"
 }
 
 // acceptableMods 是允许出现在自定义键位里的修饰键掩码（其余位如 CapsLock 一律忽略）。
@@ -311,7 +341,8 @@ func parseBinding(s string) (ui.Modifiers, ui.Key, bool) {
 	return mods, key, true
 }
 
-// bindingLabel 返回界面显示文本：修饰键前缀（⌘⌥⌃⇧ 固定顺序）+ 主键显示名。
+// bindingLabel 返回界面显示文本：修饰键前缀（按固定顺序）+ 主键显示名。
+// macOS 显示为 ⌘⇧C，其他平台显示为 Ctrl+Shift+C。
 func bindingLabel(mods ui.Modifiers, key ui.Key) string {
 	var b strings.Builder
 	for _, m := range modifierForms {

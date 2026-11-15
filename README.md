@@ -1,6 +1,6 @@
 # Portal
 
-Portal 是一个纯 Go 编写的 macOS 桌面工作台，把「本地项目」相关的日常操作收拢到一个窗口里：
+Portal 是一个纯 Go 编写的 macOS / Linux 桌面工作台，把「本地项目」相关的日常操作收拢到一个窗口里：
 项目收藏与概览、任务运行、Git 浏览、文档编辑预览、服务器 SSH / rsync 部署、账号库、加密保险库，
 以及备份到坚果云（WebDAV）与内置自动更新。
 
@@ -25,11 +25,23 @@ Portal 是一个纯 Go 编写的 macOS 桌面工作台，把「本地项目」�
 ```bash
 make help      # 列出全部指令
 make dev       # 开发模式（热重载）
-make run       # 构建签名后的二进制并运行
+make run       # 构建后立即运行
 make build     # 只构建到 bin/portal
 ```
 
 依赖 Go（版本见 `go.mod`）与 `go tool mygo`（已由 `go.mod` 的 `tool` 指令锁定，无需额外安装）。
+
+Linux 运行时需要 GTK 3 与 WebKitGTK（mygo 以纯 Go 动态加载，无需 cgo）：
+
+```bash
+# Debian / Ubuntu
+sudo apt install libgtk-3-0 libwebkit2gtk-4.1-0 libnotify-bin libsecret-tools xdg-utils
+# Fedora
+sudo dnf install gtk3 webkit2gtk4.1 libnotify libsecret xdg-utils
+```
+
+其中 `libsecret-tools` 提供密码存储所需的 `secret-tool`，`libnotify-bin` 提供任务完成通知的
+`notify-send`，`xdg-utils` 提供打开目录 / 链接的 `xdg-open`；缺失时对应功能会降级或提示。
 
 ## 质量检查
 
@@ -59,8 +71,9 @@ go install github.com/golangci/golangci-lint/v2/cmd/golangci-lint@latest
 GitCode 流水线配置文件是 [.gitcode/workflows/ci.yml](.gitcode/workflows/ci.yml)，触发后依次执行
 `make doctor`、`fmt-check`、`vet`、`lint`、`cover-check`，与本地 `make ci` 等价。
 
-GitCode 官方托管资源池目前只有 `ubuntu-latest` / `euler-latest`，没有 macOS，而本项目只支持 macOS 构建，
-因此流水线跑在**自建 Runner** 上，标签为 `[self-hosted, macOS, arm64]`：
+GitCode 官方托管资源池目前只有 `ubuntu-latest` / `euler-latest`，没有 macOS，而本项目的
+macOS 签名与 dmg 打包只能在 macOS 上完成，因此流水线跑在**自建 Runner** 上，标签为
+`[self-hosted, macOS, arm64]`（Linux 构建可直接在 ubuntu Runner 上执行 `make check`）：
 
 1. 在 macOS 机器上注册 GitCode 自建 Runner，标签填写 `macOS` 与对应架构（`arm64` 或 `x64`）；
 2. 该机器需安装 Go（版本见 `go.mod`）、`go tool mygo` 可用的 Go 环境，以及 golangci-lint；
@@ -97,7 +110,7 @@ scripts/                构建、打包、发布脚本
 `internal/platform` 下按能力拆分，互不依赖业务：
 
 ```
-dock/     用 Finder / 默认程序打开路径
+dock/     用文件管理器 / 默认程序打开路径
 docs/     文档目录扫描与 Markdown 渲染
 exec/     子进程执行、输出清洗、进程组终止
 gitx/     git 命令封装

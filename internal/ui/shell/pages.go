@@ -5,6 +5,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"sort"
 
+	"cc.banmao.portal/portal/internal/platform/dock"
 	"cc.banmao.portal/portal/internal/ui/design"
 	accountspage "cc.banmao.portal/portal/internal/ui/pages/accounts"
 	docpage "cc.banmao.portal/portal/internal/ui/pages/doc"
@@ -249,7 +250,7 @@ func (a *App) welcomeEmpty(c *ui.Context, t *ui.Theme) {
 			}).Clicked() {
 				a.AddProjectByPicker()
 			}
-			ui.Text(c, "也可以把 Finder 里的文件夹直接拖进窗口").FontSize(12).TextColor(t.TextMuted)
+			ui.Text(c, "也可以把"+dock.FileManagerName()+"里的文件夹直接拖进窗口").FontSize(12).TextColor(t.TextMuted)
 		})
 	})
 }

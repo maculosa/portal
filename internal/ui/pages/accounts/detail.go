@@ -63,7 +63,7 @@ func credentialsBlock(c *ui.Context, h Host, acc domain.Account) {
 	ui.Column(c).Gap(6).Children(func() {
 		ui.Row(c).Gap(8).Children(func() {
 			ui.Text(c, "凭据").FontSize(12).TextColor(t.TextMuted)
-			ui.Text(c, "密码保存在 macOS 钥匙串").FontSize(11).TextColor(t.TextMuted)
+			ui.Text(c, "密码保存在系统钥匙串").FontSize(11).TextColor(t.TextMuted)
 		})
 		if len(acc.Credentials) == 0 {
 			ui.Text(c, "未填账号").FontSize(13).TextColor(t.TextMuted)

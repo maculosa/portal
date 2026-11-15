@@ -22,5 +22,5 @@ type SecretStore interface {
 	Delete(ref string) error
 }
 
-// NewSecrets 返回系统钥匙串实现（macOS 上调用 security 命令）。
+// NewSecrets 返回系统钥匙串实现（macOS 调用 security 命令，Linux 调用 secret-tool）。
 func NewSecrets() SecretStore { return newSecrets() }

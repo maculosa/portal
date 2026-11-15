@@ -5,6 +5,9 @@
 #       本文件是项目中唯一使用 Tab 缩进的文件，其余 Go 代码遵循 4 空格。
 # 用法：make help
 
+# 打开本地文件的命令：macOS 用 open，Linux 用 xdg-open。
+OPEN_CMD      ?= $(shell command -v open 2>/dev/null || command -v xdg-open 2>/dev/null || echo true)
+
 # ---- 项目信息 ---------------------------------------------------------
 # 本地二进制名用小写 portal；对外产品名由 mygo.json 的 name 决定（Portal）。
 APP_NAME      := portal
@@ -51,6 +54,7 @@ help: ## 显示所有可用指令及说明
 ## 环境与质量
 
 doctor: ## 检查 Go、mygo、GitCode 令牌与签名身份是否就绪
+	@printf "系统："; uname -s
 	@printf "Go："; go version
 	@printf "mygo："; go tool mygo version 2>/dev/null || printf "不可用（检查 go.mod 的 tool 指令）\n"
 	@printf "GitCode 令牌："; \
@@ -61,11 +65,15 @@ doctor: ## 检查 Go、mygo、GitCode 令牌与签名身份是否就绪
 	else \
 		printf "未配置（make release 需要）\n"; \
 	fi
-	@printf "签名身份 %s：" "$(SIGN_IDENTITY)"; \
-	if security find-identity -v -p codesigning 2>/dev/null | grep -q "$(SIGN_IDENTITY)"; then \
-		printf "已安装\n"; \
+	@if [ "$$(uname -s)" = "Darwin" ]; then \
+		printf "签名身份 %s：" "$(SIGN_IDENTITY)"; \
+		if security find-identity -v -p codesigning 2>/dev/null | grep -q "$(SIGN_IDENTITY)"; then \
+			printf "已安装\n"; \
+		else \
+			printf "未安装（构建会降级到 Apple Development 或 ad-hoc）\n"; \
+		fi; \
 	else \
-		printf "未安装（构建会降级到 Apple Development 或 ad-hoc）\n"; \
+		printf "签名身份：不适用（%s 无需代码签名）\n" "$$(uname -s)"; \
 	fi
 
 fmt: ## 使用 gofmt 格式化全部 Go 代码
@@ -114,7 +122,7 @@ cover-check: cover ## 校验总覆盖率不低于 COVER_MIN（默认 85）
 
 cover-html: cover ## 生成 HTML 覆盖率报告并尝试在浏览器打开
 	go tool cover -html=$(COVER_FILE) -o $(COVER_FILE:.out=.html)
-	@open $(COVER_FILE:.out=.html) 2>/dev/null || printf "报告已生成：%s\n" "$(COVER_FILE:.out=.html)"
+	@$(OPEN_CMD) $(COVER_FILE:.out=.html) 2>/dev/null || printf "报告已生成：%s\n" "$(COVER_FILE:.out=.html)"
 
 check: fmt-check vet test ## 提交前一次性执行格式校验、静态检查和测试
 
@@ -149,10 +157,10 @@ run: build ## 构建签名后的二进制并立即运行
 
 ## 构建与打包
 
-build: ## 构建并用固定证书签名的本地二进制（bin/portal）
+build: ## 构建本地二进制（macOS 自动签名，Linux 直接构建）
 	./scripts/build.sh
 
-package: ## 打包各平台安装包到 release/<版本>（本机签名，不上传）
+package: ## 打包各平台安装包到 release/<版本>（macOS 本机签名，Linux 无需签名）
 	./scripts/package.sh -platform "$(PLATFORMS)" -o "$(RELEASE_DIR)/$(VERSION)" $(RELEASE_ARGS)
 
 ## 版本与变更记录

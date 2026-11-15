@@ -10,6 +10,7 @@ import (
 
 	"github.com/egoist/mygo/ui"
 
+	"cc.banmao.portal/portal/internal/platform/dock"
 	"cc.banmao.portal/portal/internal/ui/settingsstate"
 	"cc.banmao.portal/portal/internal/ui/widget"
 )
@@ -115,7 +116,7 @@ func exportSettingRow(c *ui.Context, h Host, index int, row ExportRow) {
 }
 
 // aboutSettingBody 构建「关于 Portal」的控件：名称与版本、一句话说明、
-// 本机统计、数据文件位置与「在访达中显示」。
+// 本机统计、数据文件位置与「在文件管理器中显示」。
 //
 // 参数：
 //   - c：绘制上下文；
@@ -144,8 +145,9 @@ func aboutSettingBody(c *ui.Context, h Host, st Status) {
 		// 用 Row + Spacer 让按钮保持自然宽度（列布局里按钮会拉满整宽）。
 		ui.Row(c).Children(func() {
 			if h.SettingsButton(c, Button{
-				Icon: folderOpenIcon, Text: "在访达中显示", Label: "在访达中显示数据目录",
-				Meaning: "在访达中打开 Portal 的数据目录",
+				Icon: folderOpenIcon, Text: dock.RevealInFileManagerLabel(),
+				Label:   dock.RevealInFileManagerLabel() + "数据目录",
+				Meaning: "在" + dock.FileManagerName() + "中打开 Portal 的数据目录",
 			}).Clicked() {
 				h.SettingsOpenDataDir()
 			}

@@ -57,7 +57,7 @@ func form(c *ui.Context, h Host, d *serverstate.Draft) {
 // credential 构建「凭据」分区：SSH 密码行；钥匙串状态写进分区说明。
 func credential(c *ui.Context, h Host, d *serverstate.Draft) {
 	t := c.Theme()
-	hint, color := "密码保存在 macOS 钥匙串，portal.json 里不落盘", t.TextMuted
+	hint, color := "密码保存在系统钥匙串，portal.json 里不落盘", t.TextMuted
 	if !h.SecretAvailable() {
 		hint, color = "当前平台不支持系统钥匙串，密码请用系统工具管理", t.Warning
 	}

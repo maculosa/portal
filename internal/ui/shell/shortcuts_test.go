@@ -39,8 +39,8 @@ func TestTabShortcuts(t *testing.T) {
 func TestShortcutHints(t *testing.T) {
 	app, _ := testApp(t, config{})
 	cases := []struct{ tab, want string }{
-		{tabNames[2], "⌘F 搜索"},
-		{tabNames[docTabIndex], "⌘E 编辑 / 预览"},
+		{tabNames[2], bindingLabel(ui.Cmd, ui.KeyF) + " 搜索"},
+		{tabNames[docTabIndex], bindingLabel(ui.Cmd, ui.KeyE) + " 编辑 / 预览"},
 	}
 	for _, c := range cases {
 		if got := app.hint(c.tab); !strings.Contains(got, c.want) {
@@ -63,7 +63,7 @@ func TestShortcutLabelsOnButtons(t *testing.T) {
 	app, pid := tasksTestApp(t, &fakeRunner{})
 	addTask(t, app, pid, "构建", "make build")
 	tt := taskView(t, app, pid)
-	if !tt.HasText("新建任务 ⌘N") {
+	if !tt.HasText("新建任务 " + bindingLabel(ui.Cmd, ui.KeyN)) {
 		t.Errorf("任务页新建按钮应带快捷键：%q", tt.Texts())
 	}
 	for _, label := range []string{"运行", "清空", "编辑"} {
@@ -84,7 +84,7 @@ func TestShortcutLabelsOnButtons(t *testing.T) {
 	// 账号页：新建账号在列表头部，是图标 + 文字。
 	app3, _ := accountsTestApp(t)
 	tt3 := accountView(t, app3)
-	if !tt3.HasText("新建账号 ⌘N") {
+	if !tt3.HasText("新建账号 " + bindingLabel(ui.Cmd, ui.KeyN)) {
 		t.Errorf("账号页应标出新建快捷键：%q", tt3.Texts())
 	}
 

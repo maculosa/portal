@@ -8,6 +8,7 @@
 package palette
 
 import (
+	"runtime"
 	"strings"
 
 	"github.com/egoist/mygo/ui"
@@ -227,7 +228,6 @@ func row(c *ui.Context, h Host, st *palettestate.State, hit palettestate.Hit, in
 }
 
 // footerRow 构建底部的按键提示行。
-//
 // 参数：
 //   - c：构建上下文。
 func footerRow(c *ui.Context) {
@@ -237,10 +237,18 @@ func footerRow(c *ui.Context) {
 		Background(t.Surface).Children(func() {
 		ui.Text(c, "↑↓ 移动").FontSize(design.FontCaption).TextColor(t.TextMuted)
 		ui.Text(c, "↵ 执行").FontSize(design.FontCaption).TextColor(t.TextMuted)
-		ui.Text(c, "⌘↵ 连续执行").FontSize(design.FontCaption).TextColor(t.TextMuted)
+		ui.Text(c, cmdEnterHint()).FontSize(design.FontCaption).TextColor(t.TextMuted)
 		ui.Spacer(c)
 		ui.Text(c, "esc 关闭").FontSize(design.FontCaption).TextColor(t.TextMuted)
 	})
+}
+
+// cmdEnterHint 返回「执行并保留面板」的按键提示，随平台显示 ⌘↵ 或 Ctrl+↵。
+func cmdEnterHint() string {
+	if runtime.GOOS == "darwin" {
+		return "⌘↵ 连续执行"
+	}
+	return "Ctrl+↵ 连续执行"
 }
 
 // categoryIcon 返回命令面板分组对应的图标。

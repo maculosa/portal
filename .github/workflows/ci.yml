@@ -12,7 +12,8 @@ on:
 
 jobs:
   check:
-    # 项目仅面向 macOS，平台相关代码用 unix 构建标记，测试也在 macOS 上跑。
+    # 项目支持 macOS 与 Linux；macOS 专有代码用 darwin 构建标记，其余平台共用 unix 实现。
+    # 这里仍在 macOS 上跑全量检查，Linux 相关用例可用 ubuntu Runner 执行 make check 验证。
     runs-on: macos-latest
     steps:
       - uses: actions/checkout@v4

@@ -28,7 +28,7 @@ func TestActionIconCoverage(t *testing.T) {
 func TestButtonTip(t *testing.T) {
 	app, _ := testApp(t, config{})
 
-	if got, want := app.buttonTip(actTaskRun, "运行任务"), "运行任务 · ⌘R"; got != want {
+	if got, want := app.buttonTip(actTaskRun, "运行任务"), "运行任务 · "+bindingLabel(ui.Cmd, ui.KeyR); got != want {
 		t.Errorf("默认键位气泡应为 %q，得到 %q", want, got)
 	}
 	// 没有动作的按钮只显示含义
@@ -40,14 +40,14 @@ func TestButtonTip(t *testing.T) {
 		t.Errorf("未知动作气泡应为 %q，得到 %q", want, got)
 	}
 	// 含义留空时退回动作注册表里的名称
-	if got, want := app.buttonTip(actTaskRun, ""), "运行 / 停止任务 · ⌘R"; got != want {
+	if got, want := app.buttonTip(actTaskRun, ""), "运行 / 停止任务 · "+bindingLabel(ui.Cmd, ui.KeyR); got != want {
 		t.Errorf("空含义气泡应为 %q，得到 %q", want, got)
 	}
 
 	// 自定义键位后气泡随之变化
 	app.store.SetShortcut(actTaskRun, "cmd+shift+r")
 	app.shortcutCtl.Invalidate()
-	if got, want := app.buttonTip(actTaskRun, "运行任务"), "运行任务 · ⌘⇧R"; got != want {
+	if got, want := app.buttonTip(actTaskRun, "运行任务"), "运行任务 · "+bindingLabel(ui.Cmd|ui.Shift, ui.KeyR); got != want {
 		t.Errorf("自定义键位气泡应为 %q，得到 %q", want, got)
 	}
 }
@@ -65,7 +65,7 @@ func TestIconButtonKeepsLabel(t *testing.T) {
 		}
 	}
 	// 图标按钮不显示文字，快捷键只在气泡里
-	if tt.HasText("清空 ⌘⇧K") {
+	if tt.HasText("清空 " + bindingLabel(ui.Cmd|ui.Shift, ui.KeyK)) {
 		t.Errorf("工具栏按钮不应把快捷键写在界面上：%q", tt.Texts())
 	}
 }

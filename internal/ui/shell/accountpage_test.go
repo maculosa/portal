@@ -61,10 +61,10 @@ func TestAccountTabNavigation(t *testing.T) {
 	if !tt.HasText("本项目引用的账号") || !tt.HasText("还没有引用账号，点「新建账号」或「引用已有账号」添加") {
 		t.Errorf("账号页应显示空态：%q", tt.Texts())
 	}
-	if !tt.HasText("新建账号 ⌘N") {
+	if !tt.HasText("新建账号 " + bindingLabel(ui.Cmd, ui.KeyN)) {
 		t.Errorf("新建按钮应标出快捷键：%q", tt.Texts())
 	}
-	if tt.HasText("⌘N 新建 · ⌘E 编辑") {
+	if tt.HasText(bindingLabel(ui.Cmd, ui.KeyN) + " 新建 · " + bindingLabel(ui.Cmd, ui.KeyE) + " 编辑") {
 		t.Errorf("不应再有页签行的集中提示（键已标在按钮上）：%q", tt.Texts())
 	}
 }
@@ -204,7 +204,7 @@ func TestAccountEditAndCancel(t *testing.T) {
 	// 详情态：清单（含本项目子目录）、凭据与动作
 	for _, want := range []string{"前台", "域名", "https://admin.example.com", "子目录",
 		"相对项目根，留空为项目根",
-		"凭据", "admin", "密码保存在 macOS 钥匙串", "编辑"} {
+		"凭据", "admin", "密码保存在系统钥匙串", "编辑"} {
 		if !tt.HasText(want) {
 			t.Errorf("详情应显示 %q：%q", want, tt.Texts())
 		}

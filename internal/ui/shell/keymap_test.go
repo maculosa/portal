@@ -8,17 +8,28 @@ import (
 
 // TestBindingCodec 验证键位编解码：持久化文本、界面显示与解析往返。
 func TestBindingCodec(t *testing.T) {
+	cmd := modifierLabel("⌘", "Ctrl+")
+	alt := modifierLabel("⌥", "Alt+")
+	ctrl := modifierLabel("⌃", "Ctrl+")
+	shift := modifierLabel("⇧", "Shift+")
+
+	// 非 macOS 上 ui.Cmd 与 ui.Ctrl 是同一个键，组合键的持久化文本只写 cmd。
+	ctrlAltText, ctrlAltLabel := "alt+ctrl+1", alt+ctrl+"1"
+	if ui.Cmd == ui.Ctrl {
+		ctrlAltText, ctrlAltLabel = "cmd+alt+1", cmd+alt+"1"
+	}
+
 	cases := []struct {
 		mods        ui.Modifiers
 		key         ui.Key
 		text, label string
 	}{
-		{ui.Cmd, ui.KeyN, "cmd+n", "⌘N"},
-		{ui.Cmd | ui.Shift, ui.KeyC, "cmd+shift+c", "⌘⇧C"},
-		{ui.Cmd, ui.KeyComma, "cmd+comma", "⌘,"},
-		{ui.Cmd, ui.KeyBackspace, "cmd+backspace", "⌘⌫"},
-		{ui.Ctrl | ui.Alt, ui.Key1, "alt+ctrl+1", "⌥⌃1"},
-		{ui.Cmd | ui.Shift, ui.KeyF12, "cmd+shift+f12", "⌘⇧F12"},
+		{ui.Cmd, ui.KeyN, "cmd+n", cmd + "N"},
+		{ui.Cmd | ui.Shift, ui.KeyC, "cmd+shift+c", cmd + shift + "C"},
+		{ui.Cmd, ui.KeyComma, "cmd+comma", cmd + ","},
+		{ui.Cmd, ui.KeyBackspace, "cmd+backspace", cmd + "⌫"},
+		{ui.Ctrl | ui.Alt, ui.Key1, ctrlAltText, ctrlAltLabel},
+		{ui.Cmd | ui.Shift, ui.KeyF12, "cmd+shift+f12", cmd + shift + "F12"},
 	}
 	for _, c := range cases {
 		if got := formatBinding(c.mods, c.key); got != c.text {
@@ -89,7 +100,7 @@ func TestRecordShortcutRules(t *testing.T) {
 	}
 
 	// 合法但有问题的组合
-	if why := app.recordShortcut(actTaskEdit, ui.Shift, ui.KeyA); why != "请用 ⌘、⌥ 或 ⌃ 加一个键" {
+	if why := app.recordShortcut(actTaskEdit, ui.Shift, ui.KeyA); why != "请用 "+modifierNamesHint()+" 加一个键" {
 		t.Errorf("只有 ⇧ 应被拒，得到 %q", why)
 	}
 	if why := app.recordShortcut(actTaskEdit, 0, ui.KeyA); why == "" {
@@ -164,7 +175,11 @@ func TestShortcutSectionUI(t *testing.T) {
 	// 分组与键位都在（抽样）。
 	for _, want := range []string{
 		groupGlobal, groupNav, groupProject, groupTask, groupGit, groupDoc, groupServer, groupAccount,
-		"⌘,", "⌘⇧A", "⌘1", "⌘⇧C", "⌘⌫", "⌘N", "⌘R", "⌘D", "⌘S",
+		bindingLabel(ui.Cmd, ui.KeyComma), bindingLabel(ui.Cmd|ui.Shift, ui.KeyA),
+		bindingLabel(ui.Cmd, ui.Key1), bindingLabel(ui.Cmd|ui.Shift, ui.KeyC),
+		bindingLabel(ui.Cmd, ui.KeyBackspace), bindingLabel(ui.Cmd, ui.KeyN),
+		bindingLabel(ui.Cmd, ui.KeyR), bindingLabel(ui.Cmd, ui.KeyD),
+		bindingLabel(ui.Cmd, ui.KeyS),
 	} {
 		if !tt.HasText(want) {
 			t.Errorf("快捷键分类应显示 %q：%q", want, tt.Texts())
@@ -211,7 +226,7 @@ func TestShortcutSectionUI(t *testing.T) {
 		t.Errorf("应落盘 cmd+shift+n，得到 %q", got)
 	}
 	tt.Frame()
-	if !tt.HasText("⌘⇧N") || !tt.HasText("已改为") {
+	if !tt.HasText(bindingLabel(ui.Cmd|ui.Shift, ui.KeyN)) || !tt.HasText("已改为") {
 		t.Errorf("应显示新键位与提示：%q", tt.Texts())
 	}
 	if !tt.HasText("全部恢复默认") {
@@ -241,7 +256,7 @@ func TestShortcutSectionUI(t *testing.T) {
 	if got := app.store.ShortcutOf(actTaskNew); got != "" {
 		t.Errorf("重置后应恢复默认，得到 %q", got)
 	}
-	if !tt.HasText("已恢复默认：⌘N") {
+	if !tt.HasText("已恢复默认：" + bindingLabel(ui.Cmd, ui.KeyN)) {
 		t.Errorf("重置应给出提示：%q", tt.Texts())
 	}
 

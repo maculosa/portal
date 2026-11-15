@@ -71,7 +71,7 @@ func (a *App) hint(tab string) string {
 // recordShortcut 把一次录制的按键落到某动作：校验通过时写入并返回空串，
 // 否则返回不能采用的原因（调用方保持录制态并提示）。
 //
-// 校验：主键在键表里、修饰键含 ⌘/⌥/⌃ 之一、不与系统键位冲突、同组内不与其它的冲突。
+// 校验：主键在键表里、修饰键含主修饰键之一、不与系统键位冲突、同组内不与其它的冲突。
 // 与默认键位一致时视为恢复默认（清掉自定义项）。
 func (a *App) recordShortcut(id string, mods ui.Modifiers, key ui.Key) string {
 	act, ok := shortcutActionOf(id)
@@ -83,7 +83,7 @@ func (a *App) recordShortcut(id string, mods ui.Modifiers, key ui.Key) string {
 	}
 	mods &= acceptableMods
 	if mods&(ui.Cmd|ui.Alt|ui.Ctrl) == 0 {
-		return "请用 ⌘、⌥ 或 ⌃ 加一个键"
+		return "请用 " + modifierNamesHint() + " 加一个键"
 	}
 	if why, reserved := reservedBindings[formatBinding(mods, key)]; reserved {
 		return "与系统快捷键冲突：" + why

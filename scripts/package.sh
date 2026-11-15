@@ -1,16 +1,18 @@
 #!/usr/bin/env bash
 # 文件：scripts/package.sh
-# 功能：用 MyGo 打包 Portal 的 .app 与 .dmg，校验代码签名，并在 dmg 内附上「首次打开说明」。
-# 说明：签名身份优先使用钥匙串里固定的自签名证书（Portal Dev），使每次重装新版本都
+# 功能：用 MyGo 打包 Portal 的各平台安装包；macOS 额外校验代码签名并在 dmg 内附说明。
+# 说明：macOS 签名身份优先使用钥匙串里固定的自签名证书（Portal Dev），使每次重装新版本都
 #       复用同一条系统授权记录；证书缺失时依次退回 Apple Development 与 ad-hoc。
 #       自签名安装包首次打开会被 Gatekeeper 拦截，因此 dmg 内固定放入一份放行说明，
 #       内容维护在 resources/首次打开说明.txt。
+#       Linux 由 mygo 直接生成 .deb、tar.gz 与 install.sh，没有签名步骤。
 #       所有参数原样透传给 `go tool mygo build`，例如 -skip-dmg、-platform、-upload。
-# 用法：./scripts/package.sh                       # 打包 .app 与 .dmg
-#       ./scripts/package.sh -skip-dmg             # 只打包 .app
+# 用法：./scripts/package.sh                       # 打包当前平台的全部产物
+#       ./scripts/package.sh -skip-dmg             # macOS 只打包 .app
 #       ./scripts/package.sh -platform darwin/universal -upload
+#       ./scripts/package.sh -platform linux/amd64 # 只打包 Linux 产物
 # 参数：$@ 透传给 mygo build
-# 返回：mygo build 的退出码；签名校验失败时返回非 0
+# 返回：mygo build 的退出码；macOS 签名校验失败时返回非 0
 
 set -euo pipefail
 
@@ -158,8 +160,16 @@ if ! go tool mygo version >/dev/null 2>&1; then
     exit 1
 fi
 
-IDENTITY=$(pick_identity)
 OUT_DIR=$(resolve_out_dir "$@")
+
+# 非 macOS 没有代码签名与 dmg 说明注入，直接交给 mygo 生成各平台产物。
+if [ "$(uname -s)" != "Darwin" ]; then
+    go tool mygo build "$@"
+    printf "打包完成（%s，无需代码签名）\n" "$(uname -s)"
+    exit 0
+fi
+
+IDENTITY=$(pick_identity)
 
 go tool mygo build -sign "$IDENTITY" "$@"
 verify_apps "$OUT_DIR"

@@ -1,16 +1,11 @@
 // 文件：ui/shell/notify.go
-// 功能：任务运行结束后的 macOS 系统通知，以及「任务结束通知」开关的读写。
+// 功能：任务运行结束后的系统通知，以及「任务结束通知」开关的读写。
 // 作者：Portal
 // 日期：2026-11-07
 
 package shell
 
 import (
-	"bytes"
-	"fmt"
-	osexec "os/exec"
-	"strings"
-
 	"cc.banmao.portal/portal/internal/ui/exec"
 	"cc.banmao.portal/portal/internal/ui/pages/runview"
 )
@@ -18,29 +13,6 @@ import (
 // notifyFunc 发送一条系统通知。
 // title 是通知标题，body 是正文；返回发送失败的原因。
 type notifyFunc func(title, body string) error
-
-// systemNotify 用系统自带的 osascript 发一条通知。
-// 任务名与输出走 argv 传入，避免拼进 AppleScript 源码造成转义问题。
-//
-// 参数：
-//   - title：通知标题；
-//   - body：通知正文。
-//
-// 返回发送失败的原因；调用方通常只忽略错误，不打断运行状态更新。
-func systemNotify(title, body string) error {
-	const script = "on run argv\ndisplay notification (item 1 of argv) with title (item 2 of argv)\nend run"
-	var stderr bytes.Buffer
-	cmd := osexec.Command("/usr/bin/osascript", "-e", script, body, title)
-	cmd.Stderr = &stderr
-	if err := cmd.Run(); err != nil {
-		msg := strings.TrimSpace(stderr.String())
-		if msg == "" {
-			return fmt.Errorf("发送系统通知失败：%w", err)
-		}
-		return fmt.Errorf("发送系统通知失败：%w（%s）", err, msg)
-	}
-	return nil
-}
 
 // setTaskNotify 开关「任务结束发系统通知」并落盘。
 //

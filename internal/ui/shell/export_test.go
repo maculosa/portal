@@ -133,7 +133,7 @@ func TestExportServersWithoutSecrets(t *testing.T) {
 		t.Fatalf("点击打开所在文件夹：%v", err)
 	}
 	if want := "finder:" + filepath.Dir(out); !slices.Contains(opener.calls, want) {
-		t.Errorf("应在访达中打开导出目录：期望 %q，得到 %q", want, opener.calls)
+		t.Errorf("应在文件管理器中打开导出目录：期望 %q，得到 %q", want, opener.calls)
 	}
 }
 

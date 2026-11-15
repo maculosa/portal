@@ -25,16 +25,17 @@ func NewOpener(chooser AppChooser) Opener {
 }
 
 // Open 按 kind 打开 path：
-//   - KindFinder：在文件管理器中显示（macOS：open）
+//   - KindFinder：在文件管理器中显示（macOS：open；Linux：xdg-open）
 //   - KindTerminal：用当前选择的终端在该目录打开（CLI 型直启；App 型 open -a）
 //   - KindEditor：用当前选择的编辑器打开
-//   - KindURL：用系统默认浏览器打开链接（macOS：open <url>）
+//   - KindURL：用系统默认浏览器打开链接（macOS：open；Linux：xdg-open）
 //
 // 命令启动失败（如程序未安装）返回错误，调用方应提示用户。
 func (o *opener) Open(kind OpenKind, path string) error {
 	switch kind {
 	case KindFinder, KindURL:
-		return o.runShort("open", path)
+		name, argv := openTargetArgv(path)
+		return o.runShort(name, argv...)
 	case KindEditor:
 		name, argv := editorFileArgv(o.chooser.Editor(), path)
 		return o.runShort(name, argv...)

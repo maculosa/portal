@@ -32,7 +32,7 @@ func (a *App) projectSidebar(c *ui.Context) {
 					// 空态自己带主按钮：此时底部的「添加项目」不再重复渲染。
 					widget.EmptyState(c, widget.EmptyOptions{
 						Title:   "还没有项目",
-						Detail:  "把 Finder 里的文件夹拖进窗口，或点下面的按钮选择目录。",
+						Detail:  "把" + dock.FileManagerName() + "里的文件夹拖进窗口，或点下面的按钮选择目录。",
 						Primary: widget.StateAction{Label: "选择文件夹", OnClick: a.AddProjectByPicker},
 						Compact: true,
 					})
@@ -162,10 +162,10 @@ func (a *App) sidebarItem(c *ui.Context, p domain.Project, duplicate bool) {
 }
 
 // projectMenu 构建项目项的右键菜单：菜单项与项目模块快捷键一一对应
-// （在访达中显示、在终端中打开、用编辑器打开、复制路径、置顶 / 取消置顶、从清单中移除；
+// （在文件管理器中显示、在终端中打开、用编辑器打开、复制路径、置顶 / 取消置顶、从清单中移除；
 // 键位见 keymap.go，可在设置里自定义）。
 func (a *App) projectMenu(c *ui.Context, m *ui.Menu, p domain.Project) {
-	if m.Item("在访达中显示").Shortcut(a.menuShortcut(actProjectFinder)).Chosen() {
+	if m.Item(dock.RevealInFileManagerLabel()).Shortcut(a.menuShortcut(actProjectFinder)).Chosen() {
 		a.openIn(dock.KindFinder, p.Path)
 	}
 	if m.Item("在终端中打开").Shortcut(a.menuShortcut(actProjectTerminal)).Chosen() {

@@ -65,7 +65,7 @@ func TestServerPageSecretRow(t *testing.T) {
 	srv := s.AddServer(domain.Server{Name: "生产", Host: "dev-box"})
 	tt := serverView(t, app, srv.ID)
 
-	if !tt.HasText("密码保存在 macOS 钥匙串") {
+	if !tt.HasText("密码保存在系统钥匙串") {
 		t.Fatalf("应说明密码存在钥匙串：%q", tt.Texts())
 	}
 

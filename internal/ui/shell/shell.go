@@ -101,7 +101,7 @@ type App struct {
 	onboardWin  *mygo.Window // 首次使用引导窗口引用；nil 表示未打开或已完成
 
 	openSettings windowOpener // 打开设置窗口：生产创建真实窗口，测试注入替换
-	notifySystem notifyFunc   // 系统通知：生产用 osascript，测试注入记录器
+	notifySystem notifyFunc   // 系统通知：生产用系统命令（osascript / notify-send），测试注入记录器
 	themeApply   func(string) // 应用界面外观：生产用 mygo.Theme；nil 表示测试环境不触达原生接口
 
 	settingsOpen  bool                     // 设置窗口是否打开（图标栏「设置」点亮、快捷键打开）
@@ -159,7 +159,7 @@ type config struct {
 	terms       []dock.AppChoice       // 终端候选；测试注入固定列表，缺省时真实探测
 	editors     []dock.AppChoice       // 编辑器候选；同上
 	clipboard   clipboardAPI           // 剪贴板；缺省用系统实现，测试注入内存实现
-	notify      notifyFunc             // 系统通知；缺省用 osascript，测试注入记录器
+	notify      notifyFunc             // 系统通知；缺省用系统命令，测试注入记录器
 	vaultParams domain.KDFParams       // 创建密码库的 Argon2id 参数；零值用生产默认
 }
 
@@ -276,7 +276,7 @@ func newApp(s *storage.Store, cfg config) *App {
 	a.clip = newClipboardGuard(cfg.clipboard)
 	a.clip.post = a.postMain // 到期清理由主线程执行（与复制串行）
 	if cfg.notify == nil {
-		cfg.notify = systemNotify // 生产：osascript；测试注入记录器
+		cfg.notify = systemNotify // 生产：系统命令；测试注入记录器
 	}
 	a.notifySystem = cfg.notify
 	a.vaultParams = cfg.vaultParams

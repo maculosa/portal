@@ -76,7 +76,7 @@ func (a *App) projectShortcuts(c *ui.Context, p *domain.Project, tab string) {
 	case remove && tab == tabNames[0]:
 		a.askRemove(p)
 	case remove:
-		a.notify("在「" + tabLabel(tabNames[0]) + "」页签可按 ⌘⌫ 移除项目")
+		a.notify("在「" + tabLabel(tabNames[0]) + "」页签可按 " + bindingLabel(ui.Cmd, ui.KeyBackspace) + " 移除项目")
 	}
 }
 
