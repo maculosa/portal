@@ -9,6 +9,25 @@
 
 ## [未发布]
 
+## [1.4.0] - 2026-11-15
+
+### 新增
+
+- 适配 Windows 平台：任务运行、远端命令、部署、打开目录 / 终端 / 编辑器、系统通知与密码保存均可正常使用。
+- Windows 上自动探测 Windows Terminal、PowerShell、cmd，以及 VS Code、Cursor、Zed、Sublime Text、Notepad++ 等编辑器。
+- Windows 上密码由 DPAPI 按当前用户加密后保存在 `%AppData%\Portal\secrets`。
+
+### 修复
+
+- Windows 任务输出按 UTF-8 解码，不再出现中文乱码；停止任务会结束整棵进程树。
+- Windows 部署上传的本地路径统一为正斜杠，避免盘符前的冒号被 rsync 误判为远程主机。
+- ssh 与 rsync 缺失时给出可操作的中文安装提示。
+
+### 改进
+
+- 窗口标题栏右侧为 Windows 窗口按钮预留空间，避免压住拖拽区。
+- 密码相关文案随平台显示「系统钥匙串」或「系统凭据存储」。
+
 ## [1.3.0] - 2026-11-15
 
 ### 新增
