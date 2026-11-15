@@ -5,6 +5,9 @@ import "errors"
 // ErrNoSecret 表示钥匙串里没有这一项。
 var ErrNoSecret = errors.New("platform: secret not found")
 
+// ErrUnsupported 表示当前平台的钥匙串不支持该操作。
+var ErrUnsupported = errors.New("platform: secret store unsupported")
+
 // SecretStore 读写系统钥匙串里的密码；Portal 自己的数据文件不落盘任何密码。
 type SecretStore interface {
 	// Available 报告当前平台是否支持钥匙串读写；不支持时其余方法返回 ErrUnsupported。
