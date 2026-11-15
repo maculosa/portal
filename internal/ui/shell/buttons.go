@@ -9,9 +9,7 @@ package shell
 import (
 	"github.com/egoist/mygo/ui"
 
-	"cc.banmao.portal/portal/internal/platform/dock"
 	"cc.banmao.portal/portal/internal/ui/design"
-	palpkg "cc.banmao.portal/portal/internal/ui/shell/palette"
 )
 
 // buttonSpec 描述一个「图标 + 文字」按钮。
@@ -186,46 +184,6 @@ func (a *App) iconOnlyButtonWith(c *ui.Context, ic *ui.SVG, action, label, meani
 		ui.Icon(c, ic).FontSize(design.IconInline).Shrink(0)
 	})
 	return b
-}
-
-// paletteCategoryIcon 返回命令面板分组对应的图标。
-//
-// 参数：
-//   - category：分组标题（见 palpkg.Group* 常量）。
-//
-// 返回该分组的图标；未知分组用帮助图标兜底。
-func paletteCategoryIcon(category string) *ui.SVG {
-	switch category {
-	case palpkg.GroupProject:
-		return folderIcon
-	case palpkg.GroupServer:
-		return serverIcon
-	case palpkg.GroupAccount:
-		return personIcon
-	case palpkg.GroupAction:
-		return playIcon
-	}
-	return helpIcon
-}
-
-// openKindIcon 返回「用某个外部程序打开」动作对应的图标。
-//
-// 参数：
-//   - kind：打开方式（访达 / 终端 / 编辑器 / URL）。
-//
-// 返回对应图标；未知方式兜底为外部打开图标。
-func openKindIcon(kind dock.OpenKind) *ui.SVG {
-	switch kind {
-	case dock.KindFinder:
-		return folderOpenIcon
-	case dock.KindTerminal:
-		return terminalIcon
-	case dock.KindEditor:
-		return editIcon
-	case dock.KindURL:
-		return externalIcon
-	}
-	return externalIcon
 }
 
 // meaningOrText 返回气泡含义：优先用描述里的 meaning，为空时用可见文字。

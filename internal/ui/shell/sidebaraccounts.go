@@ -11,8 +11,8 @@ import (
 
 	"github.com/egoist/mygo/ui"
 
+	accpkg "cc.banmao.portal/portal/internal/ui/accountstate"
 	"cc.banmao.portal/portal/internal/ui/design"
-	accpkg "cc.banmao.portal/portal/internal/ui/shell/account"
 	"cc.banmao.portal/portal/internal/ui/widget"
 )
 

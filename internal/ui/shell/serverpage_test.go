@@ -5,6 +5,7 @@ import (
 	"testing"
 
 	"cc.banmao.portal/portal/internal/domain"
+	serverpkg "cc.banmao.portal/portal/internal/ui/serverstate"
 
 	"github.com/egoist/mygo/ui"
 )
@@ -15,7 +16,7 @@ import (
 // 生产里长页是滚动可达的，视觉验收另按设计文档执行。
 func serverView(t *testing.T, app *App, id string) *ui.Tester {
 	t.Helper()
-	app.serverCtl.SetTab(id, serverTabDetail)
+	app.serverCtl.SetTab(id, serverpkg.TabDetail)
 	app.router.Push(serverRoute(id))
 	return ui.NewTester(app.View, 1100, 1600)
 }
@@ -24,7 +25,7 @@ func serverView(t *testing.T, app *App, id string) *ui.Tester {
 // 页签不走路由：先把页签状态置到管理面板，再按服务器页路由开页。
 func serverPanelsView(t *testing.T, app *App, id string) *ui.Tester {
 	t.Helper()
-	app.serverCtl.SetTab(id, serverTabPanels)
+	app.serverCtl.SetTab(id, serverpkg.TabPanels)
 	app.router.Push(serverRoute(id))
 	return ui.NewTester(app.View, 1100, 1600)
 }
@@ -163,7 +164,7 @@ func TestServerPageTabSwitch(t *testing.T) {
 	if got := app.router.Path(); got != serverRoute(srv.ID) {
 		t.Errorf("切页签后路由应保持 %q，得到 %q", serverRoute(srv.ID), got)
 	}
-	if got := app.serverCtl.TabFor(srv.ID); got != serverTabPanels {
+	if got := app.serverCtl.TabFor(srv.ID); got != serverpkg.TabPanels {
 		t.Errorf("页签状态应为管理面板，得到 %q", got)
 	}
 	if !tt.HasText("添加面板") {
@@ -173,7 +174,7 @@ func TestServerPageTabSwitch(t *testing.T) {
 	if err := tt.Click("详情"); err != nil {
 		t.Fatalf("切回详情页签：%v", err)
 	}
-	if got := app.serverCtl.TabFor(srv.ID); got != serverTabDetail {
+	if got := app.serverCtl.TabFor(srv.ID); got != serverpkg.TabDetail {
 		t.Errorf("页签状态应落回详情，得到 %q", got)
 	}
 	if tt.HasText("添加面板") {

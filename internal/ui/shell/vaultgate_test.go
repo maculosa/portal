@@ -8,8 +8,8 @@ import (
 
 	keychainpkg "cc.banmao.portal/portal/internal/platform/keychain"
 	"cc.banmao.portal/portal/internal/storage"
-	accpkg "cc.banmao.portal/portal/internal/ui/shell/account"
-	serverpkg "cc.banmao.portal/portal/internal/ui/shell/server"
+	accpkg "cc.banmao.portal/portal/internal/ui/accountstate"
+	serverpkg "cc.banmao.portal/portal/internal/ui/serverstate"
 )
 
 // lockedVaultApp 建一个已有密码库（锁定态）的应用并返回主窗口测试器。
@@ -39,10 +39,10 @@ func TestCopyLockedPromptsUnlock(t *testing.T) {
 	app, tt := lockedVaultApp(t, map[string]string{"server:s1:ssh": "pw"})
 
 	app.copySecret(vaultOriginMain, "server:s1:ssh", sshSecretWhat)
-	if !app.vaultUI.unlockOpen || app.vaultUI.origin != vaultOriginMain {
+	if !app.vaultUI.UnlockOpen || app.vaultUI.Origin != vaultOriginMain {
 		t.Fatalf("应打开主窗口的解锁弹层：%+v", app.vaultUI)
 	}
-	if app.vaultUI.pending == nil {
+	if app.vaultUI.Pending == nil {
 		t.Fatal("应记住解锁后要执行的动作")
 	}
 	if got := app.clipboardText(); got != "" {
@@ -58,14 +58,14 @@ func TestCopyLockedPromptsUnlock(t *testing.T) {
 	typeInto(t, tt, "解锁密码", "wrong master")
 	tt.Key(0, ui.KeyEnter)
 	tt.Frame()
-	if !app.vaultUI.unlockOpen {
+	if !app.vaultUI.UnlockOpen {
 		t.Fatal("密码错误时弹层应保留")
 	}
 	if !tt.HasText("主密码不正确或密码库文件已损坏") {
 		t.Errorf("应显示错误提示：%q", tt.Texts())
 	}
-	if app.vaultUI.draft != "" {
-		t.Errorf("失败后应清空草稿，得到 %q", app.vaultUI.draft)
+	if app.vaultUI.Draft != "" {
+		t.Errorf("失败后应清空草稿，得到 %q", app.vaultUI.Draft)
 	}
 
 	// 正确主密码：解锁并完成复制。
@@ -73,7 +73,7 @@ func TestCopyLockedPromptsUnlock(t *testing.T) {
 	if app.vault.Locked() {
 		t.Fatal("应已解锁")
 	}
-	if app.vaultUI.unlockOpen || app.vaultUI.pending != nil {
+	if app.vaultUI.UnlockOpen || app.vaultUI.Pending != nil {
 		t.Errorf("解锁后应关闭弹层并清空待执行动作：%+v", app.vaultUI)
 	}
 	if got := app.clipboardText(); got != "pw" {
@@ -93,10 +93,10 @@ func TestUnlockModalEscapeCancels(t *testing.T) {
 	tt.Key(0, ui.KeyEscape)
 	tt.Frame()
 
-	if app.vaultUI.unlockOpen || app.vaultUI.pending != nil {
+	if app.vaultUI.UnlockOpen || app.vaultUI.Pending != nil {
 		t.Errorf("Esc 后应关闭弹层并丢弃待办：%+v", app.vaultUI)
 	}
-	if app.vaultUI.draft != "" || app.vaultUI.err != "" {
+	if app.vaultUI.Draft != "" || app.vaultUI.Err != "" {
 		t.Errorf("Esc 后应清空草稿与错误：%+v", app.vaultUI)
 	}
 	if !app.vault.Locked() {
@@ -190,7 +190,7 @@ func TestSaveServerLockedGate(t *testing.T) {
 	if n := len(app.store.Servers()); n != 0 {
 		t.Fatalf("锁定态不应落盘，已有 %d 台服务器", n)
 	}
-	if !app.vaultUI.unlockOpen || app.vaultUI.origin != vaultOriginMain {
+	if !app.vaultUI.UnlockOpen || app.vaultUI.Origin != vaultOriginMain {
 		t.Fatalf("应打开解锁弹层：%+v", app.vaultUI)
 	}
 
@@ -220,7 +220,7 @@ func TestSaveAccountLockedGate(t *testing.T) {
 	if n := len(app.store.Accounts()); n != 0 {
 		t.Fatalf("锁定态不应保存账号，已有 %d 个", n)
 	}
-	if !app.vaultUI.unlockOpen {
+	if !app.vaultUI.UnlockOpen {
 		t.Fatal("应打开解锁弹层")
 	}
 
@@ -243,7 +243,7 @@ func TestClearSecretLockedGate(t *testing.T) {
 	app, tt := lockedVaultApp(t, map[string]string{"ref": "pw"})
 
 	app.clearSecret("ref", "测试密码")
-	if !app.vaultUI.unlockOpen {
+	if !app.vaultUI.UnlockOpen {
 		t.Fatal("锁定态清除密码应先弹解锁")
 	}
 	if app.vault.Has("ref") && !app.vault.Locked() {

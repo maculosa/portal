@@ -1,8 +1,18 @@
+# 构建与打包产物：全部可再生，不入库
 /build/
+/build-*/
 /bin/
 /release/
 /.mygo/
 mygo_windows_*.syso
+
+# 测试与覆盖率产物
 coverage.out
 coverage.html
+*.test
+*.prof
+
+# 编辑器与系统文件
+.trae/
+.screenshots/
 .DS_Store

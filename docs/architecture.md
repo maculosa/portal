@@ -5,11 +5,24 @@
 ## 1. 分层与依赖方向
 
 ```
-main.go
+cmd/portal/main.go
   └── internal/ui/shell        应用外壳：App、路由、页面与交互
         ├── internal/service   跨存储的业务编排（备份、恢复、部署记录、更新）
         ├── internal/storage   portal.json 读写、导入导出、凭据引用
         ├── internal/platform 无业务语义的系统能力
+        ├── internal/ui/pages  纯展示结构（doc / git / tasks / server / servers / accounts / vault / settings / onboard / palette / overview / runview，宿主能力通过接口注入）
+        ├── internal/ui/docstate 文档页的状态与读写流程
+        ├── internal/ui/gitstate Git 页的状态与加载流程
+        ├── internal/ui/taskstate 任务页的状态与运行流程
+        ├── internal/ui/remotestate 服务器页签的远端执行与部署状态
+        ├── internal/ui/serverstate 服务器库页的草稿、页签与连接测试状态
+        ├── internal/ui/accountstate 账号页签与账号管理页的草稿、引用与凭据状态
+        ├── internal/ui/vaultstate 密码库解锁弹层与设置页表单状态
+        ├── internal/ui/settingsstate 设置窗口的常量、会话表单状态与主题映射
+        ├── internal/ui/onboardstate 引导窗口的尺寸、步骤数与推进逻辑
+        ├── internal/ui/palettestate 命令面板的会话状态、候选模型、排序与执行分派
+        ├── internal/ui/exec   运行状态与输出缓冲（任务页与服务器页共用）
+        ├── internal/ui/icon   内嵌图标资源的解析
         ├── internal/ui/widget 自绘控件
         └── internal/ui/design 设计令牌
 internal/domain                纯数据模型，不依赖任何上层
@@ -23,14 +36,20 @@ internal/domain                纯数据模型，不依赖任何上层
 | `internal/platform/*` | 标准库、少量第三方 | 每个子包只做一件事，不引用 `storage` / `service` / `ui` |
 | `internal/storage` | `domain` | 负责一致性、迁移与落盘，不做界面相关判断 |
 | `internal/service` | `storage`、`domain`、`platform/keychain` | 需要跨多个存储对象或多步副作用的用例 |
+| `internal/ui/pages/*` | `domain`、`platform/*`、`exec`、`docstate`/`gitstate`/`taskstate`/`remotestate`/`serverstate`/`accountstate`/`vaultstate`/`settingsstate`/`onboardstate`/`palettestate` | 只描述「长什么样」，不引用 `shell` |
+| `internal/ui/docstate`、`internal/ui/gitstate`、`internal/ui/taskstate`、`internal/ui/remotestate`、`internal/ui/serverstate`、`internal/ui/accountstate`、`internal/ui/vaultstate`、`internal/ui/settingsstate`、`internal/ui/onboardstate`、`internal/ui/palettestate` | `domain`、`platform/*`、`exec` | 页面状态与读写流程，不引用 `shell` |
+| `internal/ui/exec` | `domain`、`platform/*`、`ui` | 运行状态与输出缓冲，供视图与外壳共用 |
 | `internal/ui/shell` | 以上全部 | 只在本层做界面与交互 |
+
+这张表由 `.golangci.yml` 的 depguard 规则机器校验：`make deps`（CI 的 `make ci` 也会跑）
+在出现反向依赖时直接失败，不靠人工评审兜底。
 
 `internal/ui/shell/contracts.go` 把页面模块对 `App` 的访问收敛成六组能力接口（存储、提示、导航、
 快捷键、控件、平台服务），页面模块只通过这些接口读写状态，避免直接摸 `App` 的内部字段。
 
 ## 2. 入口与装配
 
-`main.go` 只做三件事：注册 mygo 更新插件、创建窗口、把真实实现装配进 `shell.App`：
+`cmd/portal/main.go` 只做三件事：注册 mygo 更新插件、创建窗口、把真实实现装配进 `shell.App`：
 
 ```go
 app, err := shell.New(dir)                 // dir 是 mygo.PathUserData
@@ -48,9 +67,11 @@ app.ApplyStoredTheme()                      // 创建窗口前应用上次的外
 
 1. **持久化数据**：`App.store`（`*storage.Store`）持有项目、服务器、账号、任务历史、部署记录与设置，
    任何修改后调用 `persist()` 写回 `portal.json`。数据结构带 `Version`，读取时按版本迁移。
-2. **页面会话状态**：每个页面模块一个 `Controller`（`nav`、`layout`、`probe`、`apps`、`git`、`task`、
-   `doc`、`server`、`remote`、`account`、`palette`），负责草稿、页签、搜索词、进行中标记等易失状态，
-   关闭页面即丢弃。
+2. **页面会话状态**：每个页面模块一个 `Controller`（`nav`、`layout`、`probe`、`apps`、`gitstate`、`taskstate`、
+   `docstate`、`serverstate`、`remotestate`、`accountstate`、`vaultstate`、`settingsstate`、`onboardstate`、`palettestate`），负责草稿、页签、搜索词、进行中标记等易失状态，
+   关闭页面即丢弃。视图包（如 `ui/pages/doc`、`ui/pages/git`、`ui/pages/tasks`、`ui/pages/server`、
+   `ui/pages/servers`、`ui/pages/accounts`、`ui/pages/vault`、`ui/pages/settings`、`ui/pages/onboard`、`ui/pages/palette`、`ui/pages/overview`）只读取这些状态，通过 `Host`
+   接口把按钮、快捷键与外部打开等能力回调给外壳。
 3. **一次性提示**：`pending*` 与 `settingsPending*` 两组字段。主窗口与设置窗口各一套，避免同一时刻
    两个窗口渲染时互相抢走提示。
 

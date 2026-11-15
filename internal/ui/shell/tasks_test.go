@@ -11,7 +11,7 @@ import (
 	execpkg "cc.banmao.portal/portal/internal/platform/exec"
 	"cc.banmao.portal/portal/internal/platform/text"
 	"cc.banmao.portal/portal/internal/storage"
-	"cc.banmao.portal/portal/internal/ui/shell/exec"
+	"cc.banmao.portal/portal/internal/ui/exec"
 )
 
 // fakeRunner 是同步的假 Runner：Start 立即回调脚本化的输出；

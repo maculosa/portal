@@ -6,8 +6,9 @@ import (
 	"strings"
 	"testing"
 
-	"cc.banmao.portal/portal/internal/ui/shell/exec"
-	serverpkg "cc.banmao.portal/portal/internal/ui/shell/server"
+	"cc.banmao.portal/portal/internal/ui/exec"
+	remotepkg "cc.banmao.portal/portal/internal/ui/remotestate"
+	serverpkg "cc.banmao.portal/portal/internal/ui/serverstate"
 )
 
 // remoteTestApp 构造带假远端执行器的应用、一个项目与一台已引用的服务器。
@@ -143,8 +144,8 @@ func TestRunRemoteConcurrentLimit(t *testing.T) {
 	for _, id := range ids {
 		app.remoteCtl.RunRemote(pid, id)
 	}
-	if remote.started != remoteMaxConcurrent {
-		t.Errorf("并发上限 %d，实际启动 %d 次", remoteMaxConcurrent, remote.started)
+	if remote.started != remotepkg.MaxConcurrent {
+		t.Errorf("并发上限 %d，实际启动 %d 次", remotepkg.MaxConcurrent, remote.started)
 	}
 	if want := "同时执行的远端命令已达上限 4"; app.pending != want {
 		t.Errorf("超限提示为 %q，期望 %q", app.pending, want)
@@ -168,11 +169,11 @@ func TestRemoteHistory(t *testing.T) {
 		t.Errorf("历史为 %q，期望 [uname -a df -h]", got)
 	}
 
-	for i := 0; i < remoteHistoryLimit+2; i++ {
+	for i := 0; i < remotepkg.HistoryLimit+2; i++ {
 		run("cmd-" + string(rune('a'+i)))
 	}
-	if got := len(st.History[sid]); got != remoteHistoryLimit {
-		t.Errorf("历史应保留 %d 条，得到 %d", remoteHistoryLimit, got)
+	if got := len(st.History[sid]); got != remotepkg.HistoryLimit {
+		t.Errorf("历史应保留 %d 条，得到 %d", remotepkg.HistoryLimit, got)
 	}
 
 	// 重跑：把历史里的命令填回输入框再执行。

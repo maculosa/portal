@@ -1,0 +1,25 @@
+# 文件：.editorconfig
+# 功能：统一编辑器的缩进、换行与空白规则，减少与 gofmt / 脚本风格不一致的噪音。
+# 说明：Go 代码由 gofmt 定稿（Tab 缩进），Makefile 也必须是 Tab；其余文本用 4 空格。
+
+root = true
+
+[*]
+charset = utf-8
+end_of_line = lf
+insert_final_newline = true
+trim_trailing_whitespace = true
+indent_style = space
+indent_size = 4
+
+[*.go]
+indent_style = tab
+
+[Makefile]
+indent_style = tab
+
+[*.{yml,yaml,json,md}]
+indent_size = 2
+
+[*.sh]
+indent_size = 4

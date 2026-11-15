@@ -7,11 +7,11 @@ import (
 	"github.com/egoist/mygo/ui"
 
 	"cc.banmao.portal/portal/internal/platform/dock"
-	"cc.banmao.portal/portal/internal/ui/shell/doc"
-	"cc.banmao.portal/portal/internal/ui/shell/exec"
-	"cc.banmao.portal/portal/internal/ui/shell/git"
-	remotepkg "cc.banmao.portal/portal/internal/ui/shell/remote"
-	taskpkg "cc.banmao.portal/portal/internal/ui/shell/tasks"
+	"cc.banmao.portal/portal/internal/ui/docstate"
+	"cc.banmao.portal/portal/internal/ui/exec"
+	"cc.banmao.portal/portal/internal/ui/gitstate"
+	remotepkg "cc.banmao.portal/portal/internal/ui/remotestate"
+	taskpkg "cc.banmao.portal/portal/internal/ui/taskstate"
 )
 
 // appShortcuts 注册全局快捷键：命令面板、聚焦当前列表过滤框、打开设置窗口、打开账号管理
@@ -114,7 +114,7 @@ func (a *App) taskShortcuts(c *ui.Context, p *domain.Project, s *taskpkg.State) 
 
 // gitShortcuts 注册 Git 页快捷键：刷新、聚焦提交搜索框（键位见 keymap.go）。
 // 搜索框元素由 gitToolbar 传入；为空（尚未构建）时忽略聚焦。
-func (a *App) gitShortcuts(c *ui.Context, id string, s *git.State, search *ui.Element) {
+func (a *App) gitShortcuts(c *ui.Context, id string, s *gitstate.State, search *ui.Element) {
 	refresh := a.shortcut(c, actGitRefresh)
 	searchKey := a.shortcut(c, actGitSearch)
 	switch {
@@ -126,15 +126,15 @@ func (a *App) gitShortcuts(c *ui.Context, id string, s *git.State, search *ui.El
 }
 
 // docShortcuts 注册文档页快捷键：编辑 / 预览切换、重新加载（脏时仍先确认）。
-func (a *App) docShortcuts(c *ui.Context, id string, s *doc.State) {
+func (a *App) docShortcuts(c *ui.Context, id string, s *docstate.State) {
 	edit := a.shortcut(c, actDocToggle)
 	reload := a.shortcut(c, actDocReload)
 	switch {
 	case edit:
-		if s.Mode == docModeEdit {
-			s.Mode = docModePreview
+		if s.Mode == docstate.ModeEdit {
+			s.Mode = docstate.ModePreview
 		} else {
-			s.Mode = docModeEdit
+			s.Mode = docstate.ModeEdit
 		}
 	case reload:
 		a.docCtl.AskReload(id)

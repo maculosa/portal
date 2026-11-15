@@ -1,0 +1,17 @@
+#!/usr/bin/env bash
+# 文件：.githooks/pre-push
+# 功能：推送前跑全量测试与依赖方向检查，避免把红着的分支推上去。
+# 说明：由 `make hooks` 启用（git config core.hooksPath .githooks）。
+#       依赖检查需要本机装有 golangci-lint；缺失时跳过并提示，不阻塞推送。
+set -euo pipefail
+
+cd "$(dirname "$0")/.."
+
+make test
+
+lint_bin="${LINT_BIN:-$(command -v golangci-lint || printf '%s/bin/golangci-lint' "$(go env GOPATH)")}"
+if [ -x "$lint_bin" ]; then
+    "$lint_bin" run --enable-only depguard ./...
+else
+    printf '提示：未找到 golangci-lint，已跳过分层依赖检查（make lint 可安装说明）\n'
+fi

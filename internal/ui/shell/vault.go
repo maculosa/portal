@@ -6,32 +6,21 @@ import (
 	"time"
 
 	"cc.banmao.portal/portal/internal/platform/keychain"
+	"cc.banmao.portal/portal/internal/ui/vaultstate"
 )
 
+// 密码库的常量与状态类型定义在 ui/vaultstate；这里保留短名，既有调用点不变。
 const (
-	// vaultFileName 是数据目录里的加密密码库文件名（与 service.VaultFileName 同源同值，
-	// 测试与本包视图用这个短名引用）。
-	vaultFileName = "vault.portalvault"
-	// vaultIdleCheck 是闲置检查的间隔。
-	vaultIdleCheck = 15 * time.Second
+	vaultFileName       = vaultstate.FileName
+	vaultIdleCheck      = vaultstate.IdleCheck
+	vaultOriginMain     = vaultstate.OriginMain
+	vaultOriginSettings = vaultstate.OriginSettings
+	vaultMinMasterLen   = vaultstate.MinMasterLen
+	vaultLabelWidth     = vaultstate.LabelWidth
 )
 
-// 解锁弹层可能挂在两个窗口上：动作从哪儿发起，弹层就显示在哪儿。
-const (
-	vaultOriginMain     = "main"
-	vaultOriginSettings = "settings"
-)
-
-// vaultUIState 是密码库解锁弹层与解锁后待执行动作的会话状态。
-type vaultUIState struct {
-	unlockOpen bool   // 解锁弹层是否显示
-	origin     string // 弹层挂在哪个窗口：main / settings
-	what       string // 待办说明，如「复制「SSH 密码」」
-	draft      string // 主密码输入草稿
-	err        string // 弹层里的错误提示
-	busy       bool   // 解锁请求进行中
-	pending    func() // 解锁成功后执行一次的动作
-}
+// vaultErrText 把密码库错误映射为界面文案；不拼接任何密码内容。
+func vaultErrText(err error) string { return vaultstate.ErrText(err) }
 
 // vaultLocked 报告密码库是否已创建且处于锁定态。
 func (a *App) vaultLocked() bool {
@@ -45,11 +34,11 @@ func (a *App) withUnlocked(origin, what string, run func()) {
 		run()
 		return
 	}
-	a.vaultUI = vaultUIState{
-		unlockOpen: true,
-		origin:     origin,
-		what:       what,
-		pending:    run,
+	a.vaultUI = vaultstate.UIState{
+		UnlockOpen: true,
+		Origin:     origin,
+		What:       what,
+		Pending:    run,
 	}
 	a.invalidate()
 }
@@ -64,40 +53,6 @@ func (a *App) secretCopyable(ref string) bool {
 		return a.secrets.Has(ref) // 钥匙串模式：沿用旧行为，只有已保存才显示按钮
 	}
 	return a.vault.Locked() || a.secrets.Has(ref)
-}
-
-// vaultFormState 是设置窗口「密码库」分类的表单与会话状态。
-// 表单值只在内存里，提交成功后才切换密码库；锁定时会丢弃改密草稿。
-type vaultFormState struct {
-	createMaster  string // 创建：主密码
-	createConfirm string // 创建：确认主密码
-	oldMaster     string // 改密（锁定态）：当前主密码
-	newMaster     string // 改密：新主密码
-	newConfirm    string // 改密：确认新主密码
-	busy          bool   // 创建请求进行中
-	migrated      int    // 本次会话已从钥匙串迁移的条数
-	migratable    int    // 钥匙串里可迁移的条数（惰性探测）
-	migratableOK  bool   // 是否已完成探测（nil 密码库时缓存一次）
-	migratableRun bool   // 探测进行中
-	migratableSeq int    // 探测代号，用于丢弃过期结果
-}
-
-// vaultErrText 把密码库错误映射为界面文案；不拼接任何密码内容。
-func vaultErrText(err error) string {
-	switch {
-	case errors.Is(err, keychain.ErrVaultAuth):
-		return "主密码不正确或密码库文件已损坏"
-	case errors.Is(err, keychain.ErrVaultFormat):
-		return "密码库文件格式不正确或版本不受支持"
-	case errors.Is(err, keychain.ErrVaultLocked):
-		return "密码库已锁定，请先解锁"
-	case errors.Is(err, keychain.ErrVaultNotExist):
-		return "密码库文件不存在"
-	case errors.Is(err, keychain.ErrVaultNotConfigured):
-		return "密码库尚未创建"
-	default:
-		return err.Error()
-	}
 }
 
 // rememberVaultMaster 在解锁期间记住主密码：开启托管、轮换后同步钥匙串都要用它。
@@ -220,12 +175,12 @@ func (a *App) lockVault(reason string) {
 		a.vault.Lock()
 	}
 	a.clearVaultMaster()
-	a.vaultForm.createMaster, a.vaultForm.createConfirm = "", ""
-	a.vaultForm.oldMaster, a.vaultForm.newMaster, a.vaultForm.newConfirm = "", "", ""
+	a.vaultForm.CreateMaster, a.vaultForm.CreateConfirm = "", ""
+	a.vaultForm.OldMaster, a.vaultForm.NewMaster, a.vaultForm.NewConfirm = "", "", ""
 	if a.clip != nil {
 		a.clip.clearNow()
 	}
-	a.vaultUI = vaultUIState{}
+	a.vaultUI = vaultstate.UIState{}
 	if reason != "" {
 		a.notify("密码库已锁定（" + reason + "）")
 	}

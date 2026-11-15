@@ -5,15 +5,14 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/egoist/mygo/ui"
+
 	"cc.banmao.portal/portal/internal/platform/keychain"
-	serverpkg "cc.banmao.portal/portal/internal/ui/shell/server"
+	serverpkg "cc.banmao.portal/portal/internal/ui/serverstate"
 )
 
 // sshSecretWhat 是 SSH 密码在提示里的名字。
 const sshSecretWhat = "SSH 密码"
-
-// panelSecretWhat 返回面板密码在提示里的名字，如「宝塔面板的密码」。
-func panelSecretWhat(p serverpkg.PanelDraft) string { return serverpkg.PanelName(p) + "的密码" }
 
 // secretWrite 是本次保存要写入钥匙串的一项密码。
 type secretWrite struct {
@@ -130,4 +129,51 @@ func (a *App) deleteSecrets(refs []string) {
 			a.notifyError("清理钥匙串失败：" + strings.Join(failed, "；"))
 		}
 	})
+}
+
+// passwordRow 构建一行密码编辑：输入框 + 复制密码 + ⋯（清除密码收在 ⋯ 里，清除前二次确认）。
+// ref 为空（新建尚未落盘）或钥匙串不可用或钥匙串里没有这一项时，复制与 ⋯ 都不出现。
+//
+// 参数：
+//   - c：界面上下文；
+//   - draft：密码草稿的可写指针；
+//   - ref：钥匙串引用名，空串表示尚未落盘；
+//   - what：提示用的名字。
+func (a *App) passwordRow(c *ui.Context, draft *string, ref, what string) {
+	// 复制与清除在密码功能可用且引用非空时出现；锁定态也能点，点击后先解锁。
+	// 没有可复制的内容时不放失效按钮，行里只留输入框。
+	copyable := a.secretCopyable(ref)
+	ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
+		ui.TextInput(c, draft).Password().Placeholder("输入新密码，留空不改").
+			Label("输入 " + what).Font("monospace").Grow(1).MinWidth(0).Disabled(!a.secrets.Available())
+		if !copyable {
+			return
+		}
+		if a.iconButton(c, buttonSpec{
+			icon: copyIcon, text: "复制密码", label: "复制 " + what,
+			meaning: "把" + secretQuoted(what) + "复制到剪贴板",
+		}).Clicked() {
+			a.copySecret(vaultOriginMain, ref, what)
+		}
+		overflowMenu(c, "更多密码操作 "+what, "更多密码操作", func(m *ui.Menu) {
+			if m.Item("清除 " + what).Chosen() {
+				a.askConfirm("清除密码", "确定清除"+secretQuoted(what)+"吗？清除后需重新保存才能恢复。", "清除", func() {
+					a.clearSecret(ref, what)
+				})
+			}
+		})
+	})
+}
+
+// secretQuoted 给密码的名字加「」；名字本身已以「开头（如「前台」admin的密码）时原样返回。
+//
+// 参数：
+//   - what：密码的动作名。
+//
+// 返回：用于提示的名字。
+func secretQuoted(what string) string {
+	if strings.HasPrefix(what, "「") {
+		return what
+	}
+	return "「" + what + "」"
 }

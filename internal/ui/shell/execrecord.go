@@ -11,7 +11,7 @@ import (
 	"cc.banmao.portal/portal/internal/domain"
 	execpkg "cc.banmao.portal/portal/internal/platform/exec"
 	"cc.banmao.portal/portal/internal/storage"
-	"cc.banmao.portal/portal/internal/ui/shell/exec"
+	"cc.banmao.portal/portal/internal/ui/exec"
 )
 
 // startExecRun 记录一次运行的开始状态，并接线共用回调后交给 start 启动：

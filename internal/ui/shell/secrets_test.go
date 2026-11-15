@@ -7,7 +7,7 @@ import (
 	"strings"
 	"testing"
 
-	serverpkg "cc.banmao.portal/portal/internal/ui/shell/server"
+	serverpkg "cc.banmao.portal/portal/internal/ui/serverstate"
 )
 
 // TestSaveServerWritesSecrets 验证保存把 SSH 与面板密码写入钥匙串：

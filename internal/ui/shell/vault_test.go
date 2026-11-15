@@ -12,6 +12,7 @@ import (
 
 	keychainpkg "cc.banmao.portal/portal/internal/platform/keychain"
 	"cc.banmao.portal/portal/internal/storage"
+	"cc.banmao.portal/portal/internal/ui/vaultstate"
 )
 
 // shellVaultParams 是测试用的低成本 Argon2 参数（与 core 包测试一致）。
@@ -228,7 +229,7 @@ func TestVaultLockClearsClipboardAndDraft(t *testing.T) {
 		t.Fatalf("Unlock: %v", err)
 	}
 	app.clip.copy("s3cret")
-	app.vaultUI = vaultUIState{unlockOpen: true, draft: "typed"}
+	app.vaultUI = vaultstate.UIState{UnlockOpen: true, Draft: "typed"}
 
 	app.checkVaultIdle(app.vault.LastUse().Add(time.Minute))
 	if !app.vault.Locked() {
@@ -237,7 +238,7 @@ func TestVaultLockClearsClipboardAndDraft(t *testing.T) {
 	if got := app.clipboardText(); got != "" {
 		t.Errorf("锁定时应清空剪贴板，得到 %q", got)
 	}
-	if app.vaultUI.unlockOpen || app.vaultUI.draft != "" {
+	if app.vaultUI.UnlockOpen || app.vaultUI.Draft != "" {
 		t.Errorf("锁定时应关闭弹层并清空草稿：%+v", app.vaultUI)
 	}
 }

@@ -11,8 +11,9 @@ import (
 	"testing"
 
 	"cc.banmao.portal/portal/internal/platform/gitx"
-	"cc.banmao.portal/portal/internal/ui/shell/exec"
-	remotepkg "cc.banmao.portal/portal/internal/ui/shell/remote"
+	"cc.banmao.portal/portal/internal/ui/exec"
+	serverpage "cc.banmao.portal/portal/internal/ui/pages/server"
+	remotepkg "cc.banmao.portal/portal/internal/ui/remotestate"
 )
 
 // deployTestApp 构造带假本地/远端/上传执行器的应用、一个项目与一台已引用的服务器，
@@ -56,7 +57,7 @@ func TestDeployPipelineOrder(t *testing.T) {
 	app.remoteCtl.StartDeploy(pid, sid)
 
 	run := deployRunOf(app, pid, sid)
-	if run == nil || run.Status != exec.StatusExited || run.Step != deployDone {
+	if run == nil || run.Status != exec.StatusExited || run.Step != remotepkg.StepDone {
 		t.Fatalf("部署应全部完成：%+v", run)
 	}
 	if !strings.HasPrefix(app.pending, "部署完成：生产 web 1") {
@@ -126,7 +127,7 @@ func TestDeploySkipsEmptySteps(t *testing.T) {
 	app.remoteCtl.StartDeploy(pid, sid)
 
 	run := deployRunOf(app, pid, sid)
-	if run.Status != exec.StatusExited || run.Step != deployDone {
+	if run.Status != exec.StatusExited || run.Step != remotepkg.StepDone {
 		t.Fatalf("应部署成功：%+v", run)
 	}
 	if runner.started != 0 {
@@ -158,7 +159,7 @@ func TestDeployBuildFailureStops(t *testing.T) {
 	app.remoteCtl.StartDeploy(pid, sid)
 
 	run := deployRunOf(app, pid, sid)
-	if run.Status != exec.StatusFailed || run.Step != deployBuild || run.Code != 1 {
+	if run.Status != exec.StatusFailed || run.Step != remotepkg.StepBuild || run.Code != 1 {
 		t.Fatalf("应停在构建失败：%+v", run)
 	}
 	if sync.started != 0 || remote.started != 0 {
@@ -179,7 +180,7 @@ func TestDeploySyncFailureStops(t *testing.T) {
 	app.remoteCtl.StartDeploy(pid, sid)
 
 	run := deployRunOf(app, pid, sid)
-	if run.Status != exec.StatusFailed || run.Step != deploySync || run.Code != 23 {
+	if run.Status != exec.StatusFailed || run.Step != remotepkg.StepSync || run.Code != 23 {
 		t.Fatalf("应停在上传失败：%+v", run)
 	}
 	if len(remote.cmds) != 1 || !strings.HasPrefix(remote.cmds[0], "mkdir -p '/srv/app/releases/") {
@@ -200,11 +201,11 @@ func TestDeployStop(t *testing.T) {
 
 	app.remoteCtl.StartDeploy(pid, sid)
 	run := deployRunOf(app, pid, sid)
-	if run.Step != deploySync || run.Status != exec.StatusRunning {
+	if run.Step != remotepkg.StepSync || run.Status != exec.StatusRunning {
 		t.Fatalf("应停在上传阶段：%+v", run)
 	}
-	if !strings.Contains(deployStatusText(run), "部署中：上传…") {
-		t.Errorf("状态文案不符：%q", deployStatusText(run))
+	if !strings.Contains(serverpage.DeployStatusText(run), "部署中：上传…") {
+		t.Errorf("状态文案不符：%q", serverpage.DeployStatusText(run))
 	}
 
 	app.remoteCtl.StopDeploy(pid, sid)
@@ -250,7 +251,7 @@ func TestDeployMissingSourceFailsBeforeSync(t *testing.T) {
 	app.remoteCtl.StartDeploy(pid, sid)
 
 	run := deployRunOf(app, pid, sid)
-	if run.Status != exec.StatusFailed || run.Step != deploySync {
+	if run.Status != exec.StatusFailed || run.Step != remotepkg.StepSync {
 		t.Fatalf("应停在上传前：%+v", run)
 	}
 	if runner.started != 1 || remote.started != 1 {
@@ -259,8 +260,8 @@ func TestDeployMissingSourceFailsBeforeSync(t *testing.T) {
 	if sync.started != 0 {
 		t.Errorf("本地内容不存在不应上传，得到 %d 次", sync.started)
 	}
-	if !strings.Contains(deployStatusText(run), "本地内容必须是存在的目录") {
-		t.Errorf("状态应说明原因：%q", deployStatusText(run))
+	if !strings.Contains(serverpage.DeployStatusText(run), "本地内容必须是存在的目录") {
+		t.Errorf("状态应说明原因：%q", serverpage.DeployStatusText(run))
 	}
 }
 
@@ -274,7 +275,7 @@ func TestDeployPrepareFailureStops(t *testing.T) {
 	app.remoteCtl.StartDeploy(pid, sid)
 
 	run := deployRunOf(app, pid, sid)
-	if run.Status != exec.StatusFailed || run.Step != deployPrepare || run.Code != 1 {
+	if run.Status != exec.StatusFailed || run.Step != remotepkg.StepPrepare || run.Code != 1 {
 		t.Fatalf("应停在准备失败：%+v", run)
 	}
 	if sync.started != 0 {
@@ -295,7 +296,7 @@ func TestDeployPostFailure(t *testing.T) {
 	app.remoteCtl.StartDeploy(pid, sid)
 
 	run := deployRunOf(app, pid, sid)
-	if run.Status != exec.StatusFailed || run.Step != deployPost || run.Code != 1 {
+	if run.Status != exec.StatusFailed || run.Step != remotepkg.StepPost || run.Code != 1 {
 		t.Fatalf("应停在发布失败：%+v", run)
 	}
 	if sync.started != 1 {
@@ -373,7 +374,7 @@ func TestRollbackSwitchesRelease(t *testing.T) {
 	app.remoteCtl.AskRollback(pid, sid)
 
 	run := deployRunOf(app, pid, sid)
-	if run == nil || run.Status != exec.StatusExited || run.Step != deployDone {
+	if run == nil || run.Status != exec.StatusExited || run.Step != remotepkg.StepDone {
 		t.Fatalf("回滚应成功：%+v", run)
 	}
 	if runner.started != 0 || sync.started != 0 {
@@ -454,11 +455,11 @@ func TestDeployStageStartError(t *testing.T) {
 	app.remoteCtl.StartDeploy(pid, sid)
 
 	run := deployRunOf(app, pid, sid)
-	if run.Status != exec.StatusFailed || run.Step != deploySync {
+	if run.Status != exec.StatusFailed || run.Step != remotepkg.StepSync {
 		t.Fatalf("应停在上传启动失败：%+v", run)
 	}
-	if !strings.Contains(deployStatusText(run), "部署失败：启动失败：") {
-		t.Errorf("状态文案应含启动失败：%q", deployStatusText(run))
+	if !strings.Contains(serverpage.DeployStatusText(run), "部署失败：启动失败：") {
+		t.Errorf("状态文案应含启动失败：%q", serverpage.DeployStatusText(run))
 	}
 }
 
@@ -477,7 +478,7 @@ func TestDeployHealthFailureAutoRollback(t *testing.T) {
 	app.remoteCtl.StartDeploy(pid, sid)
 
 	run := deployRunOf(app, pid, sid)
-	if run == nil || run.Status != exec.StatusFailed || run.Step != deployHealth || run.Code != 1 {
+	if run == nil || run.Status != exec.StatusFailed || run.Step != remotepkg.StepHealth || run.Code != 1 {
 		t.Fatalf("应停在健康检查失败：%+v", run)
 	}
 	if !strings.Contains(run.Err, "已自动回滚到上一版本") {
@@ -517,7 +518,7 @@ func TestDeployHealthFailureNoRollback(t *testing.T) {
 	app.remoteCtl.StartDeploy(pid, sid)
 
 	run := deployRunOf(app, pid, sid)
-	if run == nil || run.Status != exec.StatusFailed || run.Step != deployHealth {
+	if run == nil || run.Status != exec.StatusFailed || run.Step != remotepkg.StepHealth {
 		t.Fatalf("应停在健康检查失败：%+v", run)
 	}
 	if run.Err != "" {
@@ -590,7 +591,7 @@ func TestDeployRecordsCommit(t *testing.T) {
 	if runs[0].Commit != "abc1234" || runs[0].CommitSubject != "feat: 上线新首页" {
 		t.Errorf("历史应关联 HEAD 提交：%+v", runs[0])
 	}
-	if text := deployCommitText(runs[0]); !strings.Contains(text, "abc1234") ||
+	if text := serverpage.DeployCommitText(runs[0]); !strings.Contains(text, "abc1234") ||
 		!strings.Contains(text, "feat: 上线新首页") {
 		t.Errorf("详情文案应展示提交信息：%q", text)
 	}

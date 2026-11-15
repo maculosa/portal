@@ -1,0 +1,183 @@
+// 文件：internal/ui/pages/settings/types.go
+// 功能：设置窗口的展示层结构与只读快照类型：分类 / 小节、按钮、应用选择、
+//       导出入口、坚果云备份、快捷键行与整窗状态。
+//       只描述「长什么样」，不持有会话状态、不读写存储。
+// 作者：Portal
+// 日期：2026-11-15
+
+package settings
+
+import (
+	"github.com/egoist/mygo/ui"
+)
+
+// Sub 是分类里的一个小节：可选的小标题 + 说明 + 控件。
+// 单小节的分类（个人偏好、资产归属）通常不给小标题，避免与分类名重复；
+// 需要表达二级层级时（通用设置 · 基础设置）仍给标题。
+// Action 挂在小标题右侧，承载该小节里常驻会碍事的破坏性动作（如删除密码库）。
+type Sub struct {
+	Title  string            // 小节标题；空则不占一行
+	Hint   string            // 小节说明
+	Body   func(*ui.Context) // 小节的控件
+	Action func(*ui.Context) // 小标题右侧的动作（可选）
+}
+
+// Section 是设置窗口里的一个分类：左侧列表项 + 右侧内容（若干小节）。
+type Section struct {
+	ID     string            // 分类标识（会话态记住选中项）
+	Label  string            // 分类名（左侧列表与右侧标题共用）
+	Icon   *ui.SVG           // 左侧列表项前的图标（装饰）
+	Hint   string            // 右侧标题下的一句说明
+	Action func(*ui.Context) // 标题右侧的动作（可选，如「全部恢复默认」）
+	Subs   []Sub             // 右侧的小节，按顺序排列
+}
+
+// SectionBody 构建右侧内容：分类名 + 说明 + 该分类的各小节，
+// 底部是该分类的动作（如「全部恢复默认」），与微信设置的底部按钮位置一致。
+//
+// 参数：
+//   - c：绘制上下文；
+//   - sec：要渲染的分类；nil 时什么都不画。
+func SectionBody(c *ui.Context, sec *Section) {
+	if sec == nil {
+		return
+	}
+	t := c.Theme()
+	ui.Column(c).Gap(20).Children(func() {
+		ui.Column(c).Gap(6).Children(func() {
+			ui.Text(c, sec.Label).FontSize(18).Bold()
+			ui.Text(c, sec.Hint).FontSize(12).TextColor(t.TextMuted)
+		})
+		for _, sub := range sec.Subs {
+			ui.Column(c).Gap(12).Children(func() {
+				if sub.Title != "" {
+					ui.Row(c).AlignItems(ui.Center).Children(func() {
+						ui.Text(c, sub.Title).FontSize(13).Bold()
+						ui.Spacer(c)
+						if sub.Action != nil {
+							sub.Action(c)
+						}
+					})
+				}
+				if sub.Hint != "" {
+					ui.Text(c, sub.Hint).FontSize(12).TextColor(t.TextMuted)
+				}
+				sub.Body(c)
+			})
+		}
+		// 分类动作放在底部（如快捷键页的「全部恢复默认」）。
+		if sec.Action != nil {
+			sec.Action(c)
+		}
+	})
+}
+
+// TitleBarStrip 在隐藏标题栏的窗口顶部留一条与窗口控件同高的透明窗口条：
+// 红绿灯浮在极光背景上，整条都可以拖动窗口。
+// 平台不上报标题栏高度（c.TitleBar() 为零）时不占位。
+//
+// 参数：
+//   - c：绘制上下文。
+func TitleBarStrip(c *ui.Context) {
+	bar := c.TitleBar()
+	if bar.Height <= 0 {
+		return
+	}
+	ui.Row(c).FillWidth().Height(bar.Height).Shrink(0).DragWindow()
+}
+
+// Button 描述设置视图上的一个「图标 + 文字」按钮。
+type Button struct {
+	Icon    *ui.SVG // 左侧图标，必填
+	Action  string  // 快捷键动作 ID，空字符串表示没有快捷键
+	Text    string  // 可见文字（不含快捷键）
+	Label   string  // 无障碍名，空时用 Text
+	Meaning string  // 气泡里的含义说明，空时用 Text
+	Primary bool    // 是否主色按钮
+}
+
+// AppKind 是设置页「默认应用」的两类下拉。
+type AppKind string
+
+const (
+	AppTerminal AppKind = "terminal" // 终端
+	AppEditor   AppKind = "editor"   // 编辑器
+)
+
+// AppSetting 是一类应用选择的下拉快照。
+type AppSetting struct {
+	Kind    AppKind // 应用类别
+	Label   string  // 字段标签，如「终端」
+	Options []string
+	Value   string // 当前显示值
+	Hint    string // 控件下方的说明
+}
+
+// ExportRow 是一个导出入口的行快照。
+type ExportRow struct {
+	RowLabel       string // 行首标签，如「服务器」
+	Title          string // 对话框标题与提示里的类别名
+	CountUnit      string // 条目数小字里的量词，如「台」
+	EmptyMsg       string // 条目数为 0 时的提示
+	Total          int    // 当前可导出的条目数
+	IncludeSecrets *bool  // 会话级「包含密码」开关；nil 表示该行没有开关
+}
+
+// BackupEntry 是云端一条备份的展示快照。
+type BackupEntry struct {
+	Name     string // 元数据文件名
+	Meta     string // 大小与修改时间
+	HasVault bool   // 是否含加密密码库
+}
+
+// Nutstore 是坚果云小节的只读快照与实时草稿引用。
+type Nutstore struct {
+	Account         string        // 账号输入框的会话镜像
+	PasswordDraft   *string       // 应用密码输入框的实时草稿
+	Running         bool          // 备份进行中
+	ListLoading     bool          // 正在读取云端列表
+	ListLoaded      bool          // 已经点过「查看云端备份」
+	Restoring       bool          // 恢复进行中
+	List            []BackupEntry // 云端备份列表
+	HasPassword     bool          // 钥匙串里已有应用密码
+	Ready           bool          // 账号与密码齐备，可以备份
+	SecretAvailable bool          // 系统钥匙串是否可用
+	AutoBackup      bool          // 是否每天自动备份
+	StatusText      string        // 备份状态说明
+}
+
+// ShortcutRow 是一行快捷键的展示快照。
+type ShortcutRow struct {
+	ID        string // 动作 ID
+	Label     string // 动作名
+	Keys      string // 生效键位显示文本，如「⌘R」
+	Custom    bool   // 是否有自定义
+	Recording bool   // 是否正在录制
+}
+
+// ShortcutGroup 是一个快捷键分组（小节）。
+type ShortcutGroup struct {
+	Title string        // 分组名
+	Rows  []ShortcutRow // 该组的动作行
+}
+
+// Status 是设置窗口的只读状态快照。
+type Status struct {
+	Apps               []AppSetting    // 终端与编辑器下拉
+	TaskNotifyOn       bool            // 任务结束是否发系统通知
+	ThemeLabel         string          // 主题下拉的当前显示值
+	Owners             []string        // 资产归属清单
+	ExportRows         []ExportRow     // 三个导出入口
+	Nutstore           Nutstore        // 坚果云小节
+	ShortcutGroups     []ShortcutGroup // 快捷键分组
+	ShortcutRecording  bool            // 是否有动作正在录制
+	HasCustomShortcuts bool            // 是否存在自定义键位
+	Version            string          // 应用版本
+	DataPath           string          // 数据文件路径
+	VaultPath          string          // 密码库文件路径
+	ProjectCount       int             // 项目数
+	ServerCount        int             // 服务器数
+	AccountCount       int             // 账号数
+	VaultStateText     string          // 密码库状态说明
+	UpdateCheckable    bool            // 是否接入了更新插件
+}

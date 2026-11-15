@@ -7,6 +7,7 @@ package shell
 
 import (
 	"cc.banmao.portal/portal/internal/domain"
+	remotepkg "cc.banmao.portal/portal/internal/ui/remotestate"
 	"slices"
 	"strings"
 	"testing"
@@ -166,7 +167,7 @@ func TestServerTabDeployHistoryFromUI(t *testing.T) {
 	if err := tt.Click("部署历史"); err != nil {
 		t.Fatalf("切到部署历史：%v", err)
 	}
-	if got := app.remoteCtl.StateOf(pid).OutView; got != outViewDeployHistory {
+	if got := app.remoteCtl.StateOf(pid).OutView; got != remotepkg.OutViewDeployHistory {
 		t.Errorf("应切到部署历史，得到 %d", got)
 	}
 	if !tt.HasText("共 1 次，保留最近 20 次") {

@@ -40,7 +40,7 @@ IDENTITY=$(pick_identity)
 
 mkdir -p bin
 
-CGO_ENABLED=0 go build -o bin/portal.tmp .
+CGO_ENABLED=0 go build -o bin/portal.tmp ./cmd/portal
 
 # 构建或签名失败时不留下半成品，避免下次误用旧的临时文件。
 trap 'rm -f bin/portal.tmp' EXIT

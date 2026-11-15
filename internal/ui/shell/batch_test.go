@@ -11,7 +11,7 @@ import (
 	"testing"
 
 	"cc.banmao.portal/portal/internal/storage"
-	taskpkg "cc.banmao.portal/portal/internal/ui/shell/tasks"
+	taskpkg "cc.banmao.portal/portal/internal/ui/taskstate"
 )
 
 // addBatchTask 给项目追加一个任务并返回任务 ID。

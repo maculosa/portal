@@ -9,27 +9,24 @@ package shell
 
 import (
 	"cc.banmao.portal/portal/internal/ui/design"
+	"cc.banmao.portal/portal/internal/ui/settingsstate"
 	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/ui"
 )
 
-// 界面外观的取值：与 domain.Settings.Theme 的存储值一致。
+// 界面外观的取值与显示名定义在 ui/settingsstate；这里保留短名，既有调用点不变。
 // 空串表示跟随系统（默认值，不写盘），见 themeSetting。
 const (
-	themeLight  = "light"
-	themeDark   = "dark"
-	themeSystem = "system"
-)
-
-// 设置页主题下拉的显示名：顺序即下拉里的顺序。
-const (
-	themeLightLabel  = "亮色"
-	themeDarkLabel   = "暗色"
-	themeSystemLabel = "跟随系统"
+	themeLight       = settingsstate.ThemeLight
+	themeDark        = settingsstate.ThemeDark
+	themeSystem      = settingsstate.ThemeSystem
+	themeLightLabel  = settingsstate.ThemeLightLabel
+	themeDarkLabel   = settingsstate.ThemeDarkLabel
+	themeSystemLabel = settingsstate.ThemeSystemLabel
 )
 
 // themeOptions 是设置页主题下拉的全部选项。
-var themeOptions = []string{themeLightLabel, themeDarkLabel, themeSystemLabel}
+var themeOptions = settingsstate.ThemeOptions()
 
 // themeChoice 把已存的外观值归一成下拉的取值：
 // 非法值与空串都按「跟随系统」处理，避免旧数据或手改文件让下拉显示空白。
@@ -38,14 +35,7 @@ var themeOptions = []string{themeLightLabel, themeDarkLabel, themeSystemLabel}
 //   - theme：domain.Settings.Theme 的存储值。
 //
 // 返回：themeLight、themeDark 或 themeSystem。
-func themeChoice(theme string) string {
-	switch theme {
-	case themeLight, themeDark:
-		return theme
-	default:
-		return themeSystem
-	}
-}
+func themeChoice(theme string) string { return settingsstate.ThemeChoice(theme) }
 
 // themeLabel 返回外观取值在下拉里的显示名。
 //
@@ -53,16 +43,7 @@ func themeChoice(theme string) string {
 //   - choice：已归一的外观取值。
 //
 // 返回：亮色 / 暗色 / 跟随系统。
-func themeLabel(choice string) string {
-	switch choice {
-	case themeLight:
-		return themeLightLabel
-	case themeDark:
-		return themeDarkLabel
-	default:
-		return themeSystemLabel
-	}
-}
+func themeLabel(choice string) string { return settingsstate.ThemeLabel(choice) }
 
 // themeChoiceOfLabel 把下拉显示名反解成外观取值；未知显示名回落为跟随系统。
 //
@@ -70,16 +51,7 @@ func themeLabel(choice string) string {
 //   - label：下拉里选中的显示名。
 //
 // 返回：themeLight、themeDark 或 themeSystem。
-func themeChoiceOfLabel(label string) string {
-	switch label {
-	case themeLightLabel:
-		return themeLight
-	case themeDarkLabel:
-		return themeDark
-	default:
-		return themeSystem
-	}
-}
+func themeChoiceOfLabel(label string) string { return settingsstate.ThemeChoiceOfLabel(label) }
 
 // themeSetting 返回应落盘的取值：「跟随系统」存空串（默认值，不写盘），其余原样保存。
 //
@@ -87,12 +59,7 @@ func themeChoiceOfLabel(label string) string {
 //   - choice：已归一的外观取值。
 //
 // 返回：light / dark / 空串。
-func themeSetting(choice string) string {
-	if choice == themeLight || choice == themeDark {
-		return choice
-	}
-	return ""
-}
+func themeSetting(choice string) string { return settingsstate.ThemeSetting(choice) }
 
 // themeSource 把外观取值转成 mygo 的外观源。
 //

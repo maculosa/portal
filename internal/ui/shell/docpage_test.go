@@ -260,8 +260,8 @@ func TestDocPaneWidthPersisted(t *testing.T) {
 		t.Fatal(err)
 	}
 	app := newApp(s, config{picker: fakePicker{}, opener: &fakeOpener{}, docs: newFakeDocs(nil)})
-	if app.layoutCtl.Doc != defaultDocPaneWidth {
-		t.Fatalf("默认宽度应为 %v，得到 %v", defaultDocPaneWidth, app.layoutCtl.Doc)
+	if app.layoutCtl.Doc != docDefaultPaneWidth {
+		t.Fatalf("默认宽度应为 %v，得到 %v", docDefaultPaneWidth, app.layoutCtl.Doc)
 	}
 
 	app.layoutCtl.Doc = 340 // 模拟用户拖拽到更宽

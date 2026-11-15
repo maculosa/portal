@@ -1,6 +1,9 @@
 # 文件：.golangci.yml
-# 功能：golangci-lint（v2 配置格式）的检查规则，供本地 make lint 与 CI 共用。
-#      只启用默认集 + misspell，先保证「零误报」再逐步加严，避免一上手就淹没在历史告警里。
+# 功能：golangci-lint（v2 配置格式）的检查规则，供本地 make lint / make deps 与 CI 共用。
+#       除默认集与 misspell 外，用 depguard 把 docs/architecture.md 里的分层依赖方向固化成机器检查：
+#       下层不允许反向依赖上层，避免重构时悄悄越过边界。
+# 作者：Portal
+# 日期：2026-11-15
 version: "2"
 
 run:
@@ -11,6 +14,79 @@ linters:
   default: standard
   enable:
     - misspell
+    - depguard
+  settings:
+    depguard:
+      rules:
+        # 最底层：纯数据模型，不得引用任何其他 internal 包。
+        domain:
+          files:
+            - "**/internal/domain/**"
+          deny:
+            - pkg: "cc.banmao.portal/portal/internal/"
+              desc: "domain 是纯数据模型，不能依赖其他 internal 包"
+        # 平台能力：只做系统调用，不认识业务数据与界面。
+        platform:
+          files:
+            - "**/internal/platform/**"
+          deny:
+            - pkg: "cc.banmao.portal/portal/internal/storage"
+              desc: "platform 不能依赖 storage，取值由上层传入"
+            - pkg: "cc.banmao.portal/portal/internal/service"
+              desc: "platform 不能依赖 service"
+            - pkg: "cc.banmao.portal/portal/internal/ui"
+              desc: "platform 不能依赖界面层"
+        # 存储：只认识 domain，不做用例编排。
+        storage:
+          files:
+            - "**/internal/storage/**"
+          deny:
+            - pkg: "cc.banmao.portal/portal/internal/service"
+              desc: "storage 不能依赖 service，避免循环"
+            - pkg: "cc.banmao.portal/portal/internal/ui"
+              desc: "storage 不能依赖界面层"
+        # 用例编排：可以跨存储，但不认识界面。
+        service:
+          files:
+            - "**/internal/service/**"
+          deny:
+            - pkg: "cc.banmao.portal/portal/internal/ui"
+              desc: "service 不能依赖界面层"
+        # 通用控件与设计令牌：与业务数据无关，只允许设计令牌与静态资源。
+        controls:
+          files:
+            - "**/internal/ui/widget/**"
+            - "**/internal/ui/design/**"
+          deny:
+            - pkg: "cc.banmao.portal/portal/internal/storage"
+              desc: "通用控件不能依赖存储"
+            - pkg: "cc.banmao.portal/portal/internal/service"
+              desc: "通用控件不能依赖用例编排"
+            - pkg: "cc.banmao.portal/portal/internal/platform"
+              desc: "通用控件不能依赖平台能力，交互由调用方传入"
+        # 页面展示层：只描述长什么样，不能反向引用应用外壳。
+        pages:
+          files:
+            - "**/internal/ui/pages/**"
+          deny:
+            - pkg: "cc.banmao.portal/portal/internal/ui/shell"
+              desc: "pages 不能反向依赖 shell，宿主能力通过接口注入"
+        # 页面状态包：与视图同层，同样不能反向引用应用外壳。
+        pagestate:
+          files:
+            - "**/internal/ui/docstate/**"
+            - "**/internal/ui/gitstate/**"
+            - "**/internal/ui/taskstate/**"
+            - "**/internal/ui/remotestate/**"
+            - "**/internal/ui/serverstate/**"
+            - "**/internal/ui/accountstate/**"
+            - "**/internal/ui/vaultstate/**"
+            - "**/internal/ui/settingsstate/**"
+            - "**/internal/ui/onboardstate/**"
+            - "**/internal/ui/palettestate/**"
+          deny:
+            - pkg: "cc.banmao.portal/portal/internal/ui/shell"
+              desc: "页面状态包不能依赖 shell，宿主能力通过接口注入"
   exclusions:
     generated: lax
     rules:

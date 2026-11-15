@@ -9,7 +9,7 @@ import (
 	"cc.banmao.portal/portal/internal/domain"
 	"cc.banmao.portal/portal/internal/platform/gitx"
 	"cc.banmao.portal/portal/internal/platform/remote"
-	remotepkg "cc.banmao.portal/portal/internal/ui/shell/remote"
+	remotepkg "cc.banmao.portal/portal/internal/ui/remotestate"
 )
 
 // 编译期断言：App 满足远端执行与部署控制器的宿主契约。

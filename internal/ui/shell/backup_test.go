@@ -413,7 +413,7 @@ func TestAutoBackupPausedWhenLocked(t *testing.T) {
 	}
 
 	app.backupCtl.BackupNow()
-	if !app.vaultUI.unlockOpen || app.vaultUI.origin != vaultOriginSettings {
+	if !app.vaultUI.UnlockOpen || app.vaultUI.Origin != vaultOriginSettings {
 		t.Fatalf("手动备份应先弹设置窗口的解锁弹层：%+v", app.vaultUI)
 	}
 	tt := newSettingsTester(app)

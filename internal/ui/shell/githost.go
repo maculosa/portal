@@ -1,5 +1,5 @@
 // 文件：githost.go
-// 功能：把 App 的内部能力适配成 Git 模块需要的宿主接口（git.Host）。
+// 功能：把 App 的内部能力适配成 Git 状态模块需要的宿主接口（gitstate.Host）。
 //       模块只依赖接口，迁移到子包后不会反向引用 shell。
 // 作者：Portal
 // 日期：2026-11-09
@@ -8,11 +8,11 @@ package shell
 
 import (
 	"cc.banmao.portal/portal/internal/platform/gitx"
-	"cc.banmao.portal/portal/internal/ui/shell/git"
+	"cc.banmao.portal/portal/internal/ui/gitstate"
 )
 
 // 编译期断言：App 实现了 Git 模块的宿主接口。
-var _ git.Host = (*App)(nil)
+var _ gitstate.Host = (*App)(nil)
 
 // AsyncRun 在后台执行 work，完成（或失败）后在主线程调用 apply。
 //

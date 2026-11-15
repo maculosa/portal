@@ -11,8 +11,8 @@ import (
 	"time"
 
 	"cc.banmao.portal/portal/internal/storage"
-	"cc.banmao.portal/portal/internal/ui/shell/exec"
-	taskpkg "cc.banmao.portal/portal/internal/ui/shell/tasks"
+	"cc.banmao.portal/portal/internal/ui/exec"
+	taskpkg "cc.banmao.portal/portal/internal/ui/taskstate"
 )
 
 // TestTaskScheduleDue 验证间隔与每天两种计划的到期判断。

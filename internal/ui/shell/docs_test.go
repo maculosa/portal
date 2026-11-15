@@ -12,7 +12,7 @@ import (
 	"github.com/egoist/mygo/ui"
 
 	docspkg "cc.banmao.portal/portal/internal/platform/docs"
-	docpkg "cc.banmao.portal/portal/internal/ui/shell/doc"
+	"cc.banmao.portal/portal/internal/ui/docstate"
 )
 
 // docEntry 是假 DocReader 里一个文件的当前状态。
@@ -141,7 +141,7 @@ func TestDocsScanAndOpen(t *testing.T) {
 	if state.Draft != "# 设计\n\n正文" || state.Draft != state.File.Content || state.Dirty {
 		t.Errorf("打开后草稿应等于内容且不脏：%q dirty=%v", state.Draft, state.Dirty)
 	}
-	if state.Mode != docModePreview {
+	if state.Mode != docstate.ModePreview {
 		t.Errorf("打开文档应先看预览，得到 mode=%d", state.Mode)
 	}
 	if state.Selected != "docs/design.md" {
@@ -371,28 +371,6 @@ func TestDocsScanErrorState(t *testing.T) {
 	}
 	if !state.Loaded {
 		t.Error("扫描过就应标记，避免每帧重试")
-	}
-}
-
-// TestDocStatusText 验证保存状态文案的优先级。
-func TestDocStatusText(t *testing.T) {
-	cases := []struct {
-		name string
-		mod  func(*docpkg.State)
-		want string
-	}{
-		{"读取中", func(s *docpkg.State) { s.Loading = true }, "读取中…"},
-		{"保存失败优先", func(s *docpkg.State) { s.Dirty, s.Conflict, s.SaveErr = true, true, "保存失败：只读" }, "保存失败：只读"},
-		{"冲突次之", func(s *docpkg.State) { s.Dirty, s.Conflict = true, true }, "磁盘已被修改"},
-		{"未保存再次", func(s *docpkg.State) { s.Dirty = true }, "未保存"},
-		{"默认已保存", func(s *docpkg.State) {}, "已保存"},
-	}
-	for _, tc := range cases {
-		var s docpkg.State
-		tc.mod(&s)
-		if got := docStatusText(&s); got != tc.want {
-			t.Errorf("%s：状态文案为 %q，期望 %q", tc.name, got, tc.want)
-		}
 	}
 }
 

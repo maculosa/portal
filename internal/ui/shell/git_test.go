@@ -10,7 +10,7 @@ import (
 
 	"cc.banmao.portal/portal/internal/platform/gitx"
 	"cc.banmao.portal/portal/internal/storage"
-	gitpkg "cc.banmao.portal/portal/internal/ui/shell/git"
+	gitpkg "cc.banmao.portal/portal/internal/ui/gitstate"
 )
 
 // fakeGit 是预设数据的 GitReader：按 skip/limit 模拟分页并记录调用。
@@ -105,12 +105,12 @@ func TestGitLoadMore(t *testing.T) {
 	app.gitCtl.EnsureLoaded(id)
 	st := app.gitCtl.StateOf(id)
 
-	if len(st.Commits) != gitPageSize || !st.More {
-		t.Fatalf("首屏应有 %d 条且还有更多：%d %v", gitPageSize, len(st.Commits), st.More)
+	if len(st.Commits) != gitpkg.PageSize || !st.More {
+		t.Fatalf("首屏应有 %d 条且还有更多：%d %v", gitpkg.PageSize, len(st.Commits), st.More)
 	}
 	app.gitCtl.LoadMore(id)
-	if len(st.Commits) != 2*gitPageSize {
-		t.Fatalf("第二次加载后应有 %d 条，得到 %d", 2*gitPageSize, len(st.Commits))
+	if len(st.Commits) != 2*gitpkg.PageSize {
+		t.Fatalf("第二次加载后应有 %d 条，得到 %d", 2*gitpkg.PageSize, len(st.Commits))
 	}
 	app.gitCtl.LoadMore(id)
 	if len(st.Commits) != 450 || st.More {
@@ -120,7 +120,7 @@ func TestGitLoadMore(t *testing.T) {
 
 // TestGitLoadCap 验证达到上限后停止加载且不再发命令。
 func TestGitLoadCap(t *testing.T) {
-	git := &fakeGit{commits: fakeCommits(gitMaxCommits + 100)}
+	git := &fakeGit{commits: fakeCommits(gitpkg.MaxCommits + 100)}
 	app, id := gitTestApp(t, git)
 	app.gitCtl.EnsureLoaded(id)
 	st := app.gitCtl.StateOf(id)
@@ -128,8 +128,8 @@ func TestGitLoadCap(t *testing.T) {
 	for i := 0; i < 40 && st.More; i++ {
 		app.gitCtl.LoadMore(id)
 	}
-	if len(st.Commits) != gitMaxCommits {
-		t.Fatalf("应停在上限 %d 条，得到 %d", gitMaxCommits, len(st.Commits))
+	if len(st.Commits) != gitpkg.MaxCommits {
+		t.Fatalf("应停在上限 %d 条，得到 %d", gitpkg.MaxCommits, len(st.Commits))
 	}
 	if st.More {
 		t.Error("达到上限后不应再提示还有更多")
@@ -510,24 +510,5 @@ func TestGitPageNotRepositoryState(t *testing.T) {
 
 	if !tt.HasText("该目录不在 git 仓库中") {
 		t.Errorf("缺少非仓库提示：%q", tt.Texts())
-	}
-}
-
-// TestBranchSummary 验证分支上游状态的中文归纳。
-func TestBranchSummary(t *testing.T) {
-	cases := []struct {
-		branch gitx.Branch
-		want   string
-	}{
-		{gitx.Branch{Upstream: "origin/main", Ahead: 1, Behind: 2}, "↑1 ↓2"},
-		{gitx.Branch{Upstream: "origin/main", Ahead: 3}, "↑3"},
-		{gitx.Branch{Upstream: "origin/main", Behind: 4}, "↓4"},
-		{gitx.Branch{UpstreamGone: true}, "上游已失效"},
-		{gitx.Branch{}, ""},
-	}
-	for _, tc := range cases {
-		if got := branchSummary(tc.branch); got != tc.want {
-			t.Errorf("branchSummary(%+v) = %q，期望 %q", tc.branch, got, tc.want)
-		}
 	}
 }

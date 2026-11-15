@@ -7,11 +7,11 @@
 package shell
 
 import (
-	palpkg "cc.banmao.portal/portal/internal/ui/shell/palette"
+	"cc.banmao.portal/portal/internal/ui/palettestate"
 )
 
 // 编译期断言：App 必须实现命令面板的宿主契约。
-var _ palpkg.Host = (*App)(nil)
+var _ palettestate.Host = (*App)(nil)
 
 // CurrentProjectID 返回当前项目 ID；空串表示不在项目页。
 //
@@ -31,17 +31,17 @@ const (
 //   - query：用户输入。
 //
 // 返回：文档候选；索引尚未构建时返回 nil（构建完成后会重绘补上）。
-func (a *App) DocCandidates(query string) []palpkg.Candidate {
+func (a *App) DocCandidates(query string) []palettestate.Candidate {
 	a.docCtl.EnsureSearchIndex()
 	hits := a.docCtl.Search(query, docSearchPerProject, docSearchLimit)
 	if len(hits) == 0 {
 		return nil
 	}
-	out := make([]palpkg.Candidate, 0, len(hits))
+	out := make([]palettestate.Candidate, 0, len(hits))
 	for _, hit := range hits {
-		out = append(out, palpkg.Candidate{
+		out = append(out, palettestate.Candidate{
 			ID:       "doc:" + hit.ProjectID + ":" + hit.Rel,
-			Category: palpkg.GroupProject,
+			Category: palettestate.GroupProject,
 			Title:    hit.ProjectName + " · " + hit.Rel,
 			Detail:   hit.Snippet,
 		})

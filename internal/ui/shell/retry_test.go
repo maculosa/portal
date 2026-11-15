@@ -11,7 +11,7 @@ import (
 
 	execpkg "cc.banmao.portal/portal/internal/platform/exec"
 	"cc.banmao.portal/portal/internal/storage"
-	"cc.banmao.portal/portal/internal/ui/shell/exec"
+	"cc.banmao.portal/portal/internal/ui/exec"
 )
 
 // scriptedRunner 按预置的退出码序列执行，用于模拟「失败后再重试」的过程。
@@ -179,15 +179,5 @@ func TestNormalizeTaskRetry(t *testing.T) {
 				t.Errorf("写入配置异常：count=%d delay=%d", draft.RetryCount, draft.RetryDelay)
 			}
 		})
-	}
-}
-
-// TestAttemptText 验证历史记录里的尝试序号文案。
-func TestAttemptText(t *testing.T) {
-	if got := attemptText(domain.RunRecord{Attempt: 1}); got != "" {
-		t.Errorf("首次运行不应显示尝试序号，实际 %q", got)
-	}
-	if got := attemptText(domain.RunRecord{Attempt: 3}); got != "第 3 次尝试" {
-		t.Errorf("重试序号文案异常：%q", got)
 	}
 }

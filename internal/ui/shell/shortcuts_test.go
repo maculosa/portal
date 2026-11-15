@@ -7,7 +7,8 @@ import (
 	"github.com/egoist/mygo/ui"
 
 	"cc.banmao.portal/portal/internal/platform/gitx"
-	"cc.banmao.portal/portal/internal/ui/shell/exec"
+	"cc.banmao.portal/portal/internal/ui/docstate"
+	"cc.banmao.portal/portal/internal/ui/exec"
 )
 
 // TestTabShortcuts 验证 ⌘1–⌘6 切换页签，当前页签再按为空操作。
@@ -182,15 +183,15 @@ func TestDocShortcuts(t *testing.T) {
 	}
 
 	// 默认预览 → ⌘E 编辑 → 再按回预览
-	if got := app.docCtl.StateOf(pid).Mode; got != docModePreview {
+	if got := app.docCtl.StateOf(pid).Mode; got != docstate.ModePreview {
 		t.Fatalf("默认应为预览：%d", got)
 	}
 	tt.Key(ui.Cmd, ui.KeyE)
-	if app.docCtl.StateOf(pid).Mode != docModeEdit {
+	if app.docCtl.StateOf(pid).Mode != docstate.ModeEdit {
 		t.Error("⌘E 应切到编辑")
 	}
 	tt.Key(ui.Cmd, ui.KeyE)
-	if app.docCtl.StateOf(pid).Mode != docModePreview {
+	if app.docCtl.StateOf(pid).Mode != docstate.ModePreview {
 		t.Error("再按 ⌘E 应回到预览")
 	}
 

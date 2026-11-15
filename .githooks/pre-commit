@@ -1,0 +1,9 @@
+#!/usr/bin/env bash
+# 文件：.githooks/pre-commit
+# 功能：提交前跑格式校验与 go vet，避免把明显的问题提交出去。
+# 说明：由 `make hooks` 启用（git config core.hooksPath .githooks）。
+#       只做秒级检查；全量测试与依赖方向检查放在 pre-push，避免每次提交都等待。
+set -euo pipefail
+
+cd "$(dirname "$0")/.."
+make fmt-check vet

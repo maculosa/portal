@@ -11,8 +11,9 @@ import (
 
 	"github.com/egoist/mygo/ui"
 
-	accpkg "cc.banmao.portal/portal/internal/ui/shell/account"
-	"cc.banmao.portal/portal/internal/ui/shell/exec"
+	accpkg "cc.banmao.portal/portal/internal/ui/accountstate"
+	"cc.banmao.portal/portal/internal/ui/exec"
+	"cc.banmao.portal/portal/internal/ui/pages/runview"
 )
 
 // statesView 把一段内容包成可测的根视图（带上玻璃主题）。
@@ -100,7 +101,7 @@ func TestOutputHiddenHintKeyboard(t *testing.T) {
 	showHidden := false
 	var list ui.ListState
 	tt := ui.NewTester(statesView(func(c *ui.Context) {
-		outputTextPanel(c, &buf, &list, &showHidden, buf.LinesSnapshot(), "任务输出")
+		runview.OutputTextPanel(c, &buf, &list, &showHidden, buf.LinesSnapshot(), "任务输出")
 	}), 720, 480)
 
 	if !tt.HasText("已隐藏更早 3 行，点击展开") {
@@ -192,7 +193,7 @@ func newOutputTester(t *testing.T, line string) *ui.Tester {
 	var list ui.ListState
 	var showHidden bool
 	return ui.NewTester(statesView(func(c *ui.Context) {
-		outputTextPanel(c, buf, &list, &showHidden, buf.LinesSnapshot(), "任务输出")
+		runview.OutputTextPanel(c, buf, &list, &showHidden, buf.LinesSnapshot(), "任务输出")
 	}), 720, 480)
 }
 

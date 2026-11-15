@@ -11,7 +11,8 @@ import (
 	osexec "os/exec"
 	"strings"
 
-	"cc.banmao.portal/portal/internal/ui/shell/exec"
+	"cc.banmao.portal/portal/internal/ui/exec"
+	"cc.banmao.portal/portal/internal/ui/pages/runview"
 )
 
 // notifyFunc 发送一条系统通知。
@@ -74,7 +75,7 @@ func (a *App) notifyTaskRun(meta exec.RecordMeta, run *exec.Run) {
 			title = "任务失败：" + meta.TaskName
 		}
 	}
-	_ = a.notifySystem(title, statusText(run))
+	_ = a.notifySystem(title, runview.StatusText(run))
 }
 
 // viewingTask 判断用户此刻是否正盯着该任务的输出：窗口在前台、

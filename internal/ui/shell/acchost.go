@@ -7,7 +7,7 @@ package shell
 
 import (
 	"cc.banmao.portal/portal/internal/domain"
-	accpkg "cc.banmao.portal/portal/internal/ui/shell/account"
+	accpkg "cc.banmao.portal/portal/internal/ui/accountstate"
 
 	"cc.banmao.portal/portal/internal/platform/dock"
 )

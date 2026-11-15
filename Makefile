@@ -9,7 +9,8 @@
 # 本地二进制名用小写 portal；对外产品名由 mygo.json 的 name 决定（Portal）。
 APP_NAME      := portal
 BUNDLE_ID     := cc.banmao.portal
-PKG           := .
+# 入口包：进程入口集中在 cmd/portal，internal 只放可复用实现。
+PKG           := ./cmd/portal
 # 专用自签名证书；当前机器尚未创建，缺失时会降级到 Apple Development 或 ad-hoc。
 SIGN_IDENTITY ?= Portal Dev
 
@@ -37,7 +38,7 @@ RELEASE_ARGS  ?=
 export CGO_ENABLED := 0
 
 .DEFAULT_GOAL := help
-.PHONY: help doctor fmt fmt-check vet test test-race cover cover-html cover-check check lint ci \
+.PHONY: help doctor fmt fmt-check vet deps test test-race cover cover-check cover-packages cover-html check lint ci hooks \
         dev run build package release notes bump cross clean
 
 ## 帮助
@@ -97,6 +98,10 @@ cover: ## 运行测试并输出总覆盖率（统计 internal 全部包）
 	go test -count=1 -coverpkg=$(COVER_PKG) -coverprofile=$(COVER_FILE) ./...
 	go tool cover -func=$(COVER_FILE) | tail -n 1
 
+cover-packages: ## 打印每个 internal 包的测试覆盖率（包级口径，不做阈值判断）
+	@go test -count=1 -cover ./internal/... 2>/dev/null | \
+		sed -n 's#.*\(cc\.banmao\.portal/portal/internal/[^[:space:]]*\).*coverage: \([0-9.]*\)%.*#  \1  \2%#p'
+
 cover-check: cover ## 校验总覆盖率不低于 COVER_MIN（默认 85）
 	@total=$$(go tool cover -func=$(COVER_FILE) | tail -n 1 | grep -oE '[0-9]+(\.[0-9]+)?%' | tr -d '%'); \
 	if [ -z "$$total" ]; then printf "错误：未能从 $(COVER_FILE) 解析总覆盖率\n"; exit 1; fi; \
@@ -113,6 +118,18 @@ cover-html: cover ## 生成 HTML 覆盖率报告并尝试在浏览器打开
 
 check: fmt-check vet test ## 提交前一次性执行格式校验、静态检查和测试
 
+deps: ## 校验分层依赖方向（规则见 .golangci.yml 的 depguard）
+	@if [ ! -x "$(LINT_BIN)" ]; then \
+		printf "未找到 golangci-lint，请先安装：go install github.com/golangci/golangci-lint/v2/cmd/golangci-lint@latest\n"; \
+		exit 1; \
+	fi
+	$(LINT_BIN) run --enable-only depguard ./...
+
+hooks: ## 启用仓库内的 Git 钩子（提交前格式 + vet，推送前测试 + 依赖检查）
+	git config core.hooksPath .githooks
+	chmod +x .githooks/pre-commit .githooks/pre-push
+	@printf "已启用 .githooks：pre-commit = fmt-check + vet，pre-push = test + deps\n"
+
 lint: ## 运行 golangci-lint（规则见 .golangci.yml，需先安装该工具）
 	@if [ ! -x "$(LINT_BIN)" ]; then \
 		printf "未找到 golangci-lint，请先安装：go install github.com/golangci/golangci-lint/v2/cmd/golangci-lint@latest\n"; \
@@ -120,7 +137,7 @@ lint: ## 运行 golangci-lint（规则见 .golangci.yml，需先安装该工具�
 	fi
 	$(LINT_BIN) run ./...
 
-ci: fmt-check vet lint cover-check ## CI 入口：格式、静态检查、lint 与覆盖率阈值
+ci: fmt-check vet deps lint cover-check ## CI 入口：格式、静态检查、依赖方向、lint 与覆盖率阈值
 
 ## 开发与运行
 

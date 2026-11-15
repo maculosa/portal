@@ -1,0 +1,112 @@
+// 文件：internal/ui/pages/settings/host.go
+// 功能：设置窗口视图依赖的宿主接口与视图图标。
+//       视图只负责绘制，状态与动作由外壳通过接口注入。
+// 作者：Portal
+// 日期：2026-11-15
+
+package settings
+
+import (
+	"github.com/egoist/mygo/ui"
+
+	"cc.banmao.portal/portal/internal/ui/icon"
+	vaultpage "cc.banmao.portal/portal/internal/ui/pages/vault"
+	"cc.banmao.portal/portal/internal/ui/settingsstate"
+)
+
+// 设置视图用到的图标（随二进制发布的静态资源，包初始化时解析一次）。
+var (
+	prefsIcon      = icon.Must("prefs")       // 个人偏好
+	slidersIcon    = icon.Must("sliders")     // 通用设置
+	ownersIcon     = icon.Must("owners")      // 资产归属
+	lockIcon       = icon.Must("lock")        // 密码库
+	backupIcon     = icon.Must("backup")      // 备份与导出
+	keyboardIcon   = icon.Must("keyboard")    // 快捷键
+	aboutIcon      = icon.Must("about")       // 关于 Portal
+	resetIcon      = icon.Must("reset")       // 快捷键行：恢复默认
+	folderOpenIcon = icon.Must("folder-open") // 在访达中显示
+	downloadIcon   = icon.Must("download")    // 导出
+	saveIcon       = icon.Must("save")        // 保存密码
+	copyIcon       = icon.Must("copy")        // 复制密码
+	archiveIcon    = icon.Must("archive")     // 立即备份
+	historyIcon    = icon.Must("history")     // 查看云端备份
+	undoIcon       = icon.Must("undo")        // 恢复 / 全部恢复默认
+	closeIcon      = icon.Must("close")       // 移除归属
+	refreshIcon    = icon.Must("refresh")     // 检查更新
+)
+
+// Host 是设置视图依赖的宿主能力，由应用外壳（*App）实现。
+type Host interface {
+	// SettingsForm 返回设置窗口的会话状态（可直接改写草稿与选中分类）。
+	SettingsForm() *settingsstate.FormState
+	// SettingsStatus 返回设置窗口的只读状态快照。
+	SettingsStatus() Status
+
+	// SettingsButton 构建「图标 + 文字」按钮。
+	SettingsButton(c *ui.Context, b Button) *ui.Element
+	// SettingsIconButton 构建「图标 + 文字」按钮（紧凑形态）。
+	SettingsIconButton(c *ui.Context, ic *ui.SVG, action, label, meaning string) *ui.Element
+	// SettingsIconOnlyButton 构建纯图标按钮。
+	SettingsIconOnlyButton(c *ui.Context, ic *ui.SVG, action, label, meaning string) *ui.Element
+	// SettingsOverflowMenu 构建「⋯」溢出菜单按钮。
+	SettingsOverflowMenu(c *ui.Context, label, tooltip string, build func(m *ui.Menu))
+
+	// SettingsApplyApp 处理默认应用下拉的选择。
+	SettingsApplyApp(kind AppKind, value string)
+	// SettingsSetTaskNotify 开关「任务结束发系统通知」。
+	SettingsSetTaskNotify(on bool)
+	// SettingsSetTheme 应用并保存主题下拉的选择（显示名）。
+	SettingsSetTheme(label string)
+	// SettingsAddOwner 把输入草稿加进归属清单。
+	SettingsAddOwner(name string)
+	// SettingsAskRemoveOwner 从清单移除归属（必要时二次确认）。
+	SettingsAskRemoveOwner(name string)
+	// SettingsExport 执行第 index 个导出入口。
+	SettingsExport(index int, includeSecrets bool)
+
+	// SettingsSaveNutstoreAccount 保存坚果云账号。
+	SettingsSaveNutstoreAccount()
+	// SettingsSetNutstoreAutoBackup 切换每日自动备份开关。
+	SettingsSetNutstoreAutoBackup(on bool)
+	// SettingsCopyNutstorePassword 复制已存的应用密码。
+	SettingsCopyNutstorePassword()
+	// SettingsNutstoreSavePassword 保存应用密码到钥匙串。
+	SettingsNutstoreSavePassword()
+	// SettingsNutstoreClearPassword 清除应用密码（先二次确认）。
+	SettingsNutstoreClearPassword()
+	// SettingsNutstoreBackupNow 立即备份到坚果云。
+	SettingsNutstoreBackupNow()
+	// SettingsNutstoreLoadList 读取云端备份列表。
+	SettingsNutstoreLoadList()
+	// SettingsNutstoreRestore 用指定备份覆盖本地数据。
+	SettingsNutstoreRestore(name string)
+
+	// SettingsStartShortcutRecord 进入某个动作的快捷键录制。
+	SettingsStartShortcutRecord(id string)
+	// SettingsStopShortcutRecord 结束录制。
+	SettingsStopShortcutRecord()
+	// SettingsCaptureShortcut 处理录制中的一次输入，返回是否吃掉事件。
+	SettingsCaptureShortcut(ev ui.InputEvent) bool
+	// SettingsResetShortcut 把单个动作恢复默认键位。
+	SettingsResetShortcut(id string)
+	// SettingsResetAllShortcuts 把所有自定义快捷键恢复默认。
+	SettingsResetAllShortcuts()
+
+	// SettingsOpenDataDir 在访达中显示数据目录。
+	SettingsOpenDataDir()
+	// SettingsCheckForUpdate 触发一次更新检查。
+	SettingsCheckForUpdate()
+
+	// VaultHost 返回密码库视图的宿主（设置页的「密码库」分类）。
+	VaultHost() vaultpage.Host
+	// SettingsClose 关闭设置窗口。
+	SettingsClose()
+	// SettingsVaultUnlockOpen 报告设置窗口里的解锁弹层是否打开。
+	SettingsVaultUnlockOpen() bool
+	// SettingsOpenOnboard 关闭设置并重新打开首次引导。
+	SettingsOpenOnboard()
+	// SettingsApplyGlassTheme 把本帧主题换成中性玻璃调色板。
+	SettingsApplyGlassTheme(c *ui.Context)
+	// SettingsFlushPending 显示设置窗口自己的待显示提示。
+	SettingsFlushPending(c *ui.Context)
+}

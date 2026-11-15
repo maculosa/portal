@@ -6,6 +6,12 @@ import (
 	"sort"
 
 	"cc.banmao.portal/portal/internal/ui/design"
+	accountspage "cc.banmao.portal/portal/internal/ui/pages/accounts"
+	docpage "cc.banmao.portal/portal/internal/ui/pages/doc"
+	gitpage "cc.banmao.portal/portal/internal/ui/pages/git"
+	overviewpage "cc.banmao.portal/portal/internal/ui/pages/overview"
+	serverpage "cc.banmao.portal/portal/internal/ui/pages/server"
+	taskspage "cc.banmao.portal/portal/internal/ui/pages/tasks"
 	"cc.banmao.portal/portal/internal/ui/widget"
 )
 
@@ -99,15 +105,15 @@ func (a *App) projectPage(c *ui.Context, r *ui.Route, id, tab string) {
 	a.pageHeader(c, p, tab)
 	switch tab {
 	case tabNames[1]:
-		a.taskPage(c, p) // 任务页自己管理滚动：任务列表与输出面板各自滚动
+		taskspage.Page(c, a, p) // 任务页自己管理滚动：任务列表与输出面板各自滚动
 	case tabNames[2]:
-		a.gitPage(c, p) // Git 页自己管理滚动：分支面板与提交表各自滚动
+		gitpage.Page(c, a, p) // Git 页自己管理滚动：分支面板与提交表各自滚动
 	case tabNames[docTabIndex]:
-		a.docPage(c, p) // 文档页自己管理滚动：文件列表与预览各自滚动
+		docpage.Page(c, a, p) // 文档页自己管理滚动：文件列表与预览各自滚动
 	case tabNames[4]:
-		a.serverTabPage(c, p) // 服务器页自己管理滚动：引用列表与输出面板各自滚动
+		serverpage.Page(c, a, p) // 服务器页自己管理滚动：引用列表与输出面板各自滚动
 	case tabNames[accountTabIndex]:
-		a.accountPage(c, p) // 账号页自己管理滚动：账号列表与详情各自滚动
+		accountspage.ProjectPage(c, a, p) // 账号页自己管理滚动：账号列表与详情各自滚动
 	default:
 		ui.Scroll(c).Grow(1).Padding(18, 24, 28).Gap(20).Children(func() { a.overview(c, p) })
 	}
@@ -171,10 +177,10 @@ func (a *App) pageActions(c *ui.Context, p *domain.Project) {
 			a.notifySuccess("路径已复制到剪贴板")
 		}
 		m.Separator()
-		for _, action := range openActions {
+		for _, action := range overviewpage.OpenActions {
 			action := action
-			if m.Item(action.label).Chosen() {
-				a.openIn(action.kind, p.Path)
+			if m.Item(action.Label).Chosen() {
+				a.openIn(dockOpenKind(action.Kind), p.Path)
 			}
 		}
 		// 破坏性动作固定放在最后一段：平台菜单没有颜色，只用分隔线区隔；

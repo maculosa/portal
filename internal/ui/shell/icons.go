@@ -3,7 +3,7 @@ package shell
 import (
 	"github.com/egoist/mygo/ui"
 
-	"cc.banmao.portal/portal/assets"
+	"cc.banmao.portal/portal/internal/ui/icon"
 )
 
 // 图标是随二进制发布的静态资源（assets/icons/*.svg），在编译期嵌入。
@@ -103,13 +103,5 @@ var allIcons = map[string]*ui.SVG{
 // 返回解析好的矢量图标。资源随二进制一起编译进来，读取或解析失败说明文件名写错
 // 或文件内容坏了，属于开发期错误，因此直接 panic（越早暴露越好）。
 func mustIcon(name string) *ui.SVG {
-	data, err := assets.Icons.ReadFile("icons/" + name + ".svg")
-	if err != nil {
-		panic("ui/shell: 缺少图标资源 " + name + ".svg：" + err.Error())
-	}
-	s, err := ui.ParseSVG(data)
-	if err != nil {
-		panic("ui/shell: 图标 " + name + ".svg 解析失败：" + err.Error())
-	}
-	return s
+	return icon.Must(name)
 }

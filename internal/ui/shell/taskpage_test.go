@@ -6,14 +6,13 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
-	"time"
 
 	"github.com/egoist/mygo/ui"
 
 	"cc.banmao.portal/portal/internal/domain"
 
 	"cc.banmao.portal/portal/internal/storage"
-	"cc.banmao.portal/portal/internal/ui/shell/exec"
+	"cc.banmao.portal/portal/internal/ui/exec"
 )
 
 // taskView 打开项目的任务页并返回无窗口测试器。
@@ -451,21 +450,4 @@ func startApp(t *testing.T, dataDir string, runner *fakeRunner) *App {
 		t.Fatalf("加载数据目录：%v", err)
 	}
 	return newApp(s, config{runner: runner, gitReader: &fakeGit{}, opener: &fakeOpener{}})
-}
-
-// TestElapsedText 验证耗时文案的格式化。
-func TestElapsedText(t *testing.T) {
-	cases := []struct {
-		in   int64 // 毫秒
-		want string
-	}{
-		{400, "0.4s"},
-		{12_000, "12s"},
-		{200_500, "3m20s"},
-	}
-	for _, c := range cases {
-		if got := elapsedText(time.Duration(c.in) * time.Millisecond); got != c.want {
-			t.Errorf("elapsedText(%dms) = %q，期望 %q", c.in, got, c.want)
-		}
-	}
 }

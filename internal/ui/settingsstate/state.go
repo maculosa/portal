@@ -1,0 +1,123 @@
+// 文件：internal/ui/settingsstate/state.go
+// 功能：设置域的常量、会话表单状态与主题取值映射；不持有界面、不读写存储。
+// 作者：Portal
+// 日期：2026-11-15
+
+package settingsstate
+
+// 设置窗口的尺寸与排版常量。
+const (
+	AppAutoLabel    = "自动" // 「自动」选项的显示文本
+	NavWidth        = 190  // 左侧分类列表的宽度（DIP）
+	RowLabelWidth   = 64   // 行首标签宽度，让同一小节的控件纵向对齐
+	WindowWidth     = 900  // 设置窗口默认宽度
+	WindowHeight    = 600  // 设置窗口默认高度
+	MinWindowWidth  = 620  // 设置窗口最小宽度
+	MinWindowHeight = 420  // 设置窗口最小高度
+)
+
+// 设置分类 ID：会话态记住选中项，也用于「首次引导」与「快捷键」分类的特判。
+const (
+	SectionPrefs   = "prefs"
+	SectionGeneral = "general"
+	SectionOwners  = "owners"
+	SectionVault   = "vault"
+	SectionBackup  = "backup"
+	SectionKeys    = "keys"
+	SectionAbout   = "about"
+	SectionOnboard = "onboard"
+)
+
+// 界面外观取值：与 domain.Settings.Theme 的存储值一致；空串表示跟随系统。
+const (
+	ThemeLight  = "light"
+	ThemeDark   = "dark"
+	ThemeSystem = "system"
+)
+
+// 设置页主题下拉的显示名：顺序即下拉里的顺序。
+const (
+	ThemeLightLabel  = "亮色"
+	ThemeDarkLabel   = "暗色"
+	ThemeSystemLabel = "跟随系统"
+)
+
+// FormState 是设置窗口的会话状态：选中分类、归属草稿、坚果云账号镜像与导出开关。
+// 不进入持久化设置；落盘由外壳完成。
+type FormState struct {
+	SettingsSection       string // 设置窗口左侧选中的分类；空表示默认第一项
+	OwnerDraft            string // 归属清单输入框草稿
+	NutstoreAccount       string // 坚果云账号输入框的会话镜像（改动即落盘）
+	ExportServersSecrets  bool   // 导出服务器时的「包含密码」开关
+	ExportAccountsSecrets bool   // 导出账号时的「包含密码」开关
+}
+
+// ThemeOptions 返回主题下拉的全部选项。
+//
+// 返回：按下拉顺序排列的显示名。
+func ThemeOptions() []string {
+	return []string{ThemeLightLabel, ThemeDarkLabel, ThemeSystemLabel}
+}
+
+// ThemeChoice 把已存的外观值归一成下拉的取值：
+// 非法值与空串都按「跟随系统」处理，避免旧数据或手改文件让下拉显示空白。
+//
+// 参数：
+//   - theme：domain.Settings.Theme 的存储值。
+//
+// 返回：ThemeLight、ThemeDark 或 ThemeSystem。
+func ThemeChoice(theme string) string {
+	switch theme {
+	case ThemeLight, ThemeDark:
+		return theme
+	default:
+		return ThemeSystem
+	}
+}
+
+// ThemeLabel 返回外观取值在下拉里的显示名。
+//
+// 参数：
+//   - choice：已归一的外观取值。
+//
+// 返回：亮色 / 暗色 / 跟随系统。
+func ThemeLabel(choice string) string {
+	switch choice {
+	case ThemeLight:
+		return ThemeLightLabel
+	case ThemeDark:
+		return ThemeDarkLabel
+	default:
+		return ThemeSystemLabel
+	}
+}
+
+// ThemeChoiceOfLabel 把下拉显示名反解成外观取值；未知显示名回落为跟随系统。
+//
+// 参数：
+//   - label：下拉里选中的显示名。
+//
+// 返回：ThemeLight、ThemeDark 或 ThemeSystem。
+func ThemeChoiceOfLabel(label string) string {
+	switch label {
+	case ThemeLightLabel:
+		return ThemeLight
+	case ThemeDarkLabel:
+		return ThemeDark
+	default:
+		return ThemeSystem
+	}
+}
+
+// ThemeSetting 返回应落盘的取值：「跟随系统」存空串（默认值，不写盘），其余原样保存。
+//
+// 参数：
+//   - choice：已归一的外观取值。
+//
+// 返回：light / dark / 空串。
+func ThemeSetting(choice string) string {
+	if choice == ThemeLight || choice == ThemeDark {
+		return choice
+	}
+	return ""
+}

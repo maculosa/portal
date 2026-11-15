@@ -10,6 +10,11 @@ import (
 	"strings"
 
 	"github.com/egoist/mygo/ui"
+
+	"cc.banmao.portal/portal/internal/ui/accountstate"
+	"cc.banmao.portal/portal/internal/ui/remotestate"
+	"cc.banmao.portal/portal/internal/ui/serverstate"
+	"cc.banmao.portal/portal/internal/ui/taskstate"
 )
 
 // 动作 ID：持久化键（domain.Settings.Shortcuts）与各注册点引用；
@@ -34,10 +39,10 @@ const (
 	actProjectEditor   = "project.editor"   // 用编辑器打开
 	actProjectRemove   = "project.remove"   // 从清单中移除
 
-	actTaskNew   = "task.new"   // 新建任务
-	actTaskEdit  = "task.edit"  // 编辑任务
-	actTaskRun   = "task.run"   // 运行 / 停止任务
-	actTaskClear = "task.clear" // 清空任务输出
+	actTaskNew   = taskstate.ActionNew   // 新建任务
+	actTaskEdit  = taskstate.ActionEdit  // 编辑任务
+	actTaskRun   = taskstate.ActionRun   // 运行 / 停止任务
+	actTaskClear = taskstate.ActionClear // 清空任务输出
 
 	actGitSearch  = "git.search"  // 搜索提交
 	actGitRefresh = "git.refresh" // 刷新提交
@@ -45,24 +50,24 @@ const (
 	actDocToggle = "doc.toggle" // 编辑 / 预览切换
 	actDocReload = "doc.reload" // 重新加载文档
 
-	actServerRun    = "server.run"    // 运行 / 停止远端命令
-	actServerDeploy = "server.deploy" // 一键部署 / 停止部署
+	actServerRun    = remotestate.ActionRun    // 运行 / 停止远端命令
+	actServerDeploy = remotestate.ActionDeploy // 一键部署 / 停止部署
 
-	actServerNew      = "server.new"      // 新建服务器（全局服务器模块）
-	actServerSave     = "server.save"     // 保存服务器
-	actServerTerminal = "server.terminal" // 在终端中打开（全局服务器模块）
-	actServerTest     = "server.test"     // 测试连接
-	actServerPin      = "server.pin"      // 置顶 / 取消置顶
-	actServerRemove   = "server.remove"   // 删除服务器
+	actServerNew      = serverstate.ActionNew      // 新建服务器（全局服务器模块）
+	actServerSave     = serverstate.ActionSave     // 保存服务器
+	actServerTerminal = serverstate.ActionTerminal // 在终端中打开（全局服务器模块）
+	actServerTest     = serverstate.ActionTest     // 测试连接
+	actServerPin      = serverstate.ActionPin      // 置顶 / 取消置顶
+	actServerRemove   = serverstate.ActionRemove   // 删除服务器
 
-	actAccountNew       = "account.new"       // 新建账号
-	actAccountEdit      = "account.edit"      // 编辑账号
-	actAccountDuplicate = "account.duplicate" // 复制为新账号
-	actAccountSave      = "account.save"      // 保存账号
-	actAccountPin       = "account.pin"       // 置顶 / 取消置顶
-	actAccountOpenURL   = "account.openURL"   // 打开域名
-	actAccountCopyURL   = "account.copyURL"   // 复制域名
-	actAccountRemove    = "account.remove"    // 删除账号
+	actAccountNew       = accountstate.ActionNew       // 新建账号
+	actAccountEdit      = accountstate.ActionEdit      // 编辑账号
+	actAccountDuplicate = accountstate.ActionDuplicate // 复制为新账号
+	actAccountSave      = accountstate.ActionSave      // 保存账号
+	actAccountPin       = accountstate.ActionPin       // 置顶 / 取消置顶
+	actAccountOpenURL   = accountstate.ActionOpenURL   // 打开域名
+	actAccountCopyURL   = accountstate.ActionCopyURL   // 复制域名
+	actAccountRemove    = accountstate.ActionRemove    // 删除账号
 )
 
 // 分组：设置页按分组列小节，冲突检测也按分组做——
@@ -143,6 +148,15 @@ func shortcutActions() []shortcutAction {
 		shortcutAction{actAccountCopyURL, groupAccount, "复制域名", ui.Cmd | ui.Shift, ui.KeyC},
 		shortcutAction{actAccountRemove, groupAccount, "删除账号", ui.Cmd, ui.KeyBackspace},
 	)
+}
+
+// shortcutGroupOrder 返回设置页里分组的展示顺序。
+//
+// 返回：分组名列表，顺序即设置页小节的顺序。
+func shortcutGroupOrder() []string {
+	return []string{
+		groupGlobal, groupNav, groupProject, groupTask, groupGit, groupDoc, groupServer, groupAccount,
+	}
 }
 
 // shortcutActionOf 返回指定动作；未知动作返回 false。

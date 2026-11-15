@@ -12,8 +12,9 @@ import (
 	"time"
 
 	"cc.banmao.portal/portal/internal/platform/remote"
-	"cc.banmao.portal/portal/internal/ui/shell/exec"
-	remotepkg "cc.banmao.portal/portal/internal/ui/shell/remote"
+	"cc.banmao.portal/portal/internal/ui/exec"
+	serverpage "cc.banmao.portal/portal/internal/ui/pages/server"
+	remotepkg "cc.banmao.portal/portal/internal/ui/remotestate"
 )
 
 // 本文件是部署流水线的真实进程集成测试：不用假件，跑真实的 shell / ssh / rsync。
@@ -36,7 +37,7 @@ func waitDeploy(t *testing.T, app *App, pid, sid string) *remotepkg.DeployRun {
 		}
 		time.Sleep(20 * time.Millisecond)
 	}
-	t.Fatalf("部署未在 15 秒内结束，当前状态：%s", deployStatusText(app.remoteCtl.StateOf(pid).Deploys[sid]))
+	t.Fatalf("部署未在 15 秒内结束，当前状态：%s", serverpage.DeployStatusText(app.remoteCtl.StateOf(pid).Deploys[sid]))
 	return nil
 }
 
@@ -72,11 +73,11 @@ func TestDeployRealBuildFailure(t *testing.T) {
 	app.remoteCtl.StartDeploy(pid, sid)
 	run := waitDeploy(t, app, pid, sid)
 
-	if run.Step != deployBuild || run.Status != exec.StatusFailed || run.Code != 1 {
+	if run.Step != remotepkg.StepBuild || run.Status != exec.StatusFailed || run.Code != 1 {
 		t.Fatalf("应停在构建失败：step=%v status=%v code=%d\n%s",
 			run.Step, run.Status, run.Code, strings.Join(run.Out.LinesSnapshot(), "\n"))
 	}
-	if got := deployStatusText(run); !strings.Contains(got, "部署失败：构建（退出码 1）") {
+	if got := serverpage.DeployStatusText(run); !strings.Contains(got, "部署失败：构建（退出码 1）") {
 		t.Errorf("状态文案不符：%q", got)
 	}
 	if !strings.Contains(app.pending, "部署失败：构建（退出码 1）") {
@@ -103,7 +104,7 @@ func TestDeployRealPrepareFailure(t *testing.T) {
 	app.remoteCtl.StartDeploy(pid, sid)
 	run := waitDeploy(t, app, pid, sid)
 
-	if run.Step != deployPrepare || run.Status != exec.StatusFailed || run.Code != 255 {
+	if run.Step != remotepkg.StepPrepare || run.Status != exec.StatusFailed || run.Code != 255 {
 		t.Fatalf("应停在准备失败（ssh 255）：step=%v status=%v code=%d\n%s",
 			run.Step, run.Status, run.Code, strings.Join(run.Out.LinesSnapshot(), "\n"))
 	}

@@ -1,0 +1,162 @@
+// 文件：form.go
+// 功能：服务器详情页的基本信息、凭据、资产引用、配置与备注表单。
+// 作者：Portal
+// 日期：2026-11-15
+
+package servers
+
+import (
+	"github.com/egoist/mygo/ui"
+
+	"cc.banmao.portal/portal/internal/domain"
+	"cc.banmao.portal/portal/internal/ui/serverstate"
+	"cc.banmao.portal/portal/internal/ui/widget"
+)
+
+// sshSecretWhat 是 SSH 密码在提示里的名字。
+const sshSecretWhat = "SSH 密码"
+
+// form 构建「连接」分区：名称、IP、端口、用户与远端目录。
+// 字段按 12 列栅格排：名称与 IP、端口与用户各成一对，远端目录整行；
+// 说明写在控件下方的小字里，不再塞进占位符。
+func form(c *ui.Context, h Host, d *serverstate.Draft) {
+	t := c.Theme()
+	widget.SectionHead(c, "连接", "这台机器怎么连", t.TextMuted)
+	widget.FormGrid(c,
+		widget.FormField{Label: "名称", Span: 5, Input: true, Build: func() {
+			input := ui.TextInput(c, &d.Name).Placeholder("如「生产 web 1」").Label("服务器名称").FillWidth()
+			// 只有新建页（草稿 ForID 为 new）在出现时抢焦点：
+			// 从侧边栏点开已有服务器时，焦点留在页面上，避免误改名称。
+			if d.ForID == "new" {
+				input.AutoFocus()
+			}
+			widget.FieldHint(c, "留空保存时以 IP 为名")
+		}},
+		widget.FormField{Label: "IP", Span: 5, Input: true, Build: func() {
+			ui.TextInput(c, &d.Host).Placeholder("~/.ssh/config 别名或 user@host").
+				Label("服务器 IP").FillWidth()
+			widget.FieldHint(c, "支持 ~/.ssh/config 别名")
+		}},
+		// 端口是纯数字，只给它两列：拉成和名称一样宽会让人误以为要填长内容。
+		widget.FormField{Label: "端口", Span: 2, Input: true, Build: func() {
+			ui.TextInput(c, &d.Port).Placeholder("22").Label("服务器端口").FillWidth()
+			widget.FieldHint(c, "留空用 ssh 默认")
+		}},
+		widget.FormField{Label: "用户", Span: 3, Input: true, Build: func() {
+			ui.TextInput(c, &d.User).Placeholder("deploy").Label("服务器用户").FillWidth()
+			widget.FieldHint(c, "留空用 IP 里的用户")
+		}},
+		widget.FormField{Label: "远端目录", Span: 7, Input: true, Build: func() {
+			ui.TextInput(c, &d.Dir).Placeholder("~/apps/portal").Label("远端目录").
+				Font("monospace").FillWidth()
+			widget.FieldHint(c, "留空用登录目录")
+		}},
+	)
+}
+
+// credential 构建「凭据」分区：SSH 密码行；钥匙串状态写进分区说明。
+func credential(c *ui.Context, h Host, d *serverstate.Draft) {
+	t := c.Theme()
+	hint, color := "密码保存在 macOS 钥匙串，portal.json 里不落盘", t.TextMuted
+	if !h.SecretAvailable() {
+		hint, color = "当前平台不支持系统钥匙串，密码请用系统工具管理", t.Warning
+	}
+	widget.SectionHead(c, "凭据", hint, color)
+	widget.FormGrid(c,
+		// 这一行带两个动作按钮，整行摆放，说明垫到控件下而不是挤在右边。
+		widget.FormField{Label: "SSH 密码", Span: 12, Input: true, Build: func() {
+			h.PasswordRow(c, &d.SSHPassword, sshRefFor(d), sshSecretWhat)
+			widget.FieldHint(c, "输入后随「保存」生效")
+		}},
+	)
+}
+
+// asset 构建「归属」分区：状态、所属公司、云厂商、地区与标签；
+// 状态与公司从清单里选，厂商与地区给输入建议但允许自由填写；改动都随「保存」生效。
+// 四个短字段两两成行（各占 5 列），标签独占整行：省下的纵向高度让页面少滚一屏。
+func asset(c *ui.Context, h Host, d *serverstate.Draft) {
+	t := c.Theme()
+	widget.SectionHead(c, "归属", "所属公司、云厂商与地区，便于按来源区分", t.TextMuted)
+	widget.FormGrid(c,
+		widget.FormField{Label: "状态", Span: 5, Input: true, Build: func() {
+			ui.Select(c, &d.Status, serverstate.ServerStatusNames).Label("服务器状态").FillWidth()
+		}},
+		widget.FormField{Label: "所属公司", Span: 5, Input: true, Build: func() {
+			// 取值来自设置页维护的归属清单；旧值不在清单时并入选项，不丢数据。
+			choice := ownerChoiceLabel(d.Company)
+			ui.Combobox(c, &choice, h.OwnerOptions(d.Company)).FillWidth()
+			d.Company = ownerChoiceValue(choice) // 选中即同步进草稿；保存才生效
+		}},
+		// 厂商与地区同属「开放取值 + 建议」：都用建议输入框，空时显示灰色示例。
+		widget.FormField{Label: "云厂商", Span: 5, Input: true, Build: func() {
+			ui.Autocomplete(c, &d.Vendor, cloudVendors).Placeholder("如「阿里云」").FillWidth()
+		}},
+		widget.FormField{Label: "地区", Span: 5, Input: true, Build: func() {
+			ui.Autocomplete(c, &d.Region, commonRegions).
+				Placeholder("如「华东1（杭州）」").FillWidth()
+		}},
+		widget.FormField{Label: "标签", Span: 12, Input: true, Build: func() {
+			ui.TokenField(c, &d.Tags, h.ServerTagSuggestions()).Label("服务器标签").FillWidth()
+			widget.FieldHint(c, "输入后回车添加，点标签上的 × 移除")
+		}},
+	)
+}
+
+// spec 构建「配置」分区：CPU / 内存 / 磁盘 / 带宽 / 操作系统 / 到期时间。
+// 四个数字字段各占 3 列排成一行，系统与到期时间各占 6 列；
+// 都是宽松短文本（不校验数字），全部可空，单位写在控件下的小字里。
+func spec(c *ui.Context, h Host, d *serverstate.Draft) {
+	widget.SectionHead(c, "配置", "规格与到期时间，留空即不记录", c.Theme().TextMuted)
+	num := func(label string, value *string, example, unit string) widget.FormField {
+		return widget.FormField{Label: label, Span: 3, Input: true, Build: func() {
+			ui.TextInput(c, value).Placeholder(example).FillWidth()
+			widget.FieldHint(c, unit)
+		}}
+	}
+	widget.FormGrid(c,
+		num("CPU", &d.Spec.CPU, "2", "核"),
+		num("内存", &d.Spec.Memory, "4", "GB"),
+		num("磁盘", &d.Spec.Disk, "80", "GB"),
+		num("带宽", &d.Spec.Bandwidth, "5", "Mbps"),
+		widget.FormField{Label: "操作系统", Span: 6, Input: true, Build: func() {
+			ui.TextInput(c, &d.Spec.OS).Placeholder("CentOS 7.9").FillWidth()
+		}},
+		widget.FormField{Label: "到期时间", Span: 6, Input: true, Build: func() {
+			ui.TextInput(c, &d.Spec.Expiry).Placeholder("2026-12-31").FillWidth()
+		}},
+	)
+}
+
+// notes 构建「备注」分区：Markdown 文本区随「保存」落盘。
+func notes(c *ui.Context, h Host, d *serverstate.Draft) {
+	widget.SectionHead(c, "备注", "", c.Theme().TextMuted)
+	ui.TextArea(c, &d.Notes).Placeholder("面板入口、到期时间、维护要点（支持 Markdown）").
+		Label("服务器备注").Font("monospace").FillWidth().Height(140)
+}
+
+// sshRefFor 返回草稿 SSH 密码的钥匙串引用名；新建服务器尚未落盘时返回空串。
+//
+// 参数：
+//   - d：服务器草稿。
+//
+// 返回：钥匙串引用名或空串。
+func sshRefFor(d *serverstate.Draft) string {
+	if d.ForID == "new" {
+		return ""
+	}
+	return domain.SSHSecretRef(d.ForID)
+}
+
+// panelRefFor 返回面板草稿密码的钥匙串引用名；新建服务器尚未落盘时返回空串。
+//
+// 参数：
+//   - d：服务器草稿；
+//   - p：面板草稿。
+//
+// 返回：钥匙串引用名或空串。
+func panelRefFor(d *serverstate.Draft, p serverstate.PanelDraft) string {
+	if d.ForID == "new" {
+		return ""
+	}
+	return domain.PanelSecretRef(d.ForID, p.ID)
+}

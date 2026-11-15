@@ -1,0 +1,17 @@
+# 文件：.gitattributes
+# 功能：固定换行风格并标记二进制资源，避免跨机器检出后整文件「全都变了」。
+# 说明：只用 text=auto 让 Git 自行判断，不强制转换历史文件，避免一次大范围重新规范化。
+
+* text=auto
+
+*.go     text
+*.md     text
+*.sh     text
+Makefile text
+
+*.png    binary
+*.icns   binary
+*.jpg    binary
+*.syso   binary
+*.dmg    binary
+*.zip    binary

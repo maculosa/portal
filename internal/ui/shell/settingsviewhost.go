@@ -1,0 +1,322 @@
+// 文件：settingsviewhost.go
+// 功能：把 App 的设置域能力适配成视图包需要的宿主接口（settingspage.Host）。
+//       视图包只依赖接口，因此 ui/pages/settings 不会反向引用外壳。
+// 作者：Portal
+// 日期：2026-11-15
+
+package shell
+
+import (
+	"path/filepath"
+
+	"github.com/egoist/mygo/ui"
+
+	"cc.banmao.portal/portal/internal/platform/dock"
+	settingspage "cc.banmao.portal/portal/internal/ui/pages/settings"
+	vaultpage "cc.banmao.portal/portal/internal/ui/pages/vault"
+	"cc.banmao.portal/portal/internal/ui/settingsstate"
+)
+
+// 编译期断言：App 实现了设置视图的宿主接口。
+var _ settingspage.Host = (*App)(nil)
+
+// SettingsForm 返回设置窗口的会话状态。
+//
+// 返回：应用持有的表单状态。
+func (a *App) SettingsForm() *settingsstate.FormState { return &a.formsCtl.FormState }
+
+// SettingsStatus 返回设置窗口的只读状态快照。
+//
+// 返回：本帧的状态快照。
+func (a *App) SettingsStatus() settingspage.Status {
+	st := settingspage.Status{
+		TaskNotifyOn:       !a.store.Settings().TaskNotifyOff,
+		ThemeLabel:         themeLabel(themeChoice(a.store.Settings().Theme)),
+		Owners:             a.store.Owners(),
+		ShortcutRecording:  a.shortcutCtl.Recording() != "",
+		HasCustomShortcuts: a.hasCustomShortcuts(),
+		Version:            appVersion(),
+		DataPath:           a.store.Path(),
+		VaultPath:          filepath.Join(a.store.Dir(), vaultFileName),
+		ProjectCount:       len(a.store.Projects()),
+		ServerCount:        len(a.store.Servers()),
+		AccountCount:       len(a.store.Accounts()),
+		VaultStateText:     a.aboutVaultStateText(),
+		UpdateCheckable:    a.svc.UpdateCheckable(),
+	}
+
+	// 终端 / 编辑器下拉：候选与当前显示值都由外壳解析。
+	for _, kind := range []settingspage.AppKind{settingspage.AppTerminal, settingspage.AppEditor} {
+		appKind := settingsAppKind(kind)
+		st.Apps = append(st.Apps, settingspage.AppSetting{
+			Kind:    kind,
+			Label:   kindAppLabel(appKind),
+			Options: append([]string{appAutoLabel}, appNames(a.appsCtl.List(appKind))...),
+			Value:   a.appSettingLabel(appKind),
+			Hint:    a.appSettingHint(appKind),
+		})
+	}
+
+	// 导出入口：行序与 exportKinds 一致。
+	for _, kind := range a.exportKinds() {
+		st.ExportRows = append(st.ExportRows, settingspage.ExportRow{
+			RowLabel:       kind.rowLabel,
+			Title:          kind.title,
+			CountUnit:      kind.countUnit,
+			EmptyMsg:       kind.emptyMsg,
+			Total:          kind.total,
+			IncludeSecrets: kind.toggle,
+		})
+	}
+
+	// 坚果云：PasswordDraft 指向控制器持有的实时草稿。
+	backup := a.backupCtl.State()
+	nutstore := settingspage.Nutstore{
+		Account:         a.formsCtl.NutstoreAccount,
+		PasswordDraft:   &backup.PasswordDraft,
+		Running:         backup.Running,
+		ListLoading:     backup.ListLoading,
+		ListLoaded:      backup.ListLoaded,
+		Restoring:       backup.Restoring,
+		HasPassword:     a.backupCtl.HasNutstorePassword(),
+		Ready:           a.backupCtl.NutstoreReady(),
+		SecretAvailable: a.secrets.Available(),
+		AutoBackup:      a.store.Settings().NutstoreAutoBackup,
+		StatusText:      a.backupCtl.StatusText(),
+	}
+	for _, e := range backup.List {
+		nutstore.List = append(nutstore.List, settingspage.BackupEntry{
+			Name:     e.Document.Name,
+			Meta:     backupFileMeta(e.Document),
+			HasVault: e.Vault != nil,
+		})
+	}
+	st.Nutstore = nutstore
+
+	// 快捷键：按分组顺序生成只读行。
+	for _, group := range shortcutGroupOrder() {
+		g := settingspage.ShortcutGroup{Title: group}
+		for _, act := range shortcutActions() {
+			if act.group != group {
+				continue
+			}
+			mods, key, _ := a.binding(act.id)
+			g.Rows = append(g.Rows, settingspage.ShortcutRow{
+				ID:        act.id,
+				Label:     act.label,
+				Keys:      bindingLabel(mods, key),
+				Custom:    a.customShortcut(act.id),
+				Recording: a.shortcutCtl.Recording() == act.id,
+			})
+		}
+		st.ShortcutGroups = append(st.ShortcutGroups, g)
+	}
+	return st
+}
+
+// settingsAppKind 把视图层的应用类别映射回平台枚举。
+//
+// 参数：
+//   - kind：视图层的应用类别。
+//
+// 返回：dock.AppTerminal 或 dock.AppEditor。
+func settingsAppKind(kind settingspage.AppKind) dock.AppKind {
+	if kind == settingspage.AppEditor {
+		return dock.AppEditor
+	}
+	return dock.AppTerminal
+}
+
+// SettingsButton 构建设置视图上的「图标 + 文字」按钮。
+//
+// 参数：
+//   - c：界面上下文；
+//   - b：按钮描述。
+//
+// 返回：可链式判断点击的按钮。
+func (a *App) SettingsButton(c *ui.Context, b settingspage.Button) *ui.Element {
+	return a.iconButton(c, buttonSpec{
+		icon: b.Icon, action: b.Action, text: b.Text,
+		label: b.Label, meaning: b.Meaning, primary: b.Primary,
+	})
+}
+
+// SettingsIconButton 构建设置视图上的紧凑按钮。
+//
+// 参数与返回值同 SettingsButton。
+func (a *App) SettingsIconButton(c *ui.Context, ic *ui.SVG, action, label, meaning string) *ui.Element {
+	return a.iconOnlyButton(c, ic, action, label, meaning)
+}
+
+// SettingsIconOnlyButton 构建设置视图上的纯图标按钮。
+//
+// 参数与返回值同 SettingsIconButton。
+func (a *App) SettingsIconOnlyButton(c *ui.Context, ic *ui.SVG, action, label, meaning string) *ui.Element {
+	return a.iconOnlyButton(c, ic, action, label, meaning)
+}
+
+// SettingsOverflowMenu 构建设置视图上的「⋯」溢出菜单按钮。
+//
+// 参数：
+//   - c：界面上下文；
+//   - label：无障碍名；
+//   - tooltip：悬浮提示；
+//   - build：向菜单里添加条目。
+func (a *App) SettingsOverflowMenu(c *ui.Context, label, tooltip string, build func(m *ui.Menu)) {
+	overflowMenu(c, label, tooltip, build)
+}
+
+// SettingsApplyApp 处理默认应用下拉的选择。
+//
+// 参数：
+//   - kind：应用类别；
+//   - value：选中的显示名（含「自动」）。
+func (a *App) SettingsApplyApp(kind settingspage.AppKind, value string) {
+	a.applyAppSetting(settingsAppKind(kind), value)
+}
+
+// SettingsSetTaskNotify 开关「任务结束发系统通知」。
+//
+// 参数：
+//   - on：true 表示开启通知。
+func (a *App) SettingsSetTaskNotify(on bool) { a.setTaskNotify(on) }
+
+// SettingsSetTheme 应用并保存主题下拉的选择。
+//
+// 参数：
+//   - label：下拉里选中的显示名。
+func (a *App) SettingsSetTheme(label string) {
+	a.setTheme(settingsstate.ThemeChoiceOfLabel(label))
+}
+
+// SettingsAddOwner 把输入草稿加进归属清单。
+//
+// 参数：
+//   - name：输入的归属名。
+func (a *App) SettingsAddOwner(name string) { a.addOwner(name) }
+
+// SettingsAskRemoveOwner 从清单移除归属（必要时二次确认）。
+//
+// 参数：
+//   - name：要移除的归属名。
+func (a *App) SettingsAskRemoveOwner(name string) { a.askRemoveOwner(name) }
+
+// SettingsExport 执行第 index 个导出入口。
+//
+// 参数：
+//   - index：exportKinds 的行序；
+//   - includeSecrets：是否包含明文密码。
+func (a *App) SettingsExport(index int, includeSecrets bool) {
+	kinds := a.exportKinds()
+	if index < 0 || index >= len(kinds) {
+		return
+	}
+	a.exportLibrary(kinds[index], includeSecrets)
+}
+
+// SettingsSaveNutstoreAccount 保存坚果云账号。
+func (a *App) SettingsSaveNutstoreAccount() { a.saveNutstoreAccount() }
+
+// SettingsSetNutstoreAutoBackup 切换每日自动备份开关。
+//
+// 参数：
+//   - on：是否开启。
+func (a *App) SettingsSetNutstoreAutoBackup(on bool) { a.setNutstoreAutoBackup(on) }
+
+// SettingsCopyNutstorePassword 复制已存的应用密码。
+func (a *App) SettingsCopyNutstorePassword() { a.copyNutstorePassword() }
+
+// SettingsNutstoreSavePassword 保存应用密码到钥匙串。
+func (a *App) SettingsNutstoreSavePassword() { a.backupCtl.SavePassword() }
+
+// SettingsNutstoreClearPassword 清除应用密码（先二次确认）。
+func (a *App) SettingsNutstoreClearPassword() {
+	a.askConfirm("清除密码", "确定清除坚果云应用密码吗？清除后需重新保存才能恢复。", "清除", func() {
+		a.backupCtl.ClearPassword()
+	})
+}
+
+// SettingsNutstoreBackupNow 立即备份到坚果云。
+func (a *App) SettingsNutstoreBackupNow() { a.backupCtl.BackupNow() }
+
+// SettingsNutstoreLoadList 读取云端备份列表。
+func (a *App) SettingsNutstoreLoadList() { a.backupCtl.LoadList() }
+
+// SettingsNutstoreRestore 用指定备份覆盖本地数据。
+//
+// 参数：
+//   - name：云端元数据文件名。
+func (a *App) SettingsNutstoreRestore(name string) { a.backupCtl.Restore(name) }
+
+// SettingsStartShortcutRecord 进入某个动作的快捷键录制。
+//
+// 参数：
+//   - id：动作 ID。
+func (a *App) SettingsStartShortcutRecord(id string) { a.shortcutCtl.StartRecord(id) }
+
+// SettingsStopShortcutRecord 结束录制。
+func (a *App) SettingsStopShortcutRecord() { a.shortcutCtl.StopRecord() }
+
+// SettingsCaptureShortcut 处理录制中的一次输入，返回是否吃掉事件。
+//
+// 参数：
+//   - ev：输入事件。
+//
+// 返回：true 表示事件已被录制逻辑消费。
+func (a *App) SettingsCaptureShortcut(ev ui.InputEvent) bool { return a.captureShortcut(ev) }
+
+// SettingsResetShortcut 把单个动作恢复默认键位。
+//
+// 参数：
+//   - id：动作 ID。
+func (a *App) SettingsResetShortcut(id string) { a.resetShortcut(id) }
+
+// SettingsResetAllShortcuts 把所有自定义快捷键恢复默认。
+func (a *App) SettingsResetAllShortcuts() {
+	a.resetAllShortcuts()
+	a.notifySettingsSuccess("已恢复默认快捷键")
+}
+
+// SettingsOpenDataDir 在访达中显示数据目录。
+func (a *App) SettingsOpenDataDir() {
+	if err := a.opener.Open(dock.KindFinder, filepath.Dir(a.store.Path())); err != nil {
+		a.notifySettingsError("打开失败：" + err.Error())
+	}
+}
+
+// SettingsCheckForUpdate 触发一次更新检查。
+func (a *App) SettingsCheckForUpdate() { a.svc.CheckForUpdate() }
+
+// VaultHost 返回密码库视图的宿主。
+//
+// 返回：App 自身（实现 vaultpage.Host）。
+func (a *App) VaultHost() vaultpage.Host { return a }
+
+// SettingsClose 关闭设置窗口。
+func (a *App) SettingsClose() { a.closeSettingsWindow() }
+
+// SettingsVaultUnlockOpen 报告设置窗口里的解锁弹层是否打开。
+//
+// 返回：弹层挂在设置窗口且打开时为 true。
+func (a *App) SettingsVaultUnlockOpen() bool { return a.vaultUnlockOpenFor(vaultOriginSettings) }
+
+// SettingsOpenOnboard 关闭设置并重新打开首次引导。
+func (a *App) SettingsOpenOnboard() {
+	a.postMain(func() {
+		a.store.SetOnboarded()
+		_ = a.store.Save()
+		a.replayOnboard()
+	})
+}
+
+// SettingsApplyGlassTheme 把本帧主题换成中性玻璃调色板。
+//
+// 参数：
+//   - c：界面上下文。
+func (a *App) SettingsApplyGlassTheme(c *ui.Context) { applyGlassTheme(c) }
+
+// SettingsFlushPending 显示设置窗口自己的待显示提示。
+//
+// 参数：
+//   - c：界面上下文。
+func (a *App) SettingsFlushPending(c *ui.Context) { a.flushSettingsPending(c) }

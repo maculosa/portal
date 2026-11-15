@@ -7,7 +7,9 @@ import (
 	"strings"
 	"testing"
 
-	"cc.banmao.portal/portal/internal/ui/shell/exec"
+	"cc.banmao.portal/portal/internal/ui/exec"
+	serverpage "cc.banmao.portal/portal/internal/ui/pages/server"
+	remotepkg "cc.banmao.portal/portal/internal/ui/remotestate"
 )
 
 // batchTestApp 构造带两台已引用服务器的应用：两台各有自己的远端目录，
@@ -49,12 +51,12 @@ func TestBatchSequential(t *testing.T) {
 	if b.Total != 2 || b.Succeeded != 2 || b.Failed != 0 {
 		t.Fatalf("批次结果不符：%+v", b)
 	}
-	if !strings.Contains(batchStatusText(b), "成功 2/2") {
-		t.Errorf("汇总文案不符：%q", batchStatusText(b))
+	if !strings.Contains(remotepkg.BatchStatusText(b), "成功 2/2") {
+		t.Errorf("汇总文案不符：%q", remotepkg.BatchStatusText(b))
 	}
 	for _, sid := range []string{sid1, sid2} {
 		run := deployRunOf(app, pid, sid)
-		if run == nil || run.Status != exec.StatusExited || run.Step != deployDone {
+		if run == nil || run.Status != exec.StatusExited || run.Step != remotepkg.StepDone {
 			t.Fatalf("服务器 %s 应部署成功：%+v", sid, run)
 		}
 	}
@@ -164,8 +166,8 @@ func TestBatchStopClearsQueue(t *testing.T) {
 	if deployRunOf(app, pid, sid2) != nil {
 		t.Error("停止后不应开始第二台")
 	}
-	if !strings.Contains(batchStatusText(b), "已停止") {
-		t.Errorf("汇总应说明已停止：%q", batchStatusText(b))
+	if !strings.Contains(remotepkg.BatchStatusText(b), "已停止") {
+		t.Errorf("汇总应说明已停止：%q", remotepkg.BatchStatusText(b))
 	}
 }
 
@@ -225,11 +227,11 @@ func TestBatchHistoryTag(t *testing.T) {
 	if second[0].Batch != b.ID || second[0].BatchIndex != 2 || second[0].BatchTotal != 2 {
 		t.Errorf("第二台的批次信息不符：%+v", second[0])
 	}
-	if text := deployBatchText(second[0]); !strings.Contains(text, b.ID) ||
+	if text := serverpage.DeployBatchText(second[0]); !strings.Contains(text, b.ID) ||
 		!strings.Contains(text, "第 2 台") {
 		t.Errorf("详情应显示批次与台号：%q", text)
 	}
-	if text := deployBatchText(first[0]); !strings.Contains(text, "第 1 台") {
+	if text := serverpage.DeployBatchText(first[0]); !strings.Contains(text, "第 1 台") {
 		t.Errorf("详情的台号不符：%q", text)
 	}
 }

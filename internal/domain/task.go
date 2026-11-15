@@ -48,7 +48,7 @@ const (
 	ScheduleDaily = "daily"
 )
 
-// 任务运行参数与上限：重试相关为业务规则，输出相关上限见 ui/shell/exec 包。
+// 任务运行参数与上限：重试相关为业务规则，输出相关上限见 ui/exec 包。
 const (
 	MaxRetry      = 10   // 最多自动重试次数
 	MaxRetryDelay = 3600 // 单次重试前最多等待的秒数

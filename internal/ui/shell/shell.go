@@ -21,21 +21,22 @@ import (
 	"cc.banmao.portal/portal/internal/platform/webdav"
 	"cc.banmao.portal/portal/internal/service"
 	"cc.banmao.portal/portal/internal/storage"
-	accpkg "cc.banmao.portal/portal/internal/ui/shell/account"
+	accpkg "cc.banmao.portal/portal/internal/ui/accountstate"
+	"cc.banmao.portal/portal/internal/ui/docstate"
+	"cc.banmao.portal/portal/internal/ui/gitstate"
+	palettestate "cc.banmao.portal/portal/internal/ui/palettestate"
+	remotepkg "cc.banmao.portal/portal/internal/ui/remotestate"
+	serverpkg "cc.banmao.portal/portal/internal/ui/serverstate"
 	"cc.banmao.portal/portal/internal/ui/shell/apps"
 	backuppkg "cc.banmao.portal/portal/internal/ui/shell/backup"
-	"cc.banmao.portal/portal/internal/ui/shell/doc"
 	"cc.banmao.portal/portal/internal/ui/shell/forms"
-	"cc.banmao.portal/portal/internal/ui/shell/git"
 	"cc.banmao.portal/portal/internal/ui/shell/layout"
 	"cc.banmao.portal/portal/internal/ui/shell/nav"
 	"cc.banmao.portal/portal/internal/ui/shell/notes"
-	palpkg "cc.banmao.portal/portal/internal/ui/shell/palette"
 	"cc.banmao.portal/portal/internal/ui/shell/probe"
-	remotepkg "cc.banmao.portal/portal/internal/ui/shell/remote"
-	serverpkg "cc.banmao.portal/portal/internal/ui/shell/server"
 	"cc.banmao.portal/portal/internal/ui/shell/shortcut"
-	taskpkg "cc.banmao.portal/portal/internal/ui/shell/tasks"
+	taskpkg "cc.banmao.portal/portal/internal/ui/taskstate"
+	"cc.banmao.portal/portal/internal/ui/vaultstate"
 )
 
 // defaultSidebarWidth 是模块侧栏的默认宽度（DIP）。侧栏与内容区同处一张卡片，
@@ -89,11 +90,11 @@ type App struct {
 	vaultBroken  error                  // 启动时读取密码库失败的原因（损坏 / 不可读）
 	clipboard    clipboardAPI           // 系统剪贴板；测试注入内存实现
 	clip         *clipboardGuard        // 复制密码后的 30 秒清除守卫
-	vaultUI      vaultUIState           // 解锁弹层与解锁后的待执行动作
+	vaultUI      vaultstate.UIState     // 解锁弹层与解锁后的待执行动作
 	vaultStop    chan struct{}          // 闲置检查循环的停止信号；nil 表示未启动
 	vaultParams  domain.KDFParams       // 创建密码库使用的 Argon2id 参数
 	vaultMaster  []byte                 // 解锁期间记住的主密码（托管 / 轮换用），锁定时清零
-	vaultForm    vaultFormState         // 设置页「密码库」分类的表单与会话状态
+	vaultForm    vaultstate.FormState   // 设置页「密码库」分类的表单与会话状态
 
 	win         *mygo.Window // 主窗口引用，创建后由 SetWindow 回填
 	settingsWin *mygo.Window // 设置窗口引用；nil 表示未打开（关闭后清空）
@@ -103,23 +104,23 @@ type App struct {
 	notifySystem notifyFunc   // 系统通知：生产用 osascript，测试注入记录器
 	themeApply   func(string) // 应用界面外观：生产用 mygo.Theme；nil 表示测试环境不触达原生接口
 
-	settingsOpen  bool                  // 设置窗口是否打开（图标栏「设置」点亮、快捷键打开）
-	onboardStep   int                   // 首次引导窗口当前步骤（0 起始）
-	navCtl        *nav.Controller       // 侧栏与导航的会话状态（过滤词、折叠、模块记忆、⌘F）
-	layoutCtl     *layout.Controller    // 面板宽度（可拖拽，退出时写回设置）
-	probeCtl      *probe.Controller     // 项目探测的结果缓存与进行中标记
-	appsCtl       *apps.Controller      // 终端 / 编辑器候选表（启动时探测）
-	gitCtl        *git.Controller       // Git 页状态与加载流程
-	taskCtl       *taskpkg.Controller   // 任务页状态与运行流程
-	docCtl        *doc.Controller       // 文档页状态与读写流程
-	serverCtl     *serverpkg.Controller // 服务器模块的草稿、页签与连接测试
-	remoteCtl     *remotepkg.Controller // 项目服务器页的远端执行与部署
-	accountCtl    *accpkg.Controller    // 账号模块的草稿、引用与账号库会话
-	paletteCtl    *palpkg.Controller    // 命令面板（⌘K）的会话状态与执行分派
-	pending       string                // 待显示的一次性提示，下一帧作为 toast 显示
-	pendingKind   toastKind             // 提示的类型：决定色标与停留时长
-	pendingAction string                // 提示里的行动按钮文案；空为纯文本提示
-	pendingRun    func()                // 按钮动作（主线程执行）
+	settingsOpen  bool                     // 设置窗口是否打开（图标栏「设置」点亮、快捷键打开）
+	onboardStep   int                      // 首次引导窗口当前步骤（0 起始）
+	navCtl        *nav.Controller          // 侧栏与导航的会话状态（过滤词、折叠、模块记忆、⌘F）
+	layoutCtl     *layout.Controller       // 面板宽度（可拖拽，退出时写回设置）
+	probeCtl      *probe.Controller        // 项目探测的结果缓存与进行中标记
+	appsCtl       *apps.Controller         // 终端 / 编辑器候选表（启动时探测）
+	gitCtl        *gitstate.Controller     // Git 页状态与加载流程
+	taskCtl       *taskpkg.Controller      // 任务页状态与运行流程
+	docCtl        *docstate.Controller     // 文档页状态与读写流程
+	serverCtl     *serverpkg.Controller    // 服务器模块的草稿、页签与连接测试
+	remoteCtl     *remotepkg.Controller    // 项目服务器页的远端执行与部署
+	accountCtl    *accpkg.Controller       // 账号模块的草稿、引用与账号库会话
+	paletteCtl    *palettestate.Controller // 命令面板（⌘K）的会话状态与执行分派
+	pending       string                   // 待显示的一次性提示，下一帧作为 toast 显示
+	pendingKind   toastKind                // 提示的类型：决定色标与停留时长
+	pendingAction string                   // 提示里的行动按钮文案；空为纯文本提示
+	pendingRun    func()                   // 按钮动作（主线程执行）
 	// 设置窗口里的提示单独一套：两个窗口同时渲染，共用一条会被先渲染的那个抢走，
 	// 导致另一个窗口看不到自己操作的反馈。
 	settingsPending       string
@@ -254,14 +255,14 @@ func newApp(s *storage.Store, cfg config) *App {
 	})
 	a.probeCtl = probe.NewController(a)
 	a.appsCtl = apps.NewController(cfg.terms, cfg.editors)
-	a.gitCtl = git.NewController(a) // 控制器需要 App 指针，构造后再注入
+	a.gitCtl = gitstate.NewController(a) // 控制器需要 App 指针，构造后再注入
 	a.taskCtl = taskpkg.NewController(a)
-	a.docCtl = doc.NewController(a)
+	a.docCtl = docstate.NewController(a)
 	a.serverCtl = serverpkg.NewController(a)
 	a.remoteCtl = remotepkg.NewController(a)
 	a.backupCtl = backuppkg.NewController(a)
 	a.accountCtl = accpkg.NewController(a)
-	a.paletteCtl = palpkg.NewController(a)
+	a.paletteCtl = palettestate.NewController(a)
 	a.notesCtl = notes.NewController(a)
 	a.shortcutCtl = shortcut.NewController(a)
 	a.navCtl = nav.NewController()

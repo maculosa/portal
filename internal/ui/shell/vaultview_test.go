@@ -415,8 +415,8 @@ func TestVaultUnlockModal(t *testing.T) {
 	if !tt.HasText("主密码不正确或密码库文件已损坏") {
 		t.Errorf("应提示主密码不正确：%q", tt.Texts())
 	}
-	if app.vaultUI.draft != "" {
-		t.Errorf("失败后应清空输入草稿，得到 %q", app.vaultUI.draft)
+	if app.vaultUI.Draft != "" {
+		t.Errorf("失败后应清空输入草稿，得到 %q", app.vaultUI.Draft)
 	}
 
 	typeInto(t, tt, "解锁密码", shellVaultMaster)
@@ -426,8 +426,8 @@ func TestVaultUnlockModal(t *testing.T) {
 	if app.vault.Locked() {
 		t.Fatal("正确主密码应解锁")
 	}
-	if app.vaultUI.err != "" {
-		t.Errorf("成功后应清空错误：%q", app.vaultUI.err)
+	if app.vaultUI.Err != "" {
+		t.Errorf("成功后应清空错误：%q", app.vaultUI.Err)
 	}
 	if !tt.HasText("密码库已解锁") {
 		t.Errorf("解锁后应切换状态：%q", tt.Texts())

@@ -1,5 +1,5 @@
 // 文件：vaultsecret.go
-// 功能：保险库主密码轮换与密码托管。
+// 功能：密码库主密码轮换与钥匙串托管的动作；表单在 ui/pages/vault。
 // 作者：Portal
 // 日期：2026-11-09
 
@@ -8,80 +8,42 @@ package shell
 import (
 	"errors"
 
-	"github.com/egoist/mygo/ui"
-
 	"cc.banmao.portal/portal/internal/platform/keychain"
 )
-
-// vaultRekeyForm 构建改密表单：锁定时要求旧主密码，解锁时只需新密码。
-func (a *App) vaultRekeyForm(c *ui.Context) {
-	t := c.Theme()
-	f := &a.vaultForm
-	locked := a.vault.Locked()
-	ui.Column(c).Gap(10).Children(func() {
-		if locked {
-			ui.Row(c).Gap(10).AlignItems(ui.Center).Children(func() {
-				ui.Text(c, "当前密码").Width(vaultLabelWidth).Shrink(0)
-				ui.TextInput(c, &f.oldMaster).Password().
-					Placeholder("输入当前主密码").Label("当前主密码").Width(220)
-			})
-		}
-		ui.Row(c).Gap(10).AlignItems(ui.Center).Children(func() {
-			ui.Text(c, "新密码").Width(vaultLabelWidth).Shrink(0)
-			ui.TextInput(c, &f.newMaster).Password().
-				Placeholder("至少 8 个字符").Label("新主密码").Width(220)
-		})
-		ui.Row(c).Gap(10).AlignItems(ui.Center).Children(func() {
-			ui.Text(c, "确认新密码").Width(vaultLabelWidth).Shrink(0)
-			ui.TextInput(c, &f.newConfirm).Password().
-				Placeholder("再输入一次").Label("确认新主密码").Width(220)
-		})
-		ui.Row(c).Children(func() {
-			if a.iconButton(c, buttonSpec{
-				icon: keyIcon, text: "修改主密码", meaning: "用旧主密码换一个新的主密码",
-			}).Disabled(f.busy).Clicked() {
-				a.rekeyVault()
-			}
-			ui.Spacer(c)
-		})
-		ui.Text(c, "修改后，用旧主密码加密的云端备份仍需旧主密码才能打开。").
-			FontSize(12).TextColor(t.TextMuted)
-	})
-}
 
 // rekeyVault 修改主密码：锁定时先用旧主密码解锁；成功后同步钥匙串托管项，
 // 同步失败则删除托管项并关闭开关，避免钥匙串里留着打不开新库的旧密码。
 func (a *App) rekeyVault() {
 	f := &a.vaultForm
-	if a.vault == nil || f.busy {
+	if a.vault == nil || f.Busy {
 		return
 	}
-	if len([]rune(f.newMaster)) < vaultMinMasterLen {
+	if len([]rune(f.NewMaster)) < vaultMinMasterLen {
 		a.notifySettingsError("新主密码至少 8 个字符")
 		return
 	}
-	if f.newMaster != f.newConfirm {
+	if f.NewMaster != f.NewConfirm {
 		a.notifySettingsError("两次输入的新主密码不一致")
 		return
 	}
 	locked := a.vault.Locked()
-	if locked && f.oldMaster == "" {
+	if locked && f.OldMaster == "" {
 		a.notifySettingsError("请输入当前主密码")
 		return
 	}
 
 	v := a.vault
-	old, next := f.oldMaster, f.newMaster
+	old, next := f.OldMaster, f.NewMaster
 	k := a.keychain
 	updateCustody := a.store.Settings().VaultKeychainCustody
-	f.busy = true
+	f.Busy = true
 	var custodyFailed bool
 	a.asyncRun(func() error {
 		var err error
 		custodyFailed, err = a.svc.RekeyVault(v, old, next, locked, updateCustody, k)
 		return err
 	}, func(err error) {
-		f.busy = false
+		f.Busy = false
 		if err != nil {
 			if errors.Is(err, keychain.ErrVaultAuth) {
 				a.notifySettingsError("当前主密码不正确")
@@ -91,7 +53,7 @@ func (a *App) rekeyVault() {
 			return
 		}
 		a.rememberVaultMaster(next)
-		f.oldMaster, f.newMaster, f.newConfirm = "", "", ""
+		f.OldMaster, f.NewMaster, f.NewConfirm = "", "", ""
 		if custodyFailed {
 			a.store.SetVaultKeychainCustody(false)
 			a.persist()
@@ -100,36 +62,6 @@ func (a *App) rekeyVault() {
 		}
 		a.notifySettingsWarn("主密码已修改；旧云端备份仍需旧主密码才能打开。")
 	})
-}
-
-// vaultCustodyRow 构建「主密码交给系统钥匙串保管」复选框与说明。
-func (a *App) vaultCustodyRow(c *ui.Context) {
-	t := c.Theme()
-	on := a.store.Settings().VaultKeychainCustody
-	available := a.keychain != nil && a.keychain.Available()
-	unlocked := a.vault != nil && !a.vault.Locked()
-
-	box := ui.Checkbox(c, &on, "主密码交给系统钥匙串保管").
-		Label("主密码交给系统钥匙串保管")
-	if !unlocked || !available {
-		box.Disabled(true)
-	}
-	if box.Changed() {
-		a.setVaultCustody(on)
-	}
-
-	var hint string
-	switch {
-	case !unlocked:
-		hint = "解锁后才能把主密码交给系统钥匙串保管。"
-	case !available:
-		hint = "当前平台不支持系统钥匙串。"
-	case on:
-		hint = "已开启：启动时自动从钥匙串解锁，安全性取决于系统登录与钥匙串。"
-	default:
-		hint = "开启后启动时自动解锁，本机无需输入主密码。"
-	}
-	ui.Text(c, hint).FontSize(12).TextColor(t.TextMuted)
 }
 
 // setVaultCustody 开启 / 关闭钥匙串托管并落盘。

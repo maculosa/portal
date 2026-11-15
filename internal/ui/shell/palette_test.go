@@ -14,7 +14,8 @@ import (
 
 	"github.com/egoist/mygo/ui"
 
-	palpkg "cc.banmao.portal/portal/internal/ui/shell/palette"
+	palettepage "cc.banmao.portal/portal/internal/ui/pages/palette"
+	palettestate "cc.banmao.portal/portal/internal/ui/palettestate"
 )
 
 // paletteCandidateAt 构造一条带最近使用时间的候选，便于写同档排序用例。
@@ -26,9 +27,9 @@ import (
 //   - minutes：距基准时间的分钟数，越大越新。
 //
 // 返回：候选。
-func paletteCandidateAt(id, category, title string, minutes int) palpkg.Candidate {
+func paletteCandidateAt(id, category, title string, minutes int) palettestate.Candidate {
 	base := time.Date(2026, 11, 1, 0, 0, 0, 0, time.UTC)
-	return palpkg.Candidate{
+	return palettestate.Candidate{
 		ID:       id,
 		Category: category,
 		Title:    title,
@@ -60,7 +61,7 @@ func TestPaletteMatchScore(t *testing.T) {
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			score, ok := palpkg.MatchScore(palpkg.NormalizeText(tc.query), tc.title, tc.detail, tc.body)
+			score, ok := palettestate.MatchScore(palettestate.NormalizeText(tc.query), tc.title, tc.detail, tc.body)
 			if ok != tc.wantOK {
 				t.Fatalf("命中 = %v，期望 %v", ok, tc.wantOK)
 			}
@@ -73,25 +74,25 @@ func TestPaletteMatchScore(t *testing.T) {
 
 // TestRankPaletteOrdersByScore 验证完全匹配 > 前缀匹配 > 包含匹配；动作组排在实体组之前。
 func TestRankPaletteOrdersByScore(t *testing.T) {
-	candidates := []palpkg.Candidate{
-		paletteCandidateAt("project:1", palpkg.GroupProject, "部署记录", 30),
-		paletteCandidateAt("project:2", palpkg.GroupProject, "部署", 10),
-		paletteCandidateAt("project:3", palpkg.GroupProject, "一键部署", 20),
-		paletteCandidateAt("action:deploy", palpkg.GroupAction, "部署到生产", 0),
+	candidates := []palettestate.Candidate{
+		paletteCandidateAt("project:1", palettestate.GroupProject, "部署记录", 30),
+		paletteCandidateAt("project:2", palettestate.GroupProject, "部署", 10),
+		paletteCandidateAt("project:3", palettestate.GroupProject, "一键部署", 20),
+		paletteCandidateAt("action:deploy", palettestate.GroupAction, "部署到生产", 0),
 	}
 
-	groups := palpkg.Rank("部署", candidates, palpkg.Limit)
+	groups := palettestate.Rank("部署", candidates, palettestate.Limit)
 	if len(groups) != 2 {
 		t.Fatalf("应有 2 组，得到 %d", len(groups))
 	}
-	if groups[0].Title != palpkg.GroupAction || groups[1].Title != palpkg.GroupProject {
+	if groups[0].Title != palettestate.GroupAction || groups[1].Title != palettestate.GroupProject {
 		t.Fatalf("分组顺序异常：%v / %v", groups[0].Title, groups[1].Title)
 	}
 	// 动作组先出（组内也是前缀匹配）；项目组内：完全匹配的「部署」、
 	// 前缀匹配的「部署记录」、包含匹配的「一键部署」。
 	want := []string{"部署到生产", "部署", "部署记录", "一键部署"}
 	var got []string
-	for _, hit := range palpkg.Flatten(groups) {
+	for _, hit := range palettestate.Flatten(groups) {
 		got = append(got, hit.Candidate.Title)
 	}
 	if strings.Join(got, ",") != strings.Join(want, ",") {
@@ -101,12 +102,12 @@ func TestRankPaletteOrdersByScore(t *testing.T) {
 
 // TestRankPaletteTieBreaksByUsedAt 验证同档同分时按最近使用时间倒序。
 func TestRankPaletteTieBreaksByUsedAt(t *testing.T) {
-	candidates := []palpkg.Candidate{
-		paletteCandidateAt("project:old", palpkg.GroupProject, "alpha 项目", 1),
-		paletteCandidateAt("project:new", palpkg.GroupProject, "alpha 工具", 99),
-		paletteCandidateAt("project:mid", palpkg.GroupProject, "alpha 服务", 50),
+	candidates := []palettestate.Candidate{
+		paletteCandidateAt("project:old", palettestate.GroupProject, "alpha 项目", 1),
+		paletteCandidateAt("project:new", palettestate.GroupProject, "alpha 工具", 99),
+		paletteCandidateAt("project:mid", palettestate.GroupProject, "alpha 服务", 50),
 	}
-	groups := palpkg.Rank("alpha", candidates, palpkg.Limit)
+	groups := palettestate.Rank("alpha", candidates, palettestate.Limit)
 	var got []string
 	for _, hit := range groups[0].Hits {
 		got = append(got, hit.Candidate.ID)
@@ -119,18 +120,18 @@ func TestRankPaletteTieBreaksByUsedAt(t *testing.T) {
 
 // TestRankPaletteEmptyQueryReturnsRecent 验证空查询返回全部候选、按最近使用时间倒序。
 func TestRankPaletteEmptyQueryReturnsRecent(t *testing.T) {
-	candidates := []palpkg.Candidate{
-		paletteCandidateAt("project:1", palpkg.GroupProject, "旧项目", 1),
-		paletteCandidateAt("server:1", palpkg.GroupServer, "生产 web", 20),
-		paletteCandidateAt("account:1", palpkg.GroupAccount, "宝塔", 10),
+	candidates := []palettestate.Candidate{
+		paletteCandidateAt("project:1", palettestate.GroupProject, "旧项目", 1),
+		paletteCandidateAt("server:1", palettestate.GroupServer, "生产 web", 20),
+		paletteCandidateAt("account:1", palettestate.GroupAccount, "宝塔", 10),
 	}
-	groups := palpkg.Rank("   ", candidates, palpkg.Limit)
+	groups := palettestate.Rank("   ", candidates, palettestate.Limit)
 	if len(groups) != 3 {
 		t.Fatalf("应有 3 组，得到 %d", len(groups))
 	}
 	// 分组本身按固定顺序展示，组内按时间倒序，空查询下每组只有一条。
-	if groups[0].Title != palpkg.GroupProject {
-		t.Fatalf("首个分组 = %q，期望 %q", groups[0].Title, palpkg.GroupProject)
+	if groups[0].Title != palettestate.GroupProject {
+		t.Fatalf("首个分组 = %q，期望 %q", groups[0].Title, palettestate.GroupProject)
 	}
 	if groups[2].Hits[0].Candidate.Title != "宝塔" {
 		t.Fatalf("账号组内容异常：%+v", groups[2].Hits)
@@ -139,34 +140,34 @@ func TestRankPaletteEmptyQueryReturnsRecent(t *testing.T) {
 
 // TestRankPaletteLimitAndTotal 验证每组最多 limit 条，Total 保留截断前数量。
 func TestRankPaletteLimitAndTotal(t *testing.T) {
-	var candidates []palpkg.Candidate
+	var candidates []palettestate.Candidate
 	for i := 0; i < 8; i++ {
 		candidates = append(candidates, paletteCandidateAt(
-			"project:"+string(rune('a'+i)), palpkg.GroupProject, "项目 "+string(rune('a'+i)), i))
+			"project:"+string(rune('a'+i)), palettestate.GroupProject, "项目 "+string(rune('a'+i)), i))
 	}
-	groups := palpkg.Rank("项目", candidates, palpkg.Limit)
+	groups := palettestate.Rank("项目", candidates, palettestate.Limit)
 	if len(groups) != 1 {
 		t.Fatalf("应有 1 组，得到 %d", len(groups))
 	}
-	if len(groups[0].Hits) != palpkg.Limit {
-		t.Fatalf("截断后条数 = %d，期望 %d", len(groups[0].Hits), palpkg.Limit)
+	if len(groups[0].Hits) != palettestate.Limit {
+		t.Fatalf("截断后条数 = %d，期望 %d", len(groups[0].Hits), palettestate.Limit)
 	}
 	if groups[0].Total != 8 {
 		t.Fatalf("Total = %d，期望 8", groups[0].Total)
 	}
 	// 不传 limit 时不截断。
-	if all := palpkg.Rank("项目", candidates, 0); len(all[0].Hits) != 8 {
+	if all := palettestate.Rank("项目", candidates, 0); len(all[0].Hits) != 8 {
 		t.Fatalf("limit=0 时应返回全部 8 条，得到 %d", len(all[0].Hits))
 	}
 }
 
 // TestRankPaletteUnknownCategory 验证未列入固定顺序的分组排在最后。
 func TestRankPaletteUnknownCategory(t *testing.T) {
-	candidates := []palpkg.Candidate{
+	candidates := []palettestate.Candidate{
 		{ID: "doc:1", Category: "文档", Title: "部署说明"},
-		paletteCandidateAt("project:1", palpkg.GroupProject, "部署脚本", 0),
+		paletteCandidateAt("project:1", palettestate.GroupProject, "部署脚本", 0),
 	}
-	groups := palpkg.Rank("部署", candidates, palpkg.Limit)
+	groups := palettestate.Rank("部署", candidates, palettestate.Limit)
 	if len(groups) != 2 || groups[1].Title != "文档" {
 		t.Fatalf("未知分组应排在最后：%+v", groups)
 	}
@@ -174,24 +175,24 @@ func TestRankPaletteUnknownCategory(t *testing.T) {
 
 // TestRankPaletteLongQueryNoMatch 验证超长查询不命中时返回空结果（由界面给创建入口）。
 func TestRankPaletteLongQueryNoMatch(t *testing.T) {
-	candidates := []palpkg.Candidate{
-		paletteCandidateAt("project:1", palpkg.GroupProject, "demo-app", 1),
-		paletteCandidateAt("action:new", palpkg.GroupAction, "新建项目", 0),
+	candidates := []palettestate.Candidate{
+		paletteCandidateAt("project:1", palettestate.GroupProject, "demo-app", 1),
+		paletteCandidateAt("action:new", palettestate.GroupAction, "新建项目", 0),
 	}
 	long := strings.Repeat("很长的查询词", 32)
-	if groups := palpkg.Rank(long, candidates, palpkg.Limit); len(groups) != 0 {
+	if groups := palettestate.Rank(long, candidates, palettestate.Limit); len(groups) != 0 {
 		t.Fatalf("超长查询不应命中：%+v", groups)
 	}
 }
 
 // TestPaletteFlatten 验证摊平后的顺序与分组展示顺序一致。
 func TestPaletteFlatten(t *testing.T) {
-	candidates := []palpkg.Candidate{
-		paletteCandidateAt("project:1", palpkg.GroupProject, "部署一", 2),
-		paletteCandidateAt("project:2", palpkg.GroupProject, "部署二", 1),
-		paletteCandidateAt("action:1", palpkg.GroupAction, "部署三", 0),
+	candidates := []palettestate.Candidate{
+		paletteCandidateAt("project:1", palettestate.GroupProject, "部署一", 2),
+		paletteCandidateAt("project:2", palettestate.GroupProject, "部署二", 1),
+		paletteCandidateAt("action:1", palettestate.GroupAction, "部署三", 0),
 	}
-	flat := palpkg.Flatten(palpkg.Rank("部署", candidates, palpkg.Limit))
+	flat := palettestate.Flatten(palettestate.Rank("部署", candidates, palettestate.Limit))
 	var got []string
 	for _, hit := range flat {
 		got = append(got, hit.Candidate.ID)
@@ -203,12 +204,12 @@ func TestPaletteFlatten(t *testing.T) {
 
 // TestRankPaletteStableTieBreak 验证同档同时间时按标题、再按标识排序，结果不会逐帧抖动。
 func TestRankPaletteStableTieBreak(t *testing.T) {
-	candidates := []palpkg.Candidate{
-		{ID: "project:c", Category: palpkg.GroupProject, Title: "beta"},
-		{ID: "project:b", Category: palpkg.GroupProject, Title: "alpha"},
-		{ID: "project:a", Category: palpkg.GroupProject, Title: "alpha"},
+	candidates := []palettestate.Candidate{
+		{ID: "project:c", Category: palettestate.GroupProject, Title: "beta"},
+		{ID: "project:b", Category: palettestate.GroupProject, Title: "alpha"},
+		{ID: "project:a", Category: palettestate.GroupProject, Title: "alpha"},
 	}
-	groups := palpkg.Rank("", candidates, 0)
+	groups := palettestate.Rank("", candidates, 0)
 	var got []string
 	for _, hit := range groups[0].Hits {
 		got = append(got, hit.Candidate.ID)
@@ -338,12 +339,12 @@ func TestCommandPaletteShowsViewAll(t *testing.T) {
 	}
 	var projects int
 	for _, hit := range app.paletteCtl.FlatHits() {
-		if hit.Candidate.Category == palpkg.GroupProject {
+		if hit.Candidate.Category == palettestate.GroupProject {
 			projects++
 		}
 	}
-	if projects != palpkg.Limit {
-		t.Errorf("项目组应截断到 %d 条，得到 %d", palpkg.Limit, projects)
+	if projects != palettestate.Limit {
+		t.Errorf("项目组应截断到 %d 条，得到 %d", palettestate.Limit, projects)
 	}
 }
 
@@ -380,10 +381,10 @@ func TestCommandPaletteGeometry(t *testing.T) {
 		t.Fatal("面板里应能找到带「命令面板」可访问名的输入框")
 	}
 	// 面板有 1px 描边，内容区比外框窄 2px。
-	if r.W < paletteWidth-2 || r.W > paletteWidth {
-		t.Errorf("面板宽度 = %.0f，期望约 %.0f", r.W, paletteWidth)
+	if r.W < palettepage.Width-2 || r.W > palettepage.Width {
+		t.Errorf("面板宽度 = %.0f，期望约 %.0f", r.W, palettepage.Width)
 	}
-	wantTop := 640 * paletteTopRatio
+	wantTop := 640 * palettepage.TopRatio
 	if r.Y < wantTop-2 || r.Y > wantTop+2 {
 		t.Errorf("面板顶边 = %.0f，期望约 %.0f", r.Y, wantTop)
 	}
@@ -392,19 +393,19 @@ func TestCommandPaletteGeometry(t *testing.T) {
 // TestRankPaletteBodyHitSnippet 验证正文命中的档位与片段：标题与说明都没命中时，
 // 按正文匹配并截出命中词附近的片段。
 func TestRankPaletteBodyHitSnippet(t *testing.T) {
-	candidates := []palpkg.Candidate{{
+	candidates := []palettestate.Candidate{{
 		ID:       "project:1",
-		Category: palpkg.GroupProject,
+		Category: palettestate.GroupProject,
 		Title:    "门户",
 		Body:     "部署说明\n只读账号用于监控，不要用于发布",
 	}}
-	groups := palpkg.Rank("只读", candidates, palpkg.Limit)
+	groups := palettestate.Rank("只读", candidates, palettestate.Limit)
 	if len(groups) != 1 || len(groups[0].Hits) != 1 {
 		t.Fatalf("应按正文命中 1 条：%+v", groups)
 	}
 	hit := groups[0].Hits[0]
-	if hit.Score != palpkg.ScoreBody {
-		t.Errorf("档位 = %d，期望正文档 %d", hit.Score, palpkg.ScoreBody)
+	if hit.Score != palettestate.ScoreBody {
+		t.Errorf("档位 = %d，期望正文档 %d", hit.Score, palettestate.ScoreBody)
 	}
 	if !strings.Contains(hit.Snippet, "只读") {
 		t.Errorf("片段应包含命中词：%q", hit.Snippet)

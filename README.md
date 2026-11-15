@@ -34,12 +34,15 @@ make build     # 只构建到 bin/portal
 ## 质量检查
 
 ```bash
-make check        # 格式校验 + go vet + 全量测试
-make test         # go test -count=1 ./...
-make test-race    # 带数据竞争检测（较慢）
-make lint         # golangci-lint（规则见 .golangci.yml，需自行安装）
-make cover-check  # 覆盖率（统计 internal 全部包）并要求总覆盖率不低于 85%
-make ci           # CI 入口：格式 + vet + lint + 覆盖率阈值
+make check          # 格式校验 + go vet + 全量测试
+make test           # go test -count=1 ./...
+make test-race      # 带数据竞争检测（较慢）
+make deps           # 分层依赖方向（depguard，规则见 .golangci.yml）
+make lint           # golangci-lint（规则见 .golangci.yml，需自行安装）
+make cover-check    # 覆盖率（统计 internal 全部包）并要求总覆盖率不低于 85%
+make cover-packages # 每个 internal 包的覆盖率清单
+make ci             # CI 入口：格式 + vet + 依赖方向 + lint + 覆盖率阈值
+make hooks          # 启用 .githooks（提交前 fmt-check + vet，推送前 test + deps）
 ```
 
 `make lint` 需要本机安装 golangci-lint：
@@ -78,16 +81,17 @@ make release   # 打包并上传到 GitCode 发行版
 ## 目录结构
 
 ```
-main.go                 进程入口：注册更新插件、创建窗口、装配 shell.App
+cmd/portal/             进程入口：注册更新插件、创建窗口、装配 shell.App
 internal/domain         纯数据模型（项目、任务、服务器、账号、部署、保险库）
 internal/storage        portal.json 读写、备份与恢复、导出、凭据引用
 internal/service        跨存储的业务编排（项目、任务、部署、备份、保险库、更新）
 internal/platform       与 UI 无关的系统能力（见下）
 internal/ui/shell       应用外壳：App、路由、页面与交互逻辑
-internal/ui/pages       独立页面（设置页）
+internal/ui/pages       纯展示结构（设置页结构、窗口条）
 internal/ui/widget      自绘控件（按钮、玻璃底、表单栅格、空态等）
 internal/ui/design      设计令牌与配色
 scripts/                构建、打包、发布脚本
+.githooks/              提交与推送前的检查钩子（make hooks 启用）
 ```
 
 `internal/platform` 下按能力拆分，互不依赖业务：
@@ -107,13 +111,17 @@ webdav/   坚果云 WebDAV 客户端
 
 ## 约定
 
-- 代码格式：gofmt（`make fmt`）；提交前跑 `make check`。
+- 代码格式：gofmt（`make fmt`）；提交前跑 `make check`（`make hooks` 可自动执行）。
+- 分层依赖：只允许自上而下，`make deps` 用 depguard 机器校验，规则见 `.golangci.yml`。
 - 注释：导出标识符需有中文注释，函数注释包含参数、返回值与错误说明。
 - 提交信息：`<类型>: <简短描述>`，例如 `fix: 任务停止时终止整个进程组`。
 - 新增功能必须带单元测试；UI 逻辑优先用 `ui.Tester` 做无头断言。
 
+完整开发约定见 [参与开发](CONTRIBUTING.md)。
+
 ## 相关文档
 
+- [参与开发](CONTRIBUTING.md)
 - [架构说明](docs/architecture.md)
 - [构建与发布](docs/build-and-release.md)
 - [更新日志](CHANGELOG.md)

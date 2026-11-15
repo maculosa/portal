@@ -1,5 +1,5 @@
 // 文件：settingsowner.go
-// 功能：负责人列表的增删与占用统计。
+// 功能：负责人列表的增删与占用统计；条目行的展示在 ui/pages/settings。
 // 作者：Portal
 // 日期：2026-11-09
 
@@ -8,43 +8,12 @@ package shell
 import (
 	"fmt"
 	"strings"
-
-	"github.com/egoist/mygo/ui"
-
-	"cc.banmao.portal/portal/internal/ui/design"
 )
 
-// ownerSettingRows 构建归属清单：条目 chip（× 移除）、输入框回车添加。
-// 移除仍被引用的条目先二次确认；已有数据不清洗（保留原值）。
-func (a *App) ownerSettingRows(c *ui.Context) {
-	t := c.Theme()
-	owners := a.store.Owners()
-	if len(owners) == 0 {
-		ui.Text(c, "清单为空，先在下方添加").FontSize(12).TextColor(t.TextMuted)
-	}
-	remove := -1
-	ui.Row(c).Gap(6).Children(func() {
-		for i, name := range owners {
-			ui.Row(c).Key(name).Gap(6).AlignItems(ui.Center).Padding(3, 10).Radius(999).Background(t.Surface).Children(func() {
-				ui.Text(c, name).FontSize(12)
-				// × 是自绘图标按钮：内边距与圆角让焦点环有可识别的形状，也放大点击区域。
-				if a.iconOnlyButton(c, closeIcon, "", "移除归属 "+name, "移除归属 "+name).
-					Padding(design.SpaceXXS, design.SpaceXS).MinWidth(18).MinHeight(18).
-					Radius(design.RadiusSM).Clicked() {
-					remove = i
-				}
-			})
-		}
-	})
-	if remove >= 0 {
-		a.askRemoveOwner(owners[remove])
-	}
-	if input := ui.TextInput(c, &a.formsCtl.OwnerDraft).Placeholder("输入归属名后回车添加").Label("添加归属").Width(220); input.Submitted() {
-		a.addOwner(a.formsCtl.OwnerDraft)
-	}
-}
-
 // addOwner 把输入草稿加进归属清单并落盘；空串、重名或占位文本时提示。
+//
+// 参数：
+//   - name：输入的归属名。
 func (a *App) addOwner(name string) {
 	a.formsCtl.OwnerDraft = ""
 	name = strings.TrimSpace(name)
@@ -62,6 +31,9 @@ func (a *App) addOwner(name string) {
 
 // askRemoveOwner 从清单移除归属：仍被项目 / 服务器使用时先二次确认
 // （已有数据保留原值，重新添加同名条目即可恢复可选）。
+//
+// 参数：
+//   - name：要移除的归属名。
 func (a *App) askRemoveOwner(name string) {
 	projects, servers := a.store.OwnerUsage(name)
 	if projects == 0 && servers == 0 {
@@ -77,6 +49,12 @@ func (a *App) askRemoveOwner(name string) {
 }
 
 // ownerUsageText 返回引用计数的说明，如「2 个项目 / 1 台服务器」。
+//
+// 参数：
+//   - projects：引用该归属的项目数；
+//   - servers：引用该归属的服务器数。
+//
+// 返回：用「 / 」连接的说明。
 func ownerUsageText(projects, servers int) string {
 	var parts []string
 	if projects > 0 {
@@ -89,6 +67,9 @@ func ownerUsageText(projects, servers int) string {
 }
 
 // removeOwner 从清单移除归属并落盘。
+//
+// 参数：
+//   - name：要移除的归属名。
 func (a *App) removeOwner(name string) {
 	if !a.store.RemoveOwner(name) {
 		return

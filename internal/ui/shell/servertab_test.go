@@ -9,7 +9,8 @@ import (
 
 	"github.com/egoist/mygo/ui"
 
-	"cc.banmao.portal/portal/internal/ui/shell/exec"
+	"cc.banmao.portal/portal/internal/ui/exec"
+	remotepkg "cc.banmao.portal/portal/internal/ui/remotestate"
 )
 
 // serverTabView 打开项目的「服务器」页签并返回无窗口测试器。
@@ -305,7 +306,7 @@ func TestServerTabDeployRunsFromUI(t *testing.T) {
 	}
 
 	run := deployRunOf(app, pid, sid)
-	if run == nil || run.Status != exec.StatusExited || run.Step != deployDone {
+	if run == nil || run.Status != exec.StatusExited || run.Step != remotepkg.StepDone {
 		t.Fatalf("部署应完成：%+v", run)
 	}
 	if runner.started != 1 || len(sync.targets) != 1 || len(remote.cmds) != 3 {
