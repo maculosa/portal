@@ -1,6 +1,6 @@
 # Portal
 
-Portal 是一个纯 Go 编写的 macOS / Linux 桌面工作台，把「本地项目」相关的日常操作收拢到一个窗口里：
+Portal 是一个纯 Go 编写的 macOS / Linux / Windows 桌面工作台，把「本地项目」相关的日常操作收拢到一个窗口里：
 项目收藏与概览、任务运行、Git 浏览、文档编辑预览、服务器 SSH / rsync 部署、账号库、加密保险库，
 以及备份到坚果云（WebDAV）与内置自动更新。
 
@@ -11,7 +11,7 @@ Portal 是一个纯 Go 编写的 macOS / Linux 桌面工作台，把「本地项
 | 模块 | 说明 |
 | --- | --- |
 | 项目管理 | 收藏本地目录、按所有者分组、置顶与拖拽排序、标签、备注、探测框架与分支 |
-| 任务 | 在项目目录执行命令，实时输出、停止（终止整个进程组）、运行记录 |
+| 任务 | 在项目目录执行命令，实时输出、停止（终止整个进程树）、运行记录 |
 | Git | 分支列表、提交历史、搜索、常用操作 |
 | 文档 | 项目内 Markdown 文件列表与编辑 / 预览 |
 | 服务器 | 服务器资产、连接测试、终端、密钥凭据、服务器面板、rsync 同步与部署记录 |
@@ -42,6 +42,16 @@ sudo dnf install gtk3 webkit2gtk4.1 libnotify libsecret xdg-utils
 
 其中 `libsecret-tools` 提供密码存储所需的 `secret-tool`，`libnotify-bin` 提供任务完成通知的
 `notify-send`，`xdg-utils` 提供打开目录 / 链接的 `xdg-open`；缺失时对应功能会降级或提示。
+
+Windows 10 / 11（x64）无需额外运行时：
+
+- 任务命令经 `cmd.exe` 执行，输出按 UTF-8 解码，停止时结束整棵进程树；
+- 打开目录 / 链接使用系统默认程序，终端与编辑器自动探测 Windows Terminal、PowerShell、cmd、
+  VS Code、Cursor 等；
+- 密码由 DPAPI 按当前用户加密后保存在 `%AppData%\Portal\secrets`；
+- 远端命令与部署使用系统自带的 OpenSSH 客户端（「设置 → 应用 → 可选功能」里的
+  OpenSSH Client），上传仍需额外安装 `rsync`（Git for Windows、cwRsync 或 WSL 均可），
+  缺失时部署会明确提示缺少哪个命令。
 
 ## 质量检查
 

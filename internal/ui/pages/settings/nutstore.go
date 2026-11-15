@@ -8,6 +8,7 @@ package settings
 import (
 	"github.com/egoist/mygo/ui"
 
+	"cc.banmao.portal/portal/internal/platform/keychain"
 	"cc.banmao.portal/portal/internal/ui/design"
 	"cc.banmao.portal/portal/internal/ui/widget"
 )
@@ -113,7 +114,7 @@ func nutstorePasswordRow(c *ui.Context, h Host, n Nutstore) {
 				Font("monospace").Grow(1).MinWidth(0).Disabled(!available)
 			if h.SettingsButton(c, Button{
 				Icon: saveIcon, Text: "保存密码", Label: "保存坚果云应用密码",
-				Meaning: "保存坚果云应用密码到系统钥匙串",
+				Meaning: "保存坚果云应用密码到" + keychain.StoreName(),
 			}).Disabled(!available || *n.PasswordDraft == "").Clicked() {
 				h.SettingsNutstoreSavePassword()
 			}
@@ -125,7 +126,7 @@ func nutstorePasswordRow(c *ui.Context, h Host, n Nutstore) {
 			}
 		})
 		if !available {
-			widget.FieldHint(c, "当前平台不支持系统钥匙串，密码请用系统工具管理")
+			widget.FieldHint(c, "当前平台不支持"+keychain.StoreName()+"，密码请用系统工具管理")
 		}
 	})
 }

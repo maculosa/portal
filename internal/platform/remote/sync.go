@@ -1,6 +1,10 @@
 package remote
 
 import (
+	"fmt"
+	"os/exec"
+	"path/filepath"
+	"runtime"
 	"strings"
 
 	execpkg "cc.banmao.portal/portal/internal/platform/exec"
@@ -37,7 +41,29 @@ type syncRunner struct {
 func (r *syncRunner) Start(target RemoteTarget, local string, opts SyncOptions,
 	onLine func(line string), onExit func(code int, stopped bool)) (execpkg.Session, error) {
 
+	if err := r.check(); err != nil {
+		return nil, err
+	}
 	return execpkg.Tool(syncArgv(r.path(), target, local, opts), onLine, onExit)
+}
+
+// check 确认 rsync 可用：未注入路径时按命令名在 PATH 中查找，缺失时返回可操作的中文提示。
+func (r *syncRunner) check() error {
+	if r.bin != "" {
+		return nil
+	}
+	if _, err := exec.LookPath("rsync"); err != nil {
+		return fmt.Errorf("未找到 rsync 命令：%s", rsyncHint())
+	}
+	return nil
+}
+
+// rsyncHint 返回 rsync 缺失时的安装提示。
+func rsyncHint() string {
+	if runtime.GOOS == "windows" {
+		return "请通过 Git for Windows、cwRsync 或 WSL 安装 rsync"
+	}
+	return "请先安装 rsync"
 }
 
 // path 返回 rsync 可执行文件；未注入时用 PATH 里的 rsync。
@@ -66,7 +92,17 @@ func syncArgv(rsync string, target RemoteTarget, local string, opts SyncOptions)
 		}
 	}
 	argv = append(argv, "-e", sshCommand(target))
-	return append(argv, withSlash(local), sshHost(target)+":"+withSlash(target.Dir))
+	return append(argv, localSyncPath(local), sshHost(target)+":"+withSlash(target.Dir))
+}
+
+// localSyncPath 返回 rsync 的本地源路径。
+// Windows 上统一把反斜杠换成斜杠：rsync 会把 "C:\foo" 里的冒号误判为远程主机分隔符，
+// "C:/foo" 才会被识别为本地驱动器路径。
+func localSyncPath(local string) string {
+	if runtime.GOOS == "windows" {
+		local = filepath.ToSlash(local)
+	}
+	return withSlash(local)
 }
 
 // withSlash 给路径补尾斜杠；已是斜杠结尾或为空时原样返回。

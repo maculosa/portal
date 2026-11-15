@@ -75,8 +75,8 @@ func (a *App) contentPage(c *ui.Context) {
 const titleBarActionsWidth float32 = 88
 
 // titleBarStrip 在隐藏标题栏的窗口（TitleBarStyle: TitleBarHidden）顶部留一条与窗口控件
-// 同高的透明窗口条。红绿灯所在的最左侧区域不设拖拽（否则红绿灯点不动），
-// 中间整段可以拖动窗口，右侧留出固定宽度给后续放进来的控件。
+// 同高的透明窗口条。macOS 的窗口控件（红绿灯）在左上，Windows 在右上：
+// 对应一侧不设拖拽，让系统按钮保持可点；中间整段可以拖动窗口。
 // 全屏或平台不上报标题栏高度（c.TitleBar() 为零）时不占位。
 func (a *App) titleBarStrip(c *ui.Context) {
 	bar := c.TitleBar()
@@ -84,12 +84,12 @@ func (a *App) titleBarStrip(c *ui.Context) {
 		return
 	}
 	ui.Row(c).FillWidth().Height(bar.Height).Shrink(0).Children(func() {
-		// 红绿灯区：不设 DragWindow，让系统按钮保持可点。
+		// 左侧窗口控件区：macOS 的红绿灯不设 DragWindow，让系统按钮保持可点。
 		ui.Box(c).Width(bar.Left).Height(bar.Height).Shrink(0)
 		// 中间空白：整段可拖动，双击可最大化。
 		ui.Box(c).Grow(1).Height(bar.Height).DragWindow()
-		// 右侧动作区：目前留空，等命令面板入口落位后再放控件。
-		ui.Box(c).Width(titleBarActionsWidth).Height(bar.Height).Shrink(0)
+		// 右侧：Windows 的窗口按钮在右上，预留宽度要覆盖系统按钮，避免压住拖拽区。
+		ui.Box(c).Width(max(titleBarActionsWidth, bar.Right)).Height(bar.Height).Shrink(0)
 	})
 }
 

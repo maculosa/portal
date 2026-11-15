@@ -1,3 +1,5 @@
+//go:build unix
+
 // 文件：helpers_test.go
 // 功能：platform 包测试共用的结果收集结构（remote / sync 用例使用）。
 // 作者：Portal

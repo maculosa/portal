@@ -1,6 +1,9 @@
 package keychain
 
-import "errors"
+import (
+	"errors"
+	"runtime"
+)
 
 // ErrNoSecret 表示钥匙串里没有这一项。
 var ErrNoSecret = errors.New("platform: secret not found")
@@ -22,5 +25,15 @@ type SecretStore interface {
 	Delete(ref string) error
 }
 
-// NewSecrets 返回系统钥匙串实现（macOS 调用 security 命令，Linux 调用 secret-tool）。
+// NewSecrets 返回系统钥匙串实现（macOS 调用 security 命令，Linux 调用 secret-tool，
+// Windows 使用 DPAPI 加密后落盘到用户配置目录）。
 func NewSecrets() SecretStore { return newSecrets() }
+
+// StoreName 返回当前平台「密码存放位置」的用户可见名称。
+// macOS 与 Linux 使用系统钥匙串；Windows 没有钥匙串概念，使用 DPAPI 加密的凭据文件。
+func StoreName() string {
+	if runtime.GOOS == "windows" {
+		return "系统凭据存储"
+	}
+	return "系统钥匙串"
+}

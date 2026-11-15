@@ -1,4 +1,4 @@
-//go:build !darwin && !linux
+//go:build !darwin && !linux && !windows
 
 // 文件：ui/shell/notify_other.go
 // 功能：尚未适配的平台上给出明确的「不支持」错误，保证可编译。

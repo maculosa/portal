@@ -9,6 +9,7 @@ package settings
 import (
 	"github.com/egoist/mygo/ui"
 
+	"cc.banmao.portal/portal/internal/platform/keychain"
 	vaultpage "cc.banmao.portal/portal/internal/ui/pages/vault"
 	"cc.banmao.portal/portal/internal/ui/settingsstate"
 )
@@ -85,7 +86,7 @@ func sections(h Host, st Status) []Section {
 			Subs: []Sub{
 				{
 					Title: "导出到本地文件",
-					Hint: "保存位置在系统「另存为」对话框中选。密码只在系统钥匙串里，默认不导出；" +
+					Hint: "保存位置在系统「另存为」对话框中选。密码只在" + keychain.StoreName() + "里，默认不导出；" +
 						"勾选「包含密码」会以明文写入文件，导出前会再确认。",
 					Body: func(c *ui.Context) { exportSettingBody(c, h, st) },
 				},

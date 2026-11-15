@@ -3,7 +3,6 @@
 package exec
 
 import (
-	"errors"
 	"io"
 	"os"
 	"os/exec"
@@ -224,19 +223,4 @@ func (s *session) Stop() {
 			_ = syscall.Kill(-s.pgid, syscall.SIGKILL)
 		}
 	}()
-}
-
-// exitResult 归纳退出情况：被停止记 -1，其余取退出码。
-func exitResult(err error, stopped bool) (code int, wasStopped bool) {
-	if stopped {
-		return -1, true
-	}
-	if err == nil {
-		return 0, false
-	}
-	var exit *exec.ExitError
-	if errors.As(err, &exit) {
-		return exit.ExitCode(), false
-	}
-	return -1, false
 }

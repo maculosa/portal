@@ -1,9 +1,13 @@
 package remote
 
 import (
-	execpkg "cc.banmao.portal/portal/internal/platform/exec"
+	"fmt"
+	"os/exec"
+	"runtime"
 	"strconv"
 	"strings"
+
+	execpkg "cc.banmao.portal/portal/internal/platform/exec"
 )
 
 // RemoteTarget 描述一次远端执行的目标。
@@ -54,7 +58,29 @@ type remoteRunner struct {
 func (r *remoteRunner) Start(target RemoteTarget, command string,
 	onLine func(line string), onExit func(code int, stopped bool)) (execpkg.Session, error) {
 
+	if err := r.check(); err != nil {
+		return nil, err
+	}
 	return execpkg.Tool(sshArgv(r.path(), target, command), onLine, onExit)
+}
+
+// check 确认 ssh 可用：未注入路径时按命令名在 PATH 中查找，缺失时返回可操作的中文提示。
+func (r *remoteRunner) check() error {
+	if r.sshPath != "" {
+		return nil
+	}
+	if _, err := exec.LookPath("ssh"); err != nil {
+		return fmt.Errorf("未找到 ssh 命令：%s", sshHint())
+	}
+	return nil
+}
+
+// sshHint 返回 ssh 缺失时的安装提示。
+func sshHint() string {
+	if runtime.GOOS == "windows" {
+		return "请在「设置 → 应用 → 可选功能」中安装 OpenSSH Client"
+	}
+	return "请先安装 OpenSSH 客户端"
 }
 
 // path 返回 ssh 可执行文件；未注入时用 PATH 里的 ssh。

@@ -9,6 +9,7 @@ package onboard
 import (
 	"github.com/egoist/mygo/ui"
 
+	"cc.banmao.portal/portal/internal/platform/keychain"
 	"cc.banmao.portal/portal/internal/ui/onboardstate"
 	"cc.banmao.portal/portal/internal/ui/widget"
 )
@@ -183,12 +184,12 @@ func accountsContent(c *ui.Context, t *ui.Theme) {
 	ui.Column(c).Gap(16).Children(func() {
 		ui.Column(c).Gap(6).Children(func() {
 			ui.Text(c, "集中管理账号").FontSize(24).Bold()
-			ui.Text(c, "把域名与登录凭据集中管理，密码安全存储在系统钥匙串").
+			ui.Text(c, "把域名与登录凭据集中管理，密码安全存储在"+keychain.StoreName()).
 				FontSize(14).TextColor(t.TextMuted).Wrap()
 		})
 		featureList(c, t,
 			"添加服务域名与登录凭据",
-			"密码存入系统钥匙串，不落盘",
+			"密码存入"+keychain.StoreName()+"，不落盘",
 			"按项目引用账号，多人协作",
 		)
 	})

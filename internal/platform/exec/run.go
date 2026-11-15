@@ -4,6 +4,7 @@ import (
 	"bufio"
 	"errors"
 	"io"
+	"os/exec"
 	"regexp"
 	"strings"
 	"time"
@@ -59,4 +60,19 @@ func scanLines(r io.Reader, onLine func(string)) {
 			return
 		}
 	}
+}
+
+// exitResult 归纳退出情况：被停止记 -1，其余取退出码。各平台实现共用。
+func exitResult(err error, stopped bool) (code int, wasStopped bool) {
+	if stopped {
+		return -1, true
+	}
+	if err == nil {
+		return 0, false
+	}
+	var exit *exec.ExitError
+	if errors.As(err, &exit) {
+		return exit.ExitCode(), false
+	}
+	return -1, false
 }

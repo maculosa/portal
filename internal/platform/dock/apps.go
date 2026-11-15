@@ -136,10 +136,13 @@ func sshInteractArgv(target remote.RemoteTarget) []string {
 }
 
 // FileManagerName 返回当前平台文件管理器的用户可见名称。
-// macOS 为「访达」，Linux 等平台为「文件管理器」。
+// macOS 为「访达」，Windows 为「资源管理器」，Linux 等平台为「文件管理器」。
 func FileManagerName() string {
-	if runtime.GOOS == "darwin" {
+	switch runtime.GOOS {
+	case "darwin":
 		return "访达"
+	case "windows":
+		return "资源管理器"
 	}
 	return "文件管理器"
 }

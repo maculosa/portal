@@ -32,6 +32,18 @@ Linux 上执行 `make package` 不涉及代码签名与 dmg 说明注入，mygo 
 Linux 产物。运行 Linux 版本需要 GTK 3、WebKitGTK 与 `xdg-utils`，详情见 README。
 `make build` 在 Linux 上就是普通的零 cgo 构建，产物为 `bin/portal`。
 
+Windows 产物同样可以在 macOS / Linux 上交叉打包：
+
+```bash
+make package PLATFORMS=windows/amd64
+make cross                          # 只交叉编译各平台二进制，验证可编译性
+```
+
+`go tool mygo build` 在安装 NSIS（`makensis`）时生成 `Portal-Setup-<版本>.exe`，
+否则退化为免安装的 `Portal.exe`。Windows 构建没有代码签名步骤，首次运行可能触发
+SmartScreen 提示。`make build` / `make package` 本身是 Bash 脚本，在 Windows 上开发时
+经 WSL 或 Git Bash 执行。
+
 ## 版本号
 
 唯一来源是 `mygo.json` 的 `version` 字段。产物命名、更新窗口读取的发布说明都依赖它，

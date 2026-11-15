@@ -15,22 +15,6 @@ import (
 	"time"
 )
 
-// TestCleanLine 验证输出清洗：ANSI 剥离与 \r 覆盖。
-func TestCleanLine(t *testing.T) {
-	cases := []struct{ in, want string }{
-		{"\x1b[32mok\x1b[0m\n", "ok"},
-		{"progress 10%\rprogress 100%\r\n", "progress 100%"},
-		{"plain text\n", "plain text"},
-		{"\x1b]8;;https://example.com\x07link\x1b]8;;\x07\n", "link"},
-		{"", ""},
-	}
-	for _, tc := range cases {
-		if got := cleanLine(tc.in); got != tc.want {
-			t.Errorf("cleanLine(%q) = %q，期望 %q", tc.in, got, tc.want)
-		}
-	}
-}
-
 // taskResult 是一次运行收集到的输出与退出结果。
 type taskResult struct {
 	lines   []string

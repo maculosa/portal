@@ -1,4 +1,4 @@
-//go:build !darwin && !linux
+//go:build !darwin && !linux && !windows
 
 // 文件：apps_other.go
 // 功能：尚未适配的平台上保持可编译的最小实现。
