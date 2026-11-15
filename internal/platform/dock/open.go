@@ -25,10 +25,10 @@ func NewOpener(chooser AppChooser) Opener {
 }
 
 // Open 按 kind 打开 path：
-//   - KindFinder：在文件管理器中显示（macOS：open；Linux：xdg-open）
+//   - KindFinder：在文件管理器中显示（macOS：open；Linux：xdg-open；Windows：rundll32）
 //   - KindTerminal：用当前选择的终端在该目录打开（CLI 型直启；App 型 open -a）
 //   - KindEditor：用当前选择的编辑器打开
-//   - KindURL：用系统默认浏览器打开链接（macOS：open；Linux：xdg-open）
+//   - KindURL：用系统默认浏览器打开链接（macOS：open；Linux：xdg-open；Windows：rundll32）
 //
 // 命令启动失败（如程序未安装）返回错误，调用方应提示用户。
 func (o *opener) Open(kind OpenKind, path string) error {
@@ -37,8 +37,10 @@ func (o *opener) Open(kind OpenKind, path string) error {
 		name, argv := openTargetArgv(path)
 		return o.runShort(name, argv...)
 	case KindEditor:
+		// 编辑器与终端一样是驻留程序（如 Windows 记事本会一直开着窗口），
+		// 等待式执行会在超时后杀掉它，因此同样分离启动。
 		name, argv := editorFileArgv(o.chooser.Editor(), path)
-		return o.runShort(name, argv...)
+		return o.launch(name, argv...)
 	case KindTerminal:
 		// 终端窗口随终端进程存活，因此分离启动：
 		// 等待式执行会在超时后杀掉进程，窗口随之关闭。

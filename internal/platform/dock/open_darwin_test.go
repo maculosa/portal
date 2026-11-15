@@ -56,9 +56,9 @@ func TestOpenEditorAppVariant(t *testing.T) {
 	var got []string
 	o := &opener{
 		chooser: chooserOf(AppChoice{}, AppChoice{ID: "nova", Name: "Nova", app: "Nova"}),
-		run: func(_ context.Context, name string, args ...string) ([]byte, error) {
+		launch: func(name string, args ...string) error {
 			got = append([]string{name}, args...)
-			return nil, nil
+			return nil
 		},
 	}
 	if err := o.Open(KindEditor, "/tmp/a.md"); err != nil {

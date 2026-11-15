@@ -37,10 +37,11 @@ var editorSpecs = []appSpec{
 func appExists(appProbe, string) bool { return false }
 
 // openTargetArgv 返回用系统默认程序打开路径 / 链接的命令。
-// 用 `cmd /c start ""` 而不是 explorer.exe：explorer 即使成功打开也会返回非零退出码，
-// 调用方会误判为失败；start 的退出码能如实反映「是否成功拉起」。
+// 经 rundll32 的 FileProtocolHandler 打开，而不是 `cmd /c start`：
+// Go 只给含空格的参数加引号，URL 里的 `&` 会被 cmd 当成命令分隔符截断；
+// rundll32 按普通参数解析，含 `&` 的链接与路径都能完整传递。
 func openTargetArgv(path string) (string, []string) {
-	return "cmd.exe", []string{"/d", "/c", "start", "", path}
+	return "rundll32.exe", []string{"url.dll,FileProtocolHandler", path}
 }
 
 // terminalDirArgv 构造「在该终端打开目录」的命令。
@@ -86,8 +87,8 @@ func editorFileArgv(c AppChoice, path string) (string, []string) {
 		}
 		return c.bin, []string{path}
 	}
-	// 探测为空时的系统兜底：交给系统默认程序。
-	return "cmd.exe", []string{"/d", "/c", "start", "", path}
+	// 探测为空时的系统兜底：交给系统默认程序（同样避开 cmd 的 & 分隔）。
+	return "rundll32.exe", []string{"url.dll,FileProtocolHandler", path}
 }
 
 // needsCmdWrap 报告可执行文件是否必须经 cmd.exe 解释（批处理入口）。

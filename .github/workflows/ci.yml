@@ -12,8 +12,8 @@ on:
 
 jobs:
   check:
-    # 项目支持 macOS 与 Linux；macOS 专有代码用 darwin 构建标记，其余平台共用 unix 实现。
-    # 这里仍在 macOS 上跑全量检查，Linux 相关用例可用 ubuntu Runner 执行 make check 验证。
+    # 项目支持 macOS / Linux / Windows；macOS 专有代码用 darwin 构建标记，Windows 用 windows
+    # 构建标记，其余平台共用 unix 实现。这里仍在 macOS 上跑全量检查。
     runs-on: macos-latest
     steps:
       - uses: actions/checkout@v4
@@ -36,3 +36,21 @@ jobs:
 
       - name: 测试与覆盖率
         run: make cover-check
+
+  windows:
+    # 单独在 Windows 上编译并做静态检查，防止 windows 构建标记下的代码悄悄坏掉。
+    # 不跑测试：Windows 专属用例（DPAPI、应用探测）需要交互式桌面，CI 环境无法稳定执行。
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+          cache: true
+
+      - name: 编译
+        run: go build ./...
+
+      - name: go vet
+        run: go vet ./...
