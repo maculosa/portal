@@ -61,17 +61,17 @@ func sections(h Host, st Status) []Section {
 		},
 		{
 			ID: settingsstate.SectionGeneral, Label: "通用设置", Icon: slidersIcon,
-			Hint: "界面外观等通用选项；改动立即生效，不需要重启。",
+			Hint:   "界面外观等通用选项；改动立即生效，不需要重启。",
+			Action: func(c *ui.Context) { resetAppearanceAction(c, h) },
 			Subs: []Sub{
 				{
-					Title: "基础设置",
-					Hint:  "主题决定 Portal 的配色；「跟随系统」会随系统的浅色 / 深色外观切换。",
-					Body:  func(c *ui.Context) { themeSettingBody(c, h, st) },
+					Hint: "「跟随系统」会随系统的浅色 / 深色外观切换。",
+					Body: func(c *ui.Context) { themeSettingBody(c, h, st) },
 				},
 				{
 					Title: "窗口背景",
-					Hint: "可选内置预设，或自定义纯色、渐变与本地图片。背景图片只保存在本机，" +
-						"不随坚果云备份同步；调低「内容区不透明度」会让背景透到正文下面，可能影响可读性。",
+					Hint: "可选内置预设、纯色、渐变与本地图片。" +
+						"背景图片只保存在本机，不随坚果云备份同步。",
 					Body: func(c *ui.Context) { backgroundSettingBody(c, h, st) },
 				},
 			},

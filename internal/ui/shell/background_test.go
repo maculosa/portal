@@ -400,7 +400,7 @@ func TestBackgroundSettingsView(t *testing.T) {
 	app, _ := testAppDir(t, t.TempDir(), config{})
 	tt := ui.NewTester(app.settingsView, settingsWindowWidth, settingsWindowHeight)
 	openSettingsSection(t, tt, "通用设置")
-	for _, want := range []string{"窗口背景", "背景类型", "背景不透明度", "内容区不透明度"} {
+	for _, want := range []string{"窗口背景", "背景类型", "整体不透明度", "内容区不透明度"} {
 		if !tt.HasText(want) {
 			t.Fatalf("窗口背景小节应显示 %q：%q", want, tt.Texts())
 		}
@@ -426,6 +426,28 @@ func TestBackgroundSettingsView(t *testing.T) {
 	}
 	if !tt.HasText("最近使用") {
 		t.Fatalf("应用背景后应显示最近使用：%q", tt.Texts())
+	}
+}
+
+// TestSettingsResetAppearance 验证「恢复默认外观」清掉主题与背景自定义，并保留背景历史。
+func TestSettingsResetAppearance(t *testing.T) {
+	app, _ := testAppDir(t, t.TempDir(), config{})
+	app.store.SetTheme(settingsstate.ThemeDark)
+	app.applyBackground(domain.Background{
+		Mode: design.BackdropSolid, Color: "#112233",
+		Opacity: settingsstate.Float32Ptr(0.3),
+	})
+	app.SettingsResetAppearance()
+
+	if got := app.store.Settings().Theme; got != "" {
+		t.Fatalf("主题应恢复跟随系统，得到 %q", got)
+	}
+	bg := app.store.Settings().Background
+	if bg.Mode != design.BackdropAurora || bg.Opacity != nil {
+		t.Fatalf("背景应恢复默认：%+v", bg)
+	}
+	if len(app.store.Settings().BackgroundHistory) == 0 {
+		t.Fatal("恢复默认外观不应清空背景历史")
 	}
 }
 

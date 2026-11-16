@@ -42,25 +42,36 @@ const (
 	ThemeSystemLabel = "跟随系统"
 )
 
+// BackgroundDraft 是「窗口背景」编辑器的会话草稿：取色器与渐变预览的
+// 拖拽、选中端与十六进制输入框内容。不进入持久化设置。
+type BackgroundDraft struct {
+	GradientStop   int    // 渐变当前选中的颜色端：0 起始色，1 结束色
+	GradientDrag   int    // 渐变位置拖拽状态：0 无，1/2 对应起止色
+	ColorDrag      int    // 颜色面板拖拽状态：0 无，1 起始色，2 结束色
+	ColorHexDraft  string // 起始色的十六进制输入草稿
+	Color2HexDraft string // 结束色的十六进制输入草稿
+}
+
+// CropSession 是图片剪裁会话的临时状态：会话编号用于换图时重置取景框。
+type CropSession struct {
+	ID        int        // 当前剪裁会话编号
+	Rect      [4]float32 // 取景框的归一化 x、y、w、h
+	Drag      int        // 拖拽模式：0 无，1 移动，2~5 四角
+	StartX    float32    // 拖拽起点 X（预览内像素）
+	StartY    float32    // 拖拽起点 Y（预览内像素）
+	StartRect [4]float32 // 拖拽开始时的取景框
+}
+
 // FormState 是设置窗口的会话状态：选中分类、归属草稿、坚果云账号镜像与导出开关。
 // 不进入持久化设置；落盘由外壳完成。
 type FormState struct {
-	SettingsSection       string     // 设置窗口左侧选中的分类；空表示默认第一项
-	OwnerDraft            string     // 归属清单输入框草稿
-	NutstoreAccount       string     // 坚果云账号输入框的会话镜像（改动即落盘）
-	ExportServersSecrets  bool       // 导出服务器时的「包含密码」开关
-	ExportAccountsSecrets bool       // 导出账号时的「包含密码」开关
-	GradientStop          int        // 渐变当前选中的颜色端：0 起始色，1 结束色
-	GradientDrag          int        // 渐变位置拖拽状态：0 无，1/2 对应起止色
-	ColorDrag             int        // 颜色面板拖拽状态：0 无，1 起始色，2 结束色
-	ColorHexDraft         string     // 起始色的十六进制输入草稿
-	Color2HexDraft        string     // 结束色的十六进制输入草稿
-	CropSession           int        // 当前剪裁会话编号；用于在换图时重置取景框
-	CropRect              [4]float32 // 取景框的归一化 x、y、w、h
-	CropDrag              int        // 剪裁拖拽模式：0 无，1 移动，2~5 四角
-	CropStartX            float32    // 拖拽起点 X（预览内像素）
-	CropStartY            float32    // 拖拽起点 Y（预览内像素）
-	CropStartRect         [4]float32 // 拖拽开始时的取景框
+	SettingsSection       string          // 设置窗口左侧选中的分类；空表示默认第一项
+	OwnerDraft            string          // 归属清单输入框草稿
+	NutstoreAccount       string          // 坚果云账号输入框的会话镜像（改动即落盘）
+	ExportServersSecrets  bool            // 导出服务器时的「包含密码」开关
+	ExportAccountsSecrets bool            // 导出账号时的「包含密码」开关
+	Background            BackgroundDraft // 窗口背景编辑器的拖拽与输入草稿
+	Crop                  CropSession     // 图片剪裁会话
 }
 
 // ThemeOptions 返回主题下拉的全部选项。

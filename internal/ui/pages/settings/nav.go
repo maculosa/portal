@@ -34,7 +34,7 @@ func Nav(c *ui.Context, h Host, sections []Section, form *settingsstate.FormStat
 				widget.FocusRing(item, design.RadiusMD)
 			}
 			// 首次引导：独立入口，点击直接打开引导窗口。
-			onboard := ui.SidebarItem(c, settingsstate.SectionOnboard, aboutIcon, "首次引导").
+			onboard := ui.SidebarItem(c, settingsstate.SectionOnboard, onboardIcon, "首次引导").
 				Label("设置分类：首次引导")
 			onboard.MinHeight(design.RowComfortable)
 			widget.FocusRing(onboard, design.RadiusMD)

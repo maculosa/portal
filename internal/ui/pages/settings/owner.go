@@ -11,6 +11,16 @@ import (
 	"cc.banmao.portal/portal/internal/ui/design"
 )
 
+// ownerSettingBody 构建「资产归属」的控件。
+//
+// 参数：
+//   - c：绘制上下文；
+//   - h：宿主能力；
+//   - st：本帧状态快照。
+func ownerSettingBody(c *ui.Context, h Host, st Status) {
+	ownerSettingRows(c, h, st)
+}
+
 // ownerSettingRows 构建归属清单：条目 chip（× 移除）、输入框回车添加。
 // 移除仍被引用的条目先二次确认；已有数据不清洗（保留原值）。
 //

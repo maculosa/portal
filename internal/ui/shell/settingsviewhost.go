@@ -235,6 +235,23 @@ func (a *App) SettingsSetTheme(label string) {
 	a.setTheme(settingsstate.ThemeChoiceOfLabel(label))
 }
 
+// SettingsResetAppearance 恢复默认外观：主题跟随系统，窗口背景回到内置极光。
+// 背景历史保留，用户仍可从「最近使用」回选之前的背景。
+func (a *App) SettingsResetAppearance() {
+	a.clearBackgroundCrop()
+	if a.themeApply != nil {
+		a.themeApply("")
+	}
+	a.store.SetTheme("")
+	bg := settingsstate.NormalizeBackground(domain.Background{})
+	a.store.SetBackground(bg)
+	a.resetBackgroundCache()
+	a.syncWindowOpacity(settingsstate.BackgroundOpacity(bg))
+	a.persistBackground()
+	a.invalidate()
+	a.notifySettingsSuccess("已恢复默认外观")
+}
+
 // SettingsApplyBackground 应用窗口背景设置；连续改动的落盘由外壳防抖。
 //
 // 参数：

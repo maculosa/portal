@@ -25,6 +25,7 @@ var (
 	backupIcon     = icon.Must("backup")      // 备份与导出
 	keyboardIcon   = icon.Must("keyboard")    // 快捷键
 	aboutIcon      = icon.Must("about")       // 关于 Portal
+	onboardIcon    = icon.Must("play")        // 首次引导
 	resetIcon      = icon.Must("reset")       // 快捷键行：恢复默认
 	folderOpenIcon = icon.Must("folder-open") // 在访达中显示
 	downloadIcon   = icon.Must("download")    // 导出
@@ -63,6 +64,8 @@ type Host interface {
 	SettingsSetAutoFillPassword(on bool)
 	// SettingsSetTheme 应用并保存主题下拉的选择（显示名）。
 	SettingsSetTheme(label string)
+	// SettingsResetAppearance 恢复默认外观：主题跟随系统，窗口背景回到内置极光。
+	SettingsResetAppearance()
 	// SettingsApplyBackground 应用窗口背景设置；落盘由外壳防抖处理。
 	SettingsApplyBackground(bg domain.Background)
 	// SettingsPickBackgroundImage 弹出系统对话框选择背景图片。

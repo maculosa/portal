@@ -53,7 +53,7 @@ func TestThemeChoiceMapping(t *testing.T) {
 	}
 }
 
-// TestThemeSettingPersists 验证「通用设置 · 基础设置 · 主题」：
+// TestThemeSettingPersists 验证「通用设置 · 主题」：
 // 默认显示跟随系统，选择暗色后立即应用并落盘，切回跟随系统时清空存储值。
 func TestThemeSettingPersists(t *testing.T) {
 	dir := t.TempDir()
@@ -67,7 +67,7 @@ func TestThemeSettingPersists(t *testing.T) {
 	if app.formsCtl.SettingsSection != "general" {
 		t.Fatalf("应切到通用设置，得到 %q", app.formsCtl.SettingsSection)
 	}
-	for _, want := range []string{"基础设置", "主题", "跟随系统"} {
+	for _, want := range []string{"主题", "跟随系统"} {
 		if !tt.HasText(want) {
 			t.Errorf("通用设置应显示 %q：%q", want, tt.Texts())
 		}
