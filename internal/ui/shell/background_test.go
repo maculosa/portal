@@ -92,12 +92,15 @@ func TestPickBackgroundImage(t *testing.T) {
 	app, _ := testAppDir(t, dir, config{imagePicker: fakeImagePicker{path: path}})
 	app.pickBackgroundImage()
 
-	if !app.store.HasBackgroundImage() {
+	if !app.store.HasBackgroundImageFile(app.store.Settings().Background.Image) {
 		t.Fatal("选图后数据目录里应存在背景图片")
 	}
 	got := app.store.Settings().Background
-	if got.Mode != design.BackdropImage || !got.HasImage {
+	if got.Mode != design.BackdropImage || !got.HasImage || got.Image == "" {
 		t.Fatalf("图片设置未更新：%+v", got)
+	}
+	if len(app.store.Settings().BackgroundHistory) != 1 {
+		t.Fatalf("选图后应写入一条历史：%+v", app.store.Settings().BackgroundHistory)
 	}
 	backdrop := app.backdrop()
 	if backdrop.Image == nil {
@@ -153,23 +156,87 @@ func TestContentOpacityClamped(t *testing.T) {
 	}
 }
 
-// TestClearBackgroundImage 验证清除图片后回到极光并删除文件。
+// TestClearBackgroundImage 验证清除图片后回到极光；历史仍保留，图片文件不丢失。
 func TestClearBackgroundImage(t *testing.T) {
 	dir := t.TempDir()
 	path := writeTestPNG(t)
 	app, _ := testAppDir(t, dir, config{imagePicker: fakeImagePicker{path: path}})
 	app.pickBackgroundImage()
+	name := app.store.Settings().Background.Image
 	app.clearBackgroundImage()
 
-	if app.store.HasBackgroundImage() {
-		t.Fatal("清除后应删除背景图片文件")
+	if !app.store.HasBackgroundImageFile(name) {
+		t.Fatal("图片仍被历史引用，不应删除文件")
 	}
 	got := app.store.Settings().Background
-	if got.Mode != design.BackdropAurora || got.HasImage {
+	if got.Mode != design.BackdropAurora || got.HasImage || got.Image != "" {
 		t.Fatalf("清除后应回退极光：%+v", got)
 	}
 	if app.backdrop().Image != nil {
 		t.Fatal("清除后不应再持有图片缓存")
+	}
+	if len(app.store.Settings().BackgroundHistory) != 1 {
+		t.Fatalf("历史应保留刚才的图片：%+v", app.store.Settings().BackgroundHistory)
+	}
+}
+
+// TestBackgroundHistoryLifecycle 验证历史的记录、回选、去重与清空。
+func TestBackgroundHistoryLifecycle(t *testing.T) {
+	app, _ := testAppDir(t, t.TempDir(), config{})
+	solid := domain.Background{Mode: design.BackdropSolid, Color: "#112233"}
+	gradient := domain.Background{Mode: design.BackdropGradient, Color: "#AABBCC", Color2: "#DDEEFF"}
+
+	app.applyBackground(solid)
+	app.applyBackground(gradient)
+	history := app.store.Settings().BackgroundHistory
+	if len(history) != 2 || history[0].Mode != design.BackdropGradient {
+		t.Fatalf("历史顺序不正确：%+v", history)
+	}
+
+	// 再次使用纯色：移动到最前并更新不透明度。
+	solidAgain := solid
+	solidAgain.Opacity = settingsstate.Float32Ptr(0.4)
+	app.applyBackground(solidAgain)
+	history = app.store.Settings().BackgroundHistory
+	if len(history) != 2 || history[0].Mode != design.BackdropSolid {
+		t.Fatalf("重复背景应置顶且不新增：%+v", history)
+	}
+	if settingsstate.BackgroundOpacity(history[0]) != 0.4 {
+		t.Fatalf("重复背景应更新参数：%+v", history[0])
+	}
+
+	// 回选渐变（此时在下标 1）。
+	app.applyBackgroundHistory(1)
+	got := app.store.Settings().Background
+	if got.Mode != design.BackdropGradient || got.Color != "#AABBCC" {
+		t.Fatalf("回选历史失败：%+v", got)
+	}
+
+	// 清空历史。
+	app.clearBackgroundHistory()
+	if len(app.store.Settings().BackgroundHistory) != 0 {
+		t.Fatalf("清空后历史应为空：%+v", app.store.Settings().BackgroundHistory)
+	}
+}
+
+// TestBackgroundHistoryMissingImage 验证历史图片缺失时拒绝回选并提示。
+func TestBackgroundHistoryMissingImage(t *testing.T) {
+	app, _ := testAppDir(t, t.TempDir(), config{})
+	entry := domain.Background{Mode: design.BackdropImage, HasImage: true, Image: "background-missing"}
+	app.store.SetBackgroundHistory([]domain.Background{entry})
+	items := app.backgroundHistoryItems()
+	if len(items) != 1 || !items[0].Missing || items[0].Image != nil {
+		t.Fatalf("缺失图片的历史项应标记 Missing：%+v", items)
+	}
+
+	app.pending = ""
+	app.settingsPending = ""
+	app.applyBackgroundHistory(0)
+	if app.settingsPending == "" {
+		t.Fatal("回选缺失图片应给出提示")
+	}
+	if app.store.Settings().Background.Mode == design.BackdropImage {
+		t.Fatal("缺失图片不应被应用到当前背景")
 	}
 }
 
@@ -201,5 +268,8 @@ func TestBackgroundSettingsView(t *testing.T) {
 	got := app.store.Settings().Background
 	if got.Mode != design.BackdropPreset || got.Preset != "ocean" {
 		t.Fatalf("点击预设后设置不正确：%+v", got)
+	}
+	if !tt.HasText("最近使用") {
+		t.Fatalf("应用背景后应显示最近使用：%q", tt.Texts())
 	}
 }

@@ -69,6 +69,10 @@ type Host interface {
 	SettingsPickBackgroundImage()
 	// SettingsClearBackgroundImage 清除已保存的背景图片。
 	SettingsClearBackgroundImage()
+	// SettingsApplyBackgroundHistory 应用最近使用里的第 index 条背景。
+	SettingsApplyBackgroundHistory(index int)
+	// SettingsClearBackgroundHistory 清空最近使用记录。
+	SettingsClearBackgroundHistory()
 	// SettingsBackdrop 返回设置窗口本帧使用的背景参数。
 	SettingsBackdrop() widget.Backdrop
 	// SettingsContentOpacity 返回内容面板不透明度；-1 表示沿用主题默认值。

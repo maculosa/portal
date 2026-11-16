@@ -56,6 +56,7 @@ func (a *App) SettingsStatus() settingspage.Status {
 		Background:         background,
 		BackgroundPresets:  backgroundSwatches,
 		BackgroundMissing:  a.bgMissing,
+		BackgroundHistory:  a.backgroundHistoryItems(),
 		Owners:             a.store.Owners(),
 		ShortcutRecording:  a.shortcutCtl.Recording() != "",
 		HasCustomShortcuts: a.hasCustomShortcuts(),
@@ -236,6 +237,48 @@ func (a *App) SettingsPickBackgroundImage() { a.pickBackgroundImage() }
 
 // SettingsClearBackgroundImage 清除已保存的背景图片。
 func (a *App) SettingsClearBackgroundImage() { a.clearBackgroundImage() }
+
+// SettingsApplyBackgroundHistory 应用最近使用里的第 index 条背景。
+//
+// 参数：
+//   - index：历史列表下标。
+func (a *App) SettingsApplyBackgroundHistory(index int) { a.applyBackgroundHistory(index) }
+
+// SettingsClearBackgroundHistory 清空最近使用记录。
+func (a *App) SettingsClearBackgroundHistory() { a.clearBackgroundHistory() }
+
+// backgroundHistoryItems 构建设置页展示的历史项，含预设解析与图片缩略图。
+//
+// 返回：与存储历史同序的展示项列表。
+func (a *App) backgroundHistoryItems() []settingspage.BackgroundHistoryItem {
+	history := settingsstate.NormalizeBackgroundHistory(a.store.Settings().BackgroundHistory)
+	items := make([]settingspage.BackgroundHistoryItem, 0, len(history))
+	for _, entry := range history {
+		item := settingspage.BackgroundHistoryItem{Background: entry}
+		switch entry.Mode {
+		case design.BackdropPreset:
+			if preset, ok := design.BackdropPresetByID(entry.Preset); ok {
+				item.Preset = preset
+				item.Label = preset.Label
+			} else {
+				item.Label = "预设"
+			}
+		case design.BackdropSolid:
+			item.Label = "纯色"
+		case design.BackdropGradient:
+			item.Label = "渐变"
+		case design.BackdropImage:
+			item.Label = "图片"
+			if name := settingsstate.BackgroundImageName(entry); name != "" {
+				item.Image, item.Missing = a.historyImage(name)
+			} else {
+				item.Missing = true
+			}
+		}
+		items = append(items, item)
+	}
+	return items
+}
 
 // SettingsBackdrop 返回设置窗口本帧使用的背景参数。
 //

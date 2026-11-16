@@ -11,6 +11,7 @@ import (
 	"github.com/egoist/mygo/ui"
 
 	"cc.banmao.portal/portal/internal/domain"
+	"cc.banmao.portal/portal/internal/ui/design"
 )
 
 // Sub 是分类里的一个小节：可选的小标题 + 说明 + 控件。
@@ -171,28 +172,38 @@ type PresetSwatch struct {
 	Dark  [2]ui.Color
 }
 
+// BackgroundHistoryItem 是一条可回选的背景历史。
+type BackgroundHistoryItem struct {
+	Background domain.Background // 历史快照
+	Label      string            // 展示名：预设名 / 纯色 / 渐变 / 图片
+	Preset     design.Preset     // 已解析的预设，仅预设模式使用
+	Image      *ui.Bitmap        // 图片模式的缩略图；缺失时为 nil
+	Missing    bool              // 图片文件是否已丢失
+}
+
 // Status 是设置窗口的只读状态快照。
 type Status struct {
-	Apps               []AppSetting      // 终端与编辑器下拉
-	TaskNotifyOn       bool              // 任务结束是否发系统通知
-	LinksInBrowser     bool              // 「打开域名」是否交给系统默认浏览器
-	AutoFillPassword   bool              // 是否允许「打开并登录」自动填充账号密码
-	ThemeLabel         string            // 主题下拉的当前显示值
-	Background         domain.Background // 窗口背景设置（已归一化）
-	BackgroundPresets  []PresetSwatch    // 内置预设色块
-	BackgroundMissing  bool              // 图片模式但本地图片缺失
-	Owners             []string          // 资产归属清单
-	ExportRows         []ExportRow       // 三个导出入口
-	Nutstore           Nutstore          // 坚果云小节
-	ShortcutGroups     []ShortcutGroup   // 快捷键分组
-	ShortcutRecording  bool              // 是否有动作正在录制
-	HasCustomShortcuts bool              // 是否存在自定义键位
-	Version            string            // 应用版本
-	DataPath           string            // 数据文件路径
-	VaultPath          string            // 密码库文件路径
-	ProjectCount       int               // 项目数
-	ServerCount        int               // 服务器数
-	AccountCount       int               // 账号数
-	VaultStateText     string            // 密码库状态说明
-	UpdateCheckable    bool              // 是否接入了更新插件
+	Apps               []AppSetting            // 终端与编辑器下拉
+	TaskNotifyOn       bool                    // 任务结束是否发系统通知
+	LinksInBrowser     bool                    // 「打开域名」是否交给系统默认浏览器
+	AutoFillPassword   bool                    // 是否允许「打开并登录」自动填充账号密码
+	ThemeLabel         string                  // 主题下拉的当前显示值
+	Background         domain.Background       // 窗口背景设置（已归一化）
+	BackgroundPresets  []PresetSwatch          // 内置预设色块
+	BackgroundMissing  bool                    // 图片模式但本地图片缺失
+	BackgroundHistory  []BackgroundHistoryItem // 最近使用的背景
+	Owners             []string                // 资产归属清单
+	ExportRows         []ExportRow             // 三个导出入口
+	Nutstore           Nutstore                // 坚果云小节
+	ShortcutGroups     []ShortcutGroup         // 快捷键分组
+	ShortcutRecording  bool                    // 是否有动作正在录制
+	HasCustomShortcuts bool                    // 是否存在自定义键位
+	Version            string                  // 应用版本
+	DataPath           string                  // 数据文件路径
+	VaultPath          string                  // 密码库文件路径
+	ProjectCount       int                     // 项目数
+	ServerCount        int                     // 服务器数
+	AccountCount       int                     // 账号数
+	VaultStateText     string                  // 密码库状态说明
+	UpdateCheckable    bool                    // 是否接入了更新插件
 }

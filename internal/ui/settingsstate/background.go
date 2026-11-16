@@ -10,6 +10,12 @@ import (
 	"cc.banmao.portal/portal/internal/ui/design"
 )
 
+// BackgroundHistoryLimit 是「最近使用」保留的最大条数。
+const BackgroundHistoryLimit = 8
+
+// legacyBackgroundImageName 是 v1.5.1 及更早版本使用的固定图片文件名。
+const legacyBackgroundImageName = "background"
+
 // 背景不透明度 / 暗化 / 内容面板不透明度的取值范围。
 // 不透明度允许 0（完全透明）；内容面板未设置时沿用主题默认值。
 const (
@@ -248,6 +254,92 @@ func BackgroundContentOpacity(b domain.Background, fallback float32) float32 {
 //
 // 返回：指向 v 的指针。
 func Float32Ptr(v float32) *float32 { return &v }
+
+// BackgroundImageName 返回背景图片的文件名；未选择图片时为空串。
+// 兼容旧数据：HasImage 为真但未记录文件名时，使用固定文件名 background。
+//
+// 参数：
+//   - b：背景设置。
+//
+// 返回：数据目录内的文件名。
+func BackgroundImageName(b domain.Background) string {
+	if !b.HasImage {
+		return ""
+	}
+	if b.Image != "" {
+		return b.Image
+	}
+	return legacyBackgroundImageName
+}
+
+// BackgroundHistoryKey 返回判断「是否为同一套背景」的键。
+// 只包含模式和颜色 / 预设 / 图片，不包含不透明度等可微调参数，
+// 这样拖动滑杆只会更新最近一条记录，不会刷满历史。
+//
+// 参数：
+//   - b：背景设置。
+//
+// 返回：稳定的字符串键；默认极光返回空串。
+func BackgroundHistoryKey(b domain.Background) string {
+	if b.Mode == design.BackdropAurora {
+		return ""
+	}
+	return b.Mode + "|" + b.Preset + "|" + b.Color + "|" + b.Color2 + "|" + BackgroundImageName(b)
+}
+
+// NormalizeBackgroundHistory 归一化历史列表：逐条修正非法值，去掉默认极光、
+// 按身份键去重（保留最新一条），并截断到上限。
+//
+// 参数：
+//   - entries：portal.json 里的历史记录。
+//
+// 返回：可直接展示与回选的历史列表。
+func NormalizeBackgroundHistory(entries []domain.Background) []domain.Background {
+	out := make([]domain.Background, 0, min(len(entries), BackgroundHistoryLimit))
+	seen := make(map[string]bool, len(entries))
+	for _, entry := range entries {
+		next := NormalizeBackground(entry)
+		key := BackgroundHistoryKey(next)
+		if key == "" || seen[key] {
+			continue
+		}
+		seen[key] = true
+		out = append(out, next)
+		if len(out) >= BackgroundHistoryLimit {
+			break
+		}
+	}
+	return out
+}
+
+// AppendBackgroundHistory 把一条背景写入历史最前面：已存在则移动并更新，
+// 不重复添加，并截断到上限。
+//
+// 参数：
+//   - history：现有历史；
+//   - entry：新的背景快照。
+//
+// 返回：更新后的历史；默认极光不会进入历史。
+func AppendBackgroundHistory(history []domain.Background, entry domain.Background) []domain.Background {
+	next := NormalizeBackground(entry)
+	key := BackgroundHistoryKey(next)
+	if key == "" {
+		return NormalizeBackgroundHistory(history)
+	}
+	out := make([]domain.Background, 0, min(len(history)+1, BackgroundHistoryLimit))
+	out = append(out, next)
+	for _, old := range history {
+		normalized := NormalizeBackground(old)
+		if BackgroundHistoryKey(normalized) == key {
+			continue
+		}
+		out = append(out, normalized)
+		if len(out) >= BackgroundHistoryLimit {
+			break
+		}
+	}
+	return out
+}
 
 // firstPresetID 返回第一套内置预设的 ID；预设表为空时返回空串。
 func firstPresetID() string {

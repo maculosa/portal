@@ -6,6 +6,7 @@
 package settingsstate
 
 import (
+	"fmt"
 	"reflect"
 	"testing"
 
@@ -135,5 +136,73 @@ func TestBackgroundFitMappings(t *testing.T) {
 		if got := BackgroundFitOfLabel(label); got != value {
 			t.Fatalf("填充方式 %q 显示名 %q 反解为 %q", value, label, got)
 		}
+	}
+}
+
+// TestBackgroundImageName 验证图片文件名解析与旧数据兼容。
+func TestBackgroundImageName(t *testing.T) {
+	if got := BackgroundImageName(domain.Background{}); got != "" {
+		t.Fatalf("未选择图片时应为空，得到 %q", got)
+	}
+	if got := BackgroundImageName(domain.Background{HasImage: true}); got != "background" {
+		t.Fatalf("旧数据应回退固定文件名，得到 %q", got)
+	}
+	if got := BackgroundImageName(domain.Background{HasImage: true, Image: "background-1"}); got != "background-1" {
+		t.Fatalf("应返回记录的文件名，得到 %q", got)
+	}
+}
+
+// TestAppendBackgroundHistory 验证历史去重、置顶与上限。
+func TestAppendBackgroundHistory(t *testing.T) {
+	var history []domain.Background
+	ocean := domain.Background{Mode: design.BackdropPreset, Preset: "ocean"}
+	history = AppendBackgroundHistory(history, ocean)
+	history = AppendBackgroundHistory(history, domain.Background{Mode: design.BackdropSolid, Color: "#112233"})
+	if len(history) != 2 || history[0].Mode != design.BackdropSolid {
+		t.Fatalf("新记录应置顶：%+v", history)
+	}
+
+	// 同一身份再次使用：移动并更新参数，不新增。
+	oceanAgain := ocean
+	oceanAgain.Opacity = Float32Ptr(0.5)
+	history = AppendBackgroundHistory(history, oceanAgain)
+	if len(history) != 2 {
+		t.Fatalf("重复背景不应新增：%+v", history)
+	}
+	if history[0].Preset != "ocean" || BackgroundOpacity(history[0]) != 0.5 {
+		t.Fatalf("重复背景应置顶并更新参数：%+v", history[0])
+	}
+
+	// 默认极光不进入历史。
+	history = AppendBackgroundHistory(history, domain.Background{})
+	if len(history) != 2 {
+		t.Fatalf("默认极光不应进入历史：%+v", history)
+	}
+
+	// 超过上限时截断。
+	for i := range BackgroundHistoryLimit + 3 {
+		history = AppendBackgroundHistory(history, domain.Background{
+			Mode: design.BackdropSolid, Color: fmt.Sprintf("#%06X", i+1),
+		})
+	}
+	if len(history) != BackgroundHistoryLimit {
+		t.Fatalf("历史应截断到 %d 条，得到 %d", BackgroundHistoryLimit, len(history))
+	}
+}
+
+// TestNormalizeBackgroundHistory 验证历史中的非法项被丢弃或修正。
+func TestNormalizeBackgroundHistory(t *testing.T) {
+	entries := []domain.Background{
+		{}, // 默认极光，丢弃
+		{Mode: design.BackdropSolid, Color: "#112233"},
+		{Mode: design.BackdropSolid, Color: "#112233"}, // 重复
+		{Mode: "unknown", Opacity: Float32Ptr(2)},      // 回落极光后丢弃
+	}
+	got := NormalizeBackgroundHistory(entries)
+	if len(got) != 1 {
+		t.Fatalf("应只剩一条有效记录，得到 %+v", got)
+	}
+	if got[0].Mode != design.BackdropSolid || got[0].Color != "#112233" {
+		t.Fatalf("有效记录不正确：%+v", got[0])
 	}
 }

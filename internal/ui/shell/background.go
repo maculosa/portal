@@ -1,6 +1,6 @@
 // 文件：internal/ui/shell/background.go
 // 功能：窗口背景的外壳逻辑：把设置转换成绘制参数、缓存解码后的图片、
-//       选择 / 清除图片、防抖落盘与图片缺失回退。
+//       选择 / 清除图片、维护最近使用历史、防抖落盘与图片缺失回退。
 // 作者：Portal
 // 日期：2026-11-16
 
@@ -60,7 +60,7 @@ func (a *App) backdrop() widget.Backdrop {
 		}
 		out.Preset = preset
 	case design.BackdropImage:
-		image, missing := a.backgroundImage(bg.HasImage)
+		image, missing := a.backgroundImage(settingsstate.BackgroundImageName(bg))
 		out.Image = image
 		out.Missing = missing
 		if image == nil {
@@ -83,22 +83,25 @@ func (a *App) contentOpacity() float32 {
 	return *bg.ContentOpacity
 }
 
-// backgroundImage 返回缓存的背景图片；首次调用时从数据目录读取并解码。
+// backgroundImage 返回缓存的当前背景图片；文件名变化时重新读取并解码。
 //
 // 参数：
-//   - expected：设置里是否标记了已选择图片。
+//   - name：图片文件名；空串表示未选择图片。
 //
 // 返回：解码后的位图（nil 表示不可用）与是否缺失。
-func (a *App) backgroundImage(expected bool) (*ui.Bitmap, bool) {
-	if !expected {
+func (a *App) backgroundImage(name string) (*ui.Bitmap, bool) {
+	if name == "" {
 		a.resetBackgroundCache()
 		return nil, false
 	}
-	if a.bgImageLoaded {
+	if a.bgImageLoaded && a.bgImageName == name {
 		return a.bgImage, a.bgMissing
 	}
 	a.bgImageLoaded = true
-	data, err := a.store.ReadBackgroundImage()
+	a.bgImageName = name
+	a.bgImage = nil
+	a.bgMissing = false
+	data, err := a.store.ReadBackgroundImageFile(name)
 	if err == nil {
 		image, decodeErr := ui.DecodeBitmap(data)
 		if decodeErr != nil {
@@ -118,15 +121,52 @@ func (a *App) backgroundImage(expected bool) (*ui.Bitmap, bool) {
 	return nil, true
 }
 
-// resetBackgroundCache 清空解码后的图片缓存，下次绘制时按设置重新加载。
+// resetBackgroundCache 清空当前图片与历史缩略图缓存，下次绘制时按设置重新加载。
 func (a *App) resetBackgroundCache() {
 	a.bgImage = nil
+	a.bgImageName = ""
 	a.bgImageLoaded = false
 	a.bgMissing = false
+	a.bgHistoryImages = nil
+	a.bgHistoryMissing = nil
+}
+
+// historyImage 返回历史背景图片的缩略图位图；首次使用时解码并缓存。
+//
+// 参数：
+//   - name：图片文件名。
+//
+// 返回：位图（nil 表示缺失或不可解码）与是否缺失。
+func (a *App) historyImage(name string) (*ui.Bitmap, bool) {
+	if name == "" {
+		return nil, true
+	}
+	if image, ok := a.bgHistoryImages[name]; ok {
+		return image, false
+	}
+	if a.bgHistoryMissing[name] {
+		return nil, true
+	}
+	if a.bgHistoryImages == nil {
+		a.bgHistoryImages = make(map[string]*ui.Bitmap)
+	}
+	if a.bgHistoryMissing == nil {
+		a.bgHistoryMissing = make(map[string]bool)
+	}
+	data, err := a.store.ReadBackgroundImageFile(name)
+	if err == nil {
+		image, decodeErr := ui.DecodeBitmap(data)
+		if decodeErr == nil {
+			a.bgHistoryImages[name] = image
+			return image, false
+		}
+	}
+	a.bgHistoryMissing[name] = true
+	return nil, true
 }
 
 // applyBackground 应用窗口背景设置并安排落盘。
-// 模式或图片标记变化时清空图片缓存，避免滑杆拖动反复解码大图。
+// 模式或图片变化时清空当前图片缓存，避免滑杆拖动反复解码大图。
 //
 // 参数：
 //   - bg：新的背景设置。
@@ -134,18 +174,18 @@ func (a *App) applyBackground(bg domain.Background) {
 	old := a.store.Settings().Background
 	next := settingsstate.NormalizeBackground(bg)
 	a.store.SetBackground(next)
-	if old.Mode != next.Mode || old.HasImage != next.HasImage {
+	if old.Mode != next.Mode || settingsstate.BackgroundImageName(old) != settingsstate.BackgroundImageName(next) {
 		a.resetBackgroundCache()
 	}
 	a.scheduleBackgroundPersist()
 	a.invalidate()
 }
 
-// scheduleBackgroundPersist 在短延迟后落盘，连续改动只写最后一次。
-// 窗口尚未创建（单元测试）时同步落盘，保证测试可以确定地观察结果。
+// scheduleBackgroundPersist 在短延迟后落盘并记录历史，连续改动只写最后一次。
+// 窗口尚未创建（单元测试）时同步执行，保证测试可以确定地观察结果。
 func (a *App) scheduleBackgroundPersist() {
 	if a.win == nil {
-		a.persist()
+		a.persistBackground()
 		return
 	}
 	if a.bgPersistTimer != nil {
@@ -154,9 +194,55 @@ func (a *App) scheduleBackgroundPersist() {
 	a.bgPersistTimer = time.AfterFunc(backgroundPersistDelay, func() {
 		a.postMain(func() {
 			a.bgPersistTimer = nil
-			a.persist()
+			a.persistBackground()
 		})
 	})
+}
+
+// persistBackground 把当前背景写入最近使用历史，然后落盘。
+// 放在防抖末尾调用，拖动颜色或滑杆时只会产生一条历史记录。
+func (a *App) persistBackground() {
+	a.recordBackgroundHistory(a.store.Settings().Background)
+	a.persist()
+}
+
+// recordBackgroundHistory 把背景快照写入历史最前面，并清理不再引用的图片文件与缓存。
+//
+// 参数：
+//   - bg：当前背景设置。
+func (a *App) recordBackgroundHistory(bg domain.Background) {
+	history := settingsstate.AppendBackgroundHistory(a.store.Settings().BackgroundHistory, bg)
+	a.store.SetBackgroundHistory(history)
+	a.pruneBackgroundFiles()
+}
+
+// pruneBackgroundFiles 删除历史与当前设置都不再引用的版本化图片文件，并同步清理缩略图缓存。
+func (a *App) pruneBackgroundFiles() {
+	settings := a.store.Settings()
+	keep := make(map[string]bool)
+	if name := settingsstate.BackgroundImageName(settings.Background); name != "" {
+		keep[name] = true
+	}
+	for _, entry := range settingsstate.NormalizeBackgroundHistory(settings.BackgroundHistory) {
+		if name := settingsstate.BackgroundImageName(entry); name != "" {
+			keep[name] = true
+		}
+	}
+	names := make([]string, 0, len(keep))
+	for name := range keep {
+		names = append(names, name)
+	}
+	_ = a.store.PruneBackgroundImages(names)
+	for name := range a.bgHistoryImages {
+		if !keep[name] {
+			delete(a.bgHistoryImages, name)
+		}
+	}
+	for name := range a.bgHistoryMissing {
+		if !keep[name] {
+			delete(a.bgHistoryMissing, name)
+		}
+	}
 }
 
 // pickBackgroundImage 在后台弹出图片选择对话框，读取并校验后保存到数据目录。
@@ -200,38 +286,86 @@ func (a *App) pickBackgroundImage() {
 		case data == nil:
 			return // 用户取消
 		}
-		if err := a.store.SaveBackgroundImage(data); err != nil {
+		name, err := a.store.SaveBackgroundImageVersion(data)
+		if err != nil {
 			a.notifySettingsError("保存背景图片失败：" + err.Error())
 			return
 		}
 		bg := a.store.Settings().Background
 		bg.Mode = design.BackdropImage
 		bg.HasImage = true
-		a.store.SetBackground(settingsstate.NormalizeBackground(bg))
+		bg.Image = name
+		bg = settingsstate.NormalizeBackground(bg)
+		a.store.SetBackground(bg)
 		a.bgImage = image
+		a.bgImageName = name
 		a.bgImageLoaded = true
 		a.bgMissing = false
 		a.bgMissingNotified = false
-		a.persist()
+		a.persistBackground()
 		a.invalidate()
 		a.notifySettingsSuccess("背景图片已更新")
 	})
 }
 
-// clearBackgroundImage 删除已保存的图片并回退默认极光背景。
+// clearBackgroundImage 把当前背景回退默认极光；图片文件若仍被历史引用会被保留。
 func (a *App) clearBackgroundImage() {
-	if err := a.store.RemoveBackgroundImage(); err != nil {
-		a.notifySettingsError("清除背景图片失败：" + err.Error())
-		return
-	}
 	bg := a.store.Settings().Background
+	oldName := settingsstate.BackgroundImageName(bg)
 	bg.Mode = design.BackdropAurora
 	bg.HasImage = false
+	bg.Image = ""
 	a.store.SetBackground(settingsstate.NormalizeBackground(bg))
 	a.resetBackgroundCache()
-	a.persist()
+	a.persistBackground()
+	// 旧版固定文件名不在版本化清理范围内；没有历史引用时顺手删掉，避免留下孤儿文件。
+	if oldName == "background" && !a.backgroundHistoryUses(oldName) {
+		_ = a.store.RemoveBackgroundImage()
+	}
 	a.invalidate()
 	a.notifySettingsSuccess("已清除背景图片")
+}
+
+// backgroundHistoryUses 报告历史里是否仍引用了指定图片文件。
+//
+// 参数：
+//   - name：图片文件名。
+//
+// 返回：存在引用时为真。
+func (a *App) backgroundHistoryUses(name string) bool {
+	for _, entry := range a.store.Settings().BackgroundHistory {
+		if settingsstate.BackgroundImageName(entry) == name {
+			return true
+		}
+	}
+	return false
+}
+
+// applyBackgroundHistory 回选一条历史背景；图片文件缺失时给出提示。
+//
+// 参数：
+//   - index：历史列表下标（与设置页展示顺序一致）。
+func (a *App) applyBackgroundHistory(index int) {
+	history := settingsstate.NormalizeBackgroundHistory(a.store.Settings().BackgroundHistory)
+	if index < 0 || index >= len(history) {
+		return
+	}
+	entry := history[index]
+	if name := settingsstate.BackgroundImageName(entry); name != "" && !a.store.HasBackgroundImageFile(name) {
+		a.notifySettingsError("该背景图片已丢失，无法恢复，请重新选择图片")
+		return
+	}
+	a.applyBackground(entry)
+	a.notifySettingsSuccess("已应用历史背景")
+}
+
+// clearBackgroundHistory 清空最近使用记录，并删除不再被当前背景引用的图片文件。
+func (a *App) clearBackgroundHistory() {
+	a.store.SetBackgroundHistory(nil)
+	a.pruneBackgroundFiles()
+	a.persist()
+	a.invalidate()
+	a.notifySettingsSuccess("已清空背景历史")
 }
 
 // colorOrTransparent 解析颜色文本；非法时返回透明色，由绘制层按主题底色处理。

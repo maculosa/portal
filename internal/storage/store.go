@@ -195,6 +195,11 @@ func (s *Store) SetBackground(bg domain.Background) {
 	s.doc.Settings.Background = bg
 }
 
+// SetBackgroundHistory 记录最近使用的背景列表，最新的在最前。
+func (s *Store) SetBackgroundHistory(history []domain.Background) {
+	s.doc.Settings.BackgroundHistory = history
+}
+
 // SetNutstoreAccount 记录坚果云备份的账号（注册邮箱）；空串表示未配置。
 // 应用密码不进数据文件，存在钥匙串（引用名见 NutstoreSecretRef）。
 func (s *Store) SetNutstoreAccount(account string) {

@@ -84,6 +84,8 @@ type Settings struct {
 	AutoFillPassword bool `json:"autoFillPassword,omitempty"`
 	// Background 是窗口背景的自定义设置；零值表示内置极光背景（与旧数据兼容）。
 	Background Background `json:"background,omitzero"`
+	// BackgroundHistory 是最近使用过的背景快照，最新的在最前。
+	BackgroundHistory []Background `json:"backgroundHistory,omitempty"`
 }
 
 // Background 是窗口背景设置：内置预设、纯色、渐变或本地图片。
@@ -105,6 +107,8 @@ type Background struct {
 	Dim float32 `json:"dim,omitzero"`
 	// HasImage 表示数据目录里已保存背景图片；图片模式且为假时回退默认背景。
 	HasImage bool `json:"hasImage,omitempty"`
+	// Image 是背景图片文件名（数据目录内）；空串表示旧版固定文件名 background。
+	Image string `json:"image,omitempty"`
 	// ImageFit 是图片填充方式：cover（铺满）或 contain（适应）；空表示 cover。
 	ImageFit string `json:"imageFit,omitempty"`
 	// ContentOpacity 是内容面板不透明度（0~1）；nil 表示沿用主题默认值，0 表示全透明。
