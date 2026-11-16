@@ -20,6 +20,9 @@ func (a *App) rebindDialogWindows(win *mygo.Window) {
 	if s, ok := a.fileSaver.(*dialogSaver); ok {
 		s.win = win
 	}
+	if p, ok := a.imagePicker.(*dialogImagePicker); ok {
+		p.win = win
+	}
 }
 
 // Flush 把内存中的变更落盘（退出前调用）；失败静默，避免阻断退出流程。
@@ -34,6 +37,10 @@ func (a *App) Flush() {
 	a.backupCtl.StopAutoBackupLoop() // 停掉自动备份的检查循环
 	a.docCtl.FlushAll()              // 未保存的文档草稿在退出前落盘
 	a.layoutCtl.Flush(a.store)       // 面板宽度写回设置
+	if a.bgPersistTimer != nil {     // 背景设置的防抖计时器不再在退出后触发
+		a.bgPersistTimer.Stop()
+		a.bgPersistTimer = nil
+	}
 	_ = a.store.Save()
 }
 
@@ -58,6 +65,8 @@ func (a *App) resetSession() {
 	a.accountCtl.Reset()
 	a.probeCtl.Reset()
 	a.shortcutCtl.Reset()
+	// 恢复备份后背景设置可能已变，图片缓存必须重新按文件校验。
+	a.resetBackgroundCache()
 }
 
 // invalidate 请求窗口重绘；窗口尚未创建时忽略。主窗口与设置窗口一起重绘，

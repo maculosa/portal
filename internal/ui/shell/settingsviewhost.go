@@ -11,11 +11,29 @@ import (
 
 	"github.com/egoist/mygo/ui"
 
+	"cc.banmao.portal/portal/internal/domain"
 	"cc.banmao.portal/portal/internal/platform/dock"
+	"cc.banmao.portal/portal/internal/ui/design"
 	settingspage "cc.banmao.portal/portal/internal/ui/pages/settings"
 	vaultpage "cc.banmao.portal/portal/internal/ui/pages/vault"
 	"cc.banmao.portal/portal/internal/ui/settingsstate"
+	"cc.banmao.portal/portal/internal/ui/widget"
 )
+
+// backgroundSwatches 是设置页内置预设色块的快照，包初始化时构建一次。
+var backgroundSwatches = func() []settingspage.PresetSwatch {
+	presets := design.BackdropPresets()
+	out := make([]settingspage.PresetSwatch, 0, len(presets))
+	for _, p := range presets {
+		out = append(out, settingspage.PresetSwatch{
+			ID:    p.ID,
+			Label: p.Label,
+			Light: [2]ui.Color{p.LightFrom, p.LightTo},
+			Dark:  [2]ui.Color{p.DarkFrom, p.DarkTo},
+		})
+	}
+	return out
+}()
 
 // 编译期断言：App 实现了设置视图的宿主接口。
 var _ settingspage.Host = (*App)(nil)
@@ -29,11 +47,15 @@ func (a *App) SettingsForm() *settingsstate.FormState { return &a.formsCtl.FormS
 //
 // 返回：本帧的状态快照。
 func (a *App) SettingsStatus() settingspage.Status {
+	background := settingsstate.NormalizeBackground(a.store.Settings().Background)
 	st := settingspage.Status{
 		TaskNotifyOn:       !a.store.Settings().TaskNotifyOff,
 		LinksInBrowser:     a.store.Settings().LinksInBrowser,
 		AutoFillPassword:   a.store.Settings().AutoFillPassword,
 		ThemeLabel:         themeLabel(themeChoice(a.store.Settings().Theme)),
+		Background:         background,
+		BackgroundPresets:  backgroundSwatches,
+		BackgroundMissing:  a.bgMissing,
 		Owners:             a.store.Owners(),
 		ShortcutRecording:  a.shortcutCtl.Recording() != "",
 		HasCustomShortcuts: a.hasCustomShortcuts(),
@@ -202,6 +224,28 @@ func (a *App) SettingsSetAutoFillPassword(on bool) { a.setAutoFillPassword(on) }
 func (a *App) SettingsSetTheme(label string) {
 	a.setTheme(settingsstate.ThemeChoiceOfLabel(label))
 }
+
+// SettingsApplyBackground 应用窗口背景设置；连续改动的落盘由外壳防抖。
+//
+// 参数：
+//   - bg：新的背景设置。
+func (a *App) SettingsApplyBackground(bg domain.Background) { a.applyBackground(bg) }
+
+// SettingsPickBackgroundImage 弹出系统对话框选择背景图片。
+func (a *App) SettingsPickBackgroundImage() { a.pickBackgroundImage() }
+
+// SettingsClearBackgroundImage 清除已保存的背景图片。
+func (a *App) SettingsClearBackgroundImage() { a.clearBackgroundImage() }
+
+// SettingsBackdrop 返回设置窗口本帧使用的背景参数。
+//
+// 返回：窗口背景参数。
+func (a *App) SettingsBackdrop() widget.Backdrop { return a.backdrop() }
+
+// SettingsContentOpacity 返回内容面板不透明度；0 表示沿用主题默认值。
+//
+// 返回：内容区不透明度。
+func (a *App) SettingsContentOpacity() float32 { return a.contentOpacity() }
 
 // SettingsAddOwner 把输入草稿加进归属清单。
 //

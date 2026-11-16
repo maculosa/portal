@@ -190,6 +190,11 @@ func (s *Store) SetTheme(theme string) {
 	s.doc.Settings.Theme = theme
 }
 
+// SetBackground 记录窗口背景设置；零值表示内置极光背景。
+func (s *Store) SetBackground(bg domain.Background) {
+	s.doc.Settings.Background = bg
+}
+
 // SetNutstoreAccount 记录坚果云备份的账号（注册邮箱）；空串表示未配置。
 // 应用密码不进数据文件，存在钥匙串（引用名见 NutstoreSecretRef）。
 func (s *Store) SetNutstoreAccount(account string) {

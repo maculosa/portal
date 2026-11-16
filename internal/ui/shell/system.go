@@ -41,6 +41,39 @@ type fileSaver interface {
 	SaveFile(title, defaultName string) (string, error)
 }
 
+// imagePicker 选择背景图片文件；生产实现包装系统「打开」对话框，测试注入。
+type imagePicker interface {
+	// PickImage 打开图片选择对话框并返回所选文件路径。
+	// 用户取消时返回空路径且 err 为 nil；对话框本身失败才返回错误。
+	PickImage() (string, error)
+}
+
+// dialogImagePicker 用系统的「打开」对话框实现 imagePicker。
+type dialogImagePicker struct {
+	win *mygo.Window // 对话框的父窗口，创建窗口后回填
+}
+
+// PickImage 打开图片选择对话框，只显示常见位图格式。
+// 用户取消时返回空路径且 err 为 nil。
+func (p *dialogImagePicker) PickImage() (string, error) {
+	paths, err := mygo.Dialog.Open(mygo.OpenDialogOptions{
+		Parent:      p.win,
+		Title:       "选择背景图片",
+		ButtonLabel: "使用",
+		Filters: []mygo.FileFilter{{
+			Name:       "图片",
+			Extensions: []string{"png", "jpg", "jpeg", "webp", "bmp", "gif"},
+		}},
+	})
+	if err != nil {
+		return "", err
+	}
+	if len(paths) == 0 {
+		return "", nil
+	}
+	return paths[0], nil
+}
+
 // dialogSaver 用系统的「另存为」对话框实现 fileSaver。
 type dialogSaver struct {
 	win *mygo.Window // 对话框的父窗口，创建窗口后回填

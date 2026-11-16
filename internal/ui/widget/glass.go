@@ -20,12 +20,11 @@ const (
 	GlassCardRadius = design.RadiusXL
 )
 
-// GlassBackdrop 构建窗口根背景：极光渐变 + 几团柔光。
+// GlassBackdrop 构建窗口根背景：默认极光渐变 + 几团柔光。
 // 玻璃面板从它上面取样，透出的就是这层光。
+// 需要自定义背景时用 GlassBackdropWith。
 func GlassBackdrop(c *ui.Context) *ui.Element {
-	return ui.Column(c).Fill().Draw(func(p *ui.Painter, r ui.Rect) {
-		paintAurora(p, r, c.Theme().Dark)
-	})
+	return GlassBackdropWith(c, DefaultBackdrop())
 }
 
 // paintAurora 绘制窗口背景：低饱和的对角渐变打底，再叠四团很淡的柔光。

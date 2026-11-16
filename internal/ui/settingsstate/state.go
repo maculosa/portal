@@ -50,6 +50,8 @@ type FormState struct {
 	NutstoreAccount       string // 坚果云账号输入框的会话镜像（改动即落盘）
 	ExportServersSecrets  bool   // 导出服务器时的「包含密码」开关
 	ExportAccountsSecrets bool   // 导出账号时的「包含密码」开关
+	BackgroundColorDraft  string // 背景纯色 / 渐变起始色的输入草稿
+	BackgroundColor2Draft string // 渐变结束色的输入草稿
 }
 
 // ThemeOptions 返回主题下拉的全部选项。

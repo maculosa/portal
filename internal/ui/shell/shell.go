@@ -135,6 +135,12 @@ type App struct {
 	notesCtl              *notes.Controller     // 备注草稿：装载、防抖保存与落盘
 	confirm               confirmFunc           // 二次确认（测试注入以避免弹出真实对话框）
 	fileSaver             fileSaver             // 导出文件的保存位置选择（测试注入以避免弹出真实对话框）
+	imagePicker           imagePicker           // 背景图片的选择对话框（测试注入以避免弹出真实对话框）
+	bgImage               *ui.Bitmap            // 已解码的背景图片缓存；nil 表示未加载或已清除
+	bgImageLoaded         bool                  // 是否已尝试加载当前设置里的背景图片
+	bgMissing             bool                  // 图片模式但文件缺失或解码失败
+	bgMissingNotified     bool                  // 图片缺失提示是否已发过，避免每帧重复
+	bgPersistTimer        *time.Timer           // 背景设置落盘的防抖计时器；nil 表示没有待落盘改动
 }
 
 // windowOpener 打开设置窗口；生产实现创建真实窗口（创建窗口要求应用已就绪），
@@ -155,6 +161,7 @@ type config struct {
 	sync        remote.SyncEngine
 	confirm     confirmFunc
 	fileSaver   fileSaver
+	imagePicker imagePicker            // 背景图片选择；缺省用系统对话框
 	nutstore    webdav.NutstoreBackend // 坚果云备份（WebDAV）；缺省用真实实现
 	settingsWin windowOpener           // 打开设置窗口；缺省用真实实现
 	terms       []dock.AppChoice       // 终端候选；测试注入固定列表，缺省时真实探测
@@ -181,6 +188,9 @@ func newApp(s *storage.Store, cfg config) *App {
 	}
 	if cfg.fileSaver == nil {
 		cfg.fileSaver = &dialogSaver{}
+	}
+	if cfg.imagePicker == nil {
+		cfg.imagePicker = &dialogImagePicker{}
 	}
 	// 应用候选：缺省时真实探测一次（供默认选择与界面选择器共用）。
 	if cfg.terms == nil || cfg.editors == nil {
@@ -242,6 +252,7 @@ func newApp(s *storage.Store, cfg config) *App {
 		nutstore:     cfg.nutstore,
 		confirm:      cfg.confirm,
 		fileSaver:    cfg.fileSaver,
+		imagePicker:  cfg.imagePicker,
 		openSettings: cfg.settingsWin,
 		pending:      s.Warning(), // 启动期的非致命问题（如文件损坏已备份），首帧提示
 	}

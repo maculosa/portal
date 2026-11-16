@@ -9,6 +9,8 @@ package settings
 
 import (
 	"github.com/egoist/mygo/ui"
+
+	"cc.banmao.portal/portal/internal/domain"
 )
 
 // Sub 是分类里的一个小节：可选的小标题 + 说明 + 控件。
@@ -161,25 +163,36 @@ type ShortcutGroup struct {
 	Rows  []ShortcutRow // 该组的动作行
 }
 
+// PresetSwatch 是一个内置背景预设的色块快照：浅色 / 深色各一组渐变两端色。
+type PresetSwatch struct {
+	ID    string // 预设 ID
+	Label string // 显示名
+	Light [2]ui.Color
+	Dark  [2]ui.Color
+}
+
 // Status 是设置窗口的只读状态快照。
 type Status struct {
-	Apps               []AppSetting    // 终端与编辑器下拉
-	TaskNotifyOn       bool            // 任务结束是否发系统通知
-	LinksInBrowser     bool            // 「打开域名」是否交给系统默认浏览器
-	AutoFillPassword   bool            // 是否允许「打开并登录」自动填充账号密码
-	ThemeLabel         string          // 主题下拉的当前显示值
-	Owners             []string        // 资产归属清单
-	ExportRows         []ExportRow     // 三个导出入口
-	Nutstore           Nutstore        // 坚果云小节
-	ShortcutGroups     []ShortcutGroup // 快捷键分组
-	ShortcutRecording  bool            // 是否有动作正在录制
-	HasCustomShortcuts bool            // 是否存在自定义键位
-	Version            string          // 应用版本
-	DataPath           string          // 数据文件路径
-	VaultPath          string          // 密码库文件路径
-	ProjectCount       int             // 项目数
-	ServerCount        int             // 服务器数
-	AccountCount       int             // 账号数
-	VaultStateText     string          // 密码库状态说明
-	UpdateCheckable    bool            // 是否接入了更新插件
+	Apps               []AppSetting      // 终端与编辑器下拉
+	TaskNotifyOn       bool              // 任务结束是否发系统通知
+	LinksInBrowser     bool              // 「打开域名」是否交给系统默认浏览器
+	AutoFillPassword   bool              // 是否允许「打开并登录」自动填充账号密码
+	ThemeLabel         string            // 主题下拉的当前显示值
+	Background         domain.Background // 窗口背景设置（已归一化）
+	BackgroundPresets  []PresetSwatch    // 内置预设色块
+	BackgroundMissing  bool              // 图片模式但本地图片缺失
+	Owners             []string          // 资产归属清单
+	ExportRows         []ExportRow       // 三个导出入口
+	Nutstore           Nutstore          // 坚果云小节
+	ShortcutGroups     []ShortcutGroup   // 快捷键分组
+	ShortcutRecording  bool              // 是否有动作正在录制
+	HasCustomShortcuts bool              // 是否存在自定义键位
+	Version            string            // 应用版本
+	DataPath           string            // 数据文件路径
+	VaultPath          string            // 密码库文件路径
+	ProjectCount       int               // 项目数
+	ServerCount        int               // 服务器数
+	AccountCount       int               // 账号数
+	VaultStateText     string            // 密码库状态说明
+	UpdateCheckable    bool              // 是否接入了更新插件
 }

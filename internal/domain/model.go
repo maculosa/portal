@@ -82,6 +82,33 @@ type Settings struct {
 	// AutoFillPassword 为真时账号详情里的「登录」按钮会填入账号与密码。
 	// 默认关闭；只填不提交，且要求页面域名与账号域名一致。
 	AutoFillPassword bool `json:"autoFillPassword,omitempty"`
+	// Background 是窗口背景的自定义设置；零值表示内置极光背景（与旧数据兼容）。
+	Background Background `json:"background,omitzero"`
+}
+
+// Background 是窗口背景设置：内置预设、纯色、渐变或本地图片。
+// 所有浮点字段的 0 都表示「使用默认值」，避免零值与未设置无法区分。
+type Background struct {
+	// Mode 是背景模式：preset / solid / gradient / image；空串表示内置极光。
+	Mode string `json:"mode,omitempty"`
+	// Preset 是内置预设 ID（见 ui/design 的预设表），仅 preset 模式使用。
+	Preset string `json:"preset,omitempty"`
+	// Color 是纯色背景色或渐变起始色，形如 #RRGGBB。
+	Color string `json:"color,omitempty"`
+	// Color2 是渐变结束色，形如 #RRGGBB；纯色与图片模式忽略。
+	Color2 string `json:"color2,omitempty"`
+	// Angle 是渐变角度（0~360，顺时针）；0 表示默认 135。
+	Angle float32 `json:"angle,omitzero"`
+	// Opacity 是背景不透明度（0.2~1）；0 表示完全不透明。
+	Opacity float32 `json:"opacity,omitzero"`
+	// Dim 是图片模式的暗化遮罩强度（0~0.6）；0 表示不暗化。
+	Dim float32 `json:"dim,omitzero"`
+	// HasImage 表示数据目录里已保存背景图片；图片模式且为假时回退默认背景。
+	HasImage bool `json:"hasImage,omitempty"`
+	// ImageFit 是图片填充方式：cover（铺满）或 contain（适应）；空表示 cover。
+	ImageFit string `json:"imageFit,omitempty"`
+	// ContentOpacity 是内容面板不透明度（0.6~1）；0 表示沿用主题默认值。
+	ContentOpacity float32 `json:"contentOpacity,omitzero"`
 }
 
 // Account 是全局账号库里的一个账号：服务名、域名、凭据列表与关联服务器。

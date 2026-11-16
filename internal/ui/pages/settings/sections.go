@@ -68,6 +68,12 @@ func sections(h Host, st Status) []Section {
 					Hint:  "主题决定 Portal 的配色；「跟随系统」会随系统的浅色 / 深色外观切换。",
 					Body:  func(c *ui.Context) { themeSettingBody(c, h, st) },
 				},
+				{
+					Title: "窗口背景",
+					Hint: "可选内置预设，或自定义纯色、渐变与本地图片。背景图片只保存在本机，" +
+						"不随坚果云备份同步；调低「内容区不透明度」会让背景透到正文下面，可能影响可读性。",
+					Body: func(c *ui.Context) { backgroundSettingBody(c, h, st) },
+				},
 			},
 		},
 		{

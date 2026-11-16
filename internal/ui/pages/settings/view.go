@@ -22,6 +22,8 @@ import (
 //   - h：宿主能力。
 func View(c *ui.Context, h Host) {
 	h.SettingsApplyGlassTheme(c)
+	// 先取背景参数：图片缺失的检测会更新状态快照里的提示标记。
+	backdrop := h.SettingsBackdrop()
 	st := h.SettingsStatus()
 	// 录制快捷键时 Esc 归录制用（取消录制），不关窗口；
 	// 解锁弹层打开时 Esc 交给弹层取消，同样不关窗口。
@@ -30,15 +32,17 @@ func View(c *ui.Context, h Host) {
 	}
 	secs := sections(h, st)
 	form := h.SettingsForm()
-	widget.GlassBackdrop(c).Children(func() {
+	widget.GlassBackdropWith(c, backdrop).Children(func() {
 		ui.Column(c).Grow(1).MinHeight(0).Children(func() {
 			TitleBarStrip(c)
 			ui.Row(c).Grow(1).MinHeight(0).AlignItems(ui.Stretch).Padding(10, 12, 12).Gap(10).Children(func() {
 				Nav(c, h, secs, form)
-				widget.ContentPane(ui.Scroll(c).Grow(1).MinWidth(0).Padding(24, 28).Clip(), c.Theme()).
-					Children(func() {
-						SectionBody(c, SectionOf(secs, form.SettingsSection))
-					})
+				widget.ContentPaneWithOpacity(
+					ui.Scroll(c).Grow(1).MinWidth(0).Padding(24, 28).Clip(),
+					c.Theme(), h.SettingsContentOpacity(),
+				).Children(func() {
+					SectionBody(c, SectionOf(secs, form.SettingsSection))
+				})
 			})
 		})
 	})

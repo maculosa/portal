@@ -9,9 +9,11 @@ package settings
 import (
 	"github.com/egoist/mygo/ui"
 
+	"cc.banmao.portal/portal/internal/domain"
 	"cc.banmao.portal/portal/internal/ui/icon"
 	vaultpage "cc.banmao.portal/portal/internal/ui/pages/vault"
 	"cc.banmao.portal/portal/internal/ui/settingsstate"
+	"cc.banmao.portal/portal/internal/ui/widget"
 )
 
 // 设置视图用到的图标（随二进制发布的静态资源，包初始化时解析一次）。
@@ -61,6 +63,16 @@ type Host interface {
 	SettingsSetAutoFillPassword(on bool)
 	// SettingsSetTheme 应用并保存主题下拉的选择（显示名）。
 	SettingsSetTheme(label string)
+	// SettingsApplyBackground 应用窗口背景设置；落盘由外壳防抖处理。
+	SettingsApplyBackground(bg domain.Background)
+	// SettingsPickBackgroundImage 弹出系统对话框选择背景图片。
+	SettingsPickBackgroundImage()
+	// SettingsClearBackgroundImage 清除已保存的背景图片。
+	SettingsClearBackgroundImage()
+	// SettingsBackdrop 返回设置窗口本帧使用的背景参数。
+	SettingsBackdrop() widget.Backdrop
+	// SettingsContentOpacity 返回内容面板不透明度；0 表示沿用主题默认值。
+	SettingsContentOpacity() float32
 	// SettingsAddOwner 把输入草稿加进归属清单。
 	SettingsAddOwner(name string)
 	// SettingsAskRemoveOwner 从清单移除归属（必要时二次确认）。

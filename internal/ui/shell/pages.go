@@ -24,7 +24,7 @@ func (a *App) View(c *ui.Context) {
 	a.flushPending(c)
 	a.rememberModulePath()
 	a.appShortcuts(c)
-	widget.GlassBackdrop(c).Children(func() {
+	widget.GlassBackdropWith(c, a.backdrop()).Children(func() {
 		a.titleBarStrip(c)
 		ui.Row(c).Grow(1).MinHeight(0).AlignItems(ui.Stretch).Padding(4, 8, 8, 8).Gap(8).Children(func() {
 			a.moduleRail(c)
@@ -45,7 +45,9 @@ func (a *App) View(c *ui.Context) {
 // shellCard 把模块侧栏与内容区合进同一张卡片：外框只有一次圆角、底色与描边，
 // 中间是一条可按住拖动的分栏线。
 func (a *App) shellCard(c *ui.Context) {
-	widget.ContentPane(ui.Column(c).Grow(1).MinWidth(0).MinHeight(0), c.Theme()).Children(func() {
+	widget.ContentPaneWithOpacity(
+		ui.Column(c).Grow(1).MinWidth(0).MinHeight(0), c.Theme(), a.contentOpacity(),
+	).Children(func() {
 		a.sideSplit(c, func() { a.sidebar(c) }, func() { a.contentPage(c) })
 	})
 }
