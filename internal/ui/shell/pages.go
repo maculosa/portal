@@ -26,9 +26,13 @@ func (a *App) View(c *ui.Context) {
 	a.rememberModulePath()
 	a.appShortcuts(c)
 	widget.GlassBackdropWith(c, a.backdrop()).Children(func() {
+		// 标题栏
 		a.titleBarStrip(c)
+		// 内容区域
 		ui.Row(c).Grow(1).MinHeight(0).AlignItems(ui.Stretch).Padding(4, 8, 8, 0).Gap(0).Children(func() {
+			// 模块图标栏
 			a.moduleRail(c)
+			// 侧栏 + 页面卡片
 			a.shellCard(c)
 		})
 	})
