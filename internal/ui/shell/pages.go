@@ -1,9 +1,10 @@
 package shell
 
 import (
+	"sort"
+
 	"cc.banmao.portal/portal/internal/domain"
 	"github.com/egoist/mygo/ui"
-	"sort"
 
 	"cc.banmao.portal/portal/internal/platform/dock"
 	"cc.banmao.portal/portal/internal/ui/design"
@@ -26,7 +27,7 @@ func (a *App) View(c *ui.Context) {
 	a.appShortcuts(c)
 	widget.GlassBackdropWith(c, a.backdrop()).Children(func() {
 		a.titleBarStrip(c)
-		ui.Row(c).Grow(1).MinHeight(0).AlignItems(ui.Stretch).Padding(4, 8, 8, 8).Gap(8).Children(func() {
+		ui.Row(c).Grow(1).MinHeight(0).AlignItems(ui.Stretch).Padding(4, 8, 8, 0).Gap(0).Children(func() {
 			a.moduleRail(c)
 			a.shellCard(c)
 		})

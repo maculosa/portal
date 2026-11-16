@@ -135,12 +135,12 @@ func railWidthFor(c *ui.Context) float32 {
 const (
 	railWidth        = 46 // 基准栏宽；见 railWidthFor 的例外
 	railPanelPadY    = 9  // 面板上下内边距
-	railPanelPadX    = 6  // 面板左右内边距
-	railItemGap      = 2  // 条目之间的间距
+	railPanelPadX    = 4  // 面板左右内边距
+	railItemGap      = 4  // 条目之间的间距
 	railPanelRadius  = 14 // 窄面板用小圆角，与 20 的大玻璃面板区分
-	railIconTile     = 28 // 图标方块（选中高亮块）的边长
+	railIconTile     = 32 // 图标方块（选中高亮块）的边长
 	railIconTileRad  = 9  // 图标方块圆角
-	railIconFontSize = 17 // 图标字号
+	railIconFontSize = 24 // 图标字号
 	railLabelSize    = 9  // 图标下小字标签的字号
 )
 
