@@ -242,7 +242,7 @@ func (a *App) SettingsClearBackgroundImage() { a.clearBackgroundImage() }
 // 返回：窗口背景参数。
 func (a *App) SettingsBackdrop() widget.Backdrop { return a.backdrop() }
 
-// SettingsContentOpacity 返回内容面板不透明度；0 表示沿用主题默认值。
+// SettingsContentOpacity 返回内容面板不透明度；-1 表示沿用主题默认值。
 //
 // 返回：内容区不透明度。
 func (a *App) SettingsContentOpacity() float32 { return a.contentOpacity() }

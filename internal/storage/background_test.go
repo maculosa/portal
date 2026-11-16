@@ -8,6 +8,7 @@ package storage
 import (
 	"errors"
 	"os"
+	"reflect"
 	"slices"
 	"testing"
 
@@ -86,9 +87,10 @@ func TestSetBackground(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Load: %v", err)
 	}
-	want := domain.Background{Mode: "preset", Preset: "ocean", Opacity: 0.8}
+	opacity := float32(0.8)
+	want := domain.Background{Mode: "preset", Preset: "ocean", Opacity: &opacity}
 	s.SetBackground(want)
-	if got := s.Settings().Background; got != want {
+	if got := s.Settings().Background; !reflect.DeepEqual(got, want) {
 		t.Fatalf("内存设置不一致：%+v", got)
 	}
 	if err := s.Save(); err != nil {
@@ -99,7 +101,7 @@ func TestSetBackground(t *testing.T) {
 	if err != nil {
 		t.Fatalf("重新 Load: %v", err)
 	}
-	if got := again.Settings().Background; got != want {
+	if got := again.Settings().Background; !reflect.DeepEqual(got, want) {
 		t.Fatalf("落盘后设置不一致：%+v", got)
 	}
 }

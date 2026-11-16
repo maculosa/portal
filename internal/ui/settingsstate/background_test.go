@@ -6,6 +6,7 @@
 package settingsstate
 
 import (
+	"reflect"
 	"testing"
 
 	"cc.banmao.portal/portal/internal/domain"
@@ -50,7 +51,10 @@ func TestNormalizeBackgroundDefaults(t *testing.T) {
 	if got.Mode != design.BackdropAurora {
 		t.Fatalf("零值模式 = %q，期望极光", got.Mode)
 	}
-	if got.Opacity != 1 || got.Angle != 135 {
+	if got.Opacity != nil {
+		t.Fatalf("未设置不透明度时应保持 nil，得到 %v", *got.Opacity)
+	}
+	if BackgroundOpacity(got) != 1 || got.Angle != 135 {
 		t.Fatalf("默认值不正确：%+v", got)
 	}
 }
@@ -64,43 +68,63 @@ func TestNormalizeBackgroundClamps(t *testing.T) {
 	}{
 		{
 			name: "未知模式回落极光",
-			in:   domain.Background{Mode: "unknown", Opacity: 0.5},
-			want: domain.Background{Mode: design.BackdropAurora, Opacity: 0.5, Angle: 135},
+			in:   domain.Background{Mode: "unknown", Opacity: Float32Ptr(0.5)},
+			want: domain.Background{Mode: design.BackdropAurora, Opacity: Float32Ptr(0.5), Angle: 135},
 		},
 		{
 			name: "未知预设回落第一套",
-			in:   domain.Background{Mode: design.BackdropPreset, Preset: "missing", Opacity: 1},
-			want: domain.Background{Mode: design.BackdropPreset, Preset: firstPresetID(), Opacity: 1, Angle: 135},
+			in:   domain.Background{Mode: design.BackdropPreset, Preset: "missing", Opacity: Float32Ptr(1)},
+			want: domain.Background{
+				Mode: design.BackdropPreset, Preset: firstPresetID(), Opacity: Float32Ptr(1), Angle: 135,
+			},
 		},
 		{
 			name: "纯色非法颜色用默认色",
-			in:   domain.Background{Mode: design.BackdropSolid, Color: "#xyz", Opacity: 1},
-			want: domain.Background{Mode: design.BackdropSolid, Color: defaultSolidColor, Opacity: 1, Angle: 135},
+			in:   domain.Background{Mode: design.BackdropSolid, Color: "#xyz", Opacity: Float32Ptr(1)},
+			want: domain.Background{
+				Mode: design.BackdropSolid, Color: defaultSolidColor, Opacity: Float32Ptr(1), Angle: 135,
+			},
 		},
 		{
 			name: "渐变非法颜色用默认色",
-			in:   domain.Background{Mode: design.BackdropGradient, Opacity: 1},
+			in:   domain.Background{Mode: design.BackdropGradient, Opacity: Float32Ptr(1)},
 			want: domain.Background{
 				Mode: design.BackdropGradient, Color: defaultGradientFrom, Color2: defaultGradientTo,
-				Opacity: 1, Angle: 135,
+				Opacity: Float32Ptr(1), Angle: 135,
 			},
 		},
 		{
 			name: "数值越界被钳制",
 			in: domain.Background{
-				Mode: design.BackdropImage, ImageFit: "stretch", Opacity: 2,
-				Angle: -5, Dim: 0.9, ContentOpacity: 0.2,
+				Mode: design.BackdropImage, ImageFit: "stretch", Opacity: Float32Ptr(2),
+				Angle: -5, Dim: 0.9, ContentOpacity: Float32Ptr(-1),
 			},
 			want: domain.Background{
-				Mode: design.BackdropImage, ImageFit: design.ImageFitCover, Opacity: 1,
-				Angle: 15, Dim: BackgroundDimMax, ContentOpacity: ContentOpacityMin,
+				Mode: design.BackdropImage, ImageFit: design.ImageFitCover, Opacity: Float32Ptr(1),
+				Angle: 15, Dim: BackgroundDimMax, ContentOpacity: Float32Ptr(ContentOpacityMin),
 			},
 		},
 	}
 	for _, tc := range cases {
-		if got := NormalizeBackground(tc.in); got != tc.want {
+		if got := NormalizeBackground(tc.in); !reflect.DeepEqual(got, tc.want) {
 			t.Fatalf("%s：得到 %+v，期望 %+v", tc.name, got, tc.want)
 		}
+	}
+}
+
+// TestBackgroundOpacityHelpers 验证未设置与显式 0 的区别。
+func TestBackgroundOpacityHelpers(t *testing.T) {
+	if got := BackgroundOpacity(domain.Background{}); got != 1 {
+		t.Fatalf("未设置背景不透明度应为 1，得到 %v", got)
+	}
+	if got := BackgroundOpacity(domain.Background{Opacity: Float32Ptr(0)}); got != 0 {
+		t.Fatalf("显式 0 应保持完全透明，得到 %v", got)
+	}
+	if got := BackgroundContentOpacity(domain.Background{}, 0.94); got != 0.94 {
+		t.Fatalf("未设置内容不透明度应使用主题默认值，得到 %v", got)
+	}
+	if got := BackgroundContentOpacity(domain.Background{ContentOpacity: Float32Ptr(0)}, 0.94); got != 0 {
+		t.Fatalf("显式 0 应保持完全透明，得到 %v", got)
 	}
 }
 

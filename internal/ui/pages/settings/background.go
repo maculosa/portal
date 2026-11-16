@@ -31,12 +31,6 @@ func backgroundSettingBody(c *ui.Context, h Host, st Status) {
 				Label("背景类型").FillWidth().Changed() {
 				next := bg
 				next.Mode = settingsstate.BackgroundModeOfLabel(modeLabel)
-				if next.Mode == design.BackdropSolid || next.Mode == design.BackdropGradient {
-					// 切换模式时把颜色草稿对齐到当前设置，避免残留上一次的非法输入。
-					form := h.SettingsForm()
-					form.BackgroundColorDraft = next.Color
-					form.BackgroundColor2Draft = next.Color2
-				}
 				h.SettingsApplyBackground(next)
 			}
 		},
@@ -98,8 +92,8 @@ func backgroundPresetRow(c *ui.Context, h Host, st Status) {
 	})
 }
 
-// backgroundColorFields 构建纯色 / 渐变的颜色输入：十六进制文本 + 色块预览。
-// 只有两个颜色都合法时才应用，避免输入中途把背景刷成默认色。
+// backgroundColorFields 构建纯色 / 渐变的颜色选择器。
+// 取色器自带透明度，但背景透明度统一由「背景不透明度」控制，取色器里的透明度不生效。
 //
 // 参数：
 //   - c：绘制上下文；
@@ -108,53 +102,58 @@ func backgroundPresetRow(c *ui.Context, h Host, st Status) {
 //   - gradient：是否同时编辑渐变结束色。
 func backgroundColorFields(c *ui.Context, h Host, st Status, gradient bool) {
 	bg := st.Background
-	form := h.SettingsForm()
-	if form.BackgroundColorDraft == "" {
-		form.BackgroundColorDraft = bg.Color
+	from := previewColor(bg.Color)
+	if !gradient {
+		colorField(c, h, bg, "背景色", false)
+		return
 	}
-	if gradient && form.BackgroundColor2Draft == "" {
-		form.BackgroundColor2Draft = bg.Color2
-	}
-
-	fields := []widget.FormField{{
-		Label: colorFieldLabel(gradient, false), Span: 5, Input: true,
-		Build: func() {
-			if colorInput(c, &form.BackgroundColorDraft, colorFieldLabel(gradient, false)).Changed() {
-				applyBackgroundColors(h, bg, form.BackgroundColorDraft, form.BackgroundColor2Draft, gradient)
-			}
-		},
-	}}
-	if gradient {
-		fields = append(fields, widget.FormField{
-			Label: colorFieldLabel(true, true), Span: 5, Input: true,
-			Build: func() {
-				if colorInput(c, &form.BackgroundColor2Draft, colorFieldLabel(true, true)).Changed() {
-					applyBackgroundColors(h, bg, form.BackgroundColorDraft, form.BackgroundColor2Draft, true)
-				}
-			},
-		})
-	}
-	widget.FormGrid(c, fields...)
+	gradientPreview(c, from, previewColor(bg.Color2), bg.Angle)
+	colorField(c, h, bg, "起始色", false)
+	colorField(c, h, bg, "结束色", true)
 }
 
-// colorInput 构建一行「色块预览 + 十六进制输入框」。
+// colorField 构建单个颜色选择器；改动后立即应用并落盘。
 //
 // 参数：
 //   - c：绘制上下文；
-//   - value：输入草稿的指针；
-//   - label：字段名与无障碍名。
+//   - h：宿主能力；
+//   - bg：当前背景设置；
+//   - label：字段名与无障碍名；
+//   - second：是否编辑渐变结束色。
+func colorField(c *ui.Context, h Host, bg domain.Background, label string, second bool) {
+	value := bg.Color
+	if second {
+		value = bg.Color2
+	}
+	color := previewColor(value)
+	ui.Text(c, label).FontSize(design.FontSmall).TextColor(c.Theme().TextMuted)
+	picker := ui.ColorPicker(c, &color).Label(label)
+	if picker.Changed() {
+		next := bg
+		if second {
+			next.Color2 = design.FormatHex(color)
+		} else {
+			next.Color = design.FormatHex(color)
+		}
+		h.SettingsApplyBackground(next)
+	}
+	ui.Text(c, "取色器中的透明度不生效，请用下方「背景不透明度」调节。").
+		FontSize(design.FontCaption).TextColor(c.Theme().TextMuted)
+}
+
+// gradientPreview 按当前两端色与角度绘制渐变预览条。
 //
-// 返回：可链式判断改动的文本输入元素。
-func colorInput(c *ui.Context, value *string, label string) *ui.Element {
-	var input *ui.Element
-	ui.Row(c).Gap(design.SpaceSM).AlignItems(ui.Center).Children(func() {
-		ui.Box(c).Width(22).Height(22).Shrink(0).Radius(design.RadiusMD).
-			Background(previewColor(*value)).Draw(func(pn *ui.Painter, r ui.Rect) {
-			pn.Stroke(r, c.Theme().Border, design.RadiusMD, 1)
+// 参数：
+//   - c：绘制上下文；
+//   - from、to：渐变两端色；
+//   - angle：渐变角度。
+func gradientPreview(c *ui.Context, from, to ui.Color, angle float32) {
+	ui.Text(c, "预览").FontSize(design.FontSmall).TextColor(c.Theme().TextMuted)
+	ui.Box(c).FillWidth().Height(64).Radius(design.RadiusMD).Clip().
+		Draw(func(p *ui.Painter, r ui.Rect) {
+			p.FillGradient(r, ui.LinearGradient{From: from, To: to, Angle: angle, Oklab: true}, design.RadiusMD)
+			p.Stroke(r, c.Theme().Border, design.RadiusMD, 1)
 		})
-		input = ui.TextInput(c, value).Placeholder("#RRGGBB").Label(label).FillWidth()
-	})
-	return input
 }
 
 // previewColor 把颜色文本转成预览色；非法时用透明色，避免 panic。
@@ -163,39 +162,6 @@ func previewColor(value string) ui.Color {
 		return color
 	}
 	return ui.Transparent
-}
-
-// colorFieldLabel 返回颜色字段的标签。
-func colorFieldLabel(gradient, second bool) string {
-	if !gradient {
-		return "背景色"
-	}
-	if second {
-		return "结束色"
-	}
-	return "起始色"
-}
-
-// applyBackgroundColors 在颜色合法时应用新的纯色 / 渐变设置。
-//
-// 参数：
-//   - h：宿主能力；
-//   - bg：当前设置；
-//   - from、to：输入草稿；
-//   - gradient：是否需要校验结束色。
-func applyBackgroundColors(h Host, bg domain.Background, from, to string, gradient bool) {
-	if _, ok := design.ParseHexColor(from); !ok {
-		return
-	}
-	next := bg
-	next.Color = from
-	if gradient {
-		if _, ok := design.ParseHexColor(to); !ok {
-			return
-		}
-		next.Color2 = to
-	}
-	h.SettingsApplyBackground(next)
 }
 
 // backgroundAngleField 构建渐变角度滑杆（15° 步进）。
@@ -291,7 +257,7 @@ func backgroundImageFields(c *ui.Context, h Host, st Status) {
 		})
 }
 
-// backgroundOpacityField 构建背景不透明度滑杆（20%~100%）。
+// backgroundOpacityField 构建背景不透明度滑杆（0%~100%，0% 为完全透明）。
 //
 // 参数：
 //   - c：绘制上下文；
@@ -299,25 +265,27 @@ func backgroundImageFields(c *ui.Context, h Host, st Status) {
 //   - st：本帧状态快照。
 func backgroundOpacityField(c *ui.Context, h Host, st Status) {
 	bg := st.Background
-	opacity := float64(bg.Opacity * 100)
+	opacity := float64(settingsstate.BackgroundOpacity(bg) * 100)
 	widget.FormGrid(c, widget.FormField{
 		Label: "背景不透明度", Span: 6, Input: true,
 		Build: func() {
 			ui.Row(c).Gap(design.SpaceSM).AlignItems(ui.Center).Children(func() {
-				sl := ui.Slider(c, &opacity, 20, 100).Label("背景不透明度")
+				sl := ui.Slider(c, &opacity, 0, 100).Label("背景不透明度")
 				if sl.Changed() {
 					next := bg
-					next.Opacity = float32(opacity / 100)
+					next.Opacity = settingsstate.Float32Ptr(float32(opacity / 100))
 					h.SettingsApplyBackground(next)
 				}
 				ui.Textf(c, "%.0f%%", opacity).FontSize(design.FontCaption).
 					TextColor(c.Theme().TextMuted).Width(40)
 			})
+			ui.Text(c, "0% 时背景完全透明，只保留主题底色。").FontSize(design.FontCaption).
+				TextColor(c.Theme().TextMuted)
 		},
 	})
 }
 
-// backgroundContentOpacityField 构建内容区不透明度滑杆（60%~100%）。
+// backgroundContentOpacityField 构建内容区不透明度滑杆（0%~100%，0% 为完全透明）。
 // 未设置时显示当前主题的默认值；调低会让背景透到正文下面。
 //
 // 参数：
@@ -327,26 +295,23 @@ func backgroundOpacityField(c *ui.Context, h Host, st Status) {
 func backgroundContentOpacityField(c *ui.Context, h Host, st Status) {
 	t := c.Theme()
 	bg := st.Background
-	value := bg.ContentOpacity
-	if value == 0 {
-		value = defaultContentOpacity(t.Dark)
-	}
+	value := settingsstate.BackgroundContentOpacity(bg, defaultContentOpacity(t.Dark))
 	percent := float64(value * 100)
 	widget.FormGrid(c, widget.FormField{
 		Label: "内容区不透明度", Span: 6, Input: true,
 		Build: func() {
 			ui.Row(c).Gap(design.SpaceSM).AlignItems(ui.Center).Children(func() {
-				sl := ui.Slider(c, &percent, 60, 100).Label("内容区不透明度")
+				sl := ui.Slider(c, &percent, 0, 100).Label("内容区不透明度")
 				if sl.Changed() {
 					next := bg
-					next.ContentOpacity = float32(percent / 100)
+					next.ContentOpacity = settingsstate.Float32Ptr(float32(percent / 100))
 					h.SettingsApplyBackground(next)
 				}
 				ui.Textf(c, "%.0f%%", percent).FontSize(design.FontCaption).
 					TextColor(t.TextMuted).Width(40)
 			})
-			ui.Text(c, "调低后背景会透到正文下面，可能影响文字可读性。").FontSize(design.FontCaption).
-				TextColor(t.TextMuted)
+			ui.Text(c, "0% 时内容区完全透明，背景会完整透出；调低也可能影响文字可读性。").
+				FontSize(design.FontCaption).TextColor(t.TextMuted)
 		},
 	})
 }

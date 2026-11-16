@@ -71,7 +71,7 @@ type Host interface {
 	SettingsClearBackgroundImage()
 	// SettingsBackdrop 返回设置窗口本帧使用的背景参数。
 	SettingsBackdrop() widget.Backdrop
-	// SettingsContentOpacity 返回内容面板不透明度；0 表示沿用主题默认值。
+	// SettingsContentOpacity 返回内容面板不透明度；-1 表示沿用主题默认值。
 	SettingsContentOpacity() float32
 	// SettingsAddOwner 把输入草稿加进归属清单。
 	SettingsAddOwner(name string)

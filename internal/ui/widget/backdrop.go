@@ -82,8 +82,8 @@ func paintBackdrop(p *ui.Painter, r ui.Rect, c *ui.Context, b Backdrop) {
 		paintAurora(p, r, dark)
 	}
 
-	// 背景不透明度：用主题底色把整层背景按比例淡出。
-	if opacity := b.Opacity; opacity > 0 && opacity < 1 {
+	// 背景不透明度：用主题底色把整层背景按比例淡出；0 表示完全透明（整层被盖住）。
+	if opacity := b.Opacity; opacity >= 0 && opacity < 1 {
 		p.Fill(r, t.Background.Alpha(1-opacity), 0)
 	}
 
@@ -123,15 +123,18 @@ func angleOr(angle float32) float32 {
 }
 
 // ContentPaneWithOpacity 把内容区做成指定不透明度的近实底面板。
-// alpha <= 0 时沿用主题默认值，行为与 ContentPane 一致。
+// alpha < 0 时沿用主题默认值；0 表示完全透明，此时连描边也一并去掉。
 //
 // 参数：
 //   - e：要装饰的元素；
 //   - t：当前主题；
-//   - alpha：内容面板不透明度（0~1）。
+//   - alpha：内容面板不透明度（0~1），负数表示未设置。
 //
 // 返回：装饰后的元素。
 func ContentPaneWithOpacity(e *ui.Element, t *ui.Theme, alpha float32) *ui.Element {
+	if alpha == 0 {
+		return e.Radius(GlassPaneRadius).Clip()
+	}
 	return e.Radius(GlassPaneRadius).Clip().
 		Background(design.ContentSurfaceAlpha(t, alpha)).Border(1, t.Border)
 }

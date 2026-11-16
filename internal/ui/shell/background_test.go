@@ -18,6 +18,7 @@ import (
 	"cc.banmao.portal/portal/internal/domain"
 	"cc.banmao.portal/portal/internal/storage"
 	"cc.banmao.portal/portal/internal/ui/design"
+	"cc.banmao.portal/portal/internal/ui/settingsstate"
 )
 
 // fakeImagePicker 返回预设路径，避免测试弹出真实对话框。
@@ -66,7 +67,10 @@ func TestBackdropDefaultsToAurora(t *testing.T) {
 func TestApplyBackgroundPersists(t *testing.T) {
 	dir := t.TempDir()
 	app, _ := testAppDir(t, dir, config{})
-	app.applyBackground(domain.Background{Mode: design.BackdropPreset, Preset: "forest", Opacity: 0.8})
+	app.applyBackground(domain.Background{
+		Mode: design.BackdropPreset, Preset: "forest",
+		Opacity: settingsstate.Float32Ptr(0.8),
+	})
 
 	reloaded, err := storage.Load(dir)
 	if err != nil {
@@ -76,8 +80,8 @@ func TestApplyBackgroundPersists(t *testing.T) {
 	if got.Mode != design.BackdropPreset || got.Preset != "forest" {
 		t.Fatalf("预设未落盘：%+v", got)
 	}
-	if got.Opacity != 0.8 {
-		t.Fatalf("不透明度未落盘：%v", got.Opacity)
+	if got.Opacity == nil || *got.Opacity != 0.8 {
+		t.Fatalf("不透明度未落盘：%+v", got.Opacity)
 	}
 }
 
@@ -133,12 +137,19 @@ func TestMissingBackgroundImageFallsBack(t *testing.T) {
 	}
 }
 
-// TestContentOpacityClamped 验证内容区不透明度越界值被钳制。
+// TestContentOpacityClamped 验证内容区不透明度允许 0（完全透明），未设置时返回 -1。
 func TestContentOpacityClamped(t *testing.T) {
 	app, _ := testAppDir(t, t.TempDir(), config{})
-	app.applyBackground(domain.Background{ContentOpacity: 0.2})
-	if got := app.contentOpacity(); got != 0.6 {
-		t.Fatalf("内容区不透明度 = %v，期望 0.6", got)
+	if got := app.contentOpacity(); got != -1 {
+		t.Fatalf("未设置时应返回 -1，得到 %v", got)
+	}
+	app.applyBackground(domain.Background{ContentOpacity: settingsstate.Float32Ptr(0)})
+	if got := app.contentOpacity(); got != 0 {
+		t.Fatalf("显式 0 应保持完全透明，得到 %v", got)
+	}
+	app.applyBackground(domain.Background{ContentOpacity: settingsstate.Float32Ptr(2)})
+	if got := app.contentOpacity(); got != 1 {
+		t.Fatalf("越界值应钳到 1，得到 %v", got)
 	}
 }
 

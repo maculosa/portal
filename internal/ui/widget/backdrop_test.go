@@ -59,14 +59,31 @@ func TestBackdropImageMissingFallsBack(t *testing.T) {
 	}
 }
 
-// TestContentPaneWithOpacityDefaults 验证 alpha<=0 时沿用主题默认底色。
+// TestBackdropOpacityZeroHidesLayer 验证 0% 不透明度会把背景层完全盖住。
+func TestBackdropOpacityZeroHidesLayer(t *testing.T) {
+	render := func(opacity float32) (uint32, uint32, uint32) {
+		b := Backdrop{Mode: design.BackdropSolid, From: ui.RGB(255, 0, 0), Opacity: opacity}
+		tt := ui.NewTester(func(c *ui.Context) { GlassBackdropWith(c, b) }, 100, 80)
+		img := tt.Image()
+		r, g, bl, _ := img.At(50, 40).RGBA()
+		return r, g, bl
+	}
+	if r, g, b := render(1); r < 0xF000 || g > 0x1000 || b > 0x1000 {
+		t.Fatalf("100%% 时应绘制纯红，得到 rgb(%d,%d,%d)", r, g, b)
+	}
+	if r, g, b := render(0); r < 0xC000 || g < 0xC000 || b < 0xC000 {
+		t.Fatalf("0%% 时应只剩浅色主题底，得到 rgb(%d,%d,%d)", r, g, b)
+	}
+}
+
+// TestContentPaneWithOpacityDefaults 验证 alpha<0 沿用默认底色，0 表示完全透明。
 func TestContentPaneWithOpacityDefaults(t *testing.T) {
 	th := ui.LightTheme()
 	want := design.ContentSurface(th)
-	for _, alpha := range []float32{0, -1} {
-		got := design.ContentSurfaceAlpha(th, alpha)
-		if got != want {
-			t.Fatalf("alpha=%v 应沿用默认底色，得到 %v", alpha, got)
-		}
+	if got := design.ContentSurfaceAlpha(th, -1); got != want {
+		t.Fatalf("alpha=-1 应沿用默认底色，得到 %v", got)
+	}
+	if got := design.ContentSurfaceAlpha(th, 0); got.A != 0 {
+		t.Fatalf("alpha=0 应完全透明，得到 %v", got)
 	}
 }

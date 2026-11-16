@@ -44,7 +44,7 @@ func (a *App) backdrop() widget.Backdrop {
 		From:    colorOrTransparent(bg.Color),
 		To:      colorOrTransparent(bg.Color2),
 		Angle:   bg.Angle,
-		Opacity: bg.Opacity,
+		Opacity: settingsstate.BackgroundOpacity(bg),
 		Dim:     bg.Dim,
 		Fit:     ui.Cover,
 	}
@@ -71,11 +71,16 @@ func (a *App) backdrop() widget.Backdrop {
 	return out
 }
 
-// contentOpacity 返回内容面板不透明度；0 表示沿用主题默认值。
+// contentOpacity 返回内容面板不透明度；-1 表示未设置、沿用主题默认值。
+// 0 是有效值，表示内容区完全透明。
 //
-// 返回：设置里的内容区不透明度。
+// 返回：内容区不透明度。
 func (a *App) contentOpacity() float32 {
-	return settingsstate.NormalizeBackground(a.store.Settings().Background).ContentOpacity
+	bg := settingsstate.NormalizeBackground(a.store.Settings().Background)
+	if bg.ContentOpacity == nil {
+		return -1
+	}
+	return *bg.ContentOpacity
 }
 
 // backgroundImage 返回缓存的背景图片；首次调用时从数据目录读取并解码。

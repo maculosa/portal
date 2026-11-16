@@ -99,16 +99,16 @@ type Background struct {
 	Color2 string `json:"color2,omitempty"`
 	// Angle 是渐变角度（0~360，顺时针）；0 表示默认 135。
 	Angle float32 `json:"angle,omitzero"`
-	// Opacity 是背景不透明度（0.2~1）；0 表示完全不透明。
-	Opacity float32 `json:"opacity,omitzero"`
+	// Opacity 是背景不透明度（0~1）；nil 表示默认完全不透明，0 表示全透明。
+	Opacity *float32 `json:"opacity,omitempty"`
 	// Dim 是图片模式的暗化遮罩强度（0~0.6）；0 表示不暗化。
 	Dim float32 `json:"dim,omitzero"`
 	// HasImage 表示数据目录里已保存背景图片；图片模式且为假时回退默认背景。
 	HasImage bool `json:"hasImage,omitempty"`
 	// ImageFit 是图片填充方式：cover（铺满）或 contain（适应）；空表示 cover。
 	ImageFit string `json:"imageFit,omitempty"`
-	// ContentOpacity 是内容面板不透明度（0.6~1）；0 表示沿用主题默认值。
-	ContentOpacity float32 `json:"contentOpacity,omitzero"`
+	// ContentOpacity 是内容面板不透明度（0~1）；nil 表示沿用主题默认值，0 表示全透明。
+	ContentOpacity *float32 `json:"contentOpacity,omitempty"`
 }
 
 // Account 是全局账号库里的一个账号：服务名、域名、凭据列表与关联服务器。

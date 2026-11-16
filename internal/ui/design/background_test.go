@@ -49,16 +49,39 @@ func TestBackdropPresetByID(t *testing.T) {
 	}
 }
 
-// TestContentSurfaceAlpha 验证只替换透明度，保留 RGB。
+// TestContentSurfaceAlpha 验证只替换透明度，保留 RGB；负数表示未设置，0 表示完全透明。
 func TestContentSurfaceAlpha(t *testing.T) {
 	for _, th := range []*ui.Theme{ui.LightTheme(), ui.DarkTheme()} {
 		base := ContentSurface(th)
+		if got := ContentSurfaceAlpha(th, -1); got != base {
+			t.Fatalf("未设置时应沿用默认底色：base=%v got=%v", base, got)
+		}
 		got := ContentSurfaceAlpha(th, 0.8)
 		if got.R != base.R || got.G != base.G || got.B != base.B {
 			t.Fatalf("RGB 不应变化：base=%v got=%v", base, got)
 		}
 		if got.A >= base.A {
 			t.Fatalf("透明度未降低：base.A=%d got.A=%d", base.A, got.A)
+		}
+		if transparent := ContentSurfaceAlpha(th, 0); transparent.A != 0 {
+			t.Fatalf("0 应为完全透明，得到 A=%d", transparent.A)
+		}
+	}
+}
+
+// TestFormatHex 验证颜色格式化为 #RRGGBB，且忽略透明度。
+func TestFormatHex(t *testing.T) {
+	cases := []struct {
+		in   ui.Color
+		want string
+	}{
+		{ui.RGBA(10, 116, 232, 255), "#0A74E8"},
+		{ui.RGBA(0, 0, 0, 0), "#000000"},
+		{ui.RGB(255, 255, 255), "#FFFFFF"},
+	}
+	for _, tc := range cases {
+		if got := FormatHex(tc.in); got != tc.want {
+			t.Fatalf("FormatHex(%v) = %q，期望 %q", tc.in, got, tc.want)
 		}
 	}
 }

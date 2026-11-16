@@ -164,16 +164,33 @@ func ParseHexColor(s string) (ui.Color, bool) {
 	return ui.RGB(rgb[0], rgb[1], rgb[2]), true
 }
 
+// FormatHex 把颜色格式化成 #RRGGBB，忽略透明度（透明度由背景设置单独控制）。
+//
+// 参数：
+//   - c：颜色。
+//
+// 返回：形如 #0A74E8 的文本。
+func FormatHex(c ui.Color) string {
+	const digits = "0123456789ABCDEF"
+	out := []byte{'#', 0, 0, 0, 0, 0, 0}
+	values := [3]uint8{c.R, c.G, c.B}
+	for i, v := range values {
+		out[1+i*2] = digits[v>>4]
+		out[2+i*2] = digits[v&0x0F]
+	}
+	return string(out)
+}
+
 // ContentSurfaceAlpha 返回指定不透明度的内容面板底色。
-// alpha <= 0 时沿用主题默认值；否则只替换透明度，保留原有 RGB，避免偏色。
+// alpha < 0 时沿用主题默认值；0 表示完全透明；否则只替换透明度，保留原有 RGB，避免偏色。
 //
 // 参数：
 //   - t：当前主题；
-//   - alpha：目标不透明度（0~1）。
+//   - alpha：目标不透明度（0~1），负数表示未设置。
 //
 // 返回：内容面板底色。
 func ContentSurfaceAlpha(t *ui.Theme, alpha float32) ui.Color {
-	if alpha <= 0 {
+	if alpha < 0 {
 		return ContentSurface(t)
 	}
 	base := ContentSurface(t)
