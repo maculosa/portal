@@ -882,6 +882,11 @@ func backgroundImageFields(c *ui.Context, h Host, st Status) {
 //   - st：本帧状态快照。
 func backgroundOpacityField(c *ui.Context, h Host, st Status) {
 	bg := st.Background
+	// 玻璃模式没有自绘背景，这个滑杆调了也不会有任何变化，直接不显示，
+	// 免得用户把它当成「界面变淡」的开关。
+	if bg.Mode == design.BackdropGlass {
+		return
+	}
 	opacity := float64(settingsstate.BackgroundOpacity(bg) * 100)
 	widget.FormGrid(c, widget.FormField{
 		Label: "背景不透明度", Span: 6, Input: true,

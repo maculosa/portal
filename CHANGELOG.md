@@ -11,7 +11,7 @@
 
 ### 新增
 
-- 窗口背景新增「Liquid Glass」类型：窗口使用系统玻璃材质，图标栏、侧栏与正文面板直接采样这层材质（macOS 26+ 为真实 Liquid Glass；不支持的平台自动回退极光背景），详见 [Liquid Glass 背景](docs/liquid-glass.md)。
+- 窗口背景新增「Liquid Glass」类型：窗口使用系统玻璃材质，图标栏、侧栏与正文面板直接采样这层材质。macOS 26+ 为真实 Liquid Glass；更早的系统改用桌面模糊透出的 sidebar 材质；不支持的平台自动回退极光背景。首次切换会把内容区不透明度设为 70%，详见 [Liquid Glass 背景](docs/liquid-glass.md)。
 
 ### 变更
 

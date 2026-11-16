@@ -56,8 +56,8 @@ type controlsHost interface {
 	iconButton(c *ui.Context, s buttonSpec) ui.Element                                         // 图标 + 文字按钮
 	iconOnlyButton(c *ui.Context, ic *ui.SVG, action, label, meaning string) ui.Element        // 纯图标按钮
 	primaryIconOnlyButton(c *ui.Context, ic *ui.SVG, action, label, meaning string) ui.Element // 主色纯图标按钮
-	askConfirm(title, message, okLabel string, onOK func())                                     // 危险操作二次确认
-	asyncRun(work func() error, apply func(error))                                              // 后台执行
+	askConfirm(title, message, okLabel string, onOK func())                                    // 危险操作二次确认
+	asyncRun(work func() error, apply func(error))                                             // 后台执行
 }
 
 // services 是模块可以使用的平台服务：全部是只读句柄，模块不负责创建或关闭它们。

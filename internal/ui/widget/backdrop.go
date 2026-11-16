@@ -43,24 +43,32 @@ func DefaultBackdrop() Backdrop {
 	return Backdrop{Mode: design.BackdropAurora, Opacity: 1}
 }
 
-// GlassBackdropWith 构建窗口根背景：整个背景层按不透明度整体淡出，
-// 子界面在这之后绘制，不受透明度影响。窗口需以透明模式创建，0% 时才能露出桌面。
+// GlassBackdropWith 构建窗口根背景：背景画在一层独立、不参与布局的底层上，
+// 不透明度只作用于这一层，正文与按钮保持原样清晰。窗口需以透明模式创建，
+// 0% 时才能露出桌面；玻璃模式整层不绘制，交给窗口材质。
 //
 // 参数：
 //   - c：绘制上下文；
 //   - b：本帧背景参数。
 //
-// 返回：填满父容器的背景元素。
+// 返回：填满父容器的容器，调用方把界面元素作为它的子元素挂上。
 func GlassBackdropWith(c *ui.Context, b Backdrop) ui.Element {
-	opacity := clampOpacity(b.Opacity)
 	col := ui.Column(c).Fill()
-	if opacity == 0 {
-		// Opacity(0) 在绘制层里等同于 1，因此完全透明时直接不绘制背景。
+	opacity := clampOpacity(b.Opacity)
+	// 玻璃模式下没有可淡出的自绘背景，整层跳过：此前把不透明度加在根容器上，
+	// 会把所有子元素一起变淡，文字与按钮对比度被压到几乎看不清。
+	if b.Mode == design.BackdropGlass || opacity == 0 {
+		// Opacity(0) 在绘制层里等同于 1，因此完全透明时同样直接不绘制。
 		return col
 	}
-	return col.Opacity(opacity).Draw(func(p *ui.Painter, r ui.Rect) {
-		paintBackdrop(p, r, c, b)
+	// 绝对定位元素按绘制顺序排在流内元素之后，若不压层级会盖住整块界面。
+	// ZIndex(-1) 让它画在同级元素之下、父容器背景之上。
+	col.Children(func() {
+		ui.Box(c).Absolute().Fill().ZIndex(-1).PassThrough().Opacity(opacity).Draw(func(p *ui.Painter, r ui.Rect) {
+			paintBackdrop(p, r, c, b)
+		})
 	})
+	return col
 }
 
 // clampOpacity 把不透明度限制在 0~1，非法值按完全不透明处理。

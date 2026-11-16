@@ -204,6 +204,12 @@ func NormalizeBackground(b domain.Background) domain.Background {
 		}
 	case design.BackdropGlass:
 		// 玻璃模式没有额外参数，整层不绘制，由窗口材质透出。
+		// 正文面板默认降到 70%：沿用主题默认（近100%）会把窗口材质整个盖住，
+		// 用户会觉得「选了没生效」。手动调过的值不覆盖。
+		if out.ContentOpacity == nil {
+			glassOpacity := float32(0.7)
+			out.ContentOpacity = &glassOpacity
+		}
 	default:
 		out.Mode = design.BackdropAurora
 	}

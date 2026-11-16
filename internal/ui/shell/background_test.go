@@ -148,6 +148,50 @@ func TestMissingBackgroundImageFallsBack(t *testing.T) {
 	}
 }
 
+// darkestLuminance 返回整幅图最暗像素的亮度（0 最黑、255 最白），
+// 用来判断正文文字是否被背景层压掉。
+func darkestLuminance(img *image.RGBA) int {
+	best := 255
+	b := img.Bounds()
+	for y := b.Min.Y; y < b.Max.Y; y++ {
+		for x := b.Min.X; x < b.Max.X; x++ {
+			r, g, bl, _ := img.At(x, y).RGBA()
+			l := int((299*uint32(r>>8) + 587*uint32(g>>8) + 114*uint32(bl>>8)) / 1000)
+			if l < best {
+				best = l
+			}
+		}
+	}
+	return best
+}
+
+// TestBackdropOpacityKeepsContentLegible 验证背景不透明度只作用于背景层：
+// 背景淡出时正文不变淡，且设置窗口的内容不会被背景盖住。
+func TestBackdropOpacityKeepsContentLegible(t *testing.T) {
+	app, s := testApp(t, config{})
+	if _, err := s.Add(mkProject(t, "demo"), "demo"); err != nil {
+		t.Fatal(err)
+	}
+
+	app.applyBackground(domain.Background{})
+	full := darkestLuminance(ui.NewTester(app.View, 1100, 720).Image())
+
+	half := float32(0.39)
+	app.applyBackground(domain.Background{Opacity: &half})
+	faded := darkestLuminance(ui.NewTester(app.View, 1100, 720).Image())
+	if faded > full+12 {
+		t.Fatalf("背景不透明度把正文也变淡了：最暗像素 %d → %d", full, faded)
+	}
+
+	// 玻璃模式下设置窗口回退极光，背景层同样不能盖住内容。
+	app.applyBackground(domain.Background{Mode: design.BackdropGlass})
+	app.settingsOpen = true
+	settings := darkestLuminance(ui.NewTester(app.settingsView, settingsWindowWidth, settingsWindowHeight).Image())
+	if settings > 150 {
+		t.Fatalf("设置窗口文字被背景层盖住了：最暗像素 %d", settings)
+	}
+}
+
 // TestContentOpacityClamped 验证内容区不透明度允许 0（完全透明），未设置时返回 -1。
 func TestContentOpacityClamped(t *testing.T) {
 	app, _ := testAppDir(t, t.TempDir(), config{})
