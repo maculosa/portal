@@ -27,6 +27,7 @@ import (
 	palettestate "cc.banmao.portal/portal/internal/ui/palettestate"
 	remotepkg "cc.banmao.portal/portal/internal/ui/remotestate"
 	serverpkg "cc.banmao.portal/portal/internal/ui/serverstate"
+	"cc.banmao.portal/portal/internal/ui/settingsstate"
 	"cc.banmao.portal/portal/internal/ui/shell/apps"
 	backuppkg "cc.banmao.portal/portal/internal/ui/shell/backup"
 	"cc.banmao.portal/portal/internal/ui/shell/forms"
@@ -309,6 +310,9 @@ func newApp(s *storage.Store, cfg config) *App {
 func (a *App) SetWindow(w *mygo.Window) {
 	a.win = w
 	a.rebindDialogWindows(w)
+	// 启动即按已保存的背景不透明度设置窗口整体不透明度，不用等用户再动滑杆。
+	stored := settingsstate.NormalizeBackground(a.store.Settings().Background)
+	a.syncWindowOpacity(settingsstate.BackgroundOpacity(stored))
 }
 
 // NeedsOnboarding 返回用户是否尚未完成首次使用引导（main 据此决定是否弹出引导窗口）。

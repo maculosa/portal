@@ -9,6 +9,7 @@ import (
 	"image"
 	"image/color"
 	"image/png"
+	"math"
 	"os"
 	"path/filepath"
 	"testing"
@@ -163,6 +164,41 @@ func darkestLuminance(img *image.RGBA) int {
 		}
 	}
 	return best
+}
+
+// TestWindowOpacityFor 验证窗口整体不透明度在 75%..100% 之间线性跟随背景不透明度。
+func TestWindowOpacityFor(t *testing.T) {
+	cases := []struct {
+		background float32
+		want       float64
+	}{
+		{-1, 0.75},
+		{0, 0.75},
+		{0.39, 0.8475},
+		{0.5, 0.875},
+		{0.8, 0.95},
+		{1, 1},
+		{1.5, 1},
+	}
+	for _, c := range cases {
+		// float32 → float64 转换有精度误差，按容差比较。
+		if got := windowOpacityFor(c.background); math.Abs(got-c.want) > 1e-6 {
+			t.Errorf("背景 %v 时窗口不透明度 = %v，期望 %v", c.background, got, c.want)
+		}
+	}
+}
+
+// TestWindowOpacityMonotonic 验证映射随背景不透明度单调递增：
+// 滑杆任意一段拖动都应该有反馈，不能出现整段不变。
+func TestWindowOpacityMonotonic(t *testing.T) {
+	prev := windowOpacityFor(0)
+	for i := 1; i <= 100; i++ {
+		got := windowOpacityFor(float32(i) / 100)
+		if got <= prev {
+			t.Fatalf("背景 %d%% 处窗口不透明度未递增：%v → %v", i, prev, got)
+		}
+		prev = got
+	}
 }
 
 // TestBackdropOpacityKeepsContentLegible 验证背景不透明度只作用于背景层：

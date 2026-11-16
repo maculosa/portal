@@ -163,8 +163,29 @@ func angleOr(angle float32) float32 {
 	return angle
 }
 
-// ContentPaneWithOpacity 把内容区做成指定不透明度的近实底面板。
-// alpha < 0 时沿用主题默认值；0 表示完全透明，此时连描边也一并去掉。
+// contentTintCeiling 是内容区磨砂底色能达到的最大浓度。
+// 磨砂感来自「背景透过玻璃被模糊」，底色若像纯色面板那样接近实底，
+// 背景等于被完全盖住、看起来仍是一块纯色卡片。因此把上限压在 0.6：
+// 100% 时仍有约四成背景以磨砂形式透出，正文压在底色上依旧清晰。
+const contentTintCeiling float32 = 0.6
+
+// contentTintAlpha 把「内容区不透明度」换算成磨砂底色的 alpha。
+//
+// 参数：
+//   - alpha：内容面板不透明度（0~1），负数表示未设置。
+//
+// 返回：底色 alpha（0~contentTintCeiling），0 表示只留模糊、不叠底色。
+func contentTintAlpha(alpha float32) float32 {
+	if alpha < 0 {
+		return contentTintCeiling
+	}
+	return contentTintCeiling * min(alpha, 1)
+}
+
+// ContentPaneWithOpacity 把内容区做成指定浓淡的磨砂玻璃面板。
+// 玻璃负责模糊、折射与边缘高光，内容面板色作为染色叠在它上面：
+// 不透明度越高染色越浓、越接近实底，背景始终以磨砂形式隐约透出；
+// 0 表示完全透明，此时连圆角描边都去掉，背景完整透出。
 //
 // 参数：
 //   - e：要装饰的元素；
@@ -176,12 +197,12 @@ func ContentPaneWithOpacity(e ui.Element, t *ui.Theme, alpha float32) ui.Element
 	if alpha == 0 {
 		return e.Radius(GlassPaneRadius).Clip()
 	}
-	// Liquid Glass 模式且用户没单独调过内容不透明度时，正文面板也做成系统玻璃：
-	// 玻璃材质本身就是磨砂底，比再叠一层近实底更贴近原生观感。
-	if alpha < 0 && NativeGlass() {
-		return e.Radius(GlassPaneRadius).Clip().Material(glass.Glass{Native: true, Clarity: 0.35}).
-			Border(1, t.Border)
+	tint := design.ContentSurfaceAlpha(t, contentTintAlpha(alpha))
+	// Clarity 比结构面板（0.5）更低：正文区的底要更磨砂一些，文字才稳。
+	material := glass.Glass{Tint: tint}
+	if NativeGlass() {
+		// 系统玻璃直接采样窗口材质（macOS 26 的 Liquid Glass）。
+		material = glass.Glass{Tint: tint, Native: true, Clarity: 0.35}
 	}
-	return e.Radius(GlassPaneRadius).Clip().
-		Background(design.ContentSurfaceAlpha(t, alpha)).Border(1, t.Border)
+	return e.Radius(GlassPaneRadius).Clip().Material(material).Border(1, t.Border)
 }

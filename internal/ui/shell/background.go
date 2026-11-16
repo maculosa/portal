@@ -94,6 +94,43 @@ func syncBackdropMaterial(mode string) {
 	widget.SetNativeGlass(mode == design.BackdropGlass)
 }
 
+// minWindowOpacity 是窗口整体不透明度的下限。背景可以调到完全透明，
+// 但窗口本身不低于这个值，否则正文会整片浮在桌面之上、对比度不受控。
+const minWindowOpacity = 0.75
+
+// windowOpacityFor 把背景不透明度线性映射到窗口整体不透明度。
+//
+// 映射区间是 75%..100%：背景 100% 时整窗不透明，背景降到 0 时整窗停在
+// 下限。用线性映射而不是直接取 max，是为了避免滑杆在低段完全不动
+// （那样拖动时窗口毫无反馈），同时仍然保留下限。
+//
+// 参数：
+//   - background：背景不透明度，取值 0..1，越界会被钳住。
+//
+// 返回：窗口不透明度，取值 minWindowOpacity..1。
+func windowOpacityFor(background float32) float64 {
+	v := float64(background)
+	if v < 0 {
+		v = 0
+	}
+	if v > 1 {
+		v = 1
+	}
+	return minWindowOpacity + (1-minWindowOpacity)*v
+}
+
+// syncWindowOpacity 把背景不透明度同步到主窗口的整体不透明度。
+// 窗口尚未创建（单元测试）时直接跳过。
+//
+// 参数：
+//   - background：背景不透明度，取值 0..1。
+func (a *App) syncWindowOpacity(background float32) {
+	if a.win == nil {
+		return
+	}
+	a.win.SetOpacity(windowOpacityFor(background))
+}
+
 // contentOpacity 返回内容面板不透明度；-1 表示未设置、沿用主题默认值。
 // 0 是有效值，表示内容区完全透明。
 //
@@ -198,6 +235,7 @@ func (a *App) applyBackground(bg domain.Background) {
 	next := settingsstate.NormalizeBackground(bg)
 	a.store.SetBackground(next)
 	syncBackdropMaterial(next.Mode)
+	a.syncWindowOpacity(settingsstate.BackgroundOpacity(next))
 	if old.Mode != next.Mode || settingsstate.BackgroundImageName(old) != settingsstate.BackgroundImageName(next) {
 		a.resetBackgroundCache()
 	}

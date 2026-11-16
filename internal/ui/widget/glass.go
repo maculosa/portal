@@ -15,7 +15,8 @@ import (
 )
 
 // 玻璃外观的尺寸：只收敛圆角，不把整页做成大圆角气泡。
-// 结构面板（图标栏 / 侧栏）用 Regular 磨砂；内容区改用近实底，保证正文可读。
+// 结构面板（图标栏 / 侧栏）用 Regular 磨砂；内容区也是磨砂玻璃，
+// 只是染色更浓、正文依旧压在磨砂底色上（见 ContentPaneWithOpacity）。
 // 数值来自 design 令牌，避免两处圆角各自漂移。
 const (
 	GlassPaneRadius = design.Radius2XL
@@ -106,14 +107,15 @@ func glassMaterial(tint ui.Color) glass.Glass {
 }
 
 // GlassPane 把元素变成一块结构玻璃：Regular 磨砂，用于图标栏、侧栏与独立设置窗。
-// 内容区不要用它——正文需要稳定的近实底，见 ContentPane。
+// 内容区用它会让正文直接压在较薄的磨砂上；需要可调浓淡的内容面板见
+// ContentPaneWithOpacity。
 func GlassPane(e ui.Element, radius float32) ui.Element {
 	return e.Radius(radius).Clip().Material(glassMaterial(ui.RGBA(255, 255, 255, 0.16)))
 }
 
-// ContentPane 把内容区做成近实底面板：保留一点点背景色相，但不让光斑穿过正文。
+// ContentPane 把内容区做成默认浓淡的磨砂玻璃面板（不可调不透明度时使用）。
 func ContentPane(e ui.Element, t *ui.Theme) ui.Element {
-	return e.Radius(GlassPaneRadius).Clip().Background(design.ContentSurface(t)).Border(1, t.Border)
+	return ContentPaneWithOpacity(e, t, -1)
 }
 
 // GlassPaneTinted 是带一层透明色染的玻璃面板：用于需要强调的区块（如引导页插图区）。

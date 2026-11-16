@@ -882,11 +882,8 @@ func backgroundImageFields(c *ui.Context, h Host, st Status) {
 //   - st：本帧状态快照。
 func backgroundOpacityField(c *ui.Context, h Host, st Status) {
 	bg := st.Background
-	// 玻璃模式没有自绘背景，这个滑杆调了也不会有任何变化，直接不显示，
-	// 免得用户把它当成「界面变淡」的开关。
-	if bg.Mode == design.BackdropGlass {
-		return
-	}
+	// 玻璃模式没有自绘背景，但滑杆仍然有效：它同时控制窗口整体不透明度
+	// （见 shell.syncWindowOpacity），所以这里不隐藏。
 	opacity := float64(settingsstate.BackgroundOpacity(bg) * 100)
 	widget.FormGrid(c, widget.FormField{
 		Label: "背景不透明度", Span: 6, Input: true,
@@ -932,7 +929,7 @@ func backgroundContentOpacityField(c *ui.Context, h Host, st Status) {
 				ui.Textf(c, "%.0f%%", percent).FontSize(design.FontCaption).
 					TextColor(t.TextMuted).Width(40)
 			})
-			ui.Text(c, "0% 时内容区完全透明，背景会完整透出；调低也可能影响文字可读性。").
+			ui.Text(c, "内容区是一层磨砂玻璃：0% 时完全透明、背景直接透出；调高会加深底色，磨砂更浓、文字更清晰。").
 				FontSize(design.FontCaption).TextColor(t.TextMuted)
 		},
 	})
