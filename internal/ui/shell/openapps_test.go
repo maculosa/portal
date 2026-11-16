@@ -1,6 +1,7 @@
 package shell
 
 import (
+	"strings"
 	"testing"
 
 	"github.com/egoist/mygo/ui"
@@ -30,12 +31,22 @@ func settingsApp(t *testing.T) (*App, *ui.Tester) {
 	return app, ui.NewTester(app.settingsView, settingsWindowWidth, settingsWindowHeight)
 }
 
+// TestSettingsOnboardIsAction 验证「首次引导」是独立按钮而不是可选中的分类。
+func TestSettingsOnboardIsAction(t *testing.T) {
+	_, tt := settingsApp(t)
+	if _, ok := tt.Find("设置分类：首次引导"); ok {
+		t.Fatal("首次引导不应作为设置分类出现")
+	}
+	if _, ok := tt.Find("打开首次引导"); !ok {
+		t.Fatalf("左栏应有「打开首次引导」按钮：%q", tt.Texts())
+	}
+}
+
 // TestSettingsSectionSwitch 验证设置窗口的左右两列：左侧分类列表切换右侧内容。
 func TestSettingsSectionSwitch(t *testing.T) {
 	app, tt := settingsApp(t)
 
-	// 左侧列全部四个分类。
-	for _, label := range []string{"个人偏好", "资产归属", "备份与导出", "关于 Portal"} {
+	for _, label := range []string{"个人偏好", "外观", "快捷键", "资产归属", "密码库", "备份与导出", "关于 Portal"} {
 		if _, ok := tt.Find("设置分类：" + label); !ok {
 			t.Errorf("左侧应有分类 %q：%q", label, tt.Texts())
 		}
@@ -76,6 +87,46 @@ func TestSettingsSectionSwitch(t *testing.T) {
 	}
 	if !tt.HasText("默认应用") || tt.HasText("立即备份") {
 		t.Errorf("切回应恢复个人偏好的内容：%q", tt.Texts())
+	}
+}
+
+// TestSettingsCategoryLayout 验证分类分组与归属：左栏按「偏好」「数据」分组；
+// 自动填充在「密码库」而不在「个人偏好」；关于页不再重复密码库的状态与路径。
+func TestSettingsCategoryLayout(t *testing.T) {
+	app, tt := settingsApp(t)
+
+	for _, group := range []string{"偏好", "数据"} {
+		if !tt.HasText(group) {
+			t.Errorf("左栏应有分组 %q：%q", group, tt.Texts())
+		}
+	}
+	prefs, okPrefs := tt.Find("设置分类：快捷键")
+	data, okData := tt.Find("设置分类：资产归属")
+	if !okPrefs || !okData || prefs.Y >= data.Y {
+		t.Errorf("「快捷键」应排在「偏好」组、位于「数据」组之前：%+v %+v", prefs, data)
+	}
+
+	const autoFill = "允许「打开并登录」自动填充账号密码"
+	if tt.HasText(autoFill) {
+		t.Errorf("个人偏好不应再有自动填充开关：%q", tt.Texts())
+	}
+	openSettingsSection(t, tt, "密码库")
+	tt.Scroll(settingsWindowWidth/2, settingsWindowHeight/2, 0, 500)
+	if err := tt.Click(autoFill); err != nil {
+		t.Fatalf("密码库应有自动填充开关：%v %q", err, tt.Texts())
+	}
+	if !app.store.Settings().AutoFillPassword {
+		t.Error("在密码库里勾选后应开启自动填充")
+	}
+
+	openSettingsSection(t, tt, "关于 Portal")
+	if tt.HasText("密码以密文保存") || tt.HasText("未创建，密码仍存系统钥匙串") {
+		t.Errorf("关于页不应重复密码库状态：%q", tt.Texts())
+	}
+	for _, text := range tt.Texts() {
+		if strings.HasSuffix(text, vaultFileName) {
+			t.Errorf("关于页不应再列密码库路径：%q", text)
+		}
 	}
 }
 

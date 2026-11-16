@@ -7,6 +7,8 @@ package vault
 
 import (
 	"github.com/egoist/mygo/ui"
+
+	"cc.banmao.portal/portal/internal/ui/design"
 )
 
 // UnlockModal 在发起动作的窗口渲染解锁弹层：标题、待办说明、密码输入、
@@ -25,9 +27,9 @@ func UnlockModal(c *ui.Context, h Host, origin string) {
 	open := true
 	var submit, cancel, keychain bool
 	ui.Modal(c, &open, func() {
-		ui.Text(c, "解锁密码库").FontSize(16).Bold()
+		ui.Text(c, "解锁密码库").FontSize(design.FontHeading).Bold()
 		if u.What != "" {
-			ui.Text(c, "解锁后才能"+u.What+"。").FontSize(12).TextColor(t.TextMuted)
+			ui.Text(c, "解锁后才能"+u.What+"。").FontSize(design.FontSmall).TextColor(t.TextMuted)
 		}
 		input := ui.TextInput(c, &u.Draft).Password().
 			Placeholder("输入主密码").Label("解锁密码").Width(300).AutoFocus()
@@ -36,11 +38,11 @@ func UnlockModal(c *ui.Context, h Host, origin string) {
 		}
 		switch {
 		case u.Err != "":
-			ui.Text(c, u.Err).FontSize(12).TextColor(t.Danger)
+			ui.Text(c, u.Err).FontSize(design.FontSmall).TextColor(t.Danger)
 		case u.Busy:
-			ui.Text(c, "正在解锁…").FontSize(12).TextColor(t.TextMuted)
+			ui.Text(c, "正在解锁…").FontSize(design.FontSmall).TextColor(t.TextMuted)
 		}
-		ui.Row(c).Gap(8).Justify(ui.End).Children(func() {
+		ui.Row(c).Gap(design.SpaceSM).Justify(ui.End).Children(func() {
 			if h.VaultButton(c, Button{
 				Icon: closeIcon, Text: "取消", Meaning: "关闭解锁窗口",
 			}).Clicked() {

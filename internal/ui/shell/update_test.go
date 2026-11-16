@@ -26,13 +26,18 @@ func TestAboutVersionAndUpdateButton(t *testing.T) {
 	}
 }
 
-// TestAboutUpdateButtonCallsHook 验证注入入口后点「检查更新」会调用它。
-// 未注入时按钮禁用，因此这里只验证接入后的行为。
+// TestAboutUpdateButtonCallsHook 验证未注入时说明按钮为何禁用；注入入口后点「检查更新」会调用它。
 func TestAboutUpdateButtonCallsHook(t *testing.T) {
 	app, tt := aboutApp(t)
+	if !tt.HasText("没有接入自动更新") {
+		t.Errorf("未接入更新时应说明原因：%q", tt.Texts())
+	}
 	called := 0
 	app.SetUpdateCheck(func() { called++ })
 	tt.Frame()
+	if tt.HasText("没有接入自动更新") {
+		t.Errorf("接入后不应再显示禁用原因：%q", tt.Texts())
+	}
 
 	if err := tt.Click("检查更新"); err != nil {
 		t.Fatalf("点击检查更新：%v", err)

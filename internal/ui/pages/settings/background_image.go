@@ -43,7 +43,7 @@ func backgroundImageFields(c *ui.Context, h Host, st Status) {
 		}
 		if bg.HasImage {
 			if h.SettingsButton(c, Button{
-				Icon: closeIcon, Text: "清除", Label: "清除背景图片",
+				Icon: eraserIcon, Text: "清除", Label: "清除背景图片",
 				Meaning: "删除已保存的背景图片并回退默认背景",
 			}).Clicked() {
 				h.SettingsClearBackgroundImage()

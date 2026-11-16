@@ -6,12 +6,14 @@
 package shell
 
 import (
+	"fmt"
 	"image"
 	"image/color"
 	"image/png"
 	"math"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/egoist/mygo/ui"
@@ -166,8 +168,8 @@ func darkestLuminance(img *image.RGBA) int {
 	return best
 }
 
-// TestWindowOpacityFor 验证窗口整体不透明度在 75%..100% 之间线性跟随背景不透明度。
-func TestWindowOpacityFor(t *testing.T) {
+// TestWindowOpacity 验证窗口整体不透明度在 75%..100% 之间线性跟随背景不透明度。
+func TestWindowOpacity(t *testing.T) {
 	cases := []struct {
 		background float32
 		want       float64
@@ -182,7 +184,7 @@ func TestWindowOpacityFor(t *testing.T) {
 	}
 	for _, c := range cases {
 		// float32 → float64 转换有精度误差，按容差比较。
-		if got := windowOpacityFor(c.background); math.Abs(got-c.want) > 1e-6 {
+		if got := settingsstate.WindowOpacity(c.background); math.Abs(got-c.want) > 1e-6 {
 			t.Errorf("背景 %v 时窗口不透明度 = %v，期望 %v", c.background, got, c.want)
 		}
 	}
@@ -191,9 +193,9 @@ func TestWindowOpacityFor(t *testing.T) {
 // TestWindowOpacityMonotonic 验证映射随背景不透明度单调递增：
 // 滑杆任意一段拖动都应该有反馈，不能出现整段不变。
 func TestWindowOpacityMonotonic(t *testing.T) {
-	prev := windowOpacityFor(0)
+	prev := settingsstate.WindowOpacity(0)
 	for i := 1; i <= 100; i++ {
-		got := windowOpacityFor(float32(i) / 100)
+		got := settingsstate.WindowOpacity(float32(i) / 100)
 		if got <= prev {
 			t.Fatalf("背景 %d%% 处窗口不透明度未递增：%v → %v", i, prev, got)
 		}
@@ -225,6 +227,26 @@ func TestBackdropOpacityKeepsContentLegible(t *testing.T) {
 	settings := darkestLuminance(ui.NewTester(app.settingsView, settingsWindowWidth, settingsWindowHeight).Image())
 	if settings > 150 {
 		t.Fatalf("设置窗口文字被背景层盖住了：最暗像素 %d", settings)
+	}
+}
+
+// TestSettingsWindowIgnoresContentOpacity 验证内容区调到 0% 时设置窗口仍然可读，
+// 且玻璃模式会说明设置窗口为什么显示极光，并给出真实的窗口不透明度。
+func TestSettingsWindowIgnoresContentOpacity(t *testing.T) {
+	app, _ := testAppDir(t, t.TempDir(), config{})
+	app.applyBackground(domain.Background{
+		Mode: design.BackdropGlass, Opacity: settingsstate.Float32Ptr(0),
+		ContentOpacity: settingsstate.Float32Ptr(0),
+	})
+	tt := ui.NewTester(app.settingsView, settingsWindowWidth, settingsWindowHeight)
+	openSettingsSection(t, tt, "外观")
+	if settings := darkestLuminance(tt.Image()); settings > 150 {
+		t.Fatalf("内容区 0%% 不应让设置窗口文字消失：最暗像素 %d", settings)
+	}
+	for _, want := range []string{"液态玻璃透出主窗口后的系统材质", "当前 75%"} {
+		if !tt.HasText(want) {
+			t.Fatalf("玻璃模式应提示 %q：%q", want, tt.Texts())
+		}
 	}
 }
 
@@ -335,6 +357,33 @@ func TestDropBackgroundImageRejectsDirectory(t *testing.T) {
 	}
 }
 
+// TestBackgroundColorStreakCollapses 验证一次连续调色只占一条历史，
+// 不会把图片记录挤出上限、连带删掉图片文件。
+func TestBackgroundColorStreakCollapses(t *testing.T) {
+	app, _ := testAppDir(t, t.TempDir(), config{imagePicker: fakeImagePicker{path: writeTestPNG(t)}})
+	app.pickBackgroundImage()
+	app.applyBackgroundCrop(0, 0, 1, 1)
+	imgName := app.store.Settings().Background.Image
+
+	for i := range settingsstate.BackgroundHistoryLimit + 4 {
+		app.applyBackground(domain.Background{Mode: design.BackdropSolid, Color: fmt.Sprintf("#1020%02X", i)})
+	}
+	history := app.store.Settings().BackgroundHistory
+	if len(history) != 2 || history[0].Color != fmt.Sprintf("#1020%02X", settingsstate.BackgroundHistoryLimit+3) {
+		t.Fatalf("连续调色应只留最后一个颜色和图片：%+v", history)
+	}
+	if !app.store.HasBackgroundImageFile(imgName) {
+		t.Fatal("连续调色不应删除历史里的图片文件")
+	}
+
+	// 关闭设置窗口后，新颜色另起一条历史。
+	app.closeSettingsWindow()
+	app.applyBackground(domain.Background{Mode: design.BackdropSolid, Color: "#ABCDEF"})
+	if got := len(app.store.Settings().BackgroundHistory); got != 3 {
+		t.Fatalf("结束调色后新颜色应新增一条历史，得到 %d 条", got)
+	}
+}
+
 // TestBackgroundHistoryLifecycle 验证历史的记录、回选、去重与清空。
 func TestBackgroundHistoryLifecycle(t *testing.T) {
 	app, _ := testAppDir(t, t.TempDir(), config{})
@@ -399,7 +448,7 @@ func TestBackgroundHistoryMissingImage(t *testing.T) {
 func TestBackgroundSettingsView(t *testing.T) {
 	app, _ := testAppDir(t, t.TempDir(), config{})
 	tt := ui.NewTester(app.settingsView, settingsWindowWidth, settingsWindowHeight)
-	openSettingsSection(t, tt, "通用设置")
+	openSettingsSection(t, tt, "外观")
 	for _, want := range []string{"窗口背景", "背景类型", "整体不透明度", "内容区不透明度"} {
 		if !tt.HasText(want) {
 			t.Fatalf("窗口背景小节应显示 %q：%q", want, tt.Texts())
@@ -433,6 +482,7 @@ func TestBackgroundSettingsView(t *testing.T) {
 func TestSettingsResetAppearance(t *testing.T) {
 	app, _ := testAppDir(t, t.TempDir(), config{})
 	app.store.SetTheme(settingsstate.ThemeDark)
+	app.SettingsSetAccentColor("#E8833A")
 	app.applyBackground(domain.Background{
 		Mode: design.BackdropSolid, Color: "#112233",
 		Opacity: settingsstate.Float32Ptr(0.3),
@@ -441,6 +491,9 @@ func TestSettingsResetAppearance(t *testing.T) {
 
 	if got := app.store.Settings().Theme; got != "" {
 		t.Fatalf("主题应恢复跟随系统，得到 %q", got)
+	}
+	if got := app.store.Settings().AccentColor; got != "" {
+		t.Fatalf("主色调应恢复默认，得到 %q", got)
 	}
 	bg := app.store.Settings().Background
 	if bg.Mode != design.BackdropAurora || bg.Opacity != nil {
@@ -456,15 +509,16 @@ func TestBackgroundNamedColorsApply(t *testing.T) {
 	app, _ := testAppDir(t, t.TempDir(), config{})
 	app.store.SetBackground(domain.Background{Mode: design.BackdropSolid, Color: "#6B8AAE"})
 	tt := ui.NewTester(app.settingsView, settingsWindowWidth, settingsWindowHeight)
-	openSettingsSection(t, tt, "通用设置")
-	tt.Scroll(settingsWindowWidth/2, settingsWindowHeight/2, 0, 2400)
-
-	for _, want := range []string{"常用颜色", "晚霞橙", "背景色"} {
+	openSettingsSection(t, tt, "外观")
+	if err := tt.Click("背景色 自定义颜色"); err != nil {
+		t.Fatalf("打开背景取色器：%v", err)
+	}
+	for _, want := range []string{"常用颜色", "背景色"} {
 		if !tt.HasText(want) {
 			t.Fatalf("纯色模式应显示 %q：%q", want, tt.Texts())
 		}
 	}
-	if err := tt.Click("晚霞橙"); err != nil {
+	if err := tt.Click("颜色 晚霞橙"); err != nil {
 		t.Fatalf("点击命名颜色失败：%v", err)
 	}
 	if got := app.store.Settings().Background.Color; got != "#E8833A" {
@@ -480,7 +534,7 @@ func TestBackgroundGradientView(t *testing.T) {
 		Angle: 135, GradientStart: 0.1, GradientEnd: 0.85,
 	})
 	tt := ui.NewTester(app.settingsView, settingsWindowWidth, settingsWindowHeight)
-	openSettingsSection(t, tt, "通用设置")
+	openSettingsSection(t, tt, "外观")
 	tt.Scroll(settingsWindowWidth/2, settingsWindowHeight/2, 0, 500)
 
 	for _, want := range []string{"预览（拖动圆点调整位置）", "起始色", "结束色"} {
@@ -488,42 +542,74 @@ func TestBackgroundGradientView(t *testing.T) {
 			t.Fatalf("渐变模式应显示 %q：%q", want, tt.Texts())
 		}
 	}
+
+	if err := tt.Click("起始色 自定义颜色"); err != nil {
+		t.Fatalf("打开起始色取色器：%v", err)
+	}
+	// 只有一套取色器：默认编辑起始色，切换后改为编辑结束色。
+	if _, ok := tt.Find("起始色 饱和度和明度"); !ok {
+		t.Fatalf("默认应编辑起始色：%q", tt.Texts())
+	}
+	if _, ok := tt.Find("结束色 饱和度和明度"); ok {
+		t.Fatalf("不应同时显示结束色的取色器")
+	}
+	if got := strings.Count(strings.Join(tt.Texts(), "\n"), "常用颜色"); got != 1 {
+		t.Fatalf("常用颜色应只出现一次，得到 %d 次", got)
+	}
+	tt.Key(0, ui.KeyEscape)
+	tt.Frame()
+	if err := tt.Click("结束色"); err != nil {
+		t.Fatalf("切换到结束色：%v", err)
+	}
+	if err := tt.Click("结束色 自定义颜色"); err != nil {
+		t.Fatalf("打开结束色取色器：%v", err)
+	}
+	if _, ok := tt.Find("结束色 饱和度和明度"); !ok {
+		t.Fatalf("切换后应编辑结束色：%q", tt.Texts())
+	}
+	if _, ok := tt.Find("起始色 饱和度和明度"); ok {
+		t.Fatalf("切换后不应再显示起始色的取色器")
+	}
 }
 
-// TestBackgroundColorTypeMerges 验证「颜色」类型合并纯色与渐变，并可用分段控件切换。
-func TestBackgroundColorTypeMerges(t *testing.T) {
+func TestBackgroundTypesAndPresets(t *testing.T) {
 	app, _ := testAppDir(t, t.TempDir(), config{})
-	tt := ui.NewTester(app.settingsView, settingsWindowWidth, settingsWindowHeight)
-	openSettingsSection(t, tt, "通用设置")
-
-	if err := tt.Click("极光（默认）"); err != nil {
-		t.Fatalf("展开背景类型下拉：%v", err)
-	}
-	if err := tt.Click("颜色"); err != nil {
-		t.Fatalf("选择颜色类型：%v", err)
-	}
-	if !tt.HasText("颜色样式") {
-		t.Fatalf("颜色类型应显示颜色样式：%q", tt.Texts())
-	}
-	if got := app.store.Settings().Background.Mode; got != design.BackdropSolid {
-		t.Fatalf("选择颜色后应为纯色，得到 %q", got)
-	}
-
-	if err := tt.Click("渐变"); err != nil {
-		t.Fatalf("切换到渐变：%v", err)
-	}
-	if got := app.store.Settings().Background.Mode; got != design.BackdropGradient {
-		t.Fatalf("切换后应为渐变，得到 %q", got)
-	}
-	if !tt.HasText("预览（拖动圆点调整位置）") {
-		t.Fatalf("渐变模式应显示预览：%q", tt.Texts())
-	}
-
-	if err := tt.Click("纯色"); err != nil {
-		t.Fatalf("切换回纯色：%v", err)
-	}
-	if got := app.store.Settings().Background.Mode; got != design.BackdropSolid {
-		t.Fatalf("切换回纯色失败：%q", got)
+	tt := ui.NewTester(app.settingsView, settingsWindowWidth, 1200)
+	openSettingsSection(t, tt, "外观")
+	for _, mode := range []string{
+		design.BackdropPaper, design.BackdropFrosted, design.BackdropBrutal, design.BackdropGlass,
+		design.BackdropSolid, design.BackdropGradient, design.BackdropImage, design.BackdropIllustration,
+	} {
+		if err := tt.Click("背景类型"); err != nil {
+			t.Fatal(err)
+		}
+		if err := tt.Click(settingsstate.BackgroundModeLabel(mode)); err != nil {
+			t.Fatal(err)
+		}
+		if app.store.Settings().Background.Mode != mode {
+			t.Fatalf("背景类型未应用：%q", mode)
+		}
+		presets := []design.Preset(nil)
+		switch mode {
+		case design.BackdropGradient:
+			presets = design.GradientPresets()
+		case design.BackdropIllustration:
+			presets = design.IllustrationPresets()
+		}
+		for _, preset := range presets {
+			if err := tt.Click("背景预设 " + preset.Label); err != nil {
+				t.Fatal(err)
+			}
+			if got := app.store.Settings().Background; got.Preset != preset.ID {
+				t.Fatalf("预设未应用：%+v", got)
+			}
+			if mode == design.BackdropGradient && app.backdrop().From != preset.LightFrom {
+				t.Fatal("渐变预设未传递至绘制参数")
+			}
+			if mode == design.BackdropIllustration && app.backdrop().Preset.ID != preset.ID {
+				t.Fatal("插画预设未传递至绘制参数")
+			}
+		}
 	}
 }
 
@@ -532,7 +618,7 @@ func TestBackgroundCropView(t *testing.T) {
 	app, _ := testAppDir(t, t.TempDir(), config{})
 	app.dropBackgroundImage(writeTestPNG(t))
 	tt := ui.NewTester(app.settingsView, settingsWindowWidth, settingsWindowHeight)
-	openSettingsSection(t, tt, "通用设置")
+	openSettingsSection(t, tt, "外观")
 
 	for _, want := range []string{"剪裁背景图片", "应用剪裁", "取消"} {
 		if !tt.HasText(want) {
@@ -541,16 +627,151 @@ func TestBackgroundCropView(t *testing.T) {
 	}
 }
 
+// TestBackgroundCropLocksWindowAspect 验证铺满时取景框默认与主窗口同比例，
+// 可切到自由比例；完整显示时不锁比例、也不显示比例切换。
+func TestBackgroundCropLocksWindowAspect(t *testing.T) {
+	app, _ := testAppDir(t, t.TempDir(), config{})
+	app.mainSize = [2]float32{1000, 500}
+	app.dropBackgroundImage(writeTestPNG(t))
+	tt := ui.NewTester(app.settingsView, settingsWindowWidth, settingsWindowHeight)
+	openSettingsSection(t, tt, "外观")
+
+	// 测试图是正方形，主窗口 2:1：取景框归一化后也是 2:1。
+	near := func(a, b [4]float32) bool {
+		for i := range a {
+			if math.Abs(float64(a[i]-b[i])) > 1e-4 {
+				return false
+			}
+		}
+		return true
+	}
+	if got := app.formsCtl.Crop.Rect; !near(got, [4]float32{0.05, 0.275, 0.9, 0.45}) {
+		t.Fatalf("取景框应按主窗口 2:1 居中，得到 %v", got)
+	}
+	if err := tt.Click("自由比例"); err != nil {
+		t.Fatalf("切到自由比例：%v", err)
+	}
+	if got := app.formsCtl.Crop.Rect; !near(got, [4]float32{0.05, 0.05, 0.9, 0.9}) {
+		t.Fatalf("自由比例应回到 90%% 取景框，得到 %v", got)
+	}
+
+	app.cancelBackgroundCrop()
+	bg := app.store.Settings().Background
+	bg.ImageFit = design.ImageFitContain
+	app.store.SetBackground(bg)
+	app.dropBackgroundImage(writeTestPNG(t))
+	tt.Frame()
+	if tt.HasText("主窗口比例") {
+		t.Fatalf("完整显示不会再裁图，不应提供比例切换：%q", tt.Texts())
+	}
+}
+
 // TestBackgroundImageModeShowsDropZone 验证图片模式显示拖放区与选择入口。
 func TestBackgroundImageModeShowsDropZone(t *testing.T) {
 	app, _ := testAppDir(t, t.TempDir(), config{})
 	app.store.SetBackground(domain.Background{Mode: design.BackdropImage})
 	tt := ui.NewTester(app.settingsView, settingsWindowWidth, settingsWindowHeight)
-	openSettingsSection(t, tt, "通用设置")
+	openSettingsSection(t, tt, "外观")
 
 	for _, want := range []string{"将图片拖到这里", "或点击从本地选择", "选择图片…"} {
 		if !tt.HasText(want) {
 			t.Fatalf("图片模式应显示 %q：%q", want, tt.Texts())
+		}
+	}
+}
+
+// TestDecodeThumbnailDownscales 验证历史缩略图只保留刚好铺满卡片的尺寸，
+// 原图更小时不放大。
+func TestDecodeThumbnailDownscales(t *testing.T) {
+	encode := func(w, h int) []byte {
+		var buf strings.Builder
+		img := image.NewRGBA(image.Rect(0, 0, w, h))
+		if err := png.Encode(&buf, img); err != nil {
+			t.Fatal(err)
+		}
+		return []byte(buf.String())
+	}
+	thumb, err := decodeThumbnail(encode(1000, 500), historyThumbW, historyThumbH)
+	if err != nil {
+		t.Fatalf("解码大图：%v", err)
+	}
+	if w, h := thumb.Size(); w != 184 || h != 92 {
+		t.Errorf("1000×500 应缩到 184×92，得到 %d×%d", w, h)
+	}
+	small, err := decodeThumbnail(encode(4, 4), historyThumbW, historyThumbH)
+	if err != nil {
+		t.Fatalf("解码小图：%v", err)
+	}
+	if w, h := small.Size(); w != 4 || h != 4 {
+		t.Errorf("小图不应放大，得到 %d×%d", w, h)
+	}
+	if _, err := decodeThumbnail([]byte("not an image"), historyThumbW, historyThumbH); err == nil {
+		t.Error("无法解码的内容应报错")
+	}
+}
+
+// TestSettingsStatusOnlyCurrentSection 验证状态快照只组装当前分类的列表数据。
+func TestSettingsStatusOnlyCurrentSection(t *testing.T) {
+	app, _ := testApp(t, config{})
+	app.appsCtl.Set(appCandidates())
+
+	prefs := app.SettingsStatus(settingsstate.SectionPrefs)
+	if len(prefs.Apps) == 0 {
+		t.Error("个人偏好应包含默认应用下拉")
+	}
+	if prefs.ShortcutGroups != nil || prefs.ExportRows != nil || prefs.Version != "" {
+		t.Errorf("个人偏好不应组装其他分类的数据：%+v", prefs)
+	}
+
+	keys := app.SettingsStatus(settingsstate.SectionKeys)
+	if len(keys.ShortcutGroups) == 0 || keys.Apps != nil {
+		t.Errorf("快捷键分类应只含快捷键分组：groups=%d apps=%d", len(keys.ShortcutGroups), len(keys.Apps))
+	}
+	for _, g := range keys.ShortcutGroups {
+		if len(g.Rows) == 0 {
+			t.Errorf("分组 %q 不应为空", g.Title)
+		}
+	}
+
+	backup := app.SettingsStatus(settingsstate.SectionBackup)
+	if len(backup.ExportRows) == 0 || backup.Nutstore.PasswordDraft == nil {
+		t.Error("备份与导出应包含导出行与坚果云状态")
+	}
+	if about := app.SettingsStatus(settingsstate.SectionAbout); about.Version == "" {
+		t.Error("关于页应包含版本号")
+	}
+}
+
+// TestSettingsNarrowWindowWraps 验证最窄的设置窗口里，预设色块与归属 chip 换行，不被挤窄也不溢出。
+func TestSettingsNarrowWindowWraps(t *testing.T) {
+	app, _ := testAppDir(t, t.TempDir(), config{})
+	for i := 0; i < 8; i++ {
+		app.store.AddOwner(fmt.Sprintf("归属公司名称%d", i))
+	}
+	app.store.SetBackground(domain.Background{Mode: design.BackdropPreset, Preset: "ocean"})
+	w := settingsstate.MinWindowWidth
+	tt := ui.NewTester(app.settingsView, w, settingsWindowHeight)
+
+	openSettingsSection(t, tt, "外观")
+	for _, p := range design.BackdropPresets() {
+		r, ok := tt.Find("背景预设 " + p.Label)
+		if !ok {
+			t.Fatalf("找不到预设 %q", p.Label)
+		}
+		if r.X+r.W > float32(w) || r.W < 78 {
+			t.Fatalf("预设 %q 应换行保持原宽、不溢出窗口：%+v", p.Label, r)
+		}
+	}
+
+	openSettingsSection(t, tt, "资产归属")
+	for i := 0; i < 8; i++ {
+		name := fmt.Sprintf("移除归属 归属公司名称%d", i)
+		r, ok := tt.Find(name)
+		if !ok {
+			t.Fatalf("找不到 %q", name)
+		}
+		if r.X+r.W > float32(w) {
+			t.Fatalf("%q 溢出窗口：%+v", name, r)
 		}
 	}
 }

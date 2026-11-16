@@ -6,6 +6,8 @@
 package settings
 
 import (
+	"strings"
+
 	"github.com/egoist/mygo/ui"
 
 	"cc.banmao.portal/portal/internal/platform/keychain"
@@ -24,7 +26,7 @@ func nutstoreSettingBody(c *ui.Context, h Host, st Status) {
 }
 
 // nutstoreSettingRows 构建「坚果云备份」小节的控件：账号、应用密码、立即备份、
-// 每天自动备份与云端备份列表。账号与密码按 12 列栅格半行/整行摆放。
+// 每天自动备份与云端备份列表。账号占半行，应用密码连同两个按钮占整行。
 //
 // 参数：
 //   - c：绘制上下文；
@@ -35,29 +37,32 @@ func nutstoreSettingRows(c *ui.Context, h Host, st Status) {
 	n := st.Nutstore
 	form := h.SettingsForm()
 	widget.FormGrid(c,
-		widget.FormField{Label: "账号", Span: 5, Input: true, Build: func() {
+		widget.FormField{Label: "账号", Span: 6, Input: true, Build: func() {
 			if ui.TextInput(c, &form.NutstoreAccount).Placeholder("坚果云注册邮箱").
 				Label("坚果云账号").FillWidth().Changed() {
-				h.SettingsSaveNutstoreAccount() // 改动即落盘（与项目名称等输入同一约定）
+				h.SettingsSaveNutstoreAccount() // 改动即生效，停止输入后落盘
 			}
 		}},
-		widget.FormField{Label: "应用密码", Span: 7, Input: true, Build: func() {
+		widget.FormField{Label: "应用密码", Span: 12, Input: true, Build: func() {
 			nutstorePasswordRow(c, h, n)
 		}},
 	)
 
-	ui.Row(c).Gap(10).AlignItems(ui.Center).Children(func() {
+	ui.Row(c).Gap(design.SpaceMD).AlignItems(ui.Center).Children(func() {
 		if h.SettingsButton(c, Button{
 			Icon: archiveIcon, Text: "立即备份", Label: "立即备份到坚果云",
 			Meaning: "现在把数据备份到坚果云",
 		}).Disabled(!n.Ready || n.Running).Clicked() {
 			h.SettingsNutstoreBackupNow()
 		}
-		widget.FieldHint(c, n.StatusText)
+		mutedHint(c, n.StatusText)
 	})
+	if reason := nutstoreBlockedReason(n); reason != "" {
+		mutedHint(c, reason)
+	}
 	ui.Text(c, "密码库以密文一并上传，云端无法读取；没创建密码库时只上传元数据。"+
 		"旧版备份可能含明文密码，恢复后请删除云端旧文件。").
-		FontSize(12).TextColor(t.TextMuted).Wrap()
+		FontSize(design.FontSmall).TextColor(t.TextMuted).Wrap()
 
 	autoBackup := n.AutoBackup
 	if ui.Checkbox(c, &autoBackup, "每天自动备份").Label("每天自动备份到坚果云").Changed() {
@@ -75,6 +80,28 @@ func nutstoreSettingRows(c *ui.Context, h Host, st Status) {
 		ui.Spacer(c)
 	})
 	backupListRows(c, h, n)
+}
+
+// nutstoreBlockedReason 说明「立即备份」「查看云端备份」为什么不可用；可用时返回空串。
+//
+// 参数：
+//   - n：坚果云状态快照。
+//
+// 返回：缺什么就提示补什么。
+func nutstoreBlockedReason(n Nutstore) string {
+	if n.Ready {
+		return ""
+	}
+	const tail = "，「立即备份」与「查看云端备份」才可用"
+	noAccount := strings.TrimSpace(n.Account) == ""
+	switch {
+	case noAccount && !n.HasPassword:
+		return "先填好账号与应用密码" + tail
+	case noAccount:
+		return "先填写坚果云账号" + tail
+	default:
+		return "先保存应用密码" + tail
+	}
 }
 
 // nutstorePasswordAction 构建「坚果云备份」小节标题右侧的 ⋯：清除应用密码收在这里，
@@ -126,7 +153,7 @@ func nutstorePasswordRow(c *ui.Context, h Host, n Nutstore) {
 			}
 		})
 		if !available {
-			widget.FieldHint(c, "当前平台不支持"+keychain.StoreName()+"，密码请用系统工具管理")
+			mutedHint(c, "当前平台不支持"+keychain.StoreName()+"，密码请用系统工具管理")
 		}
 	})
 }
@@ -141,12 +168,12 @@ func backupListRows(c *ui.Context, h Host, n Nutstore) {
 	t := c.Theme()
 	switch {
 	case n.ListLoading:
-		ui.Text(c, "正在读取云端备份…").FontSize(12).TextColor(t.TextMuted)
+		ui.Text(c, "正在读取云端备份…").FontSize(design.FontSmall).TextColor(t.TextMuted)
 		return
 	case !n.ListLoaded:
 		return // 还没点「查看云端备份」
 	case len(n.List) == 0:
-		ui.Text(c, "云端还没有备份").FontSize(12).TextColor(t.TextMuted)
+		ui.Text(c, "云端还没有备份").FontSize(design.FontSmall).TextColor(t.TextMuted)
 		return
 	}
 	for _, e := range n.List {
@@ -163,12 +190,12 @@ func backupListRows(c *ui.Context, h Host, n Nutstore) {
 			}
 			meta += "不含密码库"
 		}
-		ui.Row(c).Key(f.Name).Gap(10).AlignItems(ui.Center).Children(func() {
-			ui.Text(c, f.Name).FontSize(12)
-			widget.FieldHint(c, meta)
+		ui.Row(c).Key(f.Name).Gap(design.SpaceMD).AlignItems(ui.Center).Children(func() {
+			ui.Text(c, f.Name).FontSize(design.FontSmall)
+			mutedHint(c, meta)
 			ui.Spacer(c)
 			if h.SettingsButton(c, Button{
-				Icon: undoIcon, Text: "恢复", Label: "从 " + f.Name + " 恢复",
+				Icon: downloadIcon, Text: "恢复", Label: "从 " + f.Name + " 恢复",
 				Meaning: "用这份云端备份覆盖本地数据",
 			}).Disabled(n.Restoring).Clicked() {
 				h.SettingsNutstoreRestore(f.Name)

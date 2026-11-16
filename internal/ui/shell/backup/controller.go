@@ -194,9 +194,6 @@ func (c *Controller) StatusText() string {
 	case c.AutoBackupPaused():
 		return "密码库已锁定，自动备份暂停（解锁后恢复）"
 	case s.LastBackupAt.IsZero():
-		if !c.NutstoreReady() {
-			return "先填好账号与应用密码，再点「立即备份」"
-		}
 		return "还没有备份过"
 	}
 	when := s.LastBackupAt.Format("2006-01-02 15:04")

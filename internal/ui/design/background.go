@@ -15,12 +15,16 @@ import (
 
 // 背景模式与图片填充方式的取值；与 domain.Background 的存储值一致。
 const (
-	BackdropAurora   = ""         // 内置极光（默认）
-	BackdropPreset   = "preset"   // 内置预设
-	BackdropSolid    = "solid"    // 纯色
-	BackdropGradient = "gradient" // 双色渐变
-	BackdropImage    = "image"    // 本地图片
-	BackdropGlass    = "glass"    // 不绘制背景，露出窗口的系统玻璃材质
+	BackdropAurora       = ""             // 内置极光（默认）
+	BackdropPreset       = "preset"       // 内置预设
+	BackdropSolid        = "solid"        // 纯色
+	BackdropGradient     = "gradient"     // 双色渐变
+	BackdropImage        = "image"        // 本地图片
+	BackdropGlass        = "glass"        // 不绘制背景，露出窗口的系统玻璃材质
+	BackdropPaper        = "paper"        // 仿纸纹理
+	BackdropFrosted      = "frosted"      // 窗口内磨砂玻璃
+	BackdropBrutal       = "brutal"       // 新粗野主义
+	BackdropIllustration = "illustration" // 矢量场景插画
 
 	ImageFitCover   = "cover"   // 铺满，超出裁剪
 	ImageFitContain = "contain" // 适应，完整显示
@@ -95,6 +99,84 @@ var backdropPresets = []Preset{
 			ui.RGBA(100, 116, 139, 0.16), ui.RGBA(71, 85, 105, 0.12), ui.RGBA(148, 163, 184, 0.08),
 		},
 	},
+}
+
+// gradientPresets 独立于旧极光预设；选中时把具体端点色写入背景配置。
+var gradientPresets = []Preset{
+	{
+		ID: "gradient-seasalt", Label: "海盐",
+		LightFrom: ui.Hex("#C5EBEF"), LightTo: ui.Hex("#E6E9FC"),
+		DarkFrom: ui.Hex("#123E49"), DarkTo: ui.Hex("#262C55"),
+	},
+	{
+		ID: "gradient-sunset", Label: "落日",
+		LightFrom: ui.Hex("#FFD39B"), LightTo: ui.Hex("#F5A7B8"),
+		DarkFrom: ui.Hex("#713C28"), DarkTo: ui.Hex("#552846"),
+	},
+	{
+		ID: "gradient-violet", Label: "紫霞",
+		LightFrom: ui.Hex("#D7C2F5"), LightTo: ui.Hex("#F1D2EC"),
+		DarkFrom: ui.Hex("#392758"), DarkTo: ui.Hex("#622F5B"),
+	},
+	{
+		ID: "gradient-lime", Label: "青柠",
+		LightFrom: ui.Hex("#E0EFA6"), LightTo: ui.Hex("#ADE7CA"),
+		DarkFrom: ui.Hex("#3F4B20"), DarkTo: ui.Hex("#174E42"),
+	},
+}
+
+// illustrationPresets 的三组 Blobs 色在插画中用作远景、近景及日月的实色。
+// ID 同时决定矢量场景，不能随显示名改变。
+var illustrationPresets = []Preset{
+	{
+		ID: "illustration-mountains", Label: "山峦",
+		LightFrom: ui.Hex("#E5EFF5"), LightTo: ui.Hex("#C8DFDD"),
+		DarkFrom: ui.Hex("#101E32"), DarkTo: ui.Hex("#25394C"),
+		LightBlobs: [3]ui.Color{ui.Hex("#91B3B9"), ui.Hex("#436E76"), ui.Hex("#FFF0C4")},
+		DarkBlobs:  [3]ui.Color{ui.Hex("#364F69"), ui.Hex("#182D40"), ui.Hex("#CEE0EC")},
+	},
+	{
+		ID: "illustration-coast", Label: "海岸",
+		LightFrom: ui.Hex("#CBEAF4"), LightTo: ui.Hex("#F6E4CD"),
+		DarkFrom: ui.Hex("#10283C"), DarkTo: ui.Hex("#2E4055"),
+		LightBlobs: [3]ui.Color{ui.Hex("#6DB8CA"), ui.Hex("#287F99"), ui.Hex("#FFF3D2")},
+		DarkBlobs:  [3]ui.Color{ui.Hex("#2E617D"), ui.Hex("#153C55"), ui.Hex("#C8DDE7")},
+	},
+	{
+		ID: "illustration-dunes", Label: "沙丘",
+		LightFrom: ui.Hex("#F6D9B6"), LightTo: ui.Hex("#FAECD9"),
+		DarkFrom: ui.Hex("#302439"), DarkTo: ui.Hex("#583B48"),
+		LightBlobs: [3]ui.Color{ui.Hex("#DCA675"), ui.Hex("#AB714F"), ui.Hex("#FFF2CE")},
+		DarkBlobs:  [3]ui.Color{ui.Hex("#886056"), ui.Hex("#503B40"), ui.Hex("#E8CDB8")},
+	},
+	{
+		ID: "illustration-night-sky", Label: "夜空",
+		LightFrom: ui.Hex("#617CA9"), LightTo: ui.Hex("#B1A3CC"),
+		DarkFrom: ui.Hex("#080F26"), DarkTo: ui.Hex("#252B50"),
+		LightBlobs: [3]ui.Color{ui.Hex("#777EA9"), ui.Hex("#394F79"), ui.Hex("#FFF4D9")},
+		DarkBlobs:  [3]ui.Color{ui.Hex("#32385F"), ui.Hex("#121F3B"), ui.Hex("#F4EBD2")},
+	},
+}
+
+// GradientPresets 返回恰好四套渐变预设，按设置页展示顺序排列。
+func GradientPresets() []Preset { return append([]Preset(nil), gradientPresets...) }
+
+// GradientPresetByID 查找渐变预设；不匹配旧极光或插画预设。
+func GradientPresetByID(id string) (Preset, bool) { return findPreset(gradientPresets, id) }
+
+// IllustrationPresets 返回恰好四套矢量插画预设。
+func IllustrationPresets() []Preset { return append([]Preset(nil), illustrationPresets...) }
+
+// IllustrationPresetByID 查找插画预设；未知 ID 返回零值、false。
+func IllustrationPresetByID(id string) (Preset, bool) { return findPreset(illustrationPresets, id) }
+
+func findPreset(presets []Preset, id string) (Preset, bool) {
+	for _, p := range presets {
+		if p.ID == id {
+			return p, true
+		}
+	}
+	return Preset{}, false
 }
 
 // BackdropPresets 返回全部内置预设；调用方只读，不得修改返回的切片。

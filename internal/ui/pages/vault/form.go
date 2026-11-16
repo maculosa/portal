@@ -8,6 +8,7 @@ package vault
 import (
 	"github.com/egoist/mygo/ui"
 
+	"cc.banmao.portal/portal/internal/ui/design"
 	"cc.banmao.portal/portal/internal/ui/vaultstate"
 )
 
@@ -19,13 +20,13 @@ import (
 func createForm(c *ui.Context, h Host) {
 	t := c.Theme()
 	f := h.VaultForm()
-	ui.Column(c).Gap(10).Children(func() {
-		ui.Row(c).Gap(10).AlignItems(ui.Center).Children(func() {
+	ui.Column(c).Gap(design.SpaceMD).Children(func() {
+		ui.Row(c).Gap(design.SpaceMD).AlignItems(ui.Center).Children(func() {
 			ui.Text(c, "主密码").Width(vaultstate.LabelWidth).Shrink(0)
 			ui.TextInput(c, &f.CreateMaster).Password().
 				Placeholder("至少 8 个字符").Label("密码库主密码").Width(220)
 		})
-		ui.Row(c).Gap(10).AlignItems(ui.Center).Children(func() {
+		ui.Row(c).Gap(design.SpaceMD).AlignItems(ui.Center).Children(func() {
 			ui.Text(c, "确认密码").Width(vaultstate.LabelWidth).Shrink(0)
 			ui.TextInput(c, &f.CreateConfirm).Password().
 				Placeholder("再输入一次").Label("确认主密码").Width(220)
@@ -43,7 +44,7 @@ func createForm(c *ui.Context, h Host) {
 			ui.Spacer(c)
 		})
 		ui.Text(c, "主密码只在本机使用，忘记后无法找回；建议至少 12 个字符。").
-			FontSize(12).TextColor(t.TextMuted)
+			FontSize(design.FontSmall).TextColor(t.TextMuted)
 	})
 }
 
@@ -56,20 +57,20 @@ func rekeyForm(c *ui.Context, h Host) {
 	t := c.Theme()
 	f := h.VaultForm()
 	locked := h.VaultStatus().Locked
-	ui.Column(c).Gap(10).Children(func() {
+	ui.Column(c).Gap(design.SpaceMD).Children(func() {
 		if locked {
-			ui.Row(c).Gap(10).AlignItems(ui.Center).Children(func() {
+			ui.Row(c).Gap(design.SpaceMD).AlignItems(ui.Center).Children(func() {
 				ui.Text(c, "当前密码").Width(vaultstate.LabelWidth).Shrink(0)
 				ui.TextInput(c, &f.OldMaster).Password().
 					Placeholder("输入当前主密码").Label("当前主密码").Width(220)
 			})
 		}
-		ui.Row(c).Gap(10).AlignItems(ui.Center).Children(func() {
+		ui.Row(c).Gap(design.SpaceMD).AlignItems(ui.Center).Children(func() {
 			ui.Text(c, "新密码").Width(vaultstate.LabelWidth).Shrink(0)
 			ui.TextInput(c, &f.NewMaster).Password().
 				Placeholder("至少 8 个字符").Label("新主密码").Width(220)
 		})
-		ui.Row(c).Gap(10).AlignItems(ui.Center).Children(func() {
+		ui.Row(c).Gap(design.SpaceMD).AlignItems(ui.Center).Children(func() {
 			ui.Text(c, "确认新密码").Width(vaultstate.LabelWidth).Shrink(0)
 			ui.TextInput(c, &f.NewConfirm).Password().
 				Placeholder("再输入一次").Label("确认新主密码").Width(220)
@@ -83,7 +84,7 @@ func rekeyForm(c *ui.Context, h Host) {
 			ui.Spacer(c)
 		})
 		ui.Text(c, "修改后，用旧主密码加密的云端备份仍需旧主密码才能打开。").
-			FontSize(12).TextColor(t.TextMuted)
+			FontSize(design.FontSmall).TextColor(t.TextMuted)
 	})
 }
 
@@ -119,5 +120,5 @@ func custodyRow(c *ui.Context, h Host) {
 	default:
 		hint = "开启后启动时自动解锁，本机无需输入主密码。"
 	}
-	ui.Text(c, hint).FontSize(12).TextColor(t.TextMuted)
+	ui.Text(c, hint).FontSize(design.FontSmall).TextColor(t.TextMuted)
 }

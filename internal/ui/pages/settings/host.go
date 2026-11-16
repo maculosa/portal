@@ -17,33 +17,40 @@ import (
 )
 
 // 设置视图用到的图标（随二进制发布的静态资源，包初始化时解析一次）。
+// 动作图标一图一义：undo 只表示「恢复默认」，close 只表示取消 / 移除，
+// eraser 表示清除当前值，trash 表示清空记录，download 表示从云端取回。
 var (
 	prefsIcon      = icon.Must("prefs")       // 个人偏好
-	slidersIcon    = icon.Must("sliders")     // 通用设置
+	slidersIcon    = icon.Must("sliders")     // 外观
 	ownersIcon     = icon.Must("owners")      // 资产归属
 	lockIcon       = icon.Must("lock")        // 密码库
 	backupIcon     = icon.Must("backup")      // 备份与导出
 	keyboardIcon   = icon.Must("keyboard")    // 快捷键
 	aboutIcon      = icon.Must("about")       // 关于 Portal
 	onboardIcon    = icon.Must("play")        // 首次引导
-	resetIcon      = icon.Must("reset")       // 快捷键行：恢复默认
-	folderOpenIcon = icon.Must("folder-open") // 在访达中显示
-	downloadIcon   = icon.Must("download")    // 导出
-	saveIcon       = icon.Must("save")        // 保存密码
+	externalIcon   = icon.Must("external")    // 首次引导：在新窗口打开
+	folderOpenIcon = icon.Must("folder-open") // 在访达中显示 / 选择文件
+	uploadIcon     = icon.Must("upload")      // 导出
+	downloadIcon   = icon.Must("download")    // 从云端备份恢复
+	saveIcon       = icon.Must("save")        // 保存密码 / 应用剪裁
 	copyIcon       = icon.Must("copy")        // 复制密码
 	archiveIcon    = icon.Must("archive")     // 立即备份
 	historyIcon    = icon.Must("history")     // 查看云端备份
-	undoIcon       = icon.Must("undo")        // 恢复 / 全部恢复默认
-	closeIcon      = icon.Must("close")       // 移除归属
+	undoIcon       = icon.Must("undo")        // 恢复默认
+	closeIcon      = icon.Must("close")       // 取消 / 移除
+	eraserIcon     = icon.Must("eraser")      // 清除背景图片
+	trashIcon      = icon.Must("trash")       // 清空背景历史
 	refreshIcon    = icon.Must("refresh")     // 检查更新
+	plusIcon       = icon.Must("plus")        // 添加归属
 )
 
 // Host 是设置视图依赖的宿主能力，由应用外壳（*App）实现。
 type Host interface {
 	// SettingsForm 返回设置窗口的会话状态（可直接改写草稿与选中分类）。
 	SettingsForm() *settingsstate.FormState
-	// SettingsStatus 返回设置窗口的只读状态快照。
-	SettingsStatus() Status
+	// SettingsStatus 返回设置窗口的只读状态快照；section 是当前显示的分类，
+	// 只有该分类用到的列表数据会被组装。
+	SettingsStatus(section string) Status
 
 	// SettingsButton 构建「图标 + 文字」按钮。
 	SettingsButton(c *ui.Context, b Button) ui.Element
@@ -64,6 +71,7 @@ type Host interface {
 	SettingsSetAutoFillPassword(on bool)
 	// SettingsSetTheme 应用并保存主题下拉的选择（显示名）。
 	SettingsSetTheme(label string)
+	SettingsSetAccentColor(value string)
 	// SettingsResetAppearance 恢复默认外观：主题跟随系统，窗口背景回到内置极光。
 	SettingsResetAppearance()
 	// SettingsApplyBackground 应用窗口背景设置；落盘由外壳防抖处理。
@@ -84,8 +92,6 @@ type Host interface {
 	SettingsClearBackgroundHistory()
 	// SettingsBackdrop 返回设置窗口本帧使用的背景参数。
 	SettingsBackdrop() widget.Backdrop
-	// SettingsContentOpacity 返回内容面板不透明度；-1 表示沿用主题默认值。
-	SettingsContentOpacity() float32
 	// SettingsAddOwner 把输入草稿加进归属清单。
 	SettingsAddOwner(name string)
 	// SettingsAskRemoveOwner 从清单移除归属（必要时二次确认）。

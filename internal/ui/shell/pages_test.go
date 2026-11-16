@@ -1,7 +1,6 @@
 package shell
 
 import (
-	"path/filepath"
 	"testing"
 
 	"github.com/egoist/mygo/ui"
@@ -22,41 +21,6 @@ func TestWelcomeCopyMentionsVault(t *testing.T) {
 	}
 	if tt.HasText("安全存钥匙串") {
 		t.Errorf("欢迎页不应再承诺密码存钥匙串：%q", tt.Texts())
-	}
-}
-
-// TestAboutShowsVaultFileAndState 验证「关于 Portal」显示密码库文件位置与当前状态。
-func TestAboutShowsVaultFileAndState(t *testing.T) {
-	app, s := testApp(t, config{})
-	tt := ui.NewTester(app.settingsView, settingsWindowWidth, settingsWindowHeight)
-	openSettingsSection(t, tt, "关于 Portal")
-
-	path := filepath.Join(s.Dir(), vaultFileName)
-	if !tt.HasText(path) {
-		t.Errorf("关于页应显示密码库路径 %q，当前文本：%q", path, tt.Texts())
-	}
-	if !tt.HasText("未创建，密码仍存系统钥匙串") {
-		t.Errorf("关于页应说明密码库尚未创建，当前文本：%q", tt.Texts())
-	}
-}
-
-// TestAboutVaultStateFollowsLock 验证密码库状态随解锁 / 锁定更新。
-func TestAboutVaultStateFollowsLock(t *testing.T) {
-	dir := t.TempDir()
-	createShellVault(t, dir, shellVaultMaster, map[string]string{})
-	app, _ := testAppDir(t, dir, config{})
-	tt := ui.NewTester(app.settingsView, settingsWindowWidth, settingsWindowHeight)
-	openSettingsSection(t, tt, "关于 Portal")
-
-	if !tt.HasText("已锁定，密码以密文保存") {
-		t.Errorf("锁定态应显示已锁定，当前文本：%q", tt.Texts())
-	}
-	if err := app.vault.Unlock(shellVaultMaster); err != nil {
-		t.Fatalf("解锁密码库：%v", err)
-	}
-	tt.Frame()
-	if !tt.HasText("已解锁，密码以密文保存") {
-		t.Errorf("解锁后应显示已解锁，当前文本：%q", tt.Texts())
 	}
 }
 

@@ -15,22 +15,16 @@ import (
 )
 
 // TestBackgroundModeMappings 验证模式显示名与取值可以双向还原。
-// 纯色与渐变共用「颜色」显示名，反解统一落到纯色。
 func TestBackgroundModeMappings(t *testing.T) {
 	for _, mode := range []string{
 		design.BackdropAurora, design.BackdropPreset, design.BackdropSolid,
-		design.BackdropImage,
+		design.BackdropGradient, design.BackdropImage, design.BackdropGlass,
+		design.BackdropPaper, design.BackdropFrosted, design.BackdropBrutal, design.BackdropIllustration,
 	} {
 		label := BackgroundModeLabel(mode)
 		if got := BackgroundModeOfLabel(label); got != mode {
 			t.Fatalf("模式 %q 显示名 %q 反解为 %q", mode, label, got)
 		}
-	}
-	if got := BackgroundModeLabel(design.BackdropGradient); got != BackgroundColorLabel {
-		t.Fatalf("渐变应显示为 %q，得到 %q", BackgroundColorLabel, got)
-	}
-	if got := BackgroundModeOfLabel(BackgroundColorLabel); got != design.BackdropSolid {
-		t.Fatalf("「颜色」应反解为纯色，得到 %q", got)
 	}
 	if got := BackgroundModeOfLabel("不存在的选项"); got != design.BackdropAurora {
 		t.Fatalf("未知显示名应回落极光，得到 %q", got)
@@ -211,5 +205,33 @@ func TestNormalizeBackgroundHistory(t *testing.T) {
 	}
 	if got[0].Mode != design.BackdropSolid || got[0].Color != "#112233" {
 		t.Fatalf("有效记录不正确：%+v", got[0])
+	}
+}
+
+func TestNewBackgroundNormalization(t *testing.T) {
+	for _, mode := range []string{design.BackdropPaper, design.BackdropFrosted, design.BackdropBrutal, design.BackdropIllustration} {
+		bg := NormalizeBackground(domain.Background{Mode: mode, Preset: "missing"})
+		if bg.Mode != mode {
+			t.Fatalf("合法模式被回退：%q", mode)
+		}
+		if mode == design.BackdropIllustration && bg.Preset != design.IllustrationPresets()[0].ID {
+			t.Fatal("未知插画预设未归一化")
+		}
+		changed := bg
+		changed.Color, changed.Color2, changed.Image = "#123456", "#ABCDEF", "background-other"
+		changed.Opacity = Float32Ptr(0.3)
+		if BackgroundHistoryKey(bg) != BackgroundHistoryKey(changed) {
+			t.Fatal("无关颜色/图片或不透明度不应产生新的风格历史")
+		}
+	}
+	bg := NormalizeBackground(domain.Background{Mode: design.BackdropSolid, Color: "rgb(10 116 232)"})
+	if bg.Color != "#0A74E8" {
+		t.Fatal("合法颜色应保存为统一 HEX")
+	}
+	for _, preset := range design.GradientPresets() {
+		bg := NormalizeBackground(domain.Background{Mode: design.BackdropGradient, Preset: preset.ID})
+		if bg.Color != design.FormatHex(preset.LightFrom) || bg.Color2 != design.FormatHex(preset.LightTo) {
+			t.Fatal("渐变预设缺省颜色未填充")
+		}
 	}
 }

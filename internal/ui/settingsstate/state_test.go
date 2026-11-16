@@ -37,15 +37,15 @@ func TestThemeRoundTrip(t *testing.T) {
 	}
 }
 
-// TestThemeSetting 验证「跟随系统」落空串，亮色 / 暗色原样保存。
+// TestThemeSetting 验证「跟随系统」落空串，浅色 / 深色原样保存。
 func TestThemeSetting(t *testing.T) {
 	if got := ThemeSetting(ThemeSystem); got != "" {
 		t.Errorf("跟随系统应存空串，得到 %q", got)
 	}
 	if got := ThemeSetting(ThemeLight); got != ThemeLight {
-		t.Errorf("亮色应原样保存，得到 %q", got)
+		t.Errorf("浅色应原样保存，得到 %q", got)
 	}
 	if got := ThemeSetting(ThemeDark); got != ThemeDark {
-		t.Errorf("暗色应原样保存，得到 %q", got)
+		t.Errorf("深色应原样保存，得到 %q", got)
 	}
 }

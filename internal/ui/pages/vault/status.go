@@ -8,6 +8,7 @@ package vault
 import (
 	"github.com/egoist/mygo/ui"
 
+	"cc.banmao.portal/portal/internal/ui/design"
 	"cc.banmao.portal/portal/internal/ui/vaultstate"
 )
 
@@ -22,21 +23,21 @@ func StatusBody(c *ui.Context, h Host) {
 	st := h.VaultStatus()
 	switch {
 	case st.Broken:
-		ui.Text(c, "密码库文件无法读取").FontSize(13)
+		ui.Text(c, "密码库文件无法读取").FontSize(design.FontBody)
 		ui.Text(c, "文件格式不正确或版本不受支持；请从「备份与导出」恢复，或删除密码库后重新创建。").
-			FontSize(12).TextColor(t.TextMuted)
+			FontSize(design.FontSmall).TextColor(t.TextMuted)
 	case !st.Created:
-		ui.Text(c, "密码库尚未创建").FontSize(13)
+		ui.Text(c, "密码库尚未创建").FontSize(design.FontBody)
 		ui.Text(c, "创建后密码只在本机以密文保存；主密码无法找回。").
-			FontSize(12).TextColor(t.TextMuted)
+			FontSize(design.FontSmall).TextColor(t.TextMuted)
 		if n := st.Migratable; n > 0 {
 			ui.Textf(c, "系统钥匙串里有 %d 项密码，创建密码库时会自动迁移。", n).
-				FontSize(12).TextColor(t.TextMuted)
+				FontSize(design.FontSmall).TextColor(t.TextMuted)
 		}
 	case st.Locked:
-		ui.Text(c, "密码库已锁定").FontSize(13)
+		ui.Text(c, "密码库已锁定").FontSize(design.FontBody)
 		ui.Text(c, "输入主密码解锁后才能复制或保存密码。").
-			FontSize(12).TextColor(t.TextMuted)
+			FontSize(design.FontSmall).TextColor(t.TextMuted)
 		ui.Row(c).Children(func() {
 			if h.VaultButton(c, Button{
 				Icon: lockOpenIcon, Text: "输入主密码解锁", Meaning: "输入主密码打开密码库", Primary: true,
@@ -46,10 +47,10 @@ func StatusBody(c *ui.Context, h Host) {
 			ui.Spacer(c)
 		})
 	default:
-		ui.Text(c, "密码库已解锁").FontSize(13)
+		ui.Text(c, "密码库已解锁").FontSize(design.FontBody)
 		if last := st.LastUse; !last.IsZero() {
 			ui.Textf(c, "上次使用：%s", last.Local().Format("2006-01-02 15:04")).
-				FontSize(12).TextColor(t.TextMuted)
+				FontSize(design.FontSmall).TextColor(t.TextMuted)
 		}
 		ui.Row(c).Children(func() {
 			if h.VaultButton(c, Button{
@@ -61,7 +62,7 @@ func StatusBody(c *ui.Context, h Host) {
 		})
 	}
 	if n := st.Migrated; n > 0 {
-		ui.Textf(c, "已从系统钥匙串迁移 %d 项。", n).FontSize(12).TextColor(t.TextMuted)
+		ui.Textf(c, "已从系统钥匙串迁移 %d 项。", n).FontSize(design.FontSmall).TextColor(t.TextMuted)
 	}
 }
 
@@ -75,7 +76,7 @@ func MasterBody(c *ui.Context, h Host) {
 	switch {
 	case st.Broken:
 		ui.Text(c, "密码库文件无法读取，无法修改主密码；请先从「备份与导出」恢复，或删除密码库后重新创建。").
-			FontSize(12).TextColor(c.Theme().TextMuted)
+			FontSize(design.FontSmall).TextColor(c.Theme().TextMuted)
 	case !st.Created:
 		createForm(c, h)
 	default:
@@ -96,7 +97,7 @@ func AutoLockBody(c *ui.Context, h Host) {
 		h.VaultSaveAutoLock(value)
 	}
 	ui.Text(c, "闲置时间按上次使用密码库（解锁、复制、保存）算，浏览普通页面不会延长。").
-		FontSize(12).TextColor(c.Theme().TextMuted)
+		FontSize(design.FontSmall).TextColor(c.Theme().TextMuted)
 }
 
 // DangerBody 构建「危险动作」小节的说明：删除密码库的入口在小节标题右侧的 ⋯ 里。
@@ -109,11 +110,11 @@ func DangerBody(c *ui.Context, h Host) {
 	st := h.VaultStatus()
 	if !st.Created && !st.Broken {
 		ui.Text(c, "创建密码库后，删除入口会出现在小节标题右侧的 ⋯ 里。").
-			FontSize(12).TextColor(t.TextMuted)
+			FontSize(design.FontSmall).TextColor(t.TextMuted)
 		return
 	}
 	ui.Text(c, "删除后所有密码将永久丢失；项目、服务器等元数据保留。删除入口在小节标题右侧的 ⋯ 里。").
-		FontSize(12).TextColor(t.TextMuted)
+		FontSize(design.FontSmall).TextColor(t.TextMuted)
 }
 
 // DangerAction 构建「危险动作」小节标题右侧的 ⋯：删除密码库收在这里，

@@ -83,6 +83,40 @@ func TestDragCropRectResize(t *testing.T) {
 	}
 }
 
+// TestCenteredCropRect 验证不锁比例时占 90%，锁比例时按宽高比收缩并居中。
+func TestCenteredCropRect(t *testing.T) {
+	if got := CenteredCropRect(0); !nearRect(got, [4]float32{0.05, 0.05, 0.9, 0.9}) {
+		t.Fatalf("不锁比例 = %v", got)
+	}
+	if got := CenteredCropRect(2); !nearRect(got, [4]float32{0.05, 0.275, 0.9, 0.45}) {
+		t.Fatalf("宽 2:1 = %v", got)
+	}
+	if got := CenteredCropRect(0.5); !nearRect(got, [4]float32{0.275, 0.05, 0.45, 0.9}) {
+		t.Fatalf("高 1:2 = %v", got)
+	}
+}
+
+// TestLockCropAspect 验证四角缩放保持宽高比、对角不动且不越出图片。
+func TestLockCropAspect(t *testing.T) {
+	start := [4]float32{0.2, 0.2, 0.4, 0.2}
+	// 右下角只向右拖：宽高一起放大，左上角不动。
+	got := LockCropAspect(DragCropRect(start, CropBottomRight, 0.2, 0), CropBottomRight, 2)
+	if !nearRect(got, [4]float32{0.2, 0.2, 0.5, 0.25}) {
+		t.Fatalf("右下放大 = %v", got)
+	}
+	// 左上角拖出图片：受左边界限制，右下角不动。
+	got = LockCropAspect(DragCropRect(start, CropTopLeft, -0.5, -0.5), CropTopLeft, 2)
+	if !nearRect(got, [4]float32{0, 0.1, 0.6, 0.3}) {
+		t.Fatalf("左上放大到边界 = %v", got)
+	}
+	if got := LockCropAspect(start, CropMove, 2); got != start {
+		t.Fatalf("移动不应改尺寸：%v", got)
+	}
+	if got := LockCropAspect(start, CropBottomRight, 0); got != start {
+		t.Fatalf("不锁比例应原样返回：%v", got)
+	}
+}
+
 // nearRect 比较两个取景框，允许 float32 的舍入误差。
 func nearRect(a, b [4]float32) bool {
 	for i := range a {

@@ -1,10 +1,40 @@
 package shell
 
 import (
+	"strings"
 	"testing"
+	"time"
 
 	"github.com/egoist/mygo/ui"
+
+	"cc.banmao.portal/portal/internal/ui/design"
+	"cc.banmao.portal/portal/internal/ui/settingsstate"
 )
+
+func TestShortcutDescriptions(t *testing.T) {
+	app, _ := testApp(t, config{})
+	seen := make(map[string]bool)
+	for _, group := range app.settingsShortcutGroups() {
+		for _, row := range group.Rows {
+			act, ok := shortcutActionOf(row.ID)
+			if !ok {
+				t.Fatalf("未知快捷键动作：%s", row.ID)
+			}
+			if strings.TrimSpace(act.description) == "" || act.description == act.label {
+				t.Errorf("快捷键 %s 应有独立的功能描述", act.id)
+			}
+			if row.Description != act.description {
+				t.Errorf("快捷键 %s 的描述未传入设置页：%q", act.id, row.Description)
+			}
+			seen[row.ID] = true
+		}
+	}
+	for _, act := range shortcutActions() {
+		if !seen[act.id] {
+			t.Errorf("快捷键 %s 未出现在设置页", act.id)
+		}
+	}
+}
 
 // TestBindingCodec 验证键位编解码：持久化文本、界面显示与解析往返。
 func TestBindingCodec(t *testing.T) {
@@ -159,10 +189,83 @@ func TestCustomShortcutApplies(t *testing.T) {
 	app.shortcutCtl.StopRecord()
 }
 
-// shortcutTestViewport 是驱动「快捷键」分类用的视口高度：这一分类有 8 个分组、
-// 38 行动作，且「全部恢复默认」按钮在内容底部，默认窗口（600）下大部分行被滚动区裁掉，
-// 而裁掉的元素点不到（既有教训）。
-const shortcutTestViewport = 1700
+func TestShortcutDescriptionLayout(t *testing.T) {
+	for _, width := range []int{settingsstate.MinWindowWidth, settingsWindowWidth} {
+		app, _ := testApp(t, config{})
+		tt := ui.NewTester(app.settingsView, width, settingsWindowHeight)
+		openSettingsSection(t, tt, "快捷键")
+		var previousBottom float32
+		for _, id := range []string{actAppSettings, actAppAccounts, actAppPalette} {
+			act, _ := shortcutActionOf(id)
+			label, labelOK := tt.Find(act.label)
+			desc, descOK := tt.Find(act.description)
+			keys, keysOK := tt.Find("快捷键：" + act.label)
+			if !labelOK || !descOK || !keysOK {
+				t.Fatalf("宽度 %d 下应显示 %s 的名称、描述和键位", width, id)
+			}
+			if desc.Y < label.Y+label.H || desc.W <= 0 || desc.H <= 0 {
+				t.Errorf("宽度 %d 下描述应位于名称下方：%+v %+v", width, label, desc)
+			}
+			if desc.X+desc.W > keys.X || keys.X+keys.W > float32(width) {
+				t.Errorf("宽度 %d 下描述不应与键位重叠或超出窗口：%+v %+v", width, desc, keys)
+			}
+			if keys.W+2 != 128 {
+				t.Errorf("宽度 %d 下键位按钮组应为 128（含边框），实际 %.2f", width, keys.W+2)
+			}
+			if previousBottom > 0 && label.Y-previousBottom < design.SpaceLG-0.1 {
+				t.Errorf("宽度 %d 下快捷键条目之间应留出至少 %.0f 的间距，实际 %.2f", width, design.SpaceLG, label.Y-previousBottom)
+			}
+			previousBottom = desc.Y + desc.H
+		}
+	}
+}
+
+func TestShortcutButtonTooltip(t *testing.T) {
+	app, _ := testApp(t, config{})
+	tt := ui.NewTester(app.settingsView, settingsWindowWidth, settingsWindowHeight)
+	openSettingsSection(t, tt, "快捷键")
+	button, ok := tt.Find("快捷键：打开设置")
+	if !ok {
+		t.Fatal("应显示打开设置的键位按钮")
+	}
+	tt.Move(button.X+button.W/2, button.Y+button.H/2)
+	tt.Advance(time.Second)
+	if !tt.HasText("点击修改快捷键") || !tt.HasText("当前键位："+bindingLabel(ui.Cmd, ui.KeyComma)) {
+		t.Errorf("悬停应显示修改提示和完整键位：%q", tt.Texts())
+	}
+
+	mods := ui.Cmd | ui.Ctrl | ui.Alt | ui.Shift
+	if why := app.recordShortcut(actAppSettings, mods, ui.KeyF12); why != "" {
+		t.Fatalf("修改键位：%s", why)
+	}
+	tt.Frame()
+	if !tt.HasText("当前键位：" + bindingLabel(mods, ui.KeyF12)) {
+		t.Errorf("自定义后悬停提示应显示完整的新键位：%q", tt.Texts())
+	}
+
+	if err := tt.Click("快捷键：打开设置"); err != nil {
+		t.Fatalf("开始录制：%v", err)
+	}
+	tt.Frame()
+	tt.Move(0, 0)
+	tt.Advance(time.Second)
+	button, ok = tt.Find("正在录制打开设置的快捷键，Esc 取消")
+	if !ok {
+		t.Fatal("应显示录制中的键位按钮")
+	}
+	tt.Move(button.X+button.W/2, button.Y+button.H/2)
+	tt.Advance(time.Second)
+	if !tt.HasText("正在录制快捷键，按 Esc 取消") || tt.HasText("点击修改快捷键") {
+		t.Errorf("录制时悬停提示应改为取消说明：%q", tt.Texts())
+	}
+	tt.Key(0, ui.KeyEscape)
+	if app.shortcutCtl.Recording() != "" {
+		t.Error("Esc 应取消录制")
+	}
+}
+
+// 全部动作及描述展开后需足够高的视口，才能点击底部的恢复默认按钮。
+const shortcutTestViewport = 3600
 
 // TestShortcutSectionUI 验证设置页「快捷键」分类：列出全部动作与当前键位，
 // 录制 / 取消 / 冲突提示 / 重置 / 全部恢复默认。
@@ -185,6 +288,11 @@ func TestShortcutSectionUI(t *testing.T) {
 			t.Errorf("快捷键分类应显示 %q：%q", want, tt.Texts())
 		}
 	}
+	for _, act := range shortcutActions() {
+		if !tt.HasText(act.label) || !tt.HasText(act.description) {
+			t.Errorf("快捷键 %s 应显示动作名称和描述：%q", act.id, tt.Texts())
+		}
+	}
 	// 默认没有自定义项：没有重置按钮与「全部恢复默认」
 	if tt.HasText("全部恢复默认") {
 		t.Errorf("默认不应显示「全部恢复默认」：%q", tt.Texts())
@@ -198,8 +306,12 @@ func TestShortcutSectionUI(t *testing.T) {
 	if app.shortcutCtl.Recording() != actTaskNew {
 		t.Fatalf("应进入录制态，得到 %q", app.shortcutCtl.Recording())
 	}
-	if !tt.HasText("键入新快捷键") || !tt.HasText("取消快捷键录制") {
+	if !tt.HasText("键入新快捷键") || !tt.HasText("取消快捷键录制") || !tt.HasText("按下新组合键，Esc 取消") {
 		t.Errorf("录制中应显示输入提示与取消按钮：%q", tt.Texts())
+	}
+	act, _ := shortcutActionOf(actTaskNew)
+	if !tt.HasText(act.description) {
+		t.Error("录制期间应保留快捷键描述")
 	}
 
 	// Esc 取消录制：不落盘

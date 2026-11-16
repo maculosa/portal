@@ -6,6 +6,8 @@
 package settings
 
 import (
+	"strings"
+
 	"github.com/egoist/mygo/ui"
 
 	"cc.banmao.portal/portal/internal/ui/design"
@@ -32,13 +34,15 @@ func ownerSettingRows(c *ui.Context, h Host, st Status) {
 	t := c.Theme()
 	owners := st.Owners
 	if len(owners) == 0 {
-		ui.Text(c, "清单为空，先在下方添加").FontSize(12).TextColor(t.TextMuted)
+		ui.Text(c, "清单为空，先在下方添加").FontSize(design.FontSmall).TextColor(t.TextMuted)
 	}
 	remove := -1
-	ui.Row(c).Gap(6).Children(func() {
+	ui.Row(c).Wrap().GapX(design.SpaceSM).GapY(design.SpaceSM).Children(func() {
 		for i, name := range owners {
-			ui.Row(c).Key(name).Gap(6).AlignItems(ui.Center).Padding(3, 10).Radius(999).Background(t.Surface).Children(func() {
-				ui.Text(c, name).FontSize(12)
+			ui.Row(c).Key(name).Gap(design.SpaceXS).AlignItems(ui.Center).
+				Padding(design.SpaceXXS, design.SpaceMD).Radius(design.RadiusFull).
+				Background(design.CardSurface(t)).Border(1, t.Border).Children(func() {
+				ui.Text(c, name).FontSize(design.FontSmall)
 				// × 是自绘图标按钮：内边距与圆角让焦点环有可识别的形状，也放大点击区域。
 				if h.SettingsIconOnlyButton(c, closeIcon, "", "移除归属 "+name, "移除归属 "+name).
 					Padding(design.SpaceXXS, design.SpaceXS).MinWidth(18).MinHeight(18).
@@ -52,7 +56,14 @@ func ownerSettingRows(c *ui.Context, h Host, st Status) {
 		h.SettingsAskRemoveOwner(owners[remove])
 	}
 	form := h.SettingsForm()
-	if input := ui.TextInput(c, &form.OwnerDraft).Placeholder("输入归属名后回车添加").Label("添加归属").Width(220); input.Submitted() {
-		h.SettingsAddOwner(form.OwnerDraft)
-	}
+	ui.Row(c).Gap(design.SpaceSM).AlignItems(ui.Center).Children(func() {
+		input := ui.TextInput(c, &form.OwnerDraft).Placeholder("输入归属名，回车或点「添加」").
+			Label("添加归属").Width(220)
+		add := h.SettingsButton(c, Button{
+			Icon: plusIcon, Text: "添加", Label: "添加到归属清单", Meaning: "把输入的名称加入归属清单",
+		}).Disabled(strings.TrimSpace(form.OwnerDraft) == "")
+		if input.Submitted() || add.Clicked() {
+			h.SettingsAddOwner(form.OwnerDraft)
+		}
+	})
 }

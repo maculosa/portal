@@ -49,6 +49,84 @@ func TestBackdropPresetByID(t *testing.T) {
 	}
 }
 
+func TestBackdropStyleModes(t *testing.T) {
+	modes := map[string]string{
+		"paper": BackdropPaper, "frosted": BackdropFrosted,
+		"brutal": BackdropBrutal, "illustration": BackdropIllustration,
+	}
+	for want, got := range modes {
+		if got != want {
+			t.Errorf("背景存储值 = %q，期望 %q", got, want)
+		}
+	}
+}
+
+func TestBackgroundPresetFamilies(t *testing.T) {
+	seen := map[string]bool{}
+	families := []struct {
+		name   string
+		list   func() []Preset
+		lookup func(string) (Preset, bool)
+		labels []string
+		ids    []string
+	}{
+		{"legacy", BackdropPresets, BackdropPresetByID,
+			[]string{"深海", "晨曦", "紫夜", "森野", "石墨"},
+			[]string{"ocean", "sunrise", "violet", "forest", "graphite"}},
+		{"gradient", GradientPresets, GradientPresetByID,
+			[]string{"海盐", "落日", "紫霞", "青柠"},
+			[]string{"gradient-seasalt", "gradient-sunset", "gradient-violet", "gradient-lime"}},
+		{"illustration", IllustrationPresets, IllustrationPresetByID,
+			[]string{"山峦", "海岸", "沙丘", "夜空"},
+			[]string{"illustration-mountains", "illustration-coast", "illustration-dunes", "illustration-night-sky"}},
+	}
+	for _, family := range families {
+		t.Run(family.name, func(t *testing.T) {
+			presets := family.list()
+			if len(presets) != len(family.labels) {
+				t.Fatalf("预设数量 = %d，期望 %d", len(presets), len(family.labels))
+			}
+			for i, p := range presets {
+				if p.ID != family.ids[i] || p.Label != family.labels[i] || seen[p.ID] {
+					t.Fatalf("预设 ID/名称不稳定或重复：%+v", p)
+				}
+				seen[p.ID] = true
+				if got, ok := family.lookup(p.ID); !ok || got != p {
+					t.Fatalf("查询未返回完整预设 %q", p.ID)
+				}
+				if p.LightFrom == p.LightTo || p.DarkFrom == p.DarkTo || p.LightFrom == p.DarkFrom {
+					t.Fatalf("预设 %q 缺少不同的明暗渐变端点", p.ID)
+				}
+			}
+			for _, id := range []string{"", "missing", "other-family"} {
+				if got, ok := family.lookup(id); ok || got != (Preset{}) {
+					t.Fatalf("未知 ID %q 应返回零值、false", id)
+				}
+			}
+		})
+	}
+	if _, ok := BackdropPresetByID(GradientPresets()[0].ID); ok {
+		t.Fatal("渐变预设不能污染旧预设表")
+	}
+	if _, ok := GradientPresetByID(IllustrationPresets()[0].ID); ok {
+		t.Fatal("插画预设不能污染渐变预设表")
+	}
+	if _, ok := IllustrationPresetByID(BackdropPresets()[0].ID); ok {
+		t.Fatal("旧预设不能污染插画预设表")
+	}
+}
+
+func TestNewPresetListsDoNotExposeStorage(t *testing.T) {
+	for _, list := range []func() []Preset{GradientPresets, IllustrationPresets} {
+		original := list()[0]
+		copy := list()
+		copy[0].ID = "changed"
+		if list()[0] != original {
+			t.Fatal("修改返回切片不应修改稳定预设表")
+		}
+	}
+}
+
 // TestContentSurfaceAlpha 验证只替换透明度，保留 RGB；负数表示未设置，0 表示完全透明。
 func TestContentSurfaceAlpha(t *testing.T) {
 	for _, th := range []*ui.Theme{ui.LightTheme(), ui.DarkTheme()} {

@@ -8,6 +8,8 @@ package shell
 import (
 	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/ui"
+
+	"cc.banmao.portal/portal/internal/domain"
 )
 
 // rebindDialogWindows 把系统对话框的父窗口指向 win：设置窗口打开时指向它
@@ -41,6 +43,10 @@ func (a *App) Flush() {
 		a.bgPersistTimer.Stop()
 		a.bgPersistTimer = nil
 	}
+	if a.nutstorePersistTimer != nil { // 账号已写入内存，下面的 Save 会一并落盘
+		a.nutstorePersistTimer.Stop()
+		a.nutstorePersistTimer = nil
+	}
 	_ = a.store.Save()
 }
 
@@ -67,6 +73,7 @@ func (a *App) resetSession() {
 	a.shortcutCtl.Reset()
 	// 恢复备份后背景设置可能已变，图片缓存必须重新按文件校验。
 	a.resetBackgroundCache()
+	a.bgColorStreak = domain.Background{}
 }
 
 // invalidate 请求窗口重绘；窗口尚未创建时忽略。主窗口与设置窗口一起重绘，

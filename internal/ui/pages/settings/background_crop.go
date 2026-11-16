@@ -21,16 +21,48 @@ func backgroundCropEditor(c *ui.Context, h Host, st Status) {
 	t := c.Theme()
 	form := h.SettingsForm()
 	session := st.BackgroundCrop
+	imgW, imgH := session.Image.Size()
+	// 归一化取景框的宽 / 高：让剪出来的图与主窗口同比例，铺满时不再被二次裁切。
+	var lockRatio float32
+	if session.Aspect > 0 && imgW > 0 && imgH > 0 {
+		lockRatio = session.Aspect * float32(imgH) / float32(imgW)
+	}
+	ratio := lockRatio
+	if form.Crop.Free {
+		ratio = 0
+	}
 	if form.Crop.ID != session.ID {
 		form.Crop.ID = session.ID
-		form.Crop.Rect = [4]float32{0.05, 0.05, 0.9, 0.9}
+		form.Crop.Free = false
+		ratio = lockRatio
+		form.Crop.Rect = design.CenteredCropRect(ratio)
 		form.Crop.Drag = design.CropNone
 	}
-	imgW, imgH := session.Image.Size()
 
 	ui.Text(c, "剪裁背景图片").FontSize(design.FontSmall).TextColor(t.Text)
-	ui.Text(c, "拖动框内移动取景范围，拖动四角缩放。").
-		FontSize(design.FontCaption).TextColor(t.TextMuted)
+	hint := "拖动框内移动取景范围，拖动四角缩放。"
+	if lockRatio > 0 {
+		hint = "拖动框内移动取景范围，拖动四角缩放。取景框默认与主窗口同比例，框内即应用后看到的画面。"
+	}
+	ui.Text(c, hint).FontSize(design.FontCaption).TextColor(t.TextMuted)
+	if lockRatio > 0 {
+		choice := 0
+		if form.Crop.Free {
+			choice = 1
+		}
+		if ui.Segmented(c, &choice, "主窗口比例", "自由比例").Label("取景比例").Changed() {
+			form.Crop.Free = choice == 1
+			ratio = lockRatio
+			if form.Crop.Free {
+				ratio = 0
+			}
+			form.Crop.Rect = design.CenteredCropRect(ratio)
+		}
+		if form.Crop.Free {
+			ui.Text(c, "自由比例下，图片铺满窗口时超出窗口比例的部分仍会被裁掉。").
+				FontSize(design.FontCaption).TextColor(t.TextMuted)
+		}
+	}
 
 	var w, hgt float32
 	view := ui.Box(c).FillWidth().Height(300).Radius(design.RadiusMD).Clip().
@@ -65,7 +97,8 @@ func backgroundCropEditor(c *ui.Context, h Host, st Status) {
 			}
 			dx := (ev.X - form.Crop.StartX) / display.W
 			dy := (ev.Y - form.Crop.StartY) / display.H
-			form.Crop.Rect = design.DragCropRect(form.Crop.StartRect, form.Crop.Drag, dx, dy)
+			form.Crop.Rect = design.LockCropAspect(
+				design.DragCropRect(form.Crop.StartRect, form.Crop.Drag, dx, dy), form.Crop.Drag, ratio)
 			return true
 		default:
 			return false
@@ -73,7 +106,7 @@ func backgroundCropEditor(c *ui.Context, h Host, st Status) {
 	})
 	view.Draw(func(p *ui.Painter, r ui.Rect) {
 		w, hgt = r.W, r.H
-		p.Fill(r, t.Surface, design.RadiusMD)
+		p.Fill(r, design.TrackColor(t), design.RadiusMD)
 		p.Image(&session.Image, r, ui.Contain)
 		display := design.CropDisplayRect(r, imgW, imgH)
 		rect := form.Crop.Rect

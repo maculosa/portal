@@ -67,7 +67,7 @@ func main() {
 		}
 		// 设置页「关于 Portal」的「检查更新」按钮走内置更新的入口。
 		app.SetUpdateCheck(updater.CheckForUpdates)
-		// 启动即沿用上次选择的外观（亮色 / 暗色 / 跟随系统）；须在创建窗口前应用。
+		// 启动即沿用上次选择的外观（浅色 / 深色 / 跟随系统）；须在创建窗口前应用。
 		app.ApplyStoredTheme()
 		// 首次启动时先弹引导窗口，主窗口暂不显示；引导结束后 OnClosed 回调负责显示主窗口。
 		needOnboard := app.NeedsOnboarding()

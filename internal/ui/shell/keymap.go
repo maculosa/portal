@@ -87,11 +87,12 @@ const (
 
 // shortcutAction 是一个可自定义的快捷键动作。
 type shortcutAction struct {
-	id    string       // 动作标识（持久化键）
-	group string       // 设置页里的分组，同时是冲突检测的范围
-	label string       // 动作名（设置页与冲突提示）
-	mods  ui.Modifiers // 默认修饰键
-	key   ui.Key       // 默认主键
+	id          string // 动作标识（持久化键）
+	group       string // 设置页里的分组，同时是冲突检测的范围
+	label       string // 动作名（设置页与冲突提示）
+	description string
+	mods        ui.Modifiers // 默认修饰键
+	key         ui.Key       // 默认主键
 }
 
 // navActionIDs 是页签切换的动作 ID，顺序与 tabNames 一致。
@@ -103,52 +104,53 @@ var tabShortcutKeys = []ui.Key{ui.Key1, ui.Key2, ui.Key3, ui.Key4, ui.Key5, ui.K
 // shortcutActions 返回全部可自定义动作，顺序即设置页里的展示顺序（分组由 §group 常量排序）。
 func shortcutActions() []shortcutAction {
 	acts := []shortcutAction{
-		{actAppSettings, groupGlobal, "打开设置", ui.Cmd, ui.KeyComma},
-		{actAppAccounts, groupGlobal, "打开账号管理", ui.Cmd | ui.Shift, ui.KeyA},
-		{actAppPalette, groupGlobal, "打开命令面板", ui.Cmd, ui.KeyK},
-		{actAppSearch, groupGlobal, "搜索当前列表", ui.Cmd, ui.KeyF},
+		{actAppSettings, groupGlobal, "打开设置", "打开独立的设置窗口；已打开时将其带到前台。", ui.Cmd, ui.KeyComma},
+		{actAppAccounts, groupGlobal, "打开账号管理", "切换到全局账号模块，回到上次浏览的账号页面。", ui.Cmd | ui.Shift, ui.KeyA},
+		{actAppPalette, groupGlobal, "打开命令面板", "搜索项目、服务器、账号和应用动作，快速跳转或执行操作。", ui.Cmd, ui.KeyK},
+		{actAppSearch, groupGlobal, "搜索当前列表", "聚焦当前模块侧栏的过滤框；Git 页使用「搜索提交」。", ui.Cmd, ui.KeyF},
 	}
 	for i, label := range tabLabels {
 		acts = append(acts, shortcutAction{
-			navActionIDs[i], groupNav, "切换到「" + label + "」页签", ui.Cmd, tabShortcutKeys[i],
+			navActionIDs[i], groupNav, "切换到「" + label + "」页签",
+			"在当前项目中打开「" + label + "」页签；仅在项目模块生效。", ui.Cmd, tabShortcutKeys[i],
 		})
 	}
 	return append(acts,
-		shortcutAction{actProjectPin, groupProject, "置顶 / 取消置顶", ui.Cmd, ui.KeyP},
-		shortcutAction{actProjectCopyPath, groupProject, "复制路径", ui.Cmd | ui.Shift, ui.KeyC},
-		shortcutAction{actProjectFinder, groupProject, dock.RevealInFileManagerLabel(), ui.Cmd | ui.Shift, ui.KeyF},
-		shortcutAction{actProjectTerminal, groupProject, "在终端中打开", ui.Cmd | ui.Shift, ui.KeyT},
-		shortcutAction{actProjectEditor, groupProject, "用编辑器打开", ui.Cmd | ui.Shift, ui.KeyE},
-		shortcutAction{actProjectRemove, groupProject, "从清单中移除", ui.Cmd, ui.KeyBackspace},
+		shortcutAction{actProjectPin, groupProject, "置顶 / 取消置顶", "切换当前项目的置顶状态，置顶项目优先显示在列表中。", ui.Cmd, ui.KeyP},
+		shortcutAction{actProjectCopyPath, groupProject, "复制路径", "把当前项目的本地目录路径复制到剪贴板。", ui.Cmd | ui.Shift, ui.KeyC},
+		shortcutAction{actProjectFinder, groupProject, dock.RevealInFileManagerLabel(), "在" + dock.FileManagerName() + "中显示当前项目的本地目录。", ui.Cmd | ui.Shift, ui.KeyF},
+		shortcutAction{actProjectTerminal, groupProject, "在终端中打开", "使用设置中选择的终端打开当前项目目录。", ui.Cmd | ui.Shift, ui.KeyT},
+		shortcutAction{actProjectEditor, groupProject, "用编辑器打开", "使用设置中选择的编辑器打开当前项目目录。", ui.Cmd | ui.Shift, ui.KeyE},
+		shortcutAction{actProjectRemove, groupProject, "从清单中移除", "仅在概览页签生效；确认后移除项目记录，不删除本地文件。", ui.Cmd, ui.KeyBackspace},
 
-		shortcutAction{actTaskNew, groupTask, "新建任务", ui.Cmd, ui.KeyN},
-		shortcutAction{actTaskEdit, groupTask, "编辑任务", ui.Cmd, ui.KeyE},
-		shortcutAction{actTaskRun, groupTask, "运行 / 停止任务", ui.Cmd, ui.KeyR},
-		shortcutAction{actTaskClear, groupTask, "清空任务输出", ui.Cmd | ui.Shift, ui.KeyK},
+		shortcutAction{actTaskNew, groupTask, "新建任务", "为当前项目创建任务；任务编辑期间不生效。", ui.Cmd, ui.KeyN},
+		shortcutAction{actTaskEdit, groupTask, "编辑任务", "编辑选中任务的名称、命令等配置；任务编辑期间不生效。", ui.Cmd, ui.KeyE},
+		shortcutAction{actTaskRun, groupTask, "运行 / 停止任务", "运行选中的任务，再按一次停止；任务编辑期间不生效。", ui.Cmd, ui.KeyR},
+		shortcutAction{actTaskClear, groupTask, "清空任务输出", "清空选中任务的输出日志，不删除任务；任务编辑期间不生效。", ui.Cmd | ui.Shift, ui.KeyK},
 
-		shortcutAction{actGitSearch, groupGit, "搜索提交", ui.Cmd, ui.KeyF},
-		shortcutAction{actGitRefresh, groupGit, "刷新提交", ui.Cmd, ui.KeyR},
+		shortcutAction{actGitSearch, groupGit, "搜索提交", "聚焦 Git 页的提交搜索框，筛选当前项目的提交记录。", ui.Cmd, ui.KeyF},
+		shortcutAction{actGitRefresh, groupGit, "刷新提交", "重新读取当前项目的 Git 提交记录与分支信息。", ui.Cmd, ui.KeyR},
 
-		shortcutAction{actDocToggle, groupDoc, "编辑 / 预览切换", ui.Cmd, ui.KeyE},
-		shortcutAction{actDocReload, groupDoc, "重新加载文档", ui.Cmd, ui.KeyR},
+		shortcutAction{actDocToggle, groupDoc, "编辑 / 预览切换", "切换当前文档的编辑和预览模式。", ui.Cmd, ui.KeyE},
+		shortcutAction{actDocReload, groupDoc, "重新加载文档", "从磁盘重新读取文档；有未保存改动时先确认。", ui.Cmd, ui.KeyR},
 
-		shortcutAction{actServerRun, groupServer, "运行 / 停止远端命令", ui.Cmd, ui.KeyR},
-		shortcutAction{actServerDeploy, groupServer, "一键部署 / 停止部署", ui.Cmd, ui.KeyD},
-		shortcutAction{actServerNew, groupServer, "新建服务器", ui.Cmd, ui.KeyN},
-		shortcutAction{actServerSave, groupServer, "保存服务器", ui.Cmd, ui.KeyS},
-		shortcutAction{actServerTerminal, groupServer, "在终端中打开", ui.Cmd | ui.Shift, ui.KeyT},
-		shortcutAction{actServerTest, groupServer, "测试连接", ui.Cmd | ui.Shift, ui.KeyR},
-		shortcutAction{actServerPin, groupServer, "置顶 / 取消置顶", ui.Cmd, ui.KeyP},
-		shortcutAction{actServerRemove, groupServer, "删除服务器", ui.Cmd, ui.KeyBackspace},
+		shortcutAction{actServerRun, groupServer, "运行 / 停止远端命令", "在项目服务器页运行选中服务器上的命令，再按一次停止。", ui.Cmd, ui.KeyR},
+		shortcutAction{actServerDeploy, groupServer, "一键部署 / 停止部署", "在项目服务器页执行选中服务器的部署流程，再按一次停止。", ui.Cmd, ui.KeyD},
+		shortcutAction{actServerNew, groupServer, "新建服务器", "在全局服务器模块中新建服务器连接配置。", ui.Cmd, ui.KeyN},
+		shortcutAction{actServerSave, groupServer, "保存服务器", "保存全局服务器模块中正在编辑的服务器配置。", ui.Cmd, ui.KeyS},
+		shortcutAction{actServerTerminal, groupServer, "在终端中打开", "在全局服务器模块中，使用所选终端连接当前服务器。", ui.Cmd | ui.Shift, ui.KeyT},
+		shortcutAction{actServerTest, groupServer, "测试连接", "在全局服务器模块中测试当前服务器的 SSH 连接。", ui.Cmd | ui.Shift, ui.KeyR},
+		shortcutAction{actServerPin, groupServer, "置顶 / 取消置顶", "切换全局服务器列表中当前服务器的置顶状态。", ui.Cmd, ui.KeyP},
+		shortcutAction{actServerRemove, groupServer, "删除服务器", "在全局服务器模块中发起删除当前服务器的确认。", ui.Cmd, ui.KeyBackspace},
 
-		shortcutAction{actAccountNew, groupAccount, "新建账号", ui.Cmd, ui.KeyN},
-		shortcutAction{actAccountEdit, groupAccount, "编辑账号", ui.Cmd, ui.KeyE},
-		shortcutAction{actAccountDuplicate, groupAccount, "复制为新账号", ui.Cmd, ui.KeyD},
-		shortcutAction{actAccountSave, groupAccount, "保存账号", ui.Cmd, ui.KeyS},
-		shortcutAction{actAccountPin, groupAccount, "置顶 / 取消置顶", ui.Cmd, ui.KeyP},
-		shortcutAction{actAccountOpenURL, groupAccount, "打开域名", ui.Cmd | ui.Shift, ui.KeyO},
-		shortcutAction{actAccountCopyURL, groupAccount, "复制域名", ui.Cmd | ui.Shift, ui.KeyC},
-		shortcutAction{actAccountRemove, groupAccount, "删除账号", ui.Cmd, ui.KeyBackspace},
+		shortcutAction{actAccountNew, groupAccount, "新建账号", "打开新建账号表单，填写域名、用户名等信息。", ui.Cmd, ui.KeyN},
+		shortcutAction{actAccountEdit, groupAccount, "编辑账号", "打开当前账号的编辑表单，修改账号信息。", ui.Cmd, ui.KeyE},
+		shortcutAction{actAccountDuplicate, groupAccount, "复制为新账号", "以当前账号为模板创建新账号，原账号保持不变。", ui.Cmd, ui.KeyD},
+		shortcutAction{actAccountSave, groupAccount, "保存账号", "保存正在编辑的账号信息。", ui.Cmd, ui.KeyS},
+		shortcutAction{actAccountPin, groupAccount, "置顶 / 取消置顶", "切换当前账号的置顶状态，置顶账号优先显示在列表中。", ui.Cmd, ui.KeyP},
+		shortcutAction{actAccountOpenURL, groupAccount, "打开域名", "打开当前账号的域名，打开方式由设置中的浏览器选项决定。", ui.Cmd | ui.Shift, ui.KeyO},
+		shortcutAction{actAccountCopyURL, groupAccount, "复制域名", "把当前账号的域名地址复制到剪贴板。", ui.Cmd | ui.Shift, ui.KeyC},
+		shortcutAction{actAccountRemove, groupAccount, "删除账号", "发起删除当前账号的确认，确认后移除账号记录。", ui.Cmd, ui.KeyBackspace},
 	)
 }
 

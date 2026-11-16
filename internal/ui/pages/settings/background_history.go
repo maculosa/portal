@@ -10,6 +10,7 @@ import (
 
 	"cc.banmao.portal/portal/internal/ui/design"
 	"cc.banmao.portal/portal/internal/ui/settingsstate"
+	"cc.banmao.portal/portal/internal/ui/widget"
 )
 
 // backgroundHistoryRow 构建「最近使用」：横向排列可点击的历史背景缩略图。
@@ -27,7 +28,7 @@ func backgroundHistoryRow(c *ui.Context, h Host, st Status) {
 		ui.Text(c, "最近使用").FontSize(design.FontSmall).TextColor(t.TextMuted)
 		ui.Spacer(c)
 		if h.SettingsButton(c, Button{
-			Icon: undoIcon, Text: "清空", Label: "清空背景历史",
+			Icon: trashIcon, Text: "清空", Label: "清空背景历史",
 			Meaning: "清空最近使用的背景记录",
 		}).Clicked() {
 			h.SettingsClearBackgroundHistory()
@@ -87,33 +88,15 @@ func backgroundHistoryChip(c *ui.Context, h Host, st Status, index int, item Bac
 // 返回：是否成功绘制了背景内容。
 func drawHistoryPreview(p *ui.Painter, r ui.Rect, item BackgroundHistoryItem, t *ui.Theme) bool {
 	bg := item.Background
-	switch bg.Mode {
-	case design.BackdropPreset:
-		from, to := item.Preset.LightFrom, item.Preset.LightTo
-		if t.Dark {
-			from, to = item.Preset.DarkFrom, item.Preset.DarkTo
-		}
-		p.FillGradient(r, ui.LinearGradient{From: from, To: to, Angle: 135, Oklab: true}, 0)
-	case design.BackdropSolid:
-		color, ok := design.ParseHexColor(bg.Color)
-		if !ok {
-			return false
-		}
-		p.Fill(r, color, 0)
-	case design.BackdropGradient:
-		from, okFrom := design.ParseHexColor(bg.Color)
-		to, okTo := design.ParseHexColor(bg.Color2)
-		if !okFrom || !okTo {
-			return false
-		}
-		p.FillGradient(r, ui.LinearGradient{From: from, To: to, Angle: bg.Angle, Oklab: true}, 0)
-	case design.BackdropImage:
-		if item.Image == nil {
-			return false
-		}
-		p.Image(item.Image, r, ui.Cover)
-	default:
+	if bg.Mode == design.BackdropImage && item.Image == nil {
 		return false
 	}
+	start, end := settingsstate.GradientRange(bg)
+	widget.PaintBackdropPreview(p, r, widget.Backdrop{
+		Mode: bg.Mode, Preset: item.Preset,
+		From: previewColor(bg.Color), To: previewColor(bg.Color2),
+		Angle: bg.Angle, Start: start, End: end,
+		Image: item.Image, Fit: ui.Cover, Dim: bg.Dim,
+	}, t)
 	return true
 }

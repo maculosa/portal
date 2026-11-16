@@ -48,41 +48,73 @@ func (a *App) backgroundCropStatus() *settingspage.BackgroundCrop {
 	if a.cropImage == nil {
 		return nil
 	}
-	return &settingspage.BackgroundCrop{ID: a.cropID, Image: *a.cropImage}
+	return &settingspage.BackgroundCrop{ID: a.cropID, Image: *a.cropImage, Aspect: a.cropAspect()}
+}
+
+// cropAspect 返回剪裁取景框应锁定的宽高比（主窗口宽 / 高）。
+// 「完整显示」不会再裁图，返回 0 表示不锁定；主窗口还没画过时按默认尺寸估算。
+func (a *App) cropAspect() float32 {
+	bg := settingsstate.NormalizeBackground(a.store.Settings().Background)
+	if bg.ImageFit == design.ImageFitContain {
+		return 0
+	}
+	w, h := a.mainSize[0], a.mainSize[1]
+	if w <= 0 || h <= 0 {
+		w, h = 1200, 800
+	}
+	return w / h
 }
 
 // SettingsStatus 返回设置窗口的只读状态快照。
 //
+// 参数：
+//   - section：当前显示的分类；只组装该分类用到的列表数据。
+//
 // 返回：本帧的状态快照。
-func (a *App) SettingsStatus() settingspage.Status {
-	background := settingsstate.NormalizeBackground(a.store.Settings().Background)
+func (a *App) SettingsStatus(section string) settingspage.Status {
+	settings := a.store.Settings()
 	st := settingspage.Status{
-		TaskNotifyOn:       !a.store.Settings().TaskNotifyOff,
-		LinksInBrowser:     a.store.Settings().LinksInBrowser,
-		AutoFillPassword:   a.store.Settings().AutoFillPassword,
-		ThemeLabel:         themeLabel(themeChoice(a.store.Settings().Theme)),
-		Background:         background,
-		BackgroundPresets:  backgroundSwatches,
-		BackgroundMissing:  a.bgMissing,
-		BackgroundCrop:     a.backgroundCropStatus(),
-		BackgroundHistory:  a.backgroundHistoryItems(),
-		Owners:             a.store.Owners(),
-		ShortcutRecording:  a.shortcutCtl.Recording() != "",
-		HasCustomShortcuts: a.hasCustomShortcuts(),
-		Version:            appVersion(),
-		DataPath:           a.store.Path(),
-		VaultPath:          filepath.Join(a.store.Dir(), vaultFileName),
-		ProjectCount:       len(a.store.Projects()),
-		ServerCount:        len(a.store.Servers()),
-		AccountCount:       len(a.store.Accounts()),
-		VaultStateText:     a.aboutVaultStateText(),
-		UpdateCheckable:    a.svc.UpdateCheckable(),
+		TaskNotifyOn:      !settings.TaskNotifyOff,
+		LinksInBrowser:    settings.LinksInBrowser,
+		AutoFillPassword:  settings.AutoFillPassword,
+		ThemeLabel:        themeLabel(themeChoice(settings.Theme)),
+		AccentColor:       settings.AccentColor,
+		Background:        settingsstate.NormalizeBackground(settings.Background),
+		BackgroundPresets: backgroundSwatches,
+		BackgroundMissing: a.bgMissing,
+		ShortcutRecording: a.shortcutCtl.Recording() != "",
+		UpdateCheckable:   a.svc.UpdateCheckable(),
 	}
+	switch section {
+	case settingsstate.SectionPrefs:
+		st.Apps = a.settingsApps()
+	case settingsstate.SectionAppearance:
+		st.BackgroundCrop = a.backgroundCropStatus()
+		st.BackgroundHistory = a.backgroundHistoryItems()
+	case settingsstate.SectionOwners:
+		st.Owners = a.store.Owners()
+	case settingsstate.SectionBackup:
+		st.ExportRows = a.settingsExportRows()
+		st.Nutstore = a.settingsNutstore()
+	case settingsstate.SectionKeys:
+		st.ShortcutGroups = a.settingsShortcutGroups()
+		st.HasCustomShortcuts = a.hasCustomShortcuts()
+	case settingsstate.SectionAbout:
+		st.Version = appVersion()
+		st.DataPath = a.store.Path()
+		st.ProjectCount = len(a.store.Projects())
+		st.ServerCount = len(a.store.Servers())
+		st.AccountCount = len(a.store.Accounts())
+	}
+	return st
+}
 
-	// 终端 / 编辑器下拉：候选与当前显示值都由外壳解析。
+// settingsApps 返回终端 / 编辑器下拉：候选与当前显示值都由外壳解析。
+func (a *App) settingsApps() []settingspage.AppSetting {
+	out := make([]settingspage.AppSetting, 0, 2)
 	for _, kind := range []settingspage.AppKind{settingspage.AppTerminal, settingspage.AppEditor} {
 		appKind := settingsAppKind(kind)
-		st.Apps = append(st.Apps, settingspage.AppSetting{
+		out = append(out, settingspage.AppSetting{
 			Kind:    kind,
 			Label:   kindAppLabel(appKind),
 			Options: append([]string{appAutoLabel}, appNames(a.appsCtl.List(appKind))...),
@@ -90,10 +122,15 @@ func (a *App) SettingsStatus() settingspage.Status {
 			Hint:    a.appSettingHint(appKind),
 		})
 	}
+	return out
+}
 
-	// 导出入口：行序与 exportKinds 一致。
-	for _, kind := range a.exportKinds() {
-		st.ExportRows = append(st.ExportRows, settingspage.ExportRow{
+// settingsExportRows 返回导出入口：行序与 exportKinds 一致。
+func (a *App) settingsExportRows() []settingspage.ExportRow {
+	kinds := a.exportKinds()
+	out := make([]settingspage.ExportRow, 0, len(kinds))
+	for _, kind := range kinds {
+		out = append(out, settingspage.ExportRow{
 			RowLabel:       kind.rowLabel,
 			Title:          kind.title,
 			CountUnit:      kind.countUnit,
@@ -102,8 +139,11 @@ func (a *App) SettingsStatus() settingspage.Status {
 			IncludeSecrets: kind.toggle,
 		})
 	}
+	return out
+}
 
-	// 坚果云：PasswordDraft 指向控制器持有的实时草稿。
+// settingsNutstore 返回坚果云小节状态：PasswordDraft 指向控制器持有的实时草稿。
+func (a *App) settingsNutstore() settingspage.Nutstore {
 	backup := a.backupCtl.State()
 	nutstore := settingspage.Nutstore{
 		Account:         a.formsCtl.NutstoreAccount,
@@ -125,27 +165,35 @@ func (a *App) SettingsStatus() settingspage.Status {
 			HasVault: e.Vault != nil,
 		})
 	}
-	st.Nutstore = nutstore
+	return nutstore
+}
 
-	// 快捷键：按分组顺序生成只读行。
-	for _, group := range shortcutGroupOrder() {
-		g := settingspage.ShortcutGroup{Title: group}
-		for _, act := range shortcutActions() {
-			if act.group != group {
-				continue
-			}
-			mods, key, _ := a.binding(act.id)
-			g.Rows = append(g.Rows, settingspage.ShortcutRow{
-				ID:        act.id,
-				Label:     act.label,
-				Keys:      bindingLabel(mods, key),
-				Custom:    a.customShortcut(act.id),
-				Recording: a.shortcutCtl.Recording() == act.id,
-			})
-		}
-		st.ShortcutGroups = append(st.ShortcutGroups, g)
+// settingsShortcutGroups 按分组顺序生成快捷键的只读行。
+func (a *App) settingsShortcutGroups() []settingspage.ShortcutGroup {
+	recording := a.shortcutCtl.Recording()
+	groups := shortcutGroupOrder()
+	out := make([]settingspage.ShortcutGroup, 0, len(groups))
+	byGroup := make(map[string]int, len(groups))
+	for _, group := range groups {
+		byGroup[group] = len(out)
+		out = append(out, settingspage.ShortcutGroup{Title: group})
 	}
-	return st
+	for _, act := range shortcutActions() {
+		i, ok := byGroup[act.group]
+		if !ok {
+			continue
+		}
+		mods, key, _ := a.binding(act.id)
+		out[i].Rows = append(out[i].Rows, settingspage.ShortcutRow{
+			ID:          act.id,
+			Label:       act.label,
+			Description: act.description,
+			Keys:        bindingLabel(mods, key),
+			Custom:      a.customShortcut(act.id),
+			Recording:   recording == act.id,
+		})
+	}
+	return out
 }
 
 // settingsAppKind 把视图层的应用类别映射回平台枚举。
@@ -235,6 +283,19 @@ func (a *App) SettingsSetTheme(label string) {
 	a.setTheme(settingsstate.ThemeChoiceOfLabel(label))
 }
 
+func (a *App) SettingsSetAccentColor(value string) {
+	if value != "" {
+		color, ok := design.ParseColor(value)
+		if !ok {
+			return
+		}
+		value = design.FormatHex(color)
+	}
+	a.store.SetAccentColor(value)
+	a.persist()
+	a.invalidate()
+}
+
 // SettingsResetAppearance 恢复默认外观：主题跟随系统，窗口背景回到内置极光。
 // 背景历史保留，用户仍可从「最近使用」回选之前的背景。
 func (a *App) SettingsResetAppearance() {
@@ -243,8 +304,12 @@ func (a *App) SettingsResetAppearance() {
 		a.themeApply("")
 	}
 	a.store.SetTheme("")
+	a.store.SetAccentColor("")
+	a.formsCtl.Accent = settingsstate.ColorDraft{}
+	a.formsCtl.Background = settingsstate.BackgroundDraft{}
 	bg := settingsstate.NormalizeBackground(domain.Background{})
 	a.store.SetBackground(bg)
+	syncBackdropMaterial(bg.Mode)
 	a.resetBackgroundCache()
 	a.syncWindowOpacity(settingsstate.BackgroundOpacity(bg))
 	a.persistBackground()
@@ -294,8 +359,11 @@ func (a *App) backgroundHistoryItems() []settingspage.BackgroundHistoryItem {
 	history := settingsstate.NormalizeBackgroundHistory(a.store.Settings().BackgroundHistory)
 	items := make([]settingspage.BackgroundHistoryItem, 0, len(history))
 	for _, entry := range history {
-		item := settingspage.BackgroundHistoryItem{Background: entry}
+		item := settingspage.BackgroundHistoryItem{Background: entry, Label: settingsstate.BackgroundModeLabel(entry.Mode)}
 		switch entry.Mode {
+		case design.BackdropIllustration:
+			item.Preset, _ = design.IllustrationPresetByID(entry.Preset)
+			item.Label = item.Preset.Label
 		case design.BackdropPreset:
 			if preset, ok := design.BackdropPresetByID(entry.Preset); ok {
 				item.Preset = preset
@@ -332,11 +400,6 @@ func (a *App) SettingsBackdrop() widget.Backdrop {
 	}
 	return out
 }
-
-// SettingsContentOpacity 返回内容面板不透明度；-1 表示沿用主题默认值。
-//
-// 返回：内容区不透明度。
-func (a *App) SettingsContentOpacity() float32 { return a.contentOpacity() }
 
 // SettingsAddOwner 把输入草稿加进归属清单。
 //
@@ -462,7 +525,7 @@ func (a *App) SettingsOpenOnboard() {
 //
 // 参数：
 //   - c：界面上下文。
-func (a *App) SettingsApplyGlassTheme(c *ui.Context) { applyGlassTheme(c) }
+func (a *App) SettingsApplyGlassTheme(c *ui.Context) { a.applyAppearanceTheme(c) }
 
 // SettingsFlushPending 显示设置窗口自己的待显示提示。
 //

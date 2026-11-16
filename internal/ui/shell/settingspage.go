@@ -16,11 +16,10 @@ import (
 
 // 设置域的常量定义在 ui/settingsstate；这里保留短名，既有调用点不变。
 const (
-	appAutoLabel          = settingsstate.AppAutoLabel
-	settingsNavWidth      = settingsstate.NavWidth
-	settingsRowLabelWidth = settingsstate.RowLabelWidth
-	settingsWindowWidth   = settingsstate.WindowWidth
-	settingsWindowHeight  = settingsstate.WindowHeight
+	appAutoLabel         = settingsstate.AppAutoLabel
+	settingsNavWidth     = settingsstate.NavWidth
+	settingsWindowWidth  = settingsstate.WindowWidth
+	settingsWindowHeight = settingsstate.WindowHeight
 )
 
 // settingsView 构建设置窗口：顶部窗口条 + 左侧分类列表 + 右侧该分类的内容。
@@ -61,6 +60,7 @@ func (a *App) showSettingsWindow() {
 	w.OnClosed(func() {
 		a.settingsWin = nil
 		a.settingsOpen = false
+		a.endBackgroundColorStreak()
 		a.rebindDialogWindows(a.win)
 		a.invalidate() // 熄灭图标栏「设置」的高亮
 	})
@@ -90,6 +90,7 @@ func (a *App) closeSettingsWindow() {
 		a.settingsWin.Close() // OnClosed 里清引用并重绘主窗口
 		return
 	}
+	a.endBackgroundColorStreak()
 	a.invalidate()
 }
 

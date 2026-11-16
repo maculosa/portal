@@ -12,10 +12,13 @@ import (
 	"image"
 	"image/draw"
 	"image/png"
+	"math"
 	"os"
+	"slices"
 	"time"
 
 	"github.com/egoist/mygo/ui"
+	xdraw "golang.org/x/image/draw"
 
 	_ "golang.org/x/image/bmp" // 注册 BMP 解码，供剪裁使用
 	_ "golang.org/x/image/webp"
@@ -72,6 +75,8 @@ func (a *App) backdrop() widget.Backdrop {
 			break
 		}
 		out.Preset = preset
+	case design.BackdropIllustration:
+		out.Preset, _ = design.IllustrationPresetByID(bg.Preset)
 	case design.BackdropImage:
 		image, missing := a.backgroundImage(settingsstate.BackgroundImageName(bg))
 		out.Image = image
@@ -94,33 +99,9 @@ func syncBackdropMaterial(mode string) {
 	widget.SetNativeGlass(mode == design.BackdropGlass)
 }
 
-// minWindowOpacity 是窗口整体不透明度的下限。背景可以调到完全透明，
-// 但窗口本身不低于这个值，否则正文会整片浮在桌面之上、对比度不受控。
-const minWindowOpacity = 0.75
-
-// windowOpacityFor 把背景不透明度线性映射到窗口整体不透明度。
-//
-// 映射区间是 75%..100%：背景 100% 时整窗不透明，背景降到 0 时整窗停在
-// 下限。用线性映射而不是直接取 max，是为了避免滑杆在低段完全不动
-// （那样拖动时窗口毫无反馈），同时仍然保留下限。
-//
-// 参数：
-//   - background：背景不透明度，取值 0..1，越界会被钳住。
-//
-// 返回：窗口不透明度，取值 minWindowOpacity..1。
-func windowOpacityFor(background float32) float64 {
-	v := float64(background)
-	if v < 0 {
-		v = 0
-	}
-	if v > 1 {
-		v = 1
-	}
-	return minWindowOpacity + (1-minWindowOpacity)*v
-}
-
 // syncWindowOpacity 把背景不透明度同步到主窗口的整体不透明度。
-// 窗口尚未创建（单元测试）时直接跳过。
+// 拖动滑杆或调色时每次输入都会调用：按 8 位透明度的一级（1/255）量化，
+// 值没有可见变化就不再调用原生接口。窗口尚未创建（单元测试）时直接跳过。
 //
 // 参数：
 //   - background：背景不透明度，取值 0..1。
@@ -128,7 +109,12 @@ func (a *App) syncWindowOpacity(background float32) {
 	if a.win == nil {
 		return
 	}
-	a.win.SetOpacity(windowOpacityFor(background))
+	next := math.Round(settingsstate.WindowOpacity(background)*255) / 255
+	if next == a.winOpacity {
+		return
+	}
+	a.winOpacity = next
+	a.win.SetOpacity(next)
 }
 
 // contentOpacity 返回内容面板不透明度；-1 表示未设置、沿用主题默认值。
@@ -191,12 +177,14 @@ func (a *App) resetBackgroundCache() {
 	a.bgHistoryMissing = nil
 }
 
-// historyImage 返回历史背景图片的缩略图位图；首次使用时解码并缓存。
+// historyImage 返回历史背景图片的缩略图位图。
+// 首次使用时在后台读盘、解码并缩小到 historyThumbW×historyThumbH 左右，
+// 生成前返回 nil（卡片先铺底色），完成后重绘；缓存里只留缩小后的位图。
 //
 // 参数：
 //   - name：图片文件名。
 //
-// 返回：位图（nil 表示缺失或不可解码）与是否缺失。
+// 返回：位图（nil 表示还在生成、缺失或不可解码）与是否缺失。
 func (a *App) historyImage(name string) (*ui.Bitmap, bool) {
 	if name == "" {
 		return nil, true
@@ -207,22 +195,72 @@ func (a *App) historyImage(name string) (*ui.Bitmap, bool) {
 	if a.bgHistoryMissing[name] {
 		return nil, true
 	}
-	if a.bgHistoryImages == nil {
-		a.bgHistoryImages = make(map[string]*ui.Bitmap)
+	if a.bgHistoryLoading[name] {
+		return nil, false
 	}
-	if a.bgHistoryMissing == nil {
-		a.bgHistoryMissing = make(map[string]bool)
+	if a.bgHistoryLoading == nil {
+		a.bgHistoryLoading = make(map[string]bool)
 	}
-	data, err := a.store.ReadBackgroundImageFile(name)
-	if err == nil {
-		image, decodeErr := ui.DecodeBitmap(data)
-		if decodeErr == nil {
-			a.bgHistoryImages[name] = image
-			return image, false
+	a.bgHistoryLoading[name] = true
+	var thumb *ui.Bitmap
+	a.asyncRun(func() error {
+		data, err := a.store.ReadBackgroundImageFile(name)
+		if err != nil {
+			return err
 		}
+		thumb, err = decodeThumbnail(data, historyThumbW, historyThumbH)
+		return err
+	}, func(err error) {
+		delete(a.bgHistoryLoading, name)
+		// 生成期间这条历史可能已被清掉，不再缓存它。
+		if !a.backgroundHistoryUses(name) {
+			return
+		}
+		if err != nil {
+			if a.bgHistoryMissing == nil {
+				a.bgHistoryMissing = make(map[string]bool)
+			}
+			a.bgHistoryMissing[name] = true
+		} else {
+			if a.bgHistoryImages == nil {
+				a.bgHistoryImages = make(map[string]*ui.Bitmap)
+			}
+			a.bgHistoryImages[name] = thumb
+		}
+		a.invalidate()
+	})
+	// 没有窗口（单元测试）时 asyncRun 同步执行，结果此时已就绪。
+	if image, ok := a.bgHistoryImages[name]; ok {
+		return image, false
 	}
-	a.bgHistoryMissing[name] = true
-	return nil, true
+	return nil, a.bgHistoryMissing[name]
+}
+
+// historyThumbW、historyThumbH 是历史缩略图的目标尺寸：卡片 78×46 的两倍，高分屏上仍清晰。
+const historyThumbW, historyThumbH = 156, 92
+
+// decodeThumbnail 解码图片并按「铺满」缩小到刚好覆盖 w×h；原图更小时不放大。
+//
+// 参数：
+//   - data：图片字节；
+//   - w、h：缩略图要覆盖的尺寸（像素）。
+//
+// 返回：缩略图位图与错误。
+func decodeThumbnail(data []byte, w, h int) (*ui.Bitmap, error) {
+	src, _, err := image.Decode(bytes.NewReader(data))
+	if err != nil {
+		return nil, err
+	}
+	b := src.Bounds()
+	scale := max(float64(w)/float64(b.Dx()), float64(h)/float64(b.Dy()))
+	if scale >= 1 {
+		return ui.NewBitmap(src), nil
+	}
+	dw := max(1, int(math.Ceil(float64(b.Dx())*scale)))
+	dh := max(1, int(math.Ceil(float64(b.Dy())*scale)))
+	dst := image.NewRGBA(image.Rect(0, 0, dw, dh))
+	xdraw.ApproxBiLinear.Scale(dst, dst.Bounds(), src, b, xdraw.Src, nil)
+	return ui.NewBitmap(dst), nil
 }
 
 // applyBackground 应用窗口背景设置并安排落盘。
@@ -270,12 +308,53 @@ func (a *App) persistBackground() {
 
 // recordBackgroundHistory 把背景快照写入历史最前面，并清理不再引用的图片文件与缓存。
 //
+// 同一次调色（同一模式下连续换成历史里没有的新颜色）只占一条历史：
+// 新颜色替换掉本次调色刚加入的那条，而不是逐条堆积，
+// 否则拖几下取色器就会把上限内的图片记录挤出去，图片文件随之被清理。
+//
 // 参数：
 //   - bg：当前背景设置。
 func (a *App) recordBackgroundHistory(bg domain.Background) {
-	history := settingsstate.AppendBackgroundHistory(a.store.Settings().BackgroundHistory, bg)
-	a.store.SetBackgroundHistory(history)
+	next := settingsstate.NormalizeBackground(bg)
+	key := settingsstate.BackgroundHistoryKey(next)
+	history := a.store.Settings().BackgroundHistory
+	isColor := next.Mode == design.BackdropSolid || next.Mode == design.BackdropGradient
+	streak := a.bgColorStreak
+	if !isColor || streak.Mode != next.Mode {
+		streak = domain.Background{}
+	}
+	streakKey := ""
+	if streak.Mode != "" {
+		streakKey = settingsstate.BackgroundHistoryKey(streak)
+	}
+	if key != streakKey {
+		existed := slices.ContainsFunc(history, func(b domain.Background) bool {
+			return settingsstate.BackgroundHistoryKey(settingsstate.NormalizeBackground(b)) == key
+		})
+		if !existed && streakKey != "" {
+			history = slices.DeleteFunc(slices.Clone(history), func(b domain.Background) bool {
+				return settingsstate.BackgroundHistoryKey(settingsstate.NormalizeBackground(b)) == streakKey
+			})
+		}
+		streak = domain.Background{}
+		if isColor && !existed {
+			streak = next
+		}
+	}
+	a.bgColorStreak = streak
+	a.store.SetBackgroundHistory(settingsstate.AppendBackgroundHistory(history, next))
 	a.pruneBackgroundFiles()
+}
+
+// endBackgroundColorStreak 结束本次调色：先落盘尚在防抖中的改动（让它仍并入
+// 当前这条历史），之后的新颜色会另起一条历史。
+func (a *App) endBackgroundColorStreak() {
+	if a.bgPersistTimer != nil {
+		a.bgPersistTimer.Stop()
+		a.bgPersistTimer = nil
+		a.persistBackground()
+	}
+	a.bgColorStreak = domain.Background{}
 }
 
 // pruneBackgroundFiles 删除历史与当前设置都不再引用的版本化图片文件，并同步清理缩略图缓存。

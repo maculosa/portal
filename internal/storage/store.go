@@ -190,6 +190,10 @@ func (s *Store) SetTheme(theme string) {
 	s.doc.Settings.Theme = theme
 }
 
+func (s *Store) SetAccentColor(color string) {
+	s.doc.Settings.AccentColor = color
+}
+
 // SetBackground 记录窗口背景设置；零值表示内置极光背景。
 func (s *Store) SetBackground(bg domain.Background) {
 	s.doc.Settings.Background = bg

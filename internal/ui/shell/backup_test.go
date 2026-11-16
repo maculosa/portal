@@ -127,6 +127,8 @@ func configuredBackupApp(t *testing.T) (*App, *storage.Store, *ui.Tester, *fakeN
 	if err := sec.Set(domain.NutstoreSecretRef, "app-pwd"); err != nil {
 		t.Fatal(err)
 	}
+	// 就绪后「按钮不可用原因」提示消失、布局上移，先重绘一帧让点击坐标对得上。
+	tt.Frame()
 	return app, s, tt, nut, sec
 }
 

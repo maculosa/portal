@@ -9,6 +9,7 @@ package settings
 import (
 	"github.com/egoist/mygo/ui"
 
+	"cc.banmao.portal/portal/internal/ui/design"
 	vaultpage "cc.banmao.portal/portal/internal/ui/pages/vault"
 	"cc.banmao.portal/portal/internal/ui/vaultstate"
 	"cc.banmao.portal/portal/internal/ui/widget"
@@ -27,22 +28,30 @@ func View(c *ui.Context, h Host) {
 	// 设置窗口没有系统玻璃材质，结构面板一律用着色器玻璃；
 	// 主窗口每帧构建视图时会重新按背景模式打开原生玻璃。
 	widget.SetNativeGlass(false)
-	st := h.SettingsStatus()
+	form := h.SettingsForm()
+	form.SettingsSection = resolveSection(form.SettingsSection)
+	section := form.SettingsSection
+	st := h.SettingsStatus(section)
 	// 录制快捷键时 Esc 归录制用（取消录制），不关窗口；
 	// 解锁弹层打开时 Esc 交给弹层取消，同样不关窗口。
 	if !st.ShortcutRecording && !h.SettingsVaultUnlockOpen() && c.Shortcut(0, ui.KeyEscape) {
 		h.SettingsClose()
 	}
 	secs := sections(h, st)
-	form := h.SettingsForm()
 	widget.GlassBackdropWith(c, backdrop).Children(func() {
 		ui.Column(c).Grow(1).MinHeight(0).Children(func() {
 			TitleBarStrip(c)
-			ui.Row(c).Grow(1).MinHeight(0).AlignItems(ui.Stretch).Padding(10, 12, 12).Gap(10).Children(func() {
+			ui.Row(c).Grow(1).MinHeight(0).AlignItems(ui.Stretch).Padding(design.SpaceMD).Gap(design.SpaceMD).Children(func() {
 				Nav(c, h, secs, form)
-				widget.ContentPaneWithOpacity(
-					ui.Scroll(c).Grow(1).MinWidth(0).Padding(24, 28).Clip(),
-					c.Theme(), h.SettingsContentOpacity(),
+				// 本帧在左栏切换了分类：快照只含旧分类的数据，按新分类重取一次。
+				if form.SettingsSection != section {
+					secs = sections(h, h.SettingsStatus(form.SettingsSection))
+				}
+				// 内容区不透明度只作用于主窗口：设置窗口要始终可读，
+				// 否则调到 0% 时连这个滑杆都看不清。
+				widget.ContentPane(
+					ui.Scroll(c).Grow(1).MinWidth(0).Padding(design.Space2XL).Clip(),
+					c.Theme(),
 				).Children(func() {
 					SectionBody(c, SectionOf(secs, form.SettingsSection))
 				})

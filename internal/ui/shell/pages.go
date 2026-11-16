@@ -21,7 +21,8 @@ import (
 // 液态玻璃布局：极光背景上浮着图标栏这一块玻璃，侧栏与内容区同处一张卡片，
 // 中间的分栏线可拖动；卡片与图标栏之间留缝，让背景的光透上来。
 func (a *App) View(c *ui.Context) {
-	applyGlassTheme(c)
+	a.applyAppearanceTheme(c)
+	a.mainSize[0], a.mainSize[1] = c.Size()
 	a.flushPending(c)
 	a.rememberModulePath()
 	a.appShortcuts(c)

@@ -35,13 +35,16 @@ const (
 
 // 背景模式的显示名。
 const (
-	BackgroundAuroraLabel   = "极光（默认）"
-	BackgroundPresetLabel   = "内置预设"
-	BackgroundSolidLabel    = "纯色"
-	BackgroundGradientLabel = "渐变"
-	BackgroundColorLabel    = "颜色"
-	BackgroundImageLabel    = "图片"
-	BackgroundGlassLabel    = "Liquid Glass"
+	BackgroundAuroraLabel       = "极光（默认）"
+	BackgroundPresetLabel       = "内置预设"
+	BackgroundSolidLabel        = "纯色"
+	BackgroundGradientLabel     = "渐变"
+	BackgroundImageLabel        = "图片"
+	BackgroundGlassLabel        = "液态玻璃"
+	BackgroundPaperLabel        = "仿纸"
+	BackgroundFrostedLabel      = "磨砂玻璃"
+	BackgroundBrutalLabel       = "巨核（新粗野主义）"
+	BackgroundIllustrationLabel = "插画"
 
 	BackgroundFitCoverLabel   = "铺满"
 	BackgroundFitContainLabel = "适应"
@@ -52,11 +55,16 @@ const (
 // 返回：按下拉顺序排列的显示名。
 func BackgroundModeOptions() []string {
 	return []string{
+		BackgroundPaperLabel,
+		BackgroundFrostedLabel,
+		BackgroundBrutalLabel,
+		BackgroundGlassLabel,
+		BackgroundSolidLabel,
+		BackgroundGradientLabel,
+		BackgroundImageLabel,
+		BackgroundIllustrationLabel,
 		BackgroundAuroraLabel,
 		BackgroundPresetLabel,
-		BackgroundColorLabel,
-		BackgroundImageLabel,
-		BackgroundGlassLabel,
 	}
 }
 
@@ -70,12 +78,22 @@ func BackgroundModeLabel(mode string) string {
 	switch mode {
 	case design.BackdropPreset:
 		return BackgroundPresetLabel
-	case design.BackdropSolid, design.BackdropGradient:
-		return BackgroundColorLabel
+	case design.BackdropSolid:
+		return BackgroundSolidLabel
+	case design.BackdropGradient:
+		return BackgroundGradientLabel
 	case design.BackdropImage:
 		return BackgroundImageLabel
 	case design.BackdropGlass:
 		return BackgroundGlassLabel
+	case design.BackdropPaper:
+		return BackgroundPaperLabel
+	case design.BackdropFrosted:
+		return BackgroundFrostedLabel
+	case design.BackdropBrutal:
+		return BackgroundBrutalLabel
+	case design.BackdropIllustration:
+		return BackgroundIllustrationLabel
 	default:
 		return BackgroundAuroraLabel
 	}
@@ -91,12 +109,22 @@ func BackgroundModeOfLabel(label string) string {
 	switch label {
 	case BackgroundPresetLabel:
 		return design.BackdropPreset
-	case BackgroundColorLabel, BackgroundSolidLabel, BackgroundGradientLabel:
+	case BackgroundSolidLabel:
 		return design.BackdropSolid
+	case BackgroundGradientLabel:
+		return design.BackdropGradient
 	case BackgroundImageLabel:
 		return design.BackdropImage
 	case BackgroundGlassLabel:
 		return design.BackdropGlass
+	case BackgroundPaperLabel:
+		return design.BackdropPaper
+	case BackgroundFrostedLabel:
+		return design.BackdropFrosted
+	case BackgroundBrutalLabel:
+		return design.BackdropBrutal
+	case BackgroundIllustrationLabel:
+		return design.BackdropIllustration
 	default:
 		return design.BackdropAurora
 	}
@@ -193,11 +221,20 @@ func NormalizeBackground(b domain.Background) domain.Background {
 		if _, ok := design.BackdropPresetByID(b.Preset); !ok {
 			out.Preset = firstPresetID()
 		}
+	case design.BackdropPaper, design.BackdropFrosted, design.BackdropBrutal:
+	case design.BackdropIllustration:
+		if _, ok := design.IllustrationPresetByID(b.Preset); !ok {
+			out.Preset = design.IllustrationPresets()[0].ID
+		}
 	case design.BackdropSolid:
 		out.Color = normalizeColor(b.Color, defaultSolidColor)
 	case design.BackdropGradient:
-		out.Color = normalizeColor(b.Color, defaultGradientFrom)
-		out.Color2 = normalizeColor(b.Color2, defaultGradientTo)
+		from, to := defaultGradientFrom, defaultGradientTo
+		if p, ok := design.GradientPresetByID(b.Preset); ok {
+			from, to = design.FormatHex(p.LightFrom), design.FormatHex(p.LightTo)
+		}
+		out.Color = normalizeColor(b.Color, from)
+		out.Color2 = normalizeColor(b.Color2, to)
 	case design.BackdropImage:
 		if b.ImageFit != design.ImageFitContain {
 			out.ImageFit = design.ImageFitCover
@@ -242,6 +279,25 @@ func BackgroundOpacity(b domain.Background) float32 {
 		return 1
 	}
 	return clampFloat(*b.Opacity, BackgroundOpacityMin, BackgroundOpacityMax)
+}
+
+// MinWindowOpacity 是窗口整体不透明度的下限。背景可以调到完全透明，
+// 但窗口本身不低于这个值，否则正文会整片浮在桌面之上、对比度不受控。
+const MinWindowOpacity = 0.75
+
+// WindowOpacity 把背景不透明度线性映射到窗口整体不透明度。
+//
+// 映射区间是 75%..100%：背景 100% 时整窗不透明，背景降到 0 时整窗停在
+// 下限。用线性映射而不是直接取 max，是为了避免滑杆在低段完全不动
+// （那样拖动时窗口毫无反馈），同时仍然保留下限。
+//
+// 参数：
+//   - background：背景不透明度，取值 0..1，越界会被钳住。
+//
+// 返回：窗口不透明度，取值 MinWindowOpacity..1。
+func WindowOpacity(background float32) float64 {
+	v := float64(clampFloat(background, 0, 1))
+	return MinWindowOpacity + (1-MinWindowOpacity)*v
 }
 
 // BackgroundContentOpacity 返回内容面板不透明度的有效值。
@@ -321,10 +377,20 @@ func BackgroundImageName(b domain.Background) string {
 //
 // 返回：稳定的字符串键；默认极光返回空串。
 func BackgroundHistoryKey(b domain.Background) string {
-	if b.Mode == design.BackdropAurora {
+	switch b.Mode {
+	case design.BackdropAurora:
 		return ""
+	case design.BackdropPreset, design.BackdropIllustration:
+		return b.Mode + "|" + b.Preset
+	case design.BackdropSolid:
+		return b.Mode + "|" + b.Color
+	case design.BackdropGradient:
+		return b.Mode + "|" + b.Color + "|" + b.Color2
+	case design.BackdropImage:
+		return b.Mode + "|" + BackgroundImageName(b)
+	default:
+		return b.Mode
 	}
-	return b.Mode + "|" + b.Preset + "|" + b.Color + "|" + b.Color2 + "|" + BackgroundImageName(b)
 }
 
 // NormalizeBackgroundHistory 归一化历史列表：逐条修正非法值，去掉默认极光、
@@ -391,8 +457,8 @@ func firstPresetID() string {
 
 // normalizeColor 返回合法颜色文本；非法或为空时用 fallback。
 func normalizeColor(value, fallback string) string {
-	if _, ok := design.ParseHexColor(value); ok {
-		return value
+	if color, ok := design.ParseColor(value); ok {
+		return design.FormatHex(color)
 	}
 	return fallback
 }

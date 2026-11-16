@@ -220,6 +220,19 @@ func TestSettingsOwnerAddRemove(t *testing.T) {
 	if !tt.HasText("清单为空，先在下方添加") {
 		t.Errorf("空清单应有提示：%q", tt.Texts())
 	}
+
+	// 不按回车：点「添加」按钮同样加入清单。
+	app.formsCtl.OwnerDraft = ""
+	if err := tt.Click("添加归属"); err != nil {
+		t.Fatalf("聚焦归属输入框：%v", err)
+	}
+	tt.Type("恒信科技")
+	if err := tt.Click("添加到归属清单"); err != nil {
+		t.Fatalf("点击添加按钮：%v", err)
+	}
+	if got := app.store.Owners(); !slices.Equal(got, []string{"恒信科技"}) {
+		t.Errorf("点击添加应加入清单：%v", got)
+	}
 }
 
 // TestSettingsOwnerRemoveUsedConfirm 验证移除仍被使用的归属：先二次确认；

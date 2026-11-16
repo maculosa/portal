@@ -8,16 +8,32 @@ package shell
 import (
 	"fmt"
 	"strings"
+	"time"
 
 	"cc.banmao.portal/portal/internal/domain"
 	"cc.banmao.portal/portal/internal/platform/webdav"
 )
 
-// saveNutstoreAccount 把坚果云账号存进设置；清空也即时保存（去掉自动备份条件）。
-// 与项目名称等输入同一约定：改动即落盘。
+// nutstorePersistDelay 是坚果云账号落盘的防抖时长：逐字输入时不必每个按键都写整份设置。
+const nutstorePersistDelay = 600 * time.Millisecond
+
+// saveNutstoreAccount 把坚果云账号存进设置；清空也即时生效（去掉自动备份条件）。
+// 内存里立即更新，落盘在停止输入后进行；窗口尚未创建（单元测试）时同步落盘。
 func (a *App) saveNutstoreAccount() {
 	a.store.SetNutstoreAccount(strings.TrimSpace(a.formsCtl.NutstoreAccount))
-	a.persist()
+	if a.win == nil {
+		a.persist()
+		return
+	}
+	if a.nutstorePersistTimer != nil {
+		a.nutstorePersistTimer.Stop()
+	}
+	a.nutstorePersistTimer = time.AfterFunc(nutstorePersistDelay, func() {
+		a.postMain(func() {
+			a.nutstorePersistTimer = nil
+			a.persist()
+		})
+	})
 }
 
 // setNutstoreAutoBackup 切换每日自动备份开关并落盘。

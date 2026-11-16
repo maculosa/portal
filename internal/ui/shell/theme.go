@@ -1,13 +1,15 @@
 // 文件：theme.go
 // 功能：把界面配色集中在一处，并补上主题结构里没有的语义色
 //       （禁用文字、遮罩、柔和强调、进度轨）。浅色 / 深色两套映射跟随系统外观；
-//       设置页可把外观固定为亮色或暗色，或继续跟随系统。
+//       设置页可把外观固定为浅色或深色，或继续跟随系统。
 // 作者：Portal
 // 日期：2026-11-05
 
 package shell
 
 import (
+	"math"
+
 	"cc.banmao.portal/portal/internal/ui/design"
 	"cc.banmao.portal/portal/internal/ui/settingsstate"
 	"github.com/egoist/mygo"
@@ -42,7 +44,7 @@ func themeChoice(theme string) string { return settingsstate.ThemeChoice(theme) 
 // 参数：
 //   - choice：已归一的外观取值。
 //
-// 返回：亮色 / 暗色 / 跟随系统。
+// 返回：浅色 / 深色 / 跟随系统。
 func themeLabel(choice string) string { return settingsstate.ThemeLabel(choice) }
 
 // themeChoiceOfLabel 把下拉显示名反解成外观取值；未知显示名回落为跟随系统。
@@ -110,7 +112,7 @@ func (a *App) setTheme(choice string) {
 
 // applyGlassTheme 把本帧主题换成中性玻璃调色板：背景留一点冷暖偏移，
 // 控件用低对比的中性面，蓝色只留给主操作与选中。
-// 浅色 / 深色两套映射按当前生效的外观取（可固定为亮色、暗色或跟随系统）。
+// 浅色 / 深色两套映射按当前生效的外观取（可固定为浅色、深色或跟随系统）。
 //
 // 参数：
 //   - c：当前帧上下文，函数结束时会把新主题写回上下文。
@@ -162,4 +164,39 @@ func applyGlassTheme(c *ui.Context) {
 	}
 	t.Radius = design.RadiusLG
 	c.SetTheme(&t)
+}
+
+func (a *App) applyAppearanceTheme(c *ui.Context) {
+	applyGlassTheme(c)
+	color, ok := design.ParseHexColor(a.store.Settings().AccentColor)
+	if !ok {
+		return
+	}
+	t := *c.Theme()
+	t.Accent = color
+	t.AccentHover = color.Mix(ui.RGB(255, 255, 255), 0.16)
+	t.AccentPressed = color.Mix(ui.RGB(0, 0, 0), 0.16)
+	t.AccentText = accentForeground(color)
+	t.Selection = color.Alpha(0.16)
+	t.Focus = color.Alpha(0.5)
+	if t.Dark {
+		t.Selection = color.Alpha(0.26)
+		t.Focus = t.AccentHover.Alpha(0.62)
+	}
+	c.SetTheme(&t)
+}
+
+func accentForeground(color ui.Color) ui.Color {
+	linear := func(v uint8) float64 {
+		x := float64(v) / 255
+		if x <= 0.04045 {
+			return x / 12.92
+		}
+		return math.Pow((x+0.055)/1.055, 2.4)
+	}
+	luminance := 0.2126*linear(color.R) + 0.7152*linear(color.G) + 0.0722*linear(color.B)
+	if (luminance+0.05)/0.05 >= 1.05/(luminance+0.05) {
+		return ui.RGB(0, 0, 0)
+	}
+	return ui.RGB(255, 255, 255)
 }

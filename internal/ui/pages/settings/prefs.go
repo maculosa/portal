@@ -1,5 +1,5 @@
 // 文件：internal/ui/pages/settings/prefs.go
-// 功能：「个人偏好」分类的控件：默认应用、任务通知与打开链接的行为开关。
+// 功能：「个人偏好」分类的控件（默认应用、任务通知、打开链接），以及「密码库」的自动填充开关。
 // 作者：Portal
 // 日期：2026-11-16
 
@@ -41,7 +41,7 @@ func appSettingField(c *ui.Context, h Host, app AppSetting) widget.FormField {
 		if sel.Changed() {
 			h.SettingsApplyApp(app.Kind, value)
 		}
-		widget.FieldHint(c, app.Hint)
+		mutedHint(c, app.Hint)
 	}}
 }
 
@@ -58,8 +58,7 @@ func notifySettingBody(c *ui.Context, h Host, st Status) {
 	}
 }
 
-// linkSettingBody 构建「个人偏好 · 打开链接」的两个开关：应用内打开与自动填充。
-// 两个开关都改了立即落盘，不需要重启。
+// linkSettingBody 构建「个人偏好 · 打开链接」的开关：应用内打开，改了立即落盘。
 //
 // 参数：
 //   - c：绘制上下文；
@@ -70,6 +69,16 @@ func linkSettingBody(c *ui.Context, h Host, st Status) {
 	if ui.Checkbox(c, &inApp, "在应用内打开链接").Label("在应用内打开链接").Changed() {
 		h.SettingsSetLinksInBrowser(!inApp)
 	}
+}
+
+// autoFillSettingBody 构建「密码库 · 自动填充」的开关：它决定密码能否被填进网页，
+// 归在密码库而不是个人偏好里。改了立即落盘。
+//
+// 参数：
+//   - c：绘制上下文；
+//   - h：宿主能力；
+//   - st：本帧状态快照。
+func autoFillSettingBody(c *ui.Context, h Host, st Status) {
 	fill := st.AutoFillPassword
 	if ui.Checkbox(c, &fill, "允许「打开并登录」自动填充账号密码").
 		Label("允许「打开并登录」自动填充账号密码").Changed() {

@@ -6,6 +6,8 @@
 package settings
 
 import (
+	"fmt"
+
 	"github.com/egoist/mygo/ui"
 
 	"cc.banmao.portal/portal/internal/ui/design"
@@ -22,10 +24,14 @@ import (
 //   - st：本帧状态快照。
 func backgroundOpacityField(c *ui.Context, h Host, st Status) {
 	bg := st.Background
-	opacity := float64(settingsstate.BackgroundOpacity(bg) * 100)
-	hint := "背景层与窗口共用这个值：0% 时背景完全透明、只保留主题底色；窗口最低 75%，保证正文可读。"
+	value := settingsstate.BackgroundOpacity(bg)
+	opacity := float64(value * 100)
+	window := settingsstate.WindowOpacity(value) * 100
+	hint := fmt.Sprintf("0%% 时背景完全透明、只保留主题底色。主窗口随之变为 %.0f%%"+
+		"（最低 %.0f%%，保证正文可读）。", window, settingsstate.MinWindowOpacity*100)
 	if bg.Mode == design.BackdropGlass {
-		hint = "玻璃模式没有自绘背景，这里调整的是窗口整体不透明度；窗口最低 75%，保证正文可读。"
+		hint = fmt.Sprintf("玻璃模式没有自绘背景，这里只调主窗口整体不透明度：当前 %.0f%%"+
+			"（最低 %.0f%%，保证正文可读）。", window, settingsstate.MinWindowOpacity*100)
 	}
 	widget.FormGrid(c, widget.FormField{
 		Label: "整体不透明度", Span: 6, Input: true,
@@ -70,7 +76,7 @@ func backgroundContentOpacityField(c *ui.Context, h Host, st Status) {
 				ui.Textf(c, "%.0f%%", percent).FontSize(design.FontCaption).
 					TextColor(t.TextMuted).Width(40)
 			})
-			ui.Text(c, "内容区是一层磨砂玻璃；调低会让背景透到正文下面，可能影响可读性。").
+			ui.Text(c, "主窗口的内容区是一层磨砂玻璃；调低会让背景透到正文下面，可能影响可读性。设置窗口不受影响。").
 				FontSize(design.FontCaption).TextColor(t.TextMuted)
 		},
 	})

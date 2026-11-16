@@ -36,7 +36,8 @@ type Settings struct {
 	// 空表示自动。旧值 code / cursor 与候选 ID 一致，继续生效。
 	Editor string `json:"editor"`
 	// Theme 是界面外观：light / dark；空表示跟随系统（默认）。
-	Theme string `json:"theme,omitempty"`
+	Theme       string `json:"theme,omitempty"`
+	AccentColor string `json:"accentColor,omitempty"`
 	// GitBranchWidth 是 Git 页分支面板的宽度（DIP）；0 表示用默认值。
 	GitBranchWidth float32 `json:"gitBranchWidth,omitzero"`
 	// TaskPaneWidth 是任务页列表的宽度（DIP）；0 表示用默认值。
@@ -91,9 +92,9 @@ type Settings struct {
 // Background 是窗口背景设置：内置预设、纯色、渐变或本地图片。
 // 所有浮点字段的 0 都表示「使用默认值」，避免零值与未设置无法区分。
 type Background struct {
-	// Mode 是背景模式：preset / solid / gradient / image；空串表示内置极光。
+	// Mode 为空串时表示内置极光，其余取值对应背景样式。
 	Mode string `json:"mode,omitempty"`
-	// Preset 是内置预设 ID（见 ui/design 的预设表），仅 preset 模式使用。
+	// Preset 是内置背景、渐变或插画的预设 ID。
 	Preset string `json:"preset,omitempty"`
 	// Color 是纯色背景色或渐变起始色，形如 #RRGGBB。
 	Color string `json:"color,omitempty"`

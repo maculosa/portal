@@ -16,7 +16,7 @@ import (
 
 // Sub 是分类里的一个小节：可选的小标题 + 说明 + 控件。
 // 单小节的分类（个人偏好、资产归属）通常不给小标题，避免与分类名重复；
-// 需要表达二级层级时（通用设置 · 基础设置）仍给标题。
+// 需要表达二级层级时（外观 · 基础设置）仍给标题。
 // Action 挂在小标题右侧，承载该小节里常驻会碍事的破坏性动作（如删除密码库）。
 type Sub struct {
 	Title  string            // 小节标题；空则不占一行
@@ -28,6 +28,7 @@ type Sub struct {
 // Section 是设置窗口里的一个分类：左侧列表项 + 右侧内容（若干小节）。
 type Section struct {
 	ID     string            // 分类标识（会话态记住选中项）
+	Group  string            // 左侧列表的分组标题；空表示不归组（如「关于」）
 	Label  string            // 分类名（左侧列表与右侧标题共用）
 	Icon   *ui.SVG           // 左侧列表项前的图标（装饰）
 	Hint   string            // 右侧标题下的一句说明
@@ -45,17 +46,18 @@ func SectionBody(c *ui.Context, sec *Section) {
 	if sec == nil {
 		return
 	}
-	t := c.Theme()
-	ui.Column(c).Gap(20).Children(func() {
-		ui.Column(c).Gap(6).Children(func() {
-			ui.Text(c, sec.Label).FontSize(18).Bold()
-			ui.Text(c, sec.Hint).FontSize(12).TextColor(t.TextMuted)
+	// 三级字号拉开层级：分类标题 Display、小节标题 Title、正文与说明 Small；
+	// 小节之间的间距明显大于小节内部，扫读时能一眼分出段落。
+	ui.Column(c).Gap(design.Space2XL).Children(func() {
+		ui.Column(c).Gap(design.SpaceXS).Children(func() {
+			ui.Text(c, sec.Label).FontSize(design.FontDisplay).Bold()
+			mutedHint(c, sec.Hint)
 		})
 		for _, sub := range sec.Subs {
-			ui.Column(c).Gap(12).Children(func() {
+			ui.Column(c).Gap(design.SpaceMD).Children(func() {
 				if sub.Title != "" {
 					ui.Row(c).AlignItems(ui.Center).Children(func() {
-						ui.Text(c, sub.Title).FontSize(13).Bold()
+						ui.Text(c, sub.Title).FontSize(design.FontTitle).Bold()
 						ui.Spacer(c)
 						if sub.Action != nil {
 							sub.Action(c)
@@ -63,7 +65,7 @@ func SectionBody(c *ui.Context, sec *Section) {
 					})
 				}
 				if sub.Hint != "" {
-					ui.Text(c, sub.Hint).FontSize(12).TextColor(t.TextMuted)
+					mutedHint(c, sub.Hint)
 				}
 				sub.Body(c)
 			})
@@ -73,6 +75,18 @@ func SectionBody(c *ui.Context, sec *Section) {
 			sec.Action(c)
 		}
 	})
+}
+
+// mutedHint 构建设置页的灰色说明。与 widget.FieldHint 不同，它随宽度换行，
+// 放进 Row 时也只占剩余宽度，窄窗口下不会把行撑出内容区。
+//
+// 参数：
+//   - c：绘制上下文；
+//   - text：说明文字。
+//
+// 返回：文本元素，可继续链式设置。
+func mutedHint(c *ui.Context, text string) ui.Element {
+	return ui.Text(c, text).FontSize(design.FontSmall).TextColor(c.Theme().TextMuted).MinWidth(0)
 }
 
 // TitleBarStrip 在隐藏标题栏的窗口顶部留一条与窗口控件同高的透明窗口条：
@@ -151,11 +165,12 @@ type Nutstore struct {
 
 // ShortcutRow 是一行快捷键的展示快照。
 type ShortcutRow struct {
-	ID        string // 动作 ID
-	Label     string // 动作名
-	Keys      string // 生效键位显示文本，如「⌘R」
-	Custom    bool   // 是否有自定义
-	Recording bool   // 是否正在录制
+	ID          string // 动作 ID
+	Label       string // 动作名
+	Description string
+	Keys        string // 生效键位显示文本，如「⌘R」
+	Custom      bool   // 是否有自定义
+	Recording   bool   // 是否正在录制
 }
 
 // ShortcutGroup 是一个快捷键分组（小节）。
@@ -174,8 +189,9 @@ type PresetSwatch struct {
 
 // BackgroundCrop 是等待用户确定取景范围的图片。
 type BackgroundCrop struct {
-	ID    int       // 会话编号，用于识别新选中的图片
-	Image ui.Bitmap // 解码后的原图
+	ID     int       // 会话编号，用于识别新选中的图片
+	Image  ui.Bitmap // 解码后的原图
+	Aspect float32   // 背景铺满时主窗口的宽 / 高；0 表示完整显示、不必锁定比例
 }
 
 // BackgroundHistoryItem 是一条可回选的背景历史。
@@ -188,12 +204,15 @@ type BackgroundHistoryItem struct {
 }
 
 // Status 是设置窗口的只读状态快照。
+// 列表类字段（应用候选、背景历史、导出、坚果云、快捷键、关于页统计）只在对应分类
+// 显示时才填，其余分类下为零值，避免每帧为看不见的分类组装数据。
 type Status struct {
-	Apps               []AppSetting            // 终端与编辑器下拉
-	TaskNotifyOn       bool                    // 任务结束是否发系统通知
-	LinksInBrowser     bool                    // 「打开域名」是否交给系统默认浏览器
-	AutoFillPassword   bool                    // 是否允许「打开并登录」自动填充账号密码
-	ThemeLabel         string                  // 主题下拉的当前显示值
+	Apps               []AppSetting // 终端与编辑器下拉
+	TaskNotifyOn       bool         // 任务结束是否发系统通知
+	LinksInBrowser     bool         // 「打开域名」是否交给系统默认浏览器
+	AutoFillPassword   bool         // 是否允许「打开并登录」自动填充账号密码
+	ThemeLabel         string       // 主题下拉的当前显示值
+	AccentColor        string
 	Background         domain.Background       // 窗口背景设置（已归一化）
 	BackgroundPresets  []PresetSwatch          // 内置预设色块
 	BackgroundMissing  bool                    // 图片模式但本地图片缺失
@@ -207,10 +226,8 @@ type Status struct {
 	HasCustomShortcuts bool                    // 是否存在自定义键位
 	Version            string                  // 应用版本
 	DataPath           string                  // 数据文件路径
-	VaultPath          string                  // 密码库文件路径
 	ProjectCount       int                     // 项目数
 	ServerCount        int                     // 服务器数
 	AccountCount       int                     // 账号数
-	VaultStateText     string                  // 密码库状态说明
 	UpdateCheckable    bool                    // 是否接入了更新插件
 }

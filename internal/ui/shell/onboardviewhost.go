@@ -55,4 +55,4 @@ func (a *App) OnboardButton(c *ui.Context, b onboardpage.Button) ui.Element {
 //
 // 参数：
 //   - c：界面上下文。
-func (a *App) OnboardApplyGlassTheme(c *ui.Context) { applyGlassTheme(c) }
+func (a *App) OnboardApplyGlassTheme(c *ui.Context) { a.applyAppearanceTheme(c) }

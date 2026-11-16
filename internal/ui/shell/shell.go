@@ -145,9 +145,14 @@ type App struct {
 	cropData              []byte                // 待剪裁图片的原始字节；nil 表示没有剪裁会话
 	cropImage             *ui.Bitmap            // 待剪裁图片的解码结果
 	cropID                int                   // 剪裁会话编号，用于页面识别新会话
-	bgHistoryImages       map[string]*ui.Bitmap // 历史背景缩略图缓存，键为图片文件名
+	mainSize              [2]float32            // 主窗口最近一帧的尺寸（DIP），剪裁按它的比例取景
+	bgHistoryImages       map[string]*ui.Bitmap // 历史背景缩略图缓存（已缩小），键为图片文件名
 	bgHistoryMissing      map[string]bool       // 历史图片缺失标记，避免每帧重复读盘
+	bgHistoryLoading      map[string]bool       // 正在后台生成缩略图的图片，避免重复派发
+	winOpacity            float64               // 最近一次设到主窗口的不透明度；0 表示还没设过
 	bgPersistTimer        *time.Timer           // 背景设置落盘的防抖计时器；nil 表示没有待落盘改动
+	bgColorStreak         domain.Background     // 本次调色加入历史的那条颜色；Mode 为空表示不在调色中
+	nutstorePersistTimer  *time.Timer           // 坚果云账号落盘的防抖计时器；nil 表示没有待落盘改动
 }
 
 // windowOpener 打开设置窗口；生产实现创建真实窗口（创建窗口要求应用已就绪），
@@ -309,6 +314,7 @@ func newApp(s *storage.Store, cfg config) *App {
 // SetWindow 回填窗口引用：目录对话框需要父窗口，后台探测需要窗口回写。
 func (a *App) SetWindow(w *mygo.Window) {
 	a.win = w
+	a.winOpacity = 0 // 新窗口还没设过不透明度，下面这次必须真正下发
 	a.rebindDialogWindows(w)
 	// 启动即按已保存的背景不透明度设置窗口整体不透明度，不用等用户再动滑杆。
 	stored := settingsstate.NormalizeBackground(a.store.Settings().Background)

@@ -26,13 +26,18 @@ func testBitmap() *ui.Bitmap {
 	return ui.NewBitmap(img)
 }
 
-// TestBackdropModesRender 验证五种背景模式在明暗两种主题下都能渲染。
+// TestBackdropModesRender 验证所有新旧背景模式在明暗两种主题下都能渲染。
 func TestBackdropModesRender(t *testing.T) {
 	preset, _ := design.BackdropPresetByID("ocean")
 	cases := map[string]Backdrop{
-		"aurora": DefaultBackdrop(),
-		"preset": {Mode: design.BackdropPreset, Preset: preset, Opacity: 1},
-		"solid":  {Mode: design.BackdropSolid, From: ui.Hex("#336699"), Opacity: 0.6},
+		"aurora":       DefaultBackdrop(),
+		"preset":       {Mode: design.BackdropPreset, Preset: preset, Opacity: 1},
+		"solid":        {Mode: design.BackdropSolid, From: ui.Hex("#336699"), Opacity: 0.6},
+		"paper":        {Mode: design.BackdropPaper, Opacity: 1},
+		"frosted":      {Mode: design.BackdropFrosted, Opacity: 1},
+		"brutal":       {Mode: design.BackdropBrutal, Opacity: 1},
+		"illustration": {Mode: design.BackdropIllustration, Preset: design.IllustrationPresets()[0], Opacity: 1},
+		"glass":        {Mode: design.BackdropGlass, Opacity: 1},
 		"gradient": {
 			Mode: design.BackdropGradient, From: ui.Hex("#112233"), To: ui.Hex("#445566"), Angle: 90, Opacity: 1,
 		},

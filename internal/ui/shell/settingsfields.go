@@ -10,22 +10,6 @@ import (
 	"cc.banmao.portal/portal/internal/platform/dock"
 )
 
-// aboutVaultStateText 返回关于页密码库一行的状态说明。
-//
-// 返回：按密码库当前状态给出的说明文本。
-func (a *App) aboutVaultStateText() string {
-	switch {
-	case a.vaultBroken != nil:
-		return "已创建，但文件无法读取；请从「备份与导出」恢复，或删除后重新创建。"
-	case a.vault == nil:
-		return "未创建，密码仍存系统钥匙串。"
-	case a.vault.Locked():
-		return "已锁定，密码以密文保存。"
-	default:
-		return "已解锁，密码以密文保存。"
-	}
-}
-
 // appSettingLabel 返回设置页下拉应显示的文本：
 // 设置值为空或不在候选表内时显示「自动（当前生效名）」，让用户看到自动会选谁；
 // 否则显示对应应用名。

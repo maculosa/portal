@@ -16,7 +16,7 @@ import (
 type Backdrop struct {
 	// Mode 是背景模式：空串表示极光，其余见 design.Backdrop* 常量。
 	Mode string
-	// Preset 是已解析的内置预设；仅 preset 模式使用。
+	// Preset 是已解析的内置预设；preset 与 illustration 模式使用。
 	Preset design.Preset
 	// From、To 是纯色 / 渐变颜色。
 	From, To ui.Color
@@ -57,16 +57,22 @@ func GlassBackdropWith(c *ui.Context, b Backdrop) ui.Element {
 	opacity := clampOpacity(b.Opacity)
 	// 玻璃模式下没有可淡出的自绘背景，整层跳过：此前把不透明度加在根容器上，
 	// 会把所有子元素一起变淡，文字与按钮对比度被压到几乎看不清。
-	if b.Mode == design.BackdropGlass || opacity == 0 {
+	if b.Mode == design.BackdropGlass && c.Vibrancy() || opacity == 0 {
 		// Opacity(0) 在绘制层里等同于 1，因此完全透明时同样直接不绘制。
 		return col
 	}
 	// 绝对定位元素按绘制顺序排在流内元素之后，若不压层级会盖住整块界面。
 	// ZIndex(-1) 让它画在同级元素之下、父容器背景之上。
 	col.Children(func() {
-		ui.Box(c).Absolute().Fill().ZIndex(-1).PassThrough().Opacity(opacity).Draw(func(p *ui.Painter, r ui.Rect) {
+		background := ui.Box(c).Absolute().Fill().ZIndex(-1).PassThrough().Opacity(opacity).Draw(func(p *ui.Painter, r ui.Rect) {
 			paintBackdrop(p, r, c, b)
 		})
+		if b.Mode == design.BackdropFrosted {
+			// 模糊仅作用于背景组，避免正文随背景变淡或模糊。
+			background.Clip().Children(func() {
+				ui.Box(c).Absolute().Fill().PassThrough().Material(glass.Blur{Radius: 18})
+			})
+		}
 	})
 	return col
 }
@@ -86,19 +92,37 @@ func clampOpacity(v float32) float32 {
 	}
 }
 
-// paintBackdrop 绘制背景各层。背景元素每帧重绘，这里只做绘制，不读盘、不解码。
+// paintBackdrop 绘制窗口内的背景源；磨砂采样层由 GlassBackdropWith 挂载。
 func paintBackdrop(p *ui.Painter, r ui.Rect, c *ui.Context, b Backdrop) {
+	paintBackdropScene(p, r, b, c.Theme(), c.Vibrancy())
+}
+
+// 系统玻璃无法在缩略图中采样桌面，预览使用极光替代。
+func PaintBackdropPreview(p *ui.Painter, r ui.Rect, b Backdrop, t *ui.Theme) {
+	paintBackdropScene(p, r, b, t, false)
+	if b.Mode == design.BackdropFrosted && r.W > 0 && r.H > 0 {
+		p.Clip(r, 0, func() {
+			glass.Blur{Radius: 18}.PaintMaterial(p, r, [4]float32{})
+		})
+	}
+}
+
+// paintBackdropScene 是窗口与预览的唯一模式分派入口，绘制限制在 r 内。
+func paintBackdropScene(p *ui.Painter, r ui.Rect, b Backdrop, t *ui.Theme, vibrancy bool) {
 	if r.W <= 0 || r.H <= 0 {
 		return
 	}
-	t := c.Theme()
+	if t == nil {
+		t = p.Theme()
+	}
+	p.Clip(r, 0, func() { paintBackdropLayers(p, r, b, t, vibrancy) })
+}
+
+func paintBackdropLayers(p *ui.Painter, r ui.Rect, b Backdrop, t *ui.Theme, vibrancy bool) {
 	dark := t.Dark
-	// 玻璃模式整层不绘制：留给窗口的系统玻璃材质（Vibrancy）透出，
-	// 面板由 glass.Glass{Native: true} 直接采样这层材质。
-	// 只有窗口真的能显示材质时才敢留空（macOS、Windows 11 22H2+）；
-	// 其他平台或系统关掉材质时回退极光，避免露出一片空白底。
+	// 无系统材质时绘制极光，避免窗口出现空白背景。
 	if b.Mode == design.BackdropGlass {
-		if c.Vibrancy() {
+		if vibrancy {
 			return
 		}
 		paintAurora(p, r, dark)
@@ -122,6 +146,14 @@ func paintBackdrop(p *ui.Painter, r ui.Rect, c *ui.Context, b Backdrop) {
 		}, 0)
 	case design.BackdropPreset:
 		paintPreset(p, r, b.Preset, dark)
+	case design.BackdropPaper:
+		paintPaper(p, r, dark)
+	case design.BackdropFrosted:
+		paintFrostedSource(p, r, dark)
+	case design.BackdropBrutal:
+		paintBrutal(p, r, dark)
+	case design.BackdropIllustration:
+		paintIllustration(p, r, b.Preset, dark)
 	case design.BackdropImage:
 		p.Image(b.Image, r, b.Fit)
 	default:

@@ -15,48 +15,14 @@ import (
 	"cc.banmao.portal/portal/internal/ui/widget"
 )
 
-// backgroundColorMode 构建合并后的「颜色」类型：先切换纯色 / 渐变，再编辑颜色。
-//
-// 参数：
-//   - c：绘制上下文；
-//   - h：宿主能力；
-//   - st：本帧状态快照。
-func backgroundColorMode(c *ui.Context, h Host, st Status) {
-	bg := st.Background
-	selected := 0
-	if bg.Mode == design.BackdropGradient {
-		selected = 1
-	}
-	widget.FormGrid(c, widget.FormField{
-		Label: "颜色样式", Span: 6, Input: true,
-		Build: func() {
-			if ui.Segmented(c, &selected, "纯色", "渐变").Label("颜色样式").Changed() {
-				next := bg
-				if selected == 1 {
-					next.Mode = design.BackdropGradient
-				} else {
-					next.Mode = design.BackdropSolid
-				}
-				h.SettingsApplyBackground(next)
-			}
-		},
-	})
-	if bg.Mode == design.BackdropGradient {
-		backgroundColorFields(c, h, st, true)
-		backgroundAngleField(c, h, st)
-		return
-	}
-	backgroundColorFields(c, h, st, false)
-}
-
-// backgroundColorFields 构建纯色 / 渐变的颜色编辑：可拖拽的渐变预览、
-// 不带宽度的颜色面板与中文命名色板。
+// backgroundColorFields 构建纯色 / 渐变的颜色编辑：纯色只有一个颜色面板；
+// 渐变是可拖拽的预览加一个颜色面板，面板编辑当前选中的一端。
 //
 // 参数：
 //   - c：绘制上下文；
 //   - h：宿主能力；
 //   - st：本帧状态快照；
-//   - gradient：是否同时编辑渐变结束色。
+//   - gradient：是否为渐变。
 func backgroundColorFields(c *ui.Context, h Host, st Status, gradient bool) {
 	bg := st.Background
 	if !gradient {
@@ -64,8 +30,21 @@ func backgroundColorFields(c *ui.Context, h Host, st Status, gradient bool) {
 		return
 	}
 	gradientStopPreview(c, h, st)
-	colorEditor(c, h, bg, "起始色", false)
-	colorEditor(c, h, bg, "结束色", true)
+	form := h.SettingsForm()
+	if ui.Segmented(c, &form.Background.GradientStop, "起始色", "结束色").Label("编辑渐变的哪一端").Changed() {
+		for i := range form.Background.Colors {
+			form.Background.Colors[i].Open = false
+		}
+	}
+	second := form.Background.GradientStop == 1
+	label := "起始色"
+	if second {
+		label = "结束色"
+	}
+	// 按端点区分身份：切换后输入框不沿用另一端的光标与选区。
+	ui.Column(c).Key(label).FillWidth().Gap(design.SpaceSM).Children(func() {
+		colorEditor(c, h, bg, label, second)
+	})
 }
 
 // gradientStopPreview 构建可交互的渐变预览：拖动圆点调整起止位置，
@@ -138,10 +117,13 @@ func gradientStopPreview(c *ui.Context, h Host, st Status) {
 			if form.Background.GradientStop == i {
 				width = 3
 			}
+			// 白色内圈 + 深色外圈：浅色与深色渐变上都能看清圆点。
 			p.Stroke(handle, ui.RGB(255, 255, 255), 8, width)
+			ring := ui.Rect{X: handle.X - 1, Y: handle.Y - 1, W: handle.W + 2, H: handle.H + 2}
+			p.Stroke(ring, ui.RGBA(0, 0, 0, 0.45), 9, 1)
 		}
 	})
-	ui.Text(c, "圆点对应起始色与结束色；点击圆点可在下方编辑该颜色。").
+	ui.Text(c, "两个圆点分别是起始色与结束色；点击圆点或下方的切换按钮选择要编辑的一端。").
 		FontSize(design.FontCaption).TextColor(t.TextMuted)
 }
 
@@ -163,46 +145,88 @@ func applyGradientStop(h Host, bg domain.Background, idx int, pos float32) {
 	h.SettingsApplyBackground(next)
 }
 
-// colorEditor 构建单个颜色的编辑面板：饱和度与明度方块、色相滑杆、
-// 十六进制输入与中文命名色板；不提供透明度，透明度统一由整体不透明度控制。
-//
-// 参数：
-//   - c：绘制上下文；
-//   - h：宿主能力；
-//   - bg：当前背景设置；
-//   - label：字段名与无障碍名；
-//   - second：是否编辑渐变结束色。
 func colorEditor(c *ui.Context, h Host, bg domain.Background, label string, second bool) {
-	t := c.Theme()
-	form := h.SettingsForm()
-	value := bg.Color
-	stop := 1
+	value, index := bg.Color, 0
 	if second {
-		value = bg.Color2
-		stop = 2
+		value, index = bg.Color2, 1
 	}
-	color := previewColor(value)
-	hue, sat, val := design.RGBToHSV(color)
-
-	ui.Row(c).Gap(design.SpaceSM).AlignItems(ui.Center).Children(func() {
-		ui.Box(c).Size(20, 20).Shrink(0).Radius(design.RadiusSM).
-			Background(color).Border(1, t.Border)
-		ui.Text(c, label).FontSize(design.FontSmall).TextColor(t.TextMuted)
-		ui.Text(c, design.FormatHex(color)).FontSize(design.FontCaption).TextColor(t.TextMuted)
+	colorPopover(c, label, previewColor(value), &h.SettingsForm().Background.Colors[index], func(color ui.Color) {
+		applyColor(h, bg, second, color)
 	})
+}
 
+func colorPopover(c *ui.Context, label string, color ui.Color, draft *settingsstate.ColorDraft, apply func(ui.Color)) {
+	t := c.Theme()
+	ui.Column(c).Key(label).FillWidth().Gap(design.SpaceSM).Children(func() {
+		var anchor ui.Element
+		ui.Row(c).Gap(design.SpaceSM).AlignItems(ui.Center).Children(func() {
+			ui.Text(c, label).FontSize(design.FontSmall).TextColor(t.TextMuted).Shrink(0)
+			anchor = ui.ButtonBase(c).Label(label+" 自定义颜色").Tooltip("选择自定义颜色，支持 HEX、RGB、HSL").
+				Padding(design.SpaceSM, design.SpaceMD).Radius(design.RadiusMD).
+				Background(t.Surface).Border(1, t.Border).Grow(1).MinWidth(0).Children(func() {
+				ui.Row(c).Gap(design.SpaceSM).AlignItems(ui.Center).Children(func() {
+					ui.Box(c).Size(20, 20).Shrink(0).Radius(design.RadiusSM).Background(color).Border(1, t.Border)
+					ui.Text(c, design.FormatHex(color)).SingleLine().FontSize(design.FontSmall)
+					ui.Spacer(c)
+					ui.Text(c, "自定义…").SingleLine().FontSize(design.FontCaption).TextColor(t.TextMuted)
+				})
+			})
+		})
+		if anchor.Clicked() {
+			draft.Open = !draft.Open
+			draft.Drag, draft.Invalid = false, false
+			draft.Text = formatColor(color, draft.Format)
+		}
+		width, height := c.Size()
+		bounds := anchor.Bounds()
+		room := max(bounds.Y, height-bounds.Y-bounds.H) - design.SpaceSM - design.SpaceXS
+		ui.PopoverBase(c, anchor, &draft.Open, func(panel ui.Element) {
+			panel.Label(label+" 选色器").Width(min(320, width-design.SpaceLG)).AttachEdgeMargin(design.SpaceSM).
+				Margin(design.SpaceXS, 0, 0, 0).Padding(design.SpaceMD).Radius(design.RadiusXL).
+				Background(t.Background).Border(1, t.Border).Shadow(0, 6, 20, 0, ui.RGBA(0, 0, 0, 0.18))
+			ui.Column(c).FillWidth().Gap(design.SpaceSM).Children(func() {
+				ui.Row(c).Height(32).Shrink(0).AlignItems(ui.Center).Children(func() {
+					ui.Text(c, label).Bold()
+					ui.Spacer(c)
+					if ui.Button(c, "完成").Label(label + " 关闭选色器").Clicked() {
+						draft.Open, draft.Drag = false, false
+					}
+				})
+				ui.Scroll(c).Label(label + " 颜色面板").FillWidth().
+					MaxHeight(max(0, room-2*design.SpaceMD-2-32-design.SpaceSM)).Children(func() {
+					ui.Column(c).FillWidth().Gap(design.SpaceSM).Children(func() {
+						colorPicker(c, label, color, draft, apply)
+					})
+				})
+			})
+		})
+		if !draft.Open {
+			draft.Drag = false
+		}
+	})
+}
+
+func colorPicker(c *ui.Context, label string, color ui.Color, draft *settingsstate.ColorDraft, apply func(ui.Color)) {
+	t := c.Theme()
+	hue, sat, val := colorHSV(draft.HSV, draft.HSVHex, color)
+	pick := func(h2, s2, v2 float32) {
+		next := design.HSVColor(h2, s2, v2)
+		draft.HSV, draft.HSVHex = [3]float32{h2, s2, v2}, design.FormatHex(next)
+		draft.Text, draft.Invalid = formatColor(next, draft.Format), false
+		apply(next)
+	}
 	var w, hgt float32
 	square := ui.Box(c).FillWidth().Height(120).Radius(design.RadiusMD).Clip().
 		Cursor(ui.CursorCrosshair).Label(label + " 饱和度和明度")
 	square.HandleInput(func(ev ui.InputEvent) bool {
 		switch ev.Kind {
 		case ui.InputPointerDown:
-			form.Background.ColorDrag = stop
+			draft.Drag = true
 		case ui.InputPointerUp:
-			form.Background.ColorDrag = 0
+			draft.Drag = false
 			return true
 		case ui.InputPointerMove:
-			if form.Background.ColorDrag != stop {
+			if !draft.Drag {
 				return false
 			}
 		default:
@@ -211,66 +235,63 @@ func colorEditor(c *ui.Context, h Host, bg domain.Background, label string, seco
 		if w <= 0 || hgt <= 0 {
 			return false
 		}
-		ns := design.ClampUnit(ev.X / w)
-		nv := 1 - design.ClampUnit(ev.Y/hgt)
-		applyColor(h, bg, second, design.HSVColor(hue, ns, nv))
+		pick(hue, design.ClampUnit(ev.X/w), 1-design.ClampUnit(ev.Y/hgt))
 		return true
 	})
 	square.Draw(func(p *ui.Painter, r ui.Rect) {
 		w, hgt = r.W, r.H
-		p.FillGradient(r, ui.LinearGradient{
-			From: ui.RGB(255, 255, 255), To: design.HSVColor(hue, 1, 1), Angle: 90,
-		}, design.RadiusMD)
-		p.FillGradient(r, ui.LinearGradient{
-			From: ui.Transparent, To: ui.RGB(0, 0, 0), Angle: 180,
-		}, design.RadiusMD)
+		p.FillGradient(r, ui.LinearGradient{From: ui.RGB(255, 255, 255), To: design.HSVColor(hue, 1, 1), Angle: 90}, design.RadiusMD)
+		p.FillGradient(r, ui.LinearGradient{From: ui.Transparent, To: ui.RGB(0, 0, 0), Angle: 180}, design.RadiusMD)
 		cx, cy := r.X+r.W*sat, r.Y+r.H*(1-val)
 		p.Stroke(ui.Rect{X: cx - 7, Y: cy - 7, W: 14, H: 14}, ui.RGB(255, 255, 255), 7, 2)
 		p.Stroke(ui.Rect{X: cx - 9, Y: cy - 9, W: 18, H: 18}, ui.RGBA(0, 0, 0, 0.35), 9, 1)
 	})
-
 	hueValue := float64(hue)
 	if ui.Slider(c, &hueValue, 0, 360).Label(label + " 色相").Changed() {
-		applyColor(h, bg, second, design.HSVColor(float32(hueValue), sat, val))
+		pick(float32(hueValue), sat, val)
 	}
-
-	draft := &form.Background.ColorHexDraft
-	if second {
-		draft = &form.Background.Color2HexDraft
+	if ui.Segmented(c, &draft.Format, "HEX", "RGB", "HSL").Label(label + " 颜色格式").Changed() {
+		draft.Text, draft.Invalid = formatColor(color, draft.Format), false
 	}
-	input := ui.TextInput(c, draft).Label(label + " 十六进制").Placeholder("#RRGGBB")
+	input := ui.TextInput(c, &draft.Text).Label(label + " 颜色值").Placeholder("#RRGGBB / rgb(...) / hsl(...)").FillWidth()
 	if input.Changed() {
-		if parsed, ok := design.ParseHexColor(*draft); ok {
-			applyColor(h, bg, second, parsed)
+		parsed, ok := design.ParseColor(draft.Text)
+		draft.Invalid = !ok
+		if ok {
+			apply(parsed)
+			color = parsed
 		}
 	}
-	if !input.Focused() && *draft != design.FormatHex(color) {
-		*draft = design.FormatHex(color)
+	if draft.Invalid {
+		ui.Text(c, "颜色格式无效，请输入 HEX、RGB 或 HSL；透明度请使用单独滑杆。").
+			FontSize(design.FontCaption).TextColor(t.Danger).Wrap().FillWidth()
 	}
-
+	ui.Row(c).Gap(design.SpaceSM).AlignItems(ui.Center).Children(func() {
+		ui.Box(c).Size(24, 24).Radius(design.RadiusSM).Background(color).Border(1, t.Border).Label(label + " 颜色预览")
+		ui.Text(c, design.FormatHex(color)).FontSize(design.FontCaption)
+	})
 	ui.Text(c, "常用颜色").FontSize(design.FontCaption).TextColor(t.TextMuted)
-	ui.Row(c).Wrap().GapX(design.SpaceSM).GapY(design.SpaceXS).Children(func() {
-		for _, named := range design.NamedColors() {
-			item := named
-			chip := ui.Box(c).Radius(design.RadiusSM).Padding(design.SpaceXS).
-				Focusable().Role(ui.RoleButton).Label("颜色 " + item.Name)
-			chip.Draw(func(p *ui.Painter, r ui.Rect) {
-				if chip.Hovered() {
-					p.Fill(r, design.CardSurface(t), design.RadiusSM)
-				}
-			})
-			chip.Children(func() {
-				ui.Row(c).Gap(design.SpaceXS).AlignItems(ui.Center).Children(func() {
-					ui.Box(c).Size(14, 14).Shrink(0).Radius(7).Background(item.Color).
-						Border(1, t.Border)
-					ui.Text(c, item.Name).FontSize(design.FontCaption).TextColor(t.TextMuted)
-				})
-			})
+	ui.Row(c).Wrap().GapX(design.SpaceXS).GapY(design.SpaceXS).Children(func() {
+		for _, item := range design.NamedColors() {
+			chip := ui.Box(c).Size(36, 28).Radius(design.RadiusSM).Background(item.Color).Border(1, t.Border).
+				Focusable().Role(ui.RoleButton).Label("颜色 " + item.Name).Tooltip(item.Name + " " + design.FormatHex(item.Color))
 			if chip.Clicked() {
-				applyColor(h, bg, second, item.Color)
+				draft.Text, draft.Invalid = formatColor(item.Color, draft.Format), false
+				apply(item.Color)
 			}
 		}
 	})
+}
+
+func formatColor(color ui.Color, format int) string {
+	switch format {
+	case 1:
+		return design.FormatRGB(color)
+	case 2:
+		return design.FormatHSL(color)
+	default:
+		return design.FormatHex(color)
+	}
 }
 
 // applyColor 把颜色写入纯色 / 渐变的起始色或结束色。
@@ -282,12 +303,40 @@ func colorEditor(c *ui.Context, h Host, bg domain.Background, label string, seco
 //   - color：新颜色。
 func applyColor(h Host, bg domain.Background, second bool, color ui.Color) {
 	next := bg
+	next.Preset = ""
 	if second {
 		next.Color2 = design.FormatHex(color)
 	} else {
 		next.Color = design.FormatHex(color)
 	}
 	h.SettingsApplyBackground(next)
+}
+
+// colorHSV 返回取色器应显示的色相、饱和度、明度。
+// 草稿仍对应当前颜色时直接沿用；否则从 RGB 反推，但在无彩色（饱和度为 0）
+// 或纯黑（明度为 0）时保留草稿里无法反推的分量，避免方块跳色。
+//
+// 参数：
+//   - draft：上一次取色的 HSV；
+//   - draftHex：draft 对应的十六进制，空表示没有草稿；
+//   - color：当前颜色。
+//
+// 返回：色相（0~360）、饱和度与明度（0~1）。
+func colorHSV(draft [3]float32, draftHex string, color ui.Color) (float32, float32, float32) {
+	if draftHex != "" && draftHex == design.FormatHex(color) {
+		return draft[0], draft[1], draft[2]
+	}
+	hue, sat, val := design.RGBToHSV(color)
+	if draftHex == "" {
+		return hue, sat, val
+	}
+	if sat == 0 {
+		hue = draft[0]
+	}
+	if val == 0 {
+		hue, sat = draft[0], draft[1]
+	}
+	return hue, sat, val
 }
 
 // previewColor 把颜色文本转成预览色；非法时用透明色，避免 panic。

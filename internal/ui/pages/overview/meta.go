@@ -138,7 +138,8 @@ func tagChips(c *ui.Context, h Host, p *domain.Project) {
 	remove := -1
 	ui.Row(c).Gap(6).Children(func() {
 		for i, tag := range p.Tags {
-			ui.Row(c).Key(tag).Gap(6).AlignItems(ui.Center).Padding(3, 10).Radius(999).Background(t.Surface).Children(func() {
+			ui.Row(c).Key(tag).Gap(6).AlignItems(ui.Center).Padding(3, 10).Radius(999).
+				Background(design.CardSurface(t)).Border(1, t.Border).Children(func() {
 				ui.Text(c, tag).FontSize(12)
 				// × 是自绘图标按钮：给一点内边距与圆角，焦点环才不是贴着字形的一圈细方框，
 				// 点击区域也从 12px 字形扩大到可用手指/触控板点中的尺寸。
