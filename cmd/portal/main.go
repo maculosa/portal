@@ -2,10 +2,6 @@ package main
 
 import (
 	"log"
-	"runtime"
-	"strconv"
-	"strings"
-	"syscall"
 
 	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/plugins/updater"
@@ -28,26 +24,6 @@ func liquidGlassVibrancy() mygo.Vibrancy {
 		return mygo.VibrancyGlass
 	}
 	return mygo.VibrancySidebar
-}
-
-// darwinMajorVersion 读取 macOS 的主版本号（如 15.7.5 → 15）。
-// 非 macOS 或读取失败时返回 0，调用方按「没有 Liquid Glass」处理。
-//
-// 返回：主版本号；不可知时为 0。
-func darwinMajorVersion() int {
-	if runtime.GOOS != "darwin" {
-		return 0
-	}
-	v, err := syscall.Sysctl("kern.osproductversion")
-	if err != nil {
-		return 0
-	}
-	major, _, _ := strings.Cut(v, ".")
-	n, err := strconv.Atoi(major)
-	if err != nil {
-		return 0
-	}
-	return n
 }
 
 func main() {
