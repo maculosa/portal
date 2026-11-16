@@ -37,7 +37,7 @@ func (a *App) captureShortcut(ev ui.InputEvent) bool {
 	return true
 }
 
-// resetShortcut 把单个动作恢复默认键位并提示。
+// resetShortcut 把单个动作恢复默认键位并提示；若默认键位已被同组其它动作占用则阻止。
 //
 // 参数：
 //   - id：动作 ID。
@@ -46,6 +46,19 @@ func (a *App) resetShortcut(id string) {
 	if !ok {
 		return
 	}
+
+	// 冲突检查：恢复后的默认键位是否和同组其它动作的当前生效键位冲突。
+	for _, other := range shortcutActions() {
+		if other.id == id || other.group != act.group {
+			continue
+		}
+		b := a.shortcutCtl.Keymap()[other.id]
+		if b.Mods == act.mods && b.Key == act.key {
+			a.notifySettingsError("与「" + other.label + "」冲突，请先修改它再恢复默认")
+			return
+		}
+	}
+
 	a.store.SetShortcut(id, "")
 	a.shortcutCtl.Invalidate()
 	a.notifySettingsSuccess("「" + act.label + "」已恢复默认：" + bindingLabel(act.mods, act.key))
