@@ -39,6 +39,7 @@ const (
 	BackgroundPresetLabel   = "内置预设"
 	BackgroundSolidLabel    = "纯色"
 	BackgroundGradientLabel = "渐变"
+	BackgroundColorLabel    = "颜色"
 	BackgroundImageLabel    = "图片"
 
 	BackgroundFitCoverLabel   = "铺满"
@@ -52,8 +53,7 @@ func BackgroundModeOptions() []string {
 	return []string{
 		BackgroundAuroraLabel,
 		BackgroundPresetLabel,
-		BackgroundSolidLabel,
-		BackgroundGradientLabel,
+		BackgroundColorLabel,
 		BackgroundImageLabel,
 	}
 }
@@ -68,10 +68,8 @@ func BackgroundModeLabel(mode string) string {
 	switch mode {
 	case design.BackdropPreset:
 		return BackgroundPresetLabel
-	case design.BackdropSolid:
-		return BackgroundSolidLabel
-	case design.BackdropGradient:
-		return BackgroundGradientLabel
+	case design.BackdropSolid, design.BackdropGradient:
+		return BackgroundColorLabel
 	case design.BackdropImage:
 		return BackgroundImageLabel
 	default:
@@ -89,10 +87,8 @@ func BackgroundModeOfLabel(label string) string {
 	switch label {
 	case BackgroundPresetLabel:
 		return design.BackdropPreset
-	case BackgroundSolidLabel:
+	case BackgroundColorLabel, BackgroundSolidLabel, BackgroundGradientLabel:
 		return design.BackdropSolid
-	case BackgroundGradientLabel:
-		return design.BackdropGradient
 	case BackgroundImageLabel:
 		return design.BackdropImage
 	default:
@@ -208,6 +204,7 @@ func NormalizeBackground(b domain.Background) domain.Background {
 		out.Angle = 135
 	}
 	out.Angle = clampFloat(out.Angle, 15, 360)
+	out.GradientStart, out.GradientEnd = gradientRange(out.GradientStart, out.GradientEnd)
 	if out.Opacity != nil {
 		opacity := clampFloat(*out.Opacity, BackgroundOpacityMin, BackgroundOpacityMax)
 		out.Opacity = &opacity
@@ -254,6 +251,35 @@ func BackgroundContentOpacity(b domain.Background, fallback float32) float32 {
 //
 // 返回：指向 v 的指针。
 func Float32Ptr(v float32) *float32 { return &v }
+
+// GradientRange 返回渐变起止位置的有效值，保证 start < end。
+//
+// 参数：
+//   - bg：背景设置。
+//
+// 返回：起止位置（0~1）。
+func GradientRange(bg domain.Background) (float32, float32) {
+	return gradientRange(bg.GradientStart, bg.GradientEnd)
+}
+
+// gradientRange 归一化渐变起止位置：end 为 0 视为 1，且至少比 start 大 0.05。
+func gradientRange(start, end float32) (float32, float32) {
+	start = clampFloat(start, 0, 0.95)
+	if end == 0 {
+		end = 1
+	}
+	end = clampFloat(end, 0.05, 1)
+	if end < start+0.05 {
+		end = start + 0.05
+	}
+	if end > 1 {
+		end = 1
+		if start > 0.95 {
+			start = 0.95
+		}
+	}
+	return start, end
+}
 
 // BackgroundImageName 返回背景图片的文件名；未选择图片时为空串。
 // 兼容旧数据：HasImage 为真但未记录文件名时，使用固定文件名 background。

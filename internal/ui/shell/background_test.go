@@ -92,6 +92,14 @@ func TestPickBackgroundImage(t *testing.T) {
 	app, _ := testAppDir(t, dir, config{imagePicker: fakeImagePicker{path: path}})
 	app.pickBackgroundImage()
 
+	if app.cropImage == nil {
+		t.Fatal("选图后应进入剪裁会话")
+	}
+	if app.store.Settings().Background.Mode == design.BackdropImage {
+		t.Fatal("剪裁确认前不应应用背景")
+	}
+	app.applyBackgroundCrop(0, 0, 1, 1)
+
 	if !app.store.HasBackgroundImageFile(app.store.Settings().Background.Image) {
 		t.Fatal("选图后数据目录里应存在背景图片")
 	}
@@ -162,6 +170,7 @@ func TestClearBackgroundImage(t *testing.T) {
 	path := writeTestPNG(t)
 	app, _ := testAppDir(t, dir, config{imagePicker: fakeImagePicker{path: path}})
 	app.pickBackgroundImage()
+	app.applyBackgroundCrop(0, 0, 1, 1)
 	name := app.store.Settings().Background.Image
 	app.clearBackgroundImage()
 
@@ -177,6 +186,72 @@ func TestClearBackgroundImage(t *testing.T) {
 	}
 	if len(app.store.Settings().BackgroundHistory) != 1 {
 		t.Fatalf("历史应保留刚才的图片：%+v", app.store.Settings().BackgroundHistory)
+	}
+}
+
+// TestDropBackgroundImage 验证拖入图片文件后进入剪裁，确认后设为背景并写入历史。
+func TestDropBackgroundImage(t *testing.T) {
+	path := writeTestPNG(t)
+	app, _ := testAppDir(t, t.TempDir(), config{})
+	app.dropBackgroundImage(path)
+
+	if app.cropImage == nil {
+		t.Fatal("拖入图片后应进入剪裁会话")
+	}
+	app.applyBackgroundCrop(0.1, 0.1, 0.8, 0.8)
+
+	got := app.store.Settings().Background
+	if got.Mode != design.BackdropImage || !got.HasImage || got.Image == "" {
+		t.Fatalf("拖入图片后设置不正确：%+v", got)
+	}
+	if !app.store.HasBackgroundImageFile(got.Image) {
+		t.Fatal("拖入的图片应保存到数据目录")
+	}
+	if len(app.store.Settings().BackgroundHistory) != 1 {
+		t.Fatalf("拖入图片后应写入历史：%+v", app.store.Settings().BackgroundHistory)
+	}
+	if app.backdrop().Image == nil {
+		t.Fatal("拖入图片后应缓存解码后的位图")
+	}
+}
+
+// TestCancelBackgroundCrop 验证取消剪裁不会改动背景设置。
+func TestCancelBackgroundCrop(t *testing.T) {
+	path := writeTestPNG(t)
+	app, _ := testAppDir(t, t.TempDir(), config{})
+	app.dropBackgroundImage(path)
+	app.cancelBackgroundCrop()
+	if app.cropImage != nil {
+		t.Fatal("取消后不应保留剪裁会话")
+	}
+	if app.store.Settings().Background.Mode == design.BackdropImage {
+		t.Fatal("取消剪裁不应应用背景")
+	}
+}
+
+// TestCropImageRect 验证归一化取景框换算成像素区域，并保证最小尺寸。
+func TestCropImageRect(t *testing.T) {
+	src := image.NewRGBA(image.Rect(0, 0, 100, 80))
+	sub := cropImageRect(src, 0.1, 0.25, 0.5, 0.5)
+	if got := sub.Bounds(); got != image.Rect(10, 20, 60, 60) {
+		t.Fatalf("取景框换算错误：%v", got)
+	}
+	tiny := cropImageRect(src, 0, 0, 0.001, 0.001)
+	if b := tiny.Bounds(); b.Dx() < 8 || b.Dy() < 8 {
+		t.Fatalf("极小取景框应至少保留 8 像素：%v", b)
+	}
+}
+
+// TestDropBackgroundImageRejectsDirectory 验证拖入文件夹时给出中文提示且不改设置。
+func TestDropBackgroundImageRejectsDirectory(t *testing.T) {
+	app, _ := testAppDir(t, t.TempDir(), config{})
+	app.settingsPending = ""
+	app.dropBackgroundImage(t.TempDir())
+	if app.settingsPending == "" {
+		t.Fatal("拖入文件夹应给出提示")
+	}
+	if app.store.Settings().Background.Mode == design.BackdropImage {
+		t.Fatal("拖入文件夹不应更改背景")
 	}
 }
 
@@ -271,5 +346,109 @@ func TestBackgroundSettingsView(t *testing.T) {
 	}
 	if !tt.HasText("最近使用") {
 		t.Fatalf("应用背景后应显示最近使用：%q", tt.Texts())
+	}
+}
+
+// TestBackgroundNamedColorsApply 验证纯色模式可通过中文色板选色，且没有透明度入口。
+func TestBackgroundNamedColorsApply(t *testing.T) {
+	app, _ := testAppDir(t, t.TempDir(), config{})
+	app.store.SetBackground(domain.Background{Mode: design.BackdropSolid, Color: "#6B8AAE"})
+	tt := ui.NewTester(app.settingsView, settingsWindowWidth, settingsWindowHeight)
+	openSettingsSection(t, tt, "通用设置")
+	tt.Scroll(settingsWindowWidth/2, settingsWindowHeight/2, 0, 2400)
+
+	for _, want := range []string{"常用颜色", "晚霞橙", "背景色"} {
+		if !tt.HasText(want) {
+			t.Fatalf("纯色模式应显示 %q：%q", want, tt.Texts())
+		}
+	}
+	if err := tt.Click("晚霞橙"); err != nil {
+		t.Fatalf("点击命名颜色失败：%v", err)
+	}
+	if got := app.store.Settings().Background.Color; got != "#E8833A" {
+		t.Fatalf("点击晚霞橙后颜色 = %q，期望 #E8833A", got)
+	}
+}
+
+// TestBackgroundGradientView 验证渐变模式显示可拖拽预览与起止颜色编辑。
+func TestBackgroundGradientView(t *testing.T) {
+	app, _ := testAppDir(t, t.TempDir(), config{})
+	app.store.SetBackground(domain.Background{
+		Mode: design.BackdropGradient, Color: "#E8833A", Color2: "#22304A",
+		Angle: 135, GradientStart: 0.1, GradientEnd: 0.85,
+	})
+	tt := ui.NewTester(app.settingsView, settingsWindowWidth, settingsWindowHeight)
+	openSettingsSection(t, tt, "通用设置")
+	tt.Scroll(settingsWindowWidth/2, settingsWindowHeight/2, 0, 500)
+
+	for _, want := range []string{"预览（拖动圆点调整位置）", "起始色", "结束色"} {
+		if !tt.HasText(want) {
+			t.Fatalf("渐变模式应显示 %q：%q", want, tt.Texts())
+		}
+	}
+}
+
+// TestBackgroundColorTypeMerges 验证「颜色」类型合并纯色与渐变，并可用分段控件切换。
+func TestBackgroundColorTypeMerges(t *testing.T) {
+	app, _ := testAppDir(t, t.TempDir(), config{})
+	tt := ui.NewTester(app.settingsView, settingsWindowWidth, settingsWindowHeight)
+	openSettingsSection(t, tt, "通用设置")
+
+	if err := tt.Click("极光（默认）"); err != nil {
+		t.Fatalf("展开背景类型下拉：%v", err)
+	}
+	if err := tt.Click("颜色"); err != nil {
+		t.Fatalf("选择颜色类型：%v", err)
+	}
+	if !tt.HasText("颜色样式") {
+		t.Fatalf("颜色类型应显示颜色样式：%q", tt.Texts())
+	}
+	if got := app.store.Settings().Background.Mode; got != design.BackdropSolid {
+		t.Fatalf("选择颜色后应为纯色，得到 %q", got)
+	}
+
+	if err := tt.Click("渐变"); err != nil {
+		t.Fatalf("切换到渐变：%v", err)
+	}
+	if got := app.store.Settings().Background.Mode; got != design.BackdropGradient {
+		t.Fatalf("切换后应为渐变，得到 %q", got)
+	}
+	if !tt.HasText("预览（拖动圆点调整位置）") {
+		t.Fatalf("渐变模式应显示预览：%q", tt.Texts())
+	}
+
+	if err := tt.Click("纯色"); err != nil {
+		t.Fatalf("切换回纯色：%v", err)
+	}
+	if got := app.store.Settings().Background.Mode; got != design.BackdropSolid {
+		t.Fatalf("切换回纯色失败：%q", got)
+	}
+}
+
+// TestBackgroundCropView 验证选图后进入剪裁界面。
+func TestBackgroundCropView(t *testing.T) {
+	app, _ := testAppDir(t, t.TempDir(), config{})
+	app.dropBackgroundImage(writeTestPNG(t))
+	tt := ui.NewTester(app.settingsView, settingsWindowWidth, settingsWindowHeight)
+	openSettingsSection(t, tt, "通用设置")
+
+	for _, want := range []string{"剪裁背景图片", "应用剪裁", "取消"} {
+		if !tt.HasText(want) {
+			t.Fatalf("剪裁界面应显示 %q：%q", want, tt.Texts())
+		}
+	}
+}
+
+// TestBackgroundImageModeShowsDropZone 验证图片模式显示拖放区与选择入口。
+func TestBackgroundImageModeShowsDropZone(t *testing.T) {
+	app, _ := testAppDir(t, t.TempDir(), config{})
+	app.store.SetBackground(domain.Background{Mode: design.BackdropImage})
+	tt := ui.NewTester(app.settingsView, settingsWindowWidth, settingsWindowHeight)
+	openSettingsSection(t, tt, "通用设置")
+
+	for _, want := range []string{"将图片拖到这里", "或点击从本地选择", "选择图片…"} {
+		if !tt.HasText(want) {
+			t.Fatalf("图片模式应显示 %q：%q", want, tt.Texts())
+		}
 	}
 }

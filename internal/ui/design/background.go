@@ -7,6 +7,7 @@
 package design
 
 import (
+	"math"
 	"strings"
 
 	"github.com/egoist/mygo/ui"
@@ -162,6 +163,105 @@ func ParseHexColor(s string) (ui.Color, bool) {
 		rgb[i] = hi<<4 | lo
 	}
 	return ui.RGB(rgb[0], rgb[1], rgb[2]), true
+}
+
+// NamedColor 是带中文名称的预设颜色。
+type NamedColor struct {
+	Name  string   // 中文名称
+	Color ui.Color // 颜色值
+}
+
+// NamedColors 返回背景编辑用的中文命名色板。
+//
+// 返回：按暖到冷排列的预设颜色。
+func NamedColors() []NamedColor {
+	return []NamedColor{
+		{"象牙白", ui.Hex("#F2EDE4")},
+		{"暖沙色", ui.Hex("#D9C3A5")},
+		{"晨曦金", ui.Hex("#E3B341")},
+		{"晚霞橙", ui.Hex("#E8833A")},
+		{"玫瑰粉", ui.Hex("#D96B8C")},
+		{"薰衣草紫", ui.Hex("#8B7FD4")},
+		{"星空蓝", ui.Hex("#22304A")},
+		{"雾霾蓝", ui.Hex("#6B8AAE")},
+		{"深海蓝", ui.Hex("#1F3A5F")},
+		{"松石绿", ui.Hex("#3FA796")},
+		{"森林绿", ui.Hex("#2F6B4F")},
+		{"石墨灰", ui.Hex("#4A4F57")},
+	}
+}
+
+// RGBToHSV 把颜色转换为色相（0~360）、饱和度与明度（0~1），忽略透明度。
+//
+// 参数：
+//   - c：颜色。
+//
+// 返回：h、s、v。
+func RGBToHSV(c ui.Color) (h, s, v float32) {
+	r, g, b := float32(c.R)/255, float32(c.G)/255, float32(c.B)/255
+	hi, lo := max(r, max(g, b)), min(r, min(g, b))
+	d := hi - lo
+	if d == 0 {
+		return 0, 0, hi
+	}
+	switch hi {
+	case r:
+		h = 60 * float32(math.Mod(float64((g-b)/d), 6))
+	case g:
+		h = 60 * ((b-r)/d + 2)
+	default:
+		h = 60 * ((r-g)/d + 4)
+	}
+	if h < 0 {
+		h += 360
+	}
+	if hi > 0 {
+		s = d / hi
+	}
+	return h, s, hi
+}
+
+// HSVColor 把色相（0~360）、饱和度与明度（0~1）转换为不透明颜色。
+//
+// 参数：
+//   - h、s、v：色相、饱和度、明度。
+//
+// 返回：不透明颜色。
+func HSVColor(h, s, v float32) ui.Color {
+	h = float32(math.Mod(float64(h), 360))
+	if h < 0 {
+		h += 360
+	}
+	s = min(max(s, 0), 1)
+	v = min(max(v, 0), 1)
+	c := v * s
+	x := c * (1 - abs32(math.Mod(float64(h/60), 2)-1))
+	var r, g, b float32
+	switch {
+	case h < 60:
+		r, g = c, x
+	case h < 120:
+		r, g = x, c
+	case h < 180:
+		g, b = c, x
+	case h < 240:
+		g, b = x, c
+	case h < 300:
+		r, b = x, c
+	default:
+		r, b = c, x
+	}
+	m := v - c
+	to8 := func(f float32) uint8 { return uint8(math.Round(float64(min(max(f+m, 0), 1)) * 255)) }
+	return ui.RGB(to8(r), to8(g), to8(b))
+}
+
+// abs32 返回 float64 的绝对值并转回 float32，供 HSV 计算使用。
+func abs32(v float64) float32 {
+	if v < 0 {
+		return float32(-v)
+	}
+	return float32(v)
 }
 
 // FormatHex 把颜色格式化成 #RRGGBB，忽略透明度（透明度由背景设置单独控制）。

@@ -21,7 +21,9 @@ type Backdrop struct {
 	From, To ui.Color
 	// Angle 是渐变角度（度）；0 表示 135。
 	Angle float32
-	// Opacity 是背景不透明度（0.2~1）；0 表示完全不透明。
+	// Start、End 是渐变两端在方向线上的位置（0~1）；两者都为 0 时取 0 与 1。
+	Start, End float32
+	// Opacity 是背景不透明度（0~1）；0 表示完全透明，让桌面透出。
 	Opacity float32
 	// Dim 是图片模式的暗化遮罩强度（0~0.6）。
 	Dim float32
@@ -40,8 +42,8 @@ func DefaultBackdrop() Backdrop {
 	return Backdrop{Mode: design.BackdropAurora, Opacity: 1}
 }
 
-// GlassBackdropWith 构建窗口根背景：先铺主题底色，再按参数绘制背景层，
-// 最后按不透明度淡出并叠加暗化遮罩。子界面在这之后绘制，不受透明度影响。
+// GlassBackdropWith 构建窗口根背景：整个背景层按不透明度整体淡出，
+// 子界面在这之后绘制，不受透明度影响。窗口需以透明模式创建，0% 时才能露出桌面。
 //
 // 参数：
 //   - c：绘制上下文；
@@ -49,9 +51,30 @@ func DefaultBackdrop() Backdrop {
 //
 // 返回：填满父容器的背景元素。
 func GlassBackdropWith(c *ui.Context, b Backdrop) *ui.Element {
-	return ui.Column(c).Fill().Draw(func(p *ui.Painter, r ui.Rect) {
+	opacity := clampOpacity(b.Opacity)
+	col := ui.Column(c).Fill()
+	if opacity == 0 {
+		// Opacity(0) 在绘制层里等同于 1，因此完全透明时直接不绘制背景。
+		return col
+	}
+	return col.Opacity(opacity).Draw(func(p *ui.Painter, r ui.Rect) {
 		paintBackdrop(p, r, c, b)
 	})
+}
+
+// clampOpacity 把不透明度限制在 0~1，非法值按完全不透明处理。
+//
+// 参数：
+//   - v：背景不透明度。
+//
+// 返回：0~1 的值。
+func clampOpacity(v float32) float32 {
+	switch {
+	case v < 0 || v > 1:
+		return 1
+	default:
+		return v
+	}
 }
 
 // paintBackdrop 绘制背景各层。背景元素每帧重绘，这里只做绘制，不读盘、不解码。
@@ -73,7 +96,10 @@ func paintBackdrop(p *ui.Painter, r ui.Rect, c *ui.Context, b Backdrop) {
 	case design.BackdropSolid:
 		p.Fill(r, b.From, 0)
 	case design.BackdropGradient:
-		p.FillGradient(r, ui.LinearGradient{From: b.From, To: b.To, Angle: angleOr(b.Angle), Oklab: true}, 0)
+		p.FillGradient(r, ui.LinearGradient{
+			From: b.From, To: b.To, Angle: angleOr(b.Angle),
+			Start: b.Start, End: b.End, Oklab: true,
+		}, 0)
 	case design.BackdropPreset:
 		paintPreset(p, r, b.Preset, dark)
 	case design.BackdropImage:
@@ -82,12 +108,7 @@ func paintBackdrop(p *ui.Painter, r ui.Rect, c *ui.Context, b Backdrop) {
 		paintAurora(p, r, dark)
 	}
 
-	// 背景不透明度：用主题底色把整层背景按比例淡出；0 表示完全透明（整层被盖住）。
-	if opacity := b.Opacity; opacity >= 0 && opacity < 1 {
-		p.Fill(r, t.Background.Alpha(1-opacity), 0)
-	}
-
-	// 图片暗化放在淡出之后，保证遮罩强度不受背景不透明度影响。
+	// 图片暗化放在最后，保证遮罩强度不受背景不透明度影响。
 	if mode == design.BackdropImage && b.Dim > 0 {
 		p.Fill(r, ui.RGBA(0, 0, 0, b.Dim), 0)
 	}

@@ -69,6 +69,12 @@ type Host interface {
 	SettingsPickBackgroundImage()
 	// SettingsClearBackgroundImage 清除已保存的背景图片。
 	SettingsClearBackgroundImage()
+	// SettingsDropBackgroundImage 把拖入的本地文件用作背景图片。
+	SettingsDropBackgroundImage(path string)
+	// SettingsApplyBackgroundCrop 按归一化取景框剪裁并应用背景图片。
+	SettingsApplyBackgroundCrop(x, y, w, h float32)
+	// SettingsCancelBackgroundCrop 放弃当前剪裁。
+	SettingsCancelBackgroundCrop()
 	// SettingsApplyBackgroundHistory 应用最近使用里的第 index 条背景。
 	SettingsApplyBackgroundHistory(index int)
 	// SettingsClearBackgroundHistory 清空最近使用记录。

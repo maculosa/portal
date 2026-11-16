@@ -44,6 +44,8 @@ func (a *App) showSettingsWindow() {
 		// 与主窗口一样隐藏标题栏：顶部由 TitleBarStrip 自绘窗口条，
 		// 红绿灯落在左侧分类列表那一段内。
 		TitleBarStyle: mygo.TitleBarHidden,
+		// 透明窗口：背景不透明度调低时让桌面透出。
+		Transparent: true,
 		// Windows / Linux 上不让菜单栏常驻，避免压住自绘窗口条。
 		AutoHideMenuBar: true,
 		// 记住窗口上次的位置与大小（与主窗口一样按 StateKey 恢复）。

@@ -172,6 +172,12 @@ type PresetSwatch struct {
 	Dark  [2]ui.Color
 }
 
+// BackgroundCrop 是等待用户确定取景范围的图片。
+type BackgroundCrop struct {
+	ID    int       // 会话编号，用于识别新选中的图片
+	Image ui.Bitmap // 解码后的原图
+}
+
 // BackgroundHistoryItem 是一条可回选的背景历史。
 type BackgroundHistoryItem struct {
 	Background domain.Background // 历史快照
@@ -192,6 +198,7 @@ type Status struct {
 	BackgroundPresets  []PresetSwatch          // 内置预设色块
 	BackgroundMissing  bool                    // 图片模式但本地图片缺失
 	BackgroundHistory  []BackgroundHistoryItem // 最近使用的背景
+	BackgroundCrop     *BackgroundCrop         // 等待剪裁的图片；nil 表示没有剪裁会话
 	Owners             []string                // 资产归属清单
 	ExportRows         []ExportRow             // 三个导出入口
 	Nutstore           Nutstore                // 坚果云小节

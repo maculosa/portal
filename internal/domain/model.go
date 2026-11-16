@@ -101,6 +101,10 @@ type Background struct {
 	Color2 string `json:"color2,omitempty"`
 	// Angle 是渐变角度（0~360，顺时针）；0 表示默认 135。
 	Angle float32 `json:"angle,omitzero"`
+	// GradientStart / GradientEnd 是渐变两端在方向线上的位置（0~1）；
+	// GradientEnd 为 0 表示默认 1，必须大于 GradientStart。
+	GradientStart float32 `json:"gradientStart,omitzero"`
+	GradientEnd   float32 `json:"gradientEnd,omitzero"`
 	// Opacity 是背景不透明度（0~1）；nil 表示默认完全不透明，0 表示全透明。
 	Opacity *float32 `json:"opacity,omitempty"`
 	// Dim 是图片模式的暗化遮罩强度（0~0.6）；0 表示不暗化。

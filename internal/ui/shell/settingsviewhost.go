@@ -43,6 +43,14 @@ var _ settingspage.Host = (*App)(nil)
 // 返回：应用持有的表单状态。
 func (a *App) SettingsForm() *settingsstate.FormState { return &a.formsCtl.FormState }
 
+// backgroundCropStatus 返回当前剪裁会话快照；没有会话时返回 nil。
+func (a *App) backgroundCropStatus() *settingspage.BackgroundCrop {
+	if a.cropImage == nil {
+		return nil
+	}
+	return &settingspage.BackgroundCrop{ID: a.cropID, Image: *a.cropImage}
+}
+
 // SettingsStatus 返回设置窗口的只读状态快照。
 //
 // 返回：本帧的状态快照。
@@ -56,6 +64,7 @@ func (a *App) SettingsStatus() settingspage.Status {
 		Background:         background,
 		BackgroundPresets:  backgroundSwatches,
 		BackgroundMissing:  a.bgMissing,
+		BackgroundCrop:     a.backgroundCropStatus(),
 		BackgroundHistory:  a.backgroundHistoryItems(),
 		Owners:             a.store.Owners(),
 		ShortcutRecording:  a.shortcutCtl.Recording() != "",
@@ -237,6 +246,20 @@ func (a *App) SettingsPickBackgroundImage() { a.pickBackgroundImage() }
 
 // SettingsClearBackgroundImage 清除已保存的背景图片。
 func (a *App) SettingsClearBackgroundImage() { a.clearBackgroundImage() }
+
+// SettingsDropBackgroundImage 把拖入的本地文件用作背景图片。
+//
+// 参数：
+//   - path：拖入文件的本地路径。
+func (a *App) SettingsDropBackgroundImage(path string) { a.dropBackgroundImage(path) }
+
+// SettingsApplyBackgroundCrop 按归一化取景框剪裁并应用背景图片。
+func (a *App) SettingsApplyBackgroundCrop(x, y, w, h float32) {
+	a.applyBackgroundCrop(x, y, w, h)
+}
+
+// SettingsCancelBackgroundCrop 放弃当前剪裁。
+func (a *App) SettingsCancelBackgroundCrop() { a.cancelBackgroundCrop() }
 
 // SettingsApplyBackgroundHistory 应用最近使用里的第 index 条背景。
 //

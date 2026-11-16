@@ -7,11 +7,20 @@
 package shell
 
 import (
+	"bytes"
 	"errors"
+	"image"
+	"image/draw"
+	"image/png"
 	"os"
 	"time"
 
 	"github.com/egoist/mygo/ui"
+
+	_ "golang.org/x/image/bmp" // 注册 BMP 解码，供剪裁使用
+	_ "golang.org/x/image/webp"
+	_ "image/gif" // 注册 GIF 解码，供剪裁使用
+	_ "image/jpeg"
 
 	"cc.banmao.portal/portal/internal/domain"
 	"cc.banmao.portal/portal/internal/ui/design"
@@ -48,6 +57,7 @@ func (a *App) backdrop() widget.Backdrop {
 		Dim:     bg.Dim,
 		Fit:     ui.Cover,
 	}
+	out.Start, out.End = settingsstate.GradientRange(bg)
 	if bg.ImageFit == design.ImageFitContain {
 		out.Fit = ui.Contain
 	}
@@ -245,6 +255,9 @@ func (a *App) pruneBackgroundFiles() {
 	}
 }
 
+// errBackgroundImageNotFile 表示拖入的路径不是文件（例如文件夹）。
+var errBackgroundImageNotFile = errors.New("shell: background image must be a file")
+
 // pickBackgroundImage 在后台弹出图片选择对话框，读取并校验后保存到数据目录。
 // 系统对话框会阻塞到用户作答，因此不能在点击回调里同步调用。
 func (a *App) pickBackgroundImage() {
@@ -255,57 +268,190 @@ func (a *App) pickBackgroundImage() {
 		if err != nil || path == "" {
 			return err
 		}
-		info, err := os.Stat(path)
-		if err != nil {
-			return err
-		}
-		if info.Size() > maxBackgroundImageBytes {
-			return errBackgroundImageTooLarge
-		}
-		raw, err := os.ReadFile(path)
-		if err != nil {
-			return err
-		}
-		decoded, err := ui.DecodeBitmap(raw)
-		if err != nil {
-			return errBackgroundImageUnsupported
-		}
-		data, image = raw, decoded
-		return nil
+		data, image, err = a.readBackgroundImage(path)
+		return err
 	}, func(err error) {
-		switch {
-		case errors.Is(err, errBackgroundImageTooLarge):
-			a.notifySettingsError("图片超过 12MB，请换一张更小的图片")
-			return
-		case errors.Is(err, errBackgroundImageUnsupported):
-			a.notifySettingsError("无法识别该图片格式，支持 PNG / JPG / WebP / BMP / GIF")
-			return
-		case err != nil:
-			a.notifySettingsError("读取背景图片失败：" + err.Error())
-			return
-		case data == nil:
-			return // 用户取消
-		}
-		name, err := a.store.SaveBackgroundImageVersion(data)
-		if err != nil {
-			a.notifySettingsError("保存背景图片失败：" + err.Error())
-			return
-		}
-		bg := a.store.Settings().Background
-		bg.Mode = design.BackdropImage
-		bg.HasImage = true
-		bg.Image = name
-		bg = settingsstate.NormalizeBackground(bg)
-		a.store.SetBackground(bg)
-		a.bgImage = image
-		a.bgImageName = name
-		a.bgImageLoaded = true
-		a.bgMissing = false
-		a.bgMissingNotified = false
-		a.persistBackground()
-		a.invalidate()
-		a.notifySettingsSuccess("背景图片已更新")
+		a.finishBackgroundImageLoad(data, image, err)
 	})
+}
+
+// dropBackgroundImage 处理从 Finder / 资源管理器拖入的图片文件。
+// 读取与解码在后台协程完成，保存与应用回到主线程执行。
+//
+// 参数：
+//   - path：拖入文件的本地路径。
+func (a *App) dropBackgroundImage(path string) {
+	var data []byte
+	var image *ui.Bitmap
+	a.asyncRun(func() error {
+		var err error
+		data, image, err = a.readBackgroundImage(path)
+		return err
+	}, func(err error) {
+		a.finishBackgroundImageLoad(data, image, err)
+	})
+}
+
+// readBackgroundImage 读取并校验图片文件，解码为位图；只在后台协程调用。
+//
+// 参数：
+//   - path：图片文件路径。
+//
+// 返回：原始字节、解码后的位图与错误。
+func (a *App) readBackgroundImage(path string) ([]byte, *ui.Bitmap, error) {
+	info, err := os.Stat(path)
+	if err != nil {
+		return nil, nil, err
+	}
+	if info.IsDir() {
+		return nil, nil, errBackgroundImageNotFile
+	}
+	if info.Size() > maxBackgroundImageBytes {
+		return nil, nil, errBackgroundImageTooLarge
+	}
+	raw, err := os.ReadFile(path)
+	if err != nil {
+		return nil, nil, err
+	}
+	decoded, err := ui.DecodeBitmap(raw)
+	if err != nil {
+		return nil, nil, errBackgroundImageUnsupported
+	}
+	return raw, decoded, nil
+}
+
+// finishBackgroundImageLoad 在主线程处理图片加载结果：提示错误，或保存并应用。
+//
+// 参数：
+//   - data：图片原始字节；
+//   - image：解码后的位图；
+//   - err：读取或解码错误。
+func (a *App) finishBackgroundImageLoad(data []byte, image *ui.Bitmap, err error) {
+	switch {
+	case errors.Is(err, errBackgroundImageTooLarge):
+		a.notifySettingsError("图片超过 12MB，请换一张更小的图片")
+		return
+	case errors.Is(err, errBackgroundImageUnsupported):
+		a.notifySettingsError("无法识别该图片格式，支持 PNG / JPG / WebP / BMP / GIF")
+		return
+	case errors.Is(err, errBackgroundImageNotFile):
+		a.notifySettingsError("请拖入图片文件，而不是文件夹")
+		return
+	case err != nil:
+		a.notifySettingsError("读取背景图片失败：" + err.Error())
+		return
+	case data == nil:
+		return // 用户取消
+	}
+	// 先进入剪裁会话，由用户在预览里确定取景范围后再保存。
+	a.cropData = data
+	a.cropImage = image
+	a.cropID++
+	a.invalidate()
+}
+
+// saveAndApplyBackground 保存图片字节为新的背景文件并立即应用。
+//
+// 参数：
+//   - data：图片原始字节；
+//   - image：解码后的位图。
+func (a *App) saveAndApplyBackground(data []byte, image *ui.Bitmap) {
+	name, err := a.store.SaveBackgroundImageVersion(data)
+	if err != nil {
+		a.notifySettingsError("保存背景图片失败：" + err.Error())
+		return
+	}
+	bg := a.store.Settings().Background
+	bg.Mode = design.BackdropImage
+	bg.HasImage = true
+	bg.Image = name
+	bg = settingsstate.NormalizeBackground(bg)
+	a.store.SetBackground(bg)
+	a.bgImage = image
+	a.bgImageName = name
+	a.bgImageLoaded = true
+	a.bgMissing = false
+	a.bgMissingNotified = false
+	a.persistBackground()
+	a.invalidate()
+	a.notifySettingsSuccess("背景图片已更新")
+}
+
+// applyBackgroundCrop 按归一化取景框剪裁待处理图片并应用为背景。
+//
+// 参数：
+//   - x、y、w、h：取景框在图片中的归一化位置与尺寸（0~1）。
+func (a *App) applyBackgroundCrop(x, y, w, h float32) {
+	if a.cropData == nil {
+		return
+	}
+	img, _, err := image.Decode(bytes.NewReader(a.cropData))
+	if err != nil {
+		a.notifySettingsError("无法解析图片，请换一张图片")
+		return
+	}
+	sub := cropImageRect(img, x, y, w, h)
+	var buf bytes.Buffer
+	if err := png.Encode(&buf, sub); err != nil {
+		a.notifySettingsError("剪裁图片失败：" + err.Error())
+		return
+	}
+	decoded, err := ui.DecodeBitmap(buf.Bytes())
+	if err != nil {
+		a.notifySettingsError("剪裁后的图片无法识别：" + err.Error())
+		return
+	}
+	a.clearBackgroundCrop()
+	a.saveAndApplyBackground(buf.Bytes(), decoded)
+}
+
+// cancelBackgroundCrop 放弃当前剪裁会话。
+func (a *App) cancelBackgroundCrop() {
+	a.clearBackgroundCrop()
+	a.invalidate()
+}
+
+// clearBackgroundCrop 清空待剪裁的图片数据。
+func (a *App) clearBackgroundCrop() {
+	a.cropData = nil
+	a.cropImage = nil
+}
+
+// cropImageRect 按归一化取景框裁剪图片，至少保留 8×8 像素。
+//
+// 参数：
+//   - src：源图片；
+//   - x、y、w、h：归一化取景框。
+//
+// 返回：裁剪后的图片。
+func cropImageRect(src image.Image, x, y, w, h float32) image.Image {
+	b := src.Bounds()
+	width, height := b.Dx(), b.Dy()
+	clamp := func(v float32) float32 { return min(max(v, 0), 1) }
+	x, y, w, h = clamp(x), clamp(y), clamp(w), clamp(h)
+	x0 := b.Min.X + int(x*float32(width))
+	y0 := b.Min.Y + int(y*float32(height))
+	x1 := b.Min.X + int((x+w)*float32(width))
+	y1 := b.Min.Y + int((y+h)*float32(height))
+	if x1-x0 < 8 {
+		x1 = min(x0+8, b.Max.X)
+	}
+	if y1-y0 < 8 {
+		y1 = min(y0+8, b.Max.Y)
+	}
+	return cropSubImage(src, image.Rect(x0, y0, x1, y1))
+}
+
+// cropSubImage 返回图片的指定区域，支持子图时零拷贝。
+func cropSubImage(src image.Image, r image.Rectangle) image.Image {
+	if sub, ok := src.(interface {
+		SubImage(image.Rectangle) image.Image
+	}); ok {
+		return sub.SubImage(r)
+	}
+	dst := image.NewRGBA(image.Rect(0, 0, r.Dx(), r.Dy()))
+	draw.Draw(dst, dst.Bounds(), src, r.Min, draw.Src)
+	return dst
 }
 
 // clearBackgroundImage 把当前背景回退默认极光；图片文件若仍被历史引用会被保留。

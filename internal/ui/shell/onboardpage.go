@@ -28,6 +28,7 @@ func (a *App) showOnboardWindow() {
 		MinWidth:        onboardWinWidth,
 		MinHeight:       onboardWinHeight,
 		TitleBarStyle:   mygo.TitleBarHidden,
+		Transparent:     true,
 		AutoHideMenuBar: true,
 		DisableResize:   true,
 		DisableMinimize: true,

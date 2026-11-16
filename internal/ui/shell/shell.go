@@ -141,6 +141,9 @@ type App struct {
 	bgImageLoaded         bool                  // 是否已尝试加载当前设置里的背景图片
 	bgMissing             bool                  // 图片模式但文件缺失或解码失败
 	bgMissingNotified     bool                  // 图片缺失提示是否已发过，避免每帧重复
+	cropData              []byte                // 待剪裁图片的原始字节；nil 表示没有剪裁会话
+	cropImage             *ui.Bitmap            // 待剪裁图片的解码结果
+	cropID                int                   // 剪裁会话编号，用于页面识别新会话
 	bgHistoryImages       map[string]*ui.Bitmap // 历史背景缩略图缓存，键为图片文件名
 	bgHistoryMissing      map[string]bool       // 历史图片缺失标记，避免每帧重复读盘
 	bgPersistTimer        *time.Timer           // 背景设置落盘的防抖计时器；nil 表示没有待落盘改动

@@ -43,6 +43,8 @@ func main() {
 			// 去掉系统标题栏：红绿灯浮在内容之上，顶部由界面自绘一条可拖拽的窗口条
 			// （见 shell.App.View 的 titleBarStrip）。
 			TitleBarStyle: mygo.TitleBarHidden,
+			// 透明窗口：背景不透明度调低时让桌面透出，而不是只显示主题底色。
+			Transparent: true,
 			// Windows / Linux 的菜单栏默认常驻窗口顶部，会压住自绘窗口条；
 			// 改为按 Alt 或 F10 显示，保持与 macOS 一致的界面。
 			AutoHideMenuBar: true,

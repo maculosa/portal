@@ -59,7 +59,8 @@ func TestBackdropImageMissingFallsBack(t *testing.T) {
 	}
 }
 
-// TestBackdropOpacityZeroHidesLayer 验证 0% 不透明度会把背景层完全盖住。
+// TestBackdropOpacityZeroHidesLayer 验证 0% 不透明度会把背景层完全淡出。
+// 测试渲染器以不透明白底合成，因此 0% 应看到白色底而不是背景色。
 func TestBackdropOpacityZeroHidesLayer(t *testing.T) {
 	render := func(opacity float32) (uint32, uint32, uint32) {
 		b := Backdrop{Mode: design.BackdropSolid, From: ui.RGB(255, 0, 0), Opacity: opacity}
@@ -71,8 +72,11 @@ func TestBackdropOpacityZeroHidesLayer(t *testing.T) {
 	if r, g, b := render(1); r < 0xF000 || g > 0x1000 || b > 0x1000 {
 		t.Fatalf("100%% 时应绘制纯红，得到 rgb(%d,%d,%d)", r, g, b)
 	}
-	if r, g, b := render(0); r < 0xC000 || g < 0xC000 || b < 0xC000 {
-		t.Fatalf("0%% 时应只剩浅色主题底，得到 rgb(%d,%d,%d)", r, g, b)
+	if r, g, b := render(0); r < 0xE000 || g < 0xE000 || b < 0xE000 {
+		t.Fatalf("0%% 时应完全淡出，得到 rgb(%d,%d,%d)", r, g, b)
+	}
+	if r, _, b := render(0.5); r < 0xF000 || b < 0x7000 || b > 0x9000 {
+		t.Fatalf("50%% 时应与底色混合，得到 rgb(%d,_,%d)", r, b)
 	}
 }
 

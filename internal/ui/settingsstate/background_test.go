@@ -15,15 +15,22 @@ import (
 )
 
 // TestBackgroundModeMappings 验证模式显示名与取值可以双向还原。
+// 纯色与渐变共用「颜色」显示名，反解统一落到纯色。
 func TestBackgroundModeMappings(t *testing.T) {
 	for _, mode := range []string{
 		design.BackdropAurora, design.BackdropPreset, design.BackdropSolid,
-		design.BackdropGradient, design.BackdropImage,
+		design.BackdropImage,
 	} {
 		label := BackgroundModeLabel(mode)
 		if got := BackgroundModeOfLabel(label); got != mode {
 			t.Fatalf("模式 %q 显示名 %q 反解为 %q", mode, label, got)
 		}
+	}
+	if got := BackgroundModeLabel(design.BackdropGradient); got != BackgroundColorLabel {
+		t.Fatalf("渐变应显示为 %q，得到 %q", BackgroundColorLabel, got)
+	}
+	if got := BackgroundModeOfLabel(BackgroundColorLabel); got != design.BackdropSolid {
+		t.Fatalf("「颜色」应反解为纯色，得到 %q", got)
 	}
 	if got := BackgroundModeOfLabel("不存在的选项"); got != design.BackdropAurora {
 		t.Fatalf("未知显示名应回落极光，得到 %q", got)
@@ -70,20 +77,20 @@ func TestNormalizeBackgroundClamps(t *testing.T) {
 		{
 			name: "未知模式回落极光",
 			in:   domain.Background{Mode: "unknown", Opacity: Float32Ptr(0.5)},
-			want: domain.Background{Mode: design.BackdropAurora, Opacity: Float32Ptr(0.5), Angle: 135},
+			want: domain.Background{Mode: design.BackdropAurora, Opacity: Float32Ptr(0.5), Angle: 135, GradientEnd: 1},
 		},
 		{
 			name: "未知预设回落第一套",
 			in:   domain.Background{Mode: design.BackdropPreset, Preset: "missing", Opacity: Float32Ptr(1)},
 			want: domain.Background{
-				Mode: design.BackdropPreset, Preset: firstPresetID(), Opacity: Float32Ptr(1), Angle: 135,
+				Mode: design.BackdropPreset, Preset: firstPresetID(), Opacity: Float32Ptr(1), Angle: 135, GradientEnd: 1,
 			},
 		},
 		{
 			name: "纯色非法颜色用默认色",
 			in:   domain.Background{Mode: design.BackdropSolid, Color: "#xyz", Opacity: Float32Ptr(1)},
 			want: domain.Background{
-				Mode: design.BackdropSolid, Color: defaultSolidColor, Opacity: Float32Ptr(1), Angle: 135,
+				Mode: design.BackdropSolid, Color: defaultSolidColor, Opacity: Float32Ptr(1), Angle: 135, GradientEnd: 1,
 			},
 		},
 		{
@@ -91,7 +98,7 @@ func TestNormalizeBackgroundClamps(t *testing.T) {
 			in:   domain.Background{Mode: design.BackdropGradient, Opacity: Float32Ptr(1)},
 			want: domain.Background{
 				Mode: design.BackdropGradient, Color: defaultGradientFrom, Color2: defaultGradientTo,
-				Opacity: Float32Ptr(1), Angle: 135,
+				Opacity: Float32Ptr(1), Angle: 135, GradientEnd: 1,
 			},
 		},
 		{
@@ -102,7 +109,7 @@ func TestNormalizeBackgroundClamps(t *testing.T) {
 			},
 			want: domain.Background{
 				Mode: design.BackdropImage, ImageFit: design.ImageFitCover, Opacity: Float32Ptr(1),
-				Angle: 15, Dim: BackgroundDimMax, ContentOpacity: Float32Ptr(ContentOpacityMin),
+				Angle: 15, GradientEnd: 1, Dim: BackgroundDimMax, ContentOpacity: Float32Ptr(ContentOpacityMin),
 			},
 		},
 	}
