@@ -3,8 +3,6 @@ package shell
 import (
 	"strings"
 
-	"cc.banmao.portal/portal/internal/ui/widget"
-	"github.com/egoist/mygo/plugins/glass"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -29,7 +27,7 @@ var navModules = []navModule{
 	{id: moduleProjects, label: "项目", icon: folderIcon},
 	{id: moduleServers, label: "服务器", icon: serverIcon},
 	{id: moduleAccounts, label: "账号", icon: personIcon},
-	{id: moduleSettings, label: "设置", icon: gearIcon, action: actAppSettings},
+	// {id: moduleSettings, label: "设置", icon: gearIcon, action: actAppSettings},
 }
 
 // moduleOf 返回路由所属的模块；不属于任何模块（欢迎页、设置弹窗背后、未知路径）时返回空串。
@@ -102,13 +100,13 @@ func (a *App) defaultModulePath(id string) string {
 // 液态玻璃布局里它是一块独立的悬浮面板，与侧栏、内容区之间留缝。
 // 条目按紧凑尺寸排布：整栏高度只由模块数决定，剩余高度留给拖拽区。
 func (a *App) moduleRail(c *ui.Context) {
-	t := c.Theme()
+	// t := c.Theme()
 	cur := a.currentModule()
 	// 这条栏同时是窗口的拖拽区：隐藏标题栏后只有拖它才能移动窗口（点按仍是切换模块）。
 	ui.Column(c).Width(railWidthFor(c)).Padding(railPanelPadY, railPanelPadX).Gap(railItemGap).
 		AlignItems(ui.Center).
-		Radius(railPanelRadius).Material(glass.Glass{}).
-		Border(1, widget.GlassHairline(t)).Shrink(0).
+		// Radius(railPanelRadius).Material(glass.Glass{}).
+		// Border(1, widget.GlassHairline(t)).Shrink(0).
 		DragWindow().Children(func() {
 		for _, m := range navModules {
 			selected := m.id == cur
