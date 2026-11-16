@@ -20,6 +20,7 @@ const (
 	BackdropSolid    = "solid"    // 纯色
 	BackdropGradient = "gradient" // 双色渐变
 	BackdropImage    = "image"    // 本地图片
+	BackdropGlass    = "glass"    // 不绘制背景，露出窗口的系统玻璃材质
 
 	ImageFitCover   = "cover"   // 铺满，超出裁剪
 	ImageFitContain = "contain" // 适应，完整显示

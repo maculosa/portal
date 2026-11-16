@@ -45,6 +45,12 @@ func main() {
 			TitleBarStyle: mygo.TitleBarHidden,
 			// 透明窗口：背景不透明度调低时让桌面透出，而不是只显示主题底色。
 			Transparent: true,
+			// 窗口材质：macOS 26 起是 Liquid Glass，旧系统自动降级为对应材质。
+			// 「Liquid Glass」背景模式下界面整层不绘制，由这层材质提供磨砂与边缘折射，
+			// 结构面板再用 glass.Glass{Native: true} 直接采样它。
+			Vibrancy: mygo.VibrancyGlass,
+			// 给系统玻璃一层很淡的染色：浅色略提亮、深色略压暗，正文区域不过曝。
+			VibrancyTint: "light-dark(rgba(255,255,255,0.06), rgba(0,0,0,0.18))",
 			// Windows / Linux 的菜单栏默认常驻窗口顶部，会压住自绘窗口条；
 			// 改为按 Alt 或 F10 显示，保持与 macOS 一致的界面。
 			AutoHideMenuBar: true,

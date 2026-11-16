@@ -148,4 +148,5 @@ webdav/   坚果云 WebDAV 客户端
 - [架构说明](docs/architecture.md)
 - [架构设计文档](docs/architecture-design.md)
 - [构建与发布](docs/build-and-release.md)
+- [Liquid Glass 背景](docs/liquid-glass.md)
 - [更新日志](CHANGELOG.md)

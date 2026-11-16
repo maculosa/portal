@@ -168,7 +168,7 @@ func settingsAppKind(kind settingspage.AppKind) dock.AppKind {
 //   - b：按钮描述。
 //
 // 返回：可链式判断点击的按钮。
-func (a *App) SettingsButton(c *ui.Context, b settingspage.Button) *ui.Element {
+func (a *App) SettingsButton(c *ui.Context, b settingspage.Button) ui.Element {
 	return a.iconButton(c, buttonSpec{
 		icon: b.Icon, action: b.Action, text: b.Text,
 		label: b.Label, meaning: b.Meaning, primary: b.Primary,
@@ -178,14 +178,14 @@ func (a *App) SettingsButton(c *ui.Context, b settingspage.Button) *ui.Element {
 // SettingsIconButton 构建设置视图上的紧凑按钮。
 //
 // 参数与返回值同 SettingsButton。
-func (a *App) SettingsIconButton(c *ui.Context, ic *ui.SVG, action, label, meaning string) *ui.Element {
+func (a *App) SettingsIconButton(c *ui.Context, ic *ui.SVG, action, label, meaning string) ui.Element {
 	return a.iconOnlyButton(c, ic, action, label, meaning)
 }
 
 // SettingsIconOnlyButton 构建设置视图上的纯图标按钮。
 //
 // 参数与返回值同 SettingsIconButton。
-func (a *App) SettingsIconOnlyButton(c *ui.Context, ic *ui.SVG, action, label, meaning string) *ui.Element {
+func (a *App) SettingsIconOnlyButton(c *ui.Context, ic *ui.SVG, action, label, meaning string) ui.Element {
 	return a.iconOnlyButton(c, ic, action, label, meaning)
 }
 
@@ -304,9 +304,17 @@ func (a *App) backgroundHistoryItems() []settingspage.BackgroundHistoryItem {
 }
 
 // SettingsBackdrop 返回设置窗口本帧使用的背景参数。
+// 设置窗口是不透明的独立窗口、没有系统玻璃材质，Liquid Glass 模式下
+// 无法露出窗口材质，因此回退成极光背景，避免出现一整片空白底。
 //
 // 返回：窗口背景参数。
-func (a *App) SettingsBackdrop() widget.Backdrop { return a.backdrop() }
+func (a *App) SettingsBackdrop() widget.Backdrop {
+	out := a.backdrop()
+	if out.Mode == design.BackdropGlass {
+		out.Mode = design.BackdropAurora
+	}
+	return out
+}
 
 // SettingsContentOpacity 返回内容面板不透明度；-1 表示沿用主题默认值。
 //

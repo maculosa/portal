@@ -21,6 +21,8 @@ import (
 //   - h：宿主能力。
 func View(c *ui.Context, h Host) {
 	h.OnboardApplyGlassTheme(c)
+	// 引导窗口是不透明独立窗口、没有系统玻璃材质，面板一律用着色器玻璃。
+	widget.SetNativeGlass(false)
 	t := c.Theme()
 	step := h.OnboardStep()
 	widget.GlassBackdrop(c).Children(func() {

@@ -41,6 +41,7 @@ const (
 	BackgroundGradientLabel = "渐变"
 	BackgroundColorLabel    = "颜色"
 	BackgroundImageLabel    = "图片"
+	BackgroundGlassLabel    = "Liquid Glass"
 
 	BackgroundFitCoverLabel   = "铺满"
 	BackgroundFitContainLabel = "适应"
@@ -55,6 +56,7 @@ func BackgroundModeOptions() []string {
 		BackgroundPresetLabel,
 		BackgroundColorLabel,
 		BackgroundImageLabel,
+		BackgroundGlassLabel,
 	}
 }
 
@@ -72,6 +74,8 @@ func BackgroundModeLabel(mode string) string {
 		return BackgroundColorLabel
 	case design.BackdropImage:
 		return BackgroundImageLabel
+	case design.BackdropGlass:
+		return BackgroundGlassLabel
 	default:
 		return BackgroundAuroraLabel
 	}
@@ -91,6 +95,8 @@ func BackgroundModeOfLabel(label string) string {
 		return design.BackdropSolid
 	case BackgroundImageLabel:
 		return design.BackdropImage
+	case BackgroundGlassLabel:
+		return design.BackdropGlass
 	default:
 		return design.BackdropAurora
 	}
@@ -196,6 +202,8 @@ func NormalizeBackground(b domain.Background) domain.Background {
 		if b.ImageFit != design.ImageFitContain {
 			out.ImageFit = design.ImageFitCover
 		}
+	case design.BackdropGlass:
+		// 玻璃模式没有额外参数，整层不绘制，由窗口材质透出。
 	default:
 		out.Mode = design.BackdropAurora
 	}

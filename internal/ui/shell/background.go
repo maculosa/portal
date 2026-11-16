@@ -61,6 +61,9 @@ func (a *App) backdrop() widget.Backdrop {
 	if bg.ImageFit == design.ImageFitContain {
 		out.Fit = ui.Contain
 	}
+	// 背景是应用级设置：同步结构面板的材质选择，Liquid Glass 模式下
+	// 面板改用系统玻璃，其余模式沿用着色器玻璃以透过自绘背景。
+	syncBackdropMaterial(bg.Mode)
 	switch bg.Mode {
 	case design.BackdropPreset:
 		preset, ok := design.BackdropPresetByID(bg.Preset)
@@ -79,6 +82,16 @@ func (a *App) backdrop() widget.Backdrop {
 		}
 	}
 	return out
+}
+
+// syncBackdropMaterial 把背景模式同步到结构面板的玻璃材质选择。
+// 玻璃模式下窗口背景整层不绘制，面板必须改用系统玻璃才能看到材质；
+// 其他模式下必须用着色器玻璃，否则系统材质会挡掉自绘壁纸。
+//
+// 参数：
+//   - mode：design.Backdrop* 取值。
+func syncBackdropMaterial(mode string) {
+	widget.SetNativeGlass(mode == design.BackdropGlass)
 }
 
 // contentOpacity 返回内容面板不透明度；-1 表示未设置、沿用主题默认值。
@@ -184,6 +197,7 @@ func (a *App) applyBackground(bg domain.Background) {
 	old := a.store.Settings().Background
 	next := settingsstate.NormalizeBackground(bg)
 	a.store.SetBackground(next)
+	syncBackdropMaterial(next.Mode)
 	if old.Mode != next.Mode || settingsstate.BackgroundImageName(old) != settingsstate.BackgroundImageName(next) {
 		a.resetBackgroundCache()
 	}

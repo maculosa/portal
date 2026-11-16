@@ -8,6 +8,7 @@ package widget
 
 import (
 	"cc.banmao.portal/portal/internal/ui/design"
+	"github.com/egoist/mygo/plugins/glass"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -50,7 +51,7 @@ func DefaultBackdrop() Backdrop {
 //   - b：本帧背景参数。
 //
 // 返回：填满父容器的背景元素。
-func GlassBackdropWith(c *ui.Context, b Backdrop) *ui.Element {
+func GlassBackdropWith(c *ui.Context, b Backdrop) ui.Element {
 	opacity := clampOpacity(b.Opacity)
 	col := ui.Column(c).Fill()
 	if opacity == 0 {
@@ -84,6 +85,17 @@ func paintBackdrop(p *ui.Painter, r ui.Rect, c *ui.Context, b Backdrop) {
 	}
 	t := c.Theme()
 	dark := t.Dark
+	// 玻璃模式整层不绘制：留给窗口的系统玻璃材质（Vibrancy）透出，
+	// 面板由 glass.Glass{Native: true} 直接采样这层材质。
+	// 只有窗口真的能显示材质时才敢留空（macOS、Windows 11 22H2+）；
+	// 其他平台或系统关掉材质时回退极光，避免露出一片空白底。
+	if b.Mode == design.BackdropGlass {
+		if c.Vibrancy() {
+			return
+		}
+		paintAurora(p, r, dark)
+		return
+	}
 	// 先铺主题底色：纯色 / 渐变的不透明度与图片的留白都以此为底。
 	p.Fill(r, t.Background, 0)
 
@@ -152,9 +164,15 @@ func angleOr(angle float32) float32 {
 //   - alpha：内容面板不透明度（0~1），负数表示未设置。
 //
 // 返回：装饰后的元素。
-func ContentPaneWithOpacity(e *ui.Element, t *ui.Theme, alpha float32) *ui.Element {
+func ContentPaneWithOpacity(e ui.Element, t *ui.Theme, alpha float32) ui.Element {
 	if alpha == 0 {
 		return e.Radius(GlassPaneRadius).Clip()
+	}
+	// Liquid Glass 模式且用户没单独调过内容不透明度时，正文面板也做成系统玻璃：
+	// 玻璃材质本身就是磨砂底，比再叠一层近实底更贴近原生观感。
+	if alpha < 0 && NativeGlass() {
+		return e.Radius(GlassPaneRadius).Clip().Material(glass.Glass{Native: true, Clarity: 0.35}).
+			Border(1, t.Border)
 	}
 	return e.Radius(GlassPaneRadius).Clip().
 		Background(design.ContentSurfaceAlpha(t, alpha)).Border(1, t.Border)

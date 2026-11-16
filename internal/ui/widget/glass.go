@@ -7,6 +7,8 @@
 package widget
 
 import (
+	"sync/atomic"
+
 	"cc.banmao.portal/portal/internal/ui/design"
 	"github.com/egoist/mygo/plugins/glass"
 	"github.com/egoist/mygo/ui"
@@ -23,7 +25,7 @@ const (
 // GlassBackdrop 构建窗口根背景：默认极光渐变 + 几团柔光。
 // 玻璃面板从它上面取样，透出的就是这层光。
 // 需要自定义背景时用 GlassBackdropWith。
-func GlassBackdrop(c *ui.Context) *ui.Element {
+func GlassBackdrop(c *ui.Context) ui.Element {
 	return GlassBackdropWith(c, DefaultBackdrop())
 }
 
@@ -71,30 +73,62 @@ func auroraBlob(p *ui.Painter, r ui.Rect, x, y, size float32, core, glow ui.Colo
 	p.Shadow(box, radius, 0, 0, size*0.55, 0, glow)
 }
 
+// nativeGlassMode 记录窗口背景是否为「Liquid Glass」模式。
+// 该模式下结构面板改用系统玻璃材质（NSGlassEffectView）：直接采样窗口的
+// 玻璃材质，而不是采样帧内自绘的背景；其他背景模式仍用着色器版本，
+// 这样自定义壁纸能真正透过面板显示。背景是应用级设置，主窗口与设置窗口
+// 使用同一材质，因此用包级开关而不是逐处透传参数。
+var nativeGlassMode atomic.Bool
+
+// SetNativeGlass 设置结构面板是否使用系统玻璃材质。
+//
+// 参数：
+//   - on：为真时面板使用 glass.Glass{Native: true}。
+func SetNativeGlass(on bool) { nativeGlassMode.Store(on) }
+
+// NativeGlass 报告当前是否处于「Liquid Glass」模式。
+//
+// 返回：为真时结构面板走系统玻璃材质。
+func NativeGlass() bool { return nativeGlassMode.Load() }
+
+// glassMaterial 返回当前应使用的结构玻璃材质。
+//
+// 参数：
+//   - tint：玻璃染色。
+//
+// 返回：系统玻璃（原生模式）或着色器玻璃。
+func glassMaterial(tint ui.Color) glass.Glass {
+	if nativeGlassMode.Load() {
+		// Clarity 让侧栏这类大面板更通透，仍保留玻璃的磨砂与边缘折射。
+		return glass.Glass{Tint: tint, Native: true, Clarity: 0.5}
+	}
+	return glass.Glass{Tint: tint}
+}
+
 // GlassPane 把元素变成一块结构玻璃：Regular 磨砂，用于图标栏、侧栏与独立设置窗。
 // 内容区不要用它——正文需要稳定的近实底，见 ContentPane。
-func GlassPane(e *ui.Element, radius float32) *ui.Element {
-	return e.Radius(radius).Clip().Material(glass.Glass{Tint: ui.RGBA(255, 255, 255, 0.16)})
+func GlassPane(e ui.Element, radius float32) ui.Element {
+	return e.Radius(radius).Clip().Material(glassMaterial(ui.RGBA(255, 255, 255, 0.16)))
 }
 
 // ContentPane 把内容区做成近实底面板：保留一点点背景色相，但不让光斑穿过正文。
-func ContentPane(e *ui.Element, t *ui.Theme) *ui.Element {
+func ContentPane(e ui.Element, t *ui.Theme) ui.Element {
 	return e.Radius(GlassPaneRadius).Clip().Background(design.ContentSurface(t)).Border(1, t.Border)
 }
 
 // GlassPaneTinted 是带一层透明色染的玻璃面板：用于需要强调的区块（如引导页插图区）。
-func GlassPaneTinted(e *ui.Element, radius float32, tint ui.Color) *ui.Element {
-	return e.Radius(radius).Clip().Material(glass.Glass{Tint: tint})
+func GlassPaneTinted(e ui.Element, radius float32, tint ui.Color) ui.Element {
+	return e.Radius(radius).Clip().Material(glassMaterial(tint))
 }
 
 // Tile 是一块轻卡片底：叠在内容面板上时用中性面 + 描边分层，
 // 不再用第二层玻璃（玻璃叠玻璃会发灰、也看不清边界）。
-func Tile(e *ui.Element, t *ui.Theme, radius float32) *ui.Element {
+func Tile(e ui.Element, t *ui.Theme, radius float32) ui.Element {
 	return e.Radius(radius).Background(design.CardSurface(t)).Border(1, t.Border)
 }
 
 // Card 把元素变成内容区里的一张卡片，带一圈描边。
-func Card(e *ui.Element, t *ui.Theme) *ui.Element {
+func Card(e ui.Element, t *ui.Theme) ui.Element {
 	return Tile(e, t, GlassCardRadius)
 }
 
@@ -118,7 +152,7 @@ func GlassToastViewport(c *ui.Context) {
 	t := c.Theme()
 	fill, text := t.Inverse, t.InverseText
 	top := c.TitleBar().Height + t.Space(3)
-	ui.ToastViewportBase(c, func(viewport *ui.Element, toasts []ui.Toast) {
+	ui.ToastViewportBase(c, func(viewport ui.Element, toasts []ui.Toast) {
 		// ToastViewportBase 默认 Justify(End)（底部）；改成 Start 才让 top 内边距生效。
 		// 提示靠右上角，不压住页签行与底部动作条，像一条系统通知。
 		viewport.Justify(ui.Start).Padding(top, 16, 0, 16).AlignItems(ui.End).Gap(t.Space(2))
@@ -196,8 +230,9 @@ func toastMarkerColor(t *ui.Theme, typ string) (ui.Color, bool) {
 }
 
 // GlassBar 把吸顶标题行变成一条磨砂条：滚动内容从下面经过时被磨砂遮住。
-func GlassBar(e *ui.Element, t *ui.Theme) *ui.Element {
-	return e.Material(glass.Glass{}).BorderWidth(0, 0, 1, 0).BorderColor(t.Border)
+// 玻璃模式下改用系统玻璃，采样窗口材质而不是帧内内容。
+func GlassBar(e ui.Element, t *ui.Theme) ui.Element {
+	return e.Material(glassMaterial(ui.Transparent)).BorderWidth(0, 0, 1, 0).BorderColor(t.Border)
 }
 
 // GlassHairline 返回玻璃卡片边缘的细描边：浅色用白色高光，深色用低透明白。

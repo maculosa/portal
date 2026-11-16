@@ -24,6 +24,9 @@ func View(c *ui.Context, h Host) {
 	h.SettingsApplyGlassTheme(c)
 	// 先取背景参数：图片缺失的检测会更新状态快照里的提示标记。
 	backdrop := h.SettingsBackdrop()
+	// 设置窗口没有系统玻璃材质，结构面板一律用着色器玻璃；
+	// 主窗口每帧构建视图时会重新按背景模式打开原生玻璃。
+	widget.SetNativeGlass(false)
 	st := h.SettingsStatus()
 	// 录制快捷键时 Esc 归录制用（取消录制），不关窗口；
 	// 解锁弹层打开时 Esc 交给弹层取消，同样不关窗口。
