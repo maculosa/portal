@@ -22,18 +22,18 @@ const (
 // showOnboardWindow 创建并显示首次使用引导窗口。
 func (a *App) showOnboardWindow() {
 	w := mygo.NewWindow(mygo.WindowOptions{
-		Title:           "",
-		Width:           onboardWinWidth,
-		Height:          onboardWinHeight,
-		MinWidth:        onboardWinWidth,
-		MinHeight:       onboardWinHeight,
-		TitleBarStyle:   mygo.TitleBarHidden,
-		Transparent:     true,
-		AutoHideMenuBar: true,
-		DisableResize:   true,
-		DisableMinimize: true,
-		DisableMaximize: true,
-		Content:         ui.View(a.onboardView),
+		Title:             "",
+		Width:             onboardWinWidth,
+		Height:            onboardWinHeight,
+		MinWidth:          onboardWinWidth,
+		MinHeight:         onboardWinHeight,
+		TitleBarStyle:     mygo.TitleBarHidden,
+		AutoHideMenuBar:   true,
+		DisableResize:     true,
+		DisableMinimize:   true,
+		DisableMaximize:   true,
+		DisableFullScreen: true,
+		Content:           ui.View(a.onboardView),
 	})
 	a.onboardWin = w
 	a.onboardStep = 0
