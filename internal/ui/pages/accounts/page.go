@@ -58,11 +58,11 @@ type Host interface {
 	// LibraryShortcuts 注册账号管理页的快捷键。
 	LibraryShortcuts(c *ui.Context, id string)
 	// AccountButton 构建「图标 + 文字」按钮（含快捷键与气泡）。
-	AccountButton(c *ui.Context, b Button) *ui.Element
+	AccountButton(c *ui.Context, b Button) ui.Element
 	// AccountIconButton 构建纯图标按钮。
-	AccountIconButton(c *ui.Context, ic *ui.SVG, action, label, meaning string) *ui.Element
+	AccountIconButton(c *ui.Context, ic *ui.SVG, action, label, meaning string) ui.Element
 	// AccountPrimaryIconButton 构建主色纯图标按钮。
-	AccountPrimaryIconButton(c *ui.Context, ic *ui.SVG, action, label, meaning string) *ui.Element
+	AccountPrimaryIconButton(c *ui.Context, ic *ui.SVG, action, label, meaning string) ui.Element
 	// AccountOverflowMenu 构建「⋯」溢出菜单按钮。
 	AccountOverflowMenu(c *ui.Context, label, tooltip string, build func(m *ui.Menu))
 	// AccountMenuShortcut 返回动作在菜单里展示的快捷键（修饰键 + 按键）。
@@ -142,7 +142,7 @@ func refList(c *ui.Context, h Host, p *domain.Project, s *accountstate.State) {
 	s.List.Key = func(i int) any { return p.Accounts[i].AccountID }
 	s.List.Label = func(i int) string { return refName(h, p, i) }
 
-	var list *ui.Element
+	var list ui.Element
 	widget.WithNeutralSelection(c, func() {
 		list = ui.List(c, &s.List, len(p.Accounts), func(i int) {
 			refRow(c, h, p.Accounts[i])

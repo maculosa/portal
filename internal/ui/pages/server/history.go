@@ -55,7 +55,7 @@ func deployHistoryList(c *ui.Context, h Host, p *domain.Project, s *remotestate.
 		s.DeployHistList.Selected = &s.DeployHistRow
 		s.DeployHistList.Key = func(i int) any { return records[i].ID }
 		s.DeployHistList.Label = func(i int) string { return deployRowText(records[i]) }
-		var list *ui.Element
+		var list ui.Element
 		widget.WithNeutralSelection(c, func() {
 			list = ui.List(c, &s.DeployHistList, len(records), func(i int) {
 				deployHistoryRow(c, records[i])

@@ -45,7 +45,7 @@ func (a *App) OnboardFinish() { a.finishOnboard() }
 //   - b：按钮描述。
 //
 // 返回：可链式判断点击的按钮。
-func (a *App) OnboardButton(c *ui.Context, b onboardpage.Button) *ui.Element {
+func (a *App) OnboardButton(c *ui.Context, b onboardpage.Button) ui.Element {
 	return a.iconButton(c, buttonSpec{
 		icon: b.Icon, text: b.Text, label: b.Label, meaning: b.Meaning, primary: b.Primary,
 	})

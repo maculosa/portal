@@ -53,9 +53,9 @@ type shortcutsHost interface {
 
 // controlsHost 是模块的通用控件能力：按钮工厂、确认对话框与后台任务。
 type controlsHost interface {
-	iconButton(c *ui.Context, s buttonSpec) *ui.Element                                         // 图标 + 文字按钮
-	iconOnlyButton(c *ui.Context, ic *ui.SVG, action, label, meaning string) *ui.Element        // 纯图标按钮
-	primaryIconOnlyButton(c *ui.Context, ic *ui.SVG, action, label, meaning string) *ui.Element // 主色纯图标按钮
+	iconButton(c *ui.Context, s buttonSpec) ui.Element                                         // 图标 + 文字按钮
+	iconOnlyButton(c *ui.Context, ic *ui.SVG, action, label, meaning string) ui.Element        // 纯图标按钮
+	primaryIconOnlyButton(c *ui.Context, ic *ui.SVG, action, label, meaning string) ui.Element // 主色纯图标按钮
 	askConfirm(title, message, okLabel string, onOK func())                                     // 危险操作二次确认
 	asyncRun(work func() error, apply func(error))                                              // 后台执行
 }

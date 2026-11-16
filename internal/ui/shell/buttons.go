@@ -111,10 +111,10 @@ func (a *App) buttonTip(action, meaning string) string {
 //
 // 返回值可直接链式调用 .Disabled / .Clicked；无障碍名固定为 s.text（不含快捷键），
 // 因此测试与读屏都按纯动作名定位。
-func (a *App) iconButton(c *ui.Context, s buttonSpec) *ui.Element {
+func (a *App) iconButton(c *ui.Context, s buttonSpec) ui.Element {
 	// 只创建一次按钮：先 Button 再改用 PrimaryButton 会把空按钮留在父容器里，
 	// 多出一条没有文字的空按钮。
-	var b *ui.Element
+	var b ui.Element
 	if s.primary {
 		b = ui.PrimaryButton(c, "")
 	} else {
@@ -144,14 +144,14 @@ func (a *App) iconButton(c *ui.Context, s buttonSpec) *ui.Element {
 // 返回值是按钮本身，调用方继续链式 .Disabled / .Clicked。不再额外包一层容器：
 // 容器若与按钮并列，会空占父行的一个间距位，把按钮间距撑成两倍。
 // 禁用态的按钮由框架决定不显示自身气泡，此时只剩无障碍名。
-func (a *App) iconOnlyButton(c *ui.Context, ic *ui.SVG, action, label, meaning string) *ui.Element {
+func (a *App) iconOnlyButton(c *ui.Context, ic *ui.SVG, action, label, meaning string) ui.Element {
 	return a.iconOnlyButtonWith(c, ic, action, label, meaning, false)
 }
 
 // primaryIconOnlyButton 与 iconOnlyButton 相同，但用主色样式（工具栏里唯一的主操作）。
 //
 // 参数与返回值同 iconOnlyButton，额外使用主色底。
-func (a *App) primaryIconOnlyButton(c *ui.Context, ic *ui.SVG, action, label, meaning string) *ui.Element {
+func (a *App) primaryIconOnlyButton(c *ui.Context, ic *ui.SVG, action, label, meaning string) ui.Element {
 	return a.iconOnlyButtonWith(c, ic, action, label, meaning, true)
 }
 
@@ -167,13 +167,13 @@ func (a *App) primaryIconOnlyButton(c *ui.Context, ic *ui.SVG, action, label, me
 //
 // 返回按钮本身，气泡挂在按钮上。
 func (a *App) iconOnlyButtonWith(c *ui.Context, ic *ui.SVG, action, label, meaning string,
-	primary bool) *ui.Element {
+	primary bool) ui.Element {
 	tip := a.buttonTip(action, meaning)
 	if tip == "" {
 		tip = label
 	}
 	// 同上：主色按钮不能靠「先建普通按钮再换掉」得到，否则父容器里会留一个空按钮。
-	var b *ui.Element
+	var b ui.Element
 	if primary {
 		b = ui.PrimaryButton(c, "")
 	} else {

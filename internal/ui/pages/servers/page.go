@@ -54,11 +54,11 @@ type Host interface {
 	// ServerByID 返回服务器的只读视图。
 	ServerByID(id string) (*domain.Server, bool)
 	// Button 构建「图标 + 文字」按钮（含快捷键与气泡）。
-	LibraryButton(c *ui.Context, b Button) *ui.Element
+	LibraryButton(c *ui.Context, b Button) ui.Element
 	// IconButton 构建纯图标按钮。
-	LibraryIconButton(c *ui.Context, ic *ui.SVG, action, label, meaning string) *ui.Element
+	LibraryIconButton(c *ui.Context, ic *ui.SVG, action, label, meaning string) ui.Element
 	// PrimaryIconButton 构建主色纯图标按钮。
-	LibraryPrimaryIconButton(c *ui.Context, ic *ui.SVG, action, label, meaning string) *ui.Element
+	LibraryPrimaryIconButton(c *ui.Context, ic *ui.SVG, action, label, meaning string) ui.Element
 	// OverflowMenu 构建「⋯」溢出菜单按钮。
 	LibraryOverflowMenu(c *ui.Context, label, tooltip string, build func(m *ui.Menu))
 	// MenuShortcut 返回动作在菜单里展示的快捷键（修饰键 + 按键）。

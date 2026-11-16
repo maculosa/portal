@@ -4,6 +4,7 @@ import (
 	"errors"
 	"slices"
 	"testing"
+	"time"
 
 	"cc.banmao.portal/portal/internal/domain"
 
@@ -323,9 +324,9 @@ func TestServerPagePanelEditPersists(t *testing.T) {
 	if err := tt.Click("编辑 宝塔面板"); err != nil {
 		t.Fatalf("展开面板：%v", err)
 	}
-	if err := tt.Click("面板显示名 宝塔面板"); err != nil {
-		t.Fatalf("聚焦显示名：%v", err)
-	}
+	// 字段区有 160ms 的展开动效，无头环境不会自动推进时间，等它落位再点。
+	tt.Advance(300 * time.Millisecond)
+	clickFieldLabel(t, tt, "面板显示名 宝塔面板")
 	tt.Type("现网宝塔")
 	if err := tt.Click("保存"); err != nil {
 		t.Fatalf("点击保存：%v", err)

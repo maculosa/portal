@@ -63,7 +63,7 @@ func (a *App) VaultStatus() vaultpage.Status {
 //   - b：按钮描述。
 //
 // 返回：可链式判断点击的按钮。
-func (a *App) VaultButton(c *ui.Context, b vaultpage.Button) *ui.Element {
+func (a *App) VaultButton(c *ui.Context, b vaultpage.Button) ui.Element {
 	return a.iconButton(c, buttonSpec{
 		icon: b.Icon, action: b.Action, text: b.Text,
 		label: b.Label, meaning: b.Meaning, primary: b.Primary,

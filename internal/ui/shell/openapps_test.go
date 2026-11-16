@@ -117,9 +117,9 @@ func TestSettingsTitleBarStrip(t *testing.T) {
 	}
 }
 
-// TestSettingsWindowEntry 验证图标栏入口：点击「切换到设置」打开设置窗口（不切页面），
-// 设置内容在独立窗口的视图里渲染。
-func TestSettingsWindowEntry(t *testing.T) {
+// TestSettingsWindowContent 验证设置窗口的独立视图内容渲染。
+// 图标栏的「设置」入口已随侧边栏精简移除，现在从 ⌘, 或命令面板打开。
+func TestSettingsWindowContent(t *testing.T) {
 	app, s := testApp(t, config{})
 	app.appsCtl.Set(appCandidates())
 	opened := 0
@@ -133,14 +133,12 @@ func TestSettingsWindowEntry(t *testing.T) {
 	before := app.router.Path()
 	tt := ui.NewTester(app.View, 1100, 720)
 
-	if err := tt.Click("切换到设置"); err != nil {
-		t.Fatalf("点击设置入口：%v", err)
-	}
+	tt.Key(ui.Cmd, ui.KeyComma)
 	if opened != 1 {
-		t.Fatalf("点击图标栏「设置」应打开设置窗口：调用 %d 次", opened)
+		t.Fatalf("⌘, 应打开设置窗口：调用 %d 次", opened)
 	}
 	if !app.settingsOpen {
-		t.Fatal("打开后状态应置位（图标栏「设置」点亮）")
+		t.Fatal("打开后状态应置位")
 	}
 	if got := app.router.Path(); got != before {
 		t.Errorf("设置是独立窗口、不应切换页面：%q → %q", before, got)

@@ -35,11 +35,11 @@ type Host interface {
 	// DocShortcuts 注册文档页快捷键（编辑 / 预览切换、重新加载）。
 	DocShortcuts(c *ui.Context, projectID string, s *docstate.State)
 	// DocOverwriteButton 构建冲突提示里的「覆盖」按钮。
-	DocOverwriteButton(c *ui.Context) *ui.Element
+	DocOverwriteButton(c *ui.Context) ui.Element
 	// DocReloadButton 构建工具行上的「重新加载」纯图标按钮。
-	DocReloadButton(c *ui.Context) *ui.Element
+	DocReloadButton(c *ui.Context) ui.Element
 	// DocEditorButton 构建工具行上的「在编辑器中打开」纯图标按钮。
-	DocEditorButton(c *ui.Context) *ui.Element
+	DocEditorButton(c *ui.Context) ui.Element
 	// DocOpenInEditor 用系统默认编辑器打开指定文档。
 	DocOpenInEditor(p *domain.Project, rel string)
 	// DocRelativeTime 把修改时间格式化为相对时间文案。
@@ -112,7 +112,7 @@ func listPane(c *ui.Context, h Host, p *domain.Project, s *docstate.State) {
 			return items[i].doc.Rel
 		}
 
-		var list *ui.Element
+		var list ui.Element
 		widget.WithNeutralSelection(c, func() {
 			list = ui.List(c, &s.List, len(items), func(i int) {
 				if items[i].title != "" { // 分节标题行，随列表滚动并吸顶

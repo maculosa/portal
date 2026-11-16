@@ -209,13 +209,9 @@ func TestTaskPageCreateTaskForm(t *testing.T) {
 		t.Error("新建的草稿不应有 ⋯ 菜单")
 	}
 
-	if err := tt.Click("名称"); err != nil {
-		t.Fatalf("聚焦名称：%v", err)
-	}
+	clickFieldLabel(t, tt, "名称")
 	tt.Type("开发服务")
-	if err := tt.Click("命令"); err != nil {
-		t.Fatalf("聚焦命令：%v", err)
-	}
+	clickFieldLabel(t, tt, "命令")
 	tt.Type("npm run dev")
 	app.taskCtl.StateOf(pid).EnvDraft = "PORT=3000" // 多行输入直接给草稿，避免在测试里敲换行
 	if err := tt.Click("保存"); err != nil {
@@ -363,17 +359,11 @@ func TestTasksSurviveRestart(t *testing.T) {
 	if err := tt.Click("新建任务"); err != nil {
 		t.Fatalf("点击新建任务：%v", err)
 	}
-	if err := tt.Click("名称"); err != nil {
-		t.Fatalf("聚焦名称：%v", err)
-	}
+	clickFieldLabel(t, tt, "名称")
 	tt.Type("开发服务")
-	if err := tt.Click("命令"); err != nil {
-		t.Fatalf("聚焦命令：%v", err)
-	}
+	clickFieldLabel(t, tt, "命令")
 	tt.Type("npm run dev")
-	if err := tt.Click("工作目录"); err != nil {
-		t.Fatalf("聚焦工作目录：%v", err)
-	}
+	clickFieldLabel(t, tt, "工作目录")
 	tt.Type("web")
 	app.taskCtl.StateOf(pid).EnvDraft = "PORT=3000\nTZ=Asia/Shanghai"
 	if err := tt.Click("保存"); err != nil {

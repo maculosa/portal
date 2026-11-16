@@ -182,7 +182,7 @@ func (a *App) OverviewNotesText(p *domain.Project) *string {
 //   - c：当前帧上下文；
 //   - p：当前项目；
 //   - area：备注编辑区元素。
-func (a *App) OverviewTrackNotes(c *ui.Context, p *domain.Project, area *ui.Element) {
+func (a *App) OverviewTrackNotes(c *ui.Context, p *domain.Project, area ui.Element) {
 	a.notesCtl.Track(c, p, area)
 }
 
@@ -193,7 +193,7 @@ func (a *App) OverviewTrackNotes(c *ui.Context, p *domain.Project, area *ui.Elem
 //   - b：按钮描述。
 //
 // 返回：可链式判断点击的按钮。
-func (a *App) OverviewButton(c *ui.Context, b overviewpage.Button) *ui.Element {
+func (a *App) OverviewButton(c *ui.Context, b overviewpage.Button) ui.Element {
 	return a.iconButton(c, buttonSpec{
 		icon: b.Icon, text: b.Text, label: b.Label, meaning: b.Meaning, primary: b.Primary,
 	})
@@ -202,6 +202,6 @@ func (a *App) OverviewButton(c *ui.Context, b overviewpage.Button) *ui.Element {
 // OverviewIconOnlyButton 构建概览页上的纯图标按钮。
 //
 // 参数与返回值同 OverviewButton。
-func (a *App) OverviewIconOnlyButton(c *ui.Context, ic *ui.SVG, action, label, meaning string) *ui.Element {
+func (a *App) OverviewIconOnlyButton(c *ui.Context, ic *ui.SVG, action, label, meaning string) ui.Element {
 	return a.iconOnlyButton(c, ic, action, label, meaning)
 }

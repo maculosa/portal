@@ -74,7 +74,7 @@ func (c *Controller) Sync(p *domain.Project) {
 //   - ctx：当前帧上下文，用于在防抖到点后再要一帧；
 //   - p：当前项目（已保存的备注）；
 //   - area：备注输入框，用于判断焦点。
-func (c *Controller) Track(ctx *ui.Context, p *domain.Project, area *ui.Element) {
+func (c *Controller) Track(ctx *ui.Context, p *domain.Project, area ui.Element) {
 	if c.text != c.seen {
 		c.seen = c.text
 		c.at = time.Now()

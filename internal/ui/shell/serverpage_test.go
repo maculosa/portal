@@ -3,6 +3,7 @@ package shell
 import (
 	"strings"
 	"testing"
+	"time"
 
 	"cc.banmao.portal/portal/internal/domain"
 	serverpkg "cc.banmao.portal/portal/internal/ui/serverstate"
@@ -495,9 +496,9 @@ func TestServerPageDirtyIndicator(t *testing.T) {
 	if err := tp.Click("编辑 宝塔面板"); err != nil {
 		t.Fatalf("展开面板：%v", err)
 	}
-	if err := tp.Click("面板账号 宝塔面板"); err != nil {
-		t.Fatalf("聚焦账号：%v", err)
-	}
+	// 字段区有 160ms 的展开动效，无头环境不会自动推进时间，等它落位再点。
+	tp.Advance(300 * time.Millisecond)
+	clickFieldLabel(t, tp, "面板账号 宝塔面板")
 	tp.Type("x")
 	if !tp.HasText("有未保存的更改") {
 		t.Fatalf("改面板后应显示未保存指示：%q", tp.Texts())

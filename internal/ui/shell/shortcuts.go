@@ -114,13 +114,13 @@ func (a *App) taskShortcuts(c *ui.Context, p *domain.Project, s *taskpkg.State) 
 
 // gitShortcuts 注册 Git 页快捷键：刷新、聚焦提交搜索框（键位见 keymap.go）。
 // 搜索框元素由 gitToolbar 传入；为空（尚未构建）时忽略聚焦。
-func (a *App) gitShortcuts(c *ui.Context, id string, s *gitstate.State, search *ui.Element) {
+func (a *App) gitShortcuts(c *ui.Context, id string, s *gitstate.State, search ui.Element) {
 	refresh := a.shortcut(c, actGitRefresh)
 	searchKey := a.shortcut(c, actGitSearch)
 	switch {
 	case refresh:
 		a.gitCtl.Refresh(id)
-	case searchKey && search != nil:
+	case searchKey && search.Valid():
 		search.Focus()
 	}
 }

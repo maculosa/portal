@@ -25,7 +25,7 @@ const (
 //   - c：绘制上下文。
 //
 // 返回：Row 容器。
-func shortcutRowLayout(c *ui.Context) *ui.Element {
+func shortcutRowLayout(c *ui.Context) ui.Element {
 	return ui.Row(c).FillWidth().Gap(design.SpaceMD).Justify(ui.SpaceBetween).AlignItems(ui.Center)
 }
 

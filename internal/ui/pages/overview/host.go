@@ -61,10 +61,10 @@ type Host interface {
 	// OverviewNotesText 返回项目备注的当前文本指针（读取前会与项目同步）。
 	OverviewNotesText(p *domain.Project) *string
 	// OverviewTrackNotes 接管备注编辑区（失焦或停止输入后自动保存）。
-	OverviewTrackNotes(c *ui.Context, p *domain.Project, area *ui.Element)
+	OverviewTrackNotes(c *ui.Context, p *domain.Project, area ui.Element)
 
 	// OverviewButton 构建「图标 + 文字」按钮。
-	OverviewButton(c *ui.Context, b Button) *ui.Element
+	OverviewButton(c *ui.Context, b Button) ui.Element
 	// OverviewIconOnlyButton 构建纯图标按钮。
-	OverviewIconOnlyButton(c *ui.Context, ic *ui.SVG, action, label, meaning string) *ui.Element
+	OverviewIconOnlyButton(c *ui.Context, ic *ui.SVG, action, label, meaning string) ui.Element
 }

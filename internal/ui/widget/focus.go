@@ -16,7 +16,7 @@ import "github.com/egoist/mygo/ui"
 //   - radius：元素自身的圆角，焦点环会跟着圆角走。
 //
 // 返回：同一个元素，便于链式调用。
-func FocusRing(e *ui.Element, radius float32) *ui.Element {
+func FocusRing(e ui.Element, radius float32) ui.Element {
 	e.FocusRing(false)
 	e.DrawOver(func(p *ui.Painter, r ui.Rect) {
 		if !e.FocusVisible() {

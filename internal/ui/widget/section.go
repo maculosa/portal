@@ -17,7 +17,7 @@ import "github.com/egoist/mygo/ui"
 //   - hintColor：说明文字颜色，通常取主题的次要文字色。
 //
 // 返回分区标题行元素。
-func SectionHead(c *ui.Context, title, hint string, hintColor ui.Color) *ui.Element {
+func SectionHead(c *ui.Context, title, hint string, hintColor ui.Color) ui.Element {
 	return ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
 		ui.Text(c, title).FontSize(14).FontWeight(600).Shrink(0)
 		if hint == "" {

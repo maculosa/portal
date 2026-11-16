@@ -37,7 +37,7 @@ type Host interface {
 	// OnboardFinish 完成引导。
 	OnboardFinish()
 	// OnboardButton 构建「图标 + 文字」按钮。
-	OnboardButton(c *ui.Context, b Button) *ui.Element
+	OnboardButton(c *ui.Context, b Button) ui.Element
 	// OnboardApplyGlassTheme 把本帧主题换成中性玻璃调色板。
 	OnboardApplyGlassTheme(c *ui.Context)
 }

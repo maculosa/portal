@@ -63,11 +63,11 @@ type Host interface {
 	// ServerByID 返回服务器的只读视图。
 	ServerByID(id string) (*domain.Server, bool)
 	// ServerButton 构建「图标 + 文字」按钮（含快捷键与气泡）。
-	ServerButton(c *ui.Context, b Button) *ui.Element
+	ServerButton(c *ui.Context, b Button) ui.Element
 	// ServerIconButton 构建纯图标按钮。
-	ServerIconButton(c *ui.Context, ic *ui.SVG, action, label, meaning string) *ui.Element
+	ServerIconButton(c *ui.Context, ic *ui.SVG, action, label, meaning string) ui.Element
 	// ServerPrimaryIconButton 构建主色纯图标按钮（页内唯一的主操作）。
-	ServerPrimaryIconButton(c *ui.Context, ic *ui.SVG, action, label, meaning string) *ui.Element
+	ServerPrimaryIconButton(c *ui.Context, ic *ui.SVG, action, label, meaning string) ui.Element
 	// ServerOverflowMenu 构建「⋯」溢出菜单按钮。
 	ServerOverflowMenu(c *ui.Context, label, tooltip string, build func(m *ui.Menu))
 	// ServerConnectionBadge 构建连接状态徽章（与服务器库页同款）。
@@ -149,7 +149,7 @@ func refList(c *ui.Context, h Host, p *domain.Project, s *remotestate.State) {
 	s.List.Key = func(i int) any { return p.Servers[i].ServerID }
 	s.List.Label = func(i int) string { return refName(h, p.Servers[i]) }
 
-	var list *ui.Element
+	var list ui.Element
 	widget.WithNeutralSelection(c, func() {
 		list = ui.List(c, &s.List, len(p.Servers), func(i int) {
 			ref := p.Servers[i]

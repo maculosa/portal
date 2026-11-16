@@ -85,7 +85,7 @@ func historyList(c *ui.Context, h Host, p *domain.Project, task domain.Task, s *
 		s.HistList.Selected = &s.HistRow
 		s.HistList.Key = func(i int) any { return records[i].ID }
 		s.HistList.Label = func(i int) string { return historyRowText(records[i]) }
-		var list *ui.Element
+		var list ui.Element
 		widget.WithNeutralSelection(c, func() {
 			list = ui.List(c, &s.HistList, len(records), func(i int) {
 				historyRow(c, records[i])

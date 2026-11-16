@@ -70,7 +70,7 @@ func View(c *ui.Context, h Host) {
 		st.Reveal = false
 	}
 
-	ui.DialogBase(c, &st.Open, func(backdrop, panel *ui.Element) {
+	ui.DialogBase(c, &st.Open, func(backdrop, panel ui.Element) {
 		backdrop.Background(design.OverlayColor(t))
 		panel.Absolute().Left(left).Top(top).Width(panelW).Height(panelH).
 			Background(design.CardSurface(t)).Radius(design.RadiusXL).Border(1, t.Border).

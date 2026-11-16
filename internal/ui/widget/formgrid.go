@@ -104,7 +104,7 @@ func effectiveSpans(fields []FormField, narrow bool) []int {
 //   - fields：按顺序排列的字段。
 //
 // 返回：栅格容器元素。
-func FormGrid(c *ui.Context, fields ...FormField) *ui.Element {
+func FormGrid(c *ui.Context, fields ...FormField) ui.Element {
 	tracks := make([]ui.Track, formGridColumns)
 	for i := range tracks {
 		tracks[i] = ui.Fr(1)
@@ -132,7 +132,7 @@ func FormGrid(c *ui.Context, fields ...FormField) *ui.Element {
 //   - f：字段定义；Label 为空时不渲染 label，Build 为空时只渲染 label。
 //
 // 返回：表单项容器。
-func labeledField(c *ui.Context, f FormField) *ui.Element {
+func labeledField(c *ui.Context, f FormField) ui.Element {
 	if f.Input {
 		return ui.Field(c, f.Label, f.Build)
 	}

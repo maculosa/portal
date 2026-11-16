@@ -51,7 +51,7 @@ func (a *App) DocShortcuts(c *ui.Context, projectID string, s *docstate.State) {
 //   - c：界面上下文。
 //
 // 返回：可链式判断点击的按钮。
-func (a *App) DocOverwriteButton(c *ui.Context) *ui.Element {
+func (a *App) DocOverwriteButton(c *ui.Context) ui.Element {
 	return a.iconButton(c, buttonSpec{
 		icon: saveIcon, text: "覆盖", meaning: "用当前编辑内容覆盖磁盘上的文件",
 	})
@@ -63,7 +63,7 @@ func (a *App) DocOverwriteButton(c *ui.Context) *ui.Element {
 //   - c：界面上下文。
 //
 // 返回：可链式判断点击的按钮。
-func (a *App) DocReloadButton(c *ui.Context) *ui.Element {
+func (a *App) DocReloadButton(c *ui.Context) ui.Element {
 	return a.iconOnlyButton(c, refreshIcon, actDocReload, "重新加载", "重新读取磁盘上的文档")
 }
 
@@ -73,7 +73,7 @@ func (a *App) DocReloadButton(c *ui.Context) *ui.Element {
 //   - c：界面上下文。
 //
 // 返回：可链式判断点击的按钮。
-func (a *App) DocEditorButton(c *ui.Context) *ui.Element {
+func (a *App) DocEditorButton(c *ui.Context) ui.Element {
 	return a.iconOnlyButton(c, externalIcon, "", "在编辑器中打开", "用系统默认编辑器打开这份文档")
 }
 

@@ -70,11 +70,11 @@ type Host interface {
 	// TaskShortcuts 注册任务页快捷键（新建 / 编辑 / 运行 / 清空、Esc 取消）。
 	TaskShortcuts(c *ui.Context, p *domain.Project, s *taskstate.State)
 	// TaskButton 构建「图标 + 文字」按钮（含快捷键与气泡）。
-	TaskButton(c *ui.Context, b Button) *ui.Element
+	TaskButton(c *ui.Context, b Button) ui.Element
 	// TaskIconButton 构建纯图标按钮，用于紧凑的页内工具栏。
-	TaskIconButton(c *ui.Context, ic *ui.SVG, action, label, meaning string) *ui.Element
+	TaskIconButton(c *ui.Context, ic *ui.SVG, action, label, meaning string) ui.Element
 	// TaskPrimaryIconButton 构建主色纯图标按钮（工具栏里唯一的主操作）。
-	TaskPrimaryIconButton(c *ui.Context, ic *ui.SVG, action, label, meaning string) *ui.Element
+	TaskPrimaryIconButton(c *ui.Context, ic *ui.SVG, action, label, meaning string) ui.Element
 	// TaskOverflowMenu 构建编辑表单标题行右侧的「⋯」溢出菜单。
 	TaskOverflowMenu(c *ui.Context, label, tooltip string, build func(m *ui.Menu))
 	// TaskRuns 返回某任务的运行历史（最新在前）。
@@ -232,7 +232,7 @@ func taskList(c *ui.Context, h Host, p *domain.Project, s *taskstate.State) {
 		return entries[i].TaskName
 	}
 
-	var list *ui.Element
+	var list ui.Element
 	widget.WithNeutralSelection(c, func() {
 		list = ui.List(c, &s.List, len(entries), func(i int) {
 			if entries[i].Header {

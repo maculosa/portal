@@ -307,6 +307,26 @@ func openSettingsSection(t *testing.T, tt *ui.Tester, label string) {
 	}
 }
 
+// clickFieldLabel 点击表单字段标签（按标签框中心落点）。
+//
+// mygo 新版 Tester.Click 增加了「点击点必须落在控件自身」的校验：表单字段的
+// 无障碍标签框与输入框重叠，中心点落在输入框上时会被判定成「不是输入目标」而
+// 直接报错。字段本身仍能正常聚焦，所以这里按标签框中心直接点击，保持与旧版
+// Tester.Click 一致的落点语义。
+//
+// 参数：
+//   - t：测试上下文；
+//   - tt：测试器；
+//   - label：标签文字（与 Find 一致）。
+func clickFieldLabel(t *testing.T, tt *ui.Tester, label string) {
+	t.Helper()
+	r, ok := tt.Find(label)
+	if !ok {
+		t.Fatalf("找不到字段标签 %q", label)
+	}
+	tt.ClickAt(r.X+r.W/2, r.Y+r.H/2)
+}
+
 // mkProject 在临时目录下建一个名为 name 的项目目录并返回路径。
 func mkProject(t *testing.T, name string) string {
 	t.Helper()

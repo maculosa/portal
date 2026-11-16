@@ -24,7 +24,7 @@ import (
 //   - p：当前项目。
 //
 // 返回卡片容器，调用方负责它的宽度与高度分配。
-func infoCard(c *ui.Context, h Host, p *domain.Project) *ui.Element {
+func infoCard(c *ui.Context, h Host, p *domain.Project) ui.Element {
 	t := c.Theme()
 	return widget.Card(ui.Column(c).Gap(design.SpaceMD).Padding(design.SpaceMD), t).Children(func() {
 		editing := h.OverviewEditing(p)

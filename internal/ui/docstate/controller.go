@@ -228,7 +228,7 @@ func (c *Controller) Pick(projectID, rel string) {
 //   - c：界面上下文，用于延迟再要一帧；
 //   - projectID：项目 ID；
 //   - area：编辑区元素，用于判断是否失焦。
-func (c *Controller) TrackDraft(ctx *ui.Context, projectID string, area *ui.Element) {
+func (c *Controller) TrackDraft(ctx *ui.Context, projectID string, area ui.Element) {
 	s := c.StateOf(projectID)
 	if s.Draft != s.seen {
 		s.seen = s.Draft

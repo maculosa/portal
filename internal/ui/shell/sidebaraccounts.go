@@ -23,7 +23,7 @@ func (a *App) accountSidebar(c *ui.Context) {
 		a.takeSidebarSearchFocus(search)
 
 		selected := a.sidebarSelection()
-		var list *ui.Element
+		var list ui.Element
 		widget.WithNeutralSelection(c, func() {
 			list = ui.Sidebar(c, &selected, func() {
 				if len(a.store.Accounts()) == 0 {
@@ -111,7 +111,7 @@ func pinnedCardBackground(t *ui.Theme, pinned, chosen bool) ui.Color {
 // 不额外画落点指示：框架的拖拽副本（半透明、跟随指针）本身画在最上层，
 // 目标卡片会被它盖住，描边或指示条都看不到；副本停在哪就落在哪。
 // 搜索过滤时完全不挂（过滤视图里的顺序没有明确语义）。
-func (a *App) accountCardDrag(item *ui.Element, acc domain.Account) {
+func (a *App) accountCardDrag(item ui.Element, acc domain.Account) {
 	if strings.TrimSpace(a.navCtl.Account) != "" {
 		return
 	}

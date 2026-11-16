@@ -45,7 +45,7 @@ func NotesAreaHeight(text string) float32 {
 //   - p：当前项目。
 //
 // 返回卡片容器，调用方负责它的宽度与高度分配。
-func notesCard(c *ui.Context, h Host, p *domain.Project) *ui.Element {
+func notesCard(c *ui.Context, h Host, p *domain.Project) ui.Element {
 	t := c.Theme()
 	text := h.OverviewNotesText(p)
 	return widget.Card(ui.Column(c).Gap(design.SpaceSM).Padding(design.SpaceMD), t).Children(func() {

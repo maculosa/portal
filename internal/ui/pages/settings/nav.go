@@ -24,7 +24,7 @@ func Nav(c *ui.Context, h Host, sections []Section, form *settingsstate.FormStat
 	if SectionOf(sections, form.SettingsSection) == nil {
 		form.SettingsSection = sections[0].ID // 首次打开落在第一个分类
 	}
-	var sb *ui.Element
+	var sb ui.Element
 	widget.WithNeutralSelection(c, func() {
 		sb = ui.Sidebar(c, &form.SettingsSection, func() {
 			for _, sec := range sections {

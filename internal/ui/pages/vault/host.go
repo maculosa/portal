@@ -55,7 +55,7 @@ type Host interface {
 	// VaultStatus 返回密码库状态的只读快照。
 	VaultStatus() Status
 	// VaultButton 构建「图标 + 文字」按钮。
-	VaultButton(c *ui.Context, b Button) *ui.Element
+	VaultButton(c *ui.Context, b Button) ui.Element
 	// VaultOverflowMenu 构建「⋯」溢出菜单按钮。
 	VaultOverflowMenu(c *ui.Context, label, tooltip string, build func(m *ui.Menu))
 	// VaultRefreshMigratable 惰性探测钥匙串里可迁移的条数。

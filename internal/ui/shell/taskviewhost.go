@@ -70,7 +70,7 @@ func (a *App) TaskShortcuts(c *ui.Context, p *domain.Project, s *taskstate.State
 //   - b：按钮描述。
 //
 // 返回：可链式判断点击的按钮。
-func (a *App) TaskButton(c *ui.Context, b taskspage.Button) *ui.Element {
+func (a *App) TaskButton(c *ui.Context, b taskspage.Button) ui.Element {
 	return a.iconButton(c, buttonSpec{
 		icon: b.Icon, action: b.Action, text: b.Text,
 		label: b.Label, meaning: b.Meaning, primary: b.Primary,
@@ -87,7 +87,7 @@ func (a *App) TaskButton(c *ui.Context, b taskspage.Button) *ui.Element {
 //   - meaning：气泡说明。
 //
 // 返回：可链式判断点击的按钮。
-func (a *App) TaskIconButton(c *ui.Context, ic *ui.SVG, action, label, meaning string) *ui.Element {
+func (a *App) TaskIconButton(c *ui.Context, ic *ui.SVG, action, label, meaning string) ui.Element {
 	return a.iconOnlyButton(c, ic, action, label, meaning)
 }
 
@@ -101,7 +101,7 @@ func (a *App) TaskIconButton(c *ui.Context, ic *ui.SVG, action, label, meaning s
 //   - meaning：气泡说明。
 //
 // 返回：可链式判断点击的按钮。
-func (a *App) TaskPrimaryIconButton(c *ui.Context, ic *ui.SVG, action, label, meaning string) *ui.Element {
+func (a *App) TaskPrimaryIconButton(c *ui.Context, ic *ui.SVG, action, label, meaning string) ui.Element {
 	return a.primaryIconOnlyButton(c, ic, action, label, meaning)
 }
 

@@ -87,7 +87,7 @@ func (a *App) LibraryShortcuts(c *ui.Context, id string) {
 //   - b：按钮描述。
 //
 // 返回：可链式判断点击的按钮。
-func (a *App) AccountButton(c *ui.Context, b accountspage.Button) *ui.Element {
+func (a *App) AccountButton(c *ui.Context, b accountspage.Button) ui.Element {
 	return a.iconButton(c, buttonSpec{
 		icon: b.Icon, action: b.Action, text: b.Text,
 		label: b.Label, meaning: b.Meaning, primary: b.Primary,
@@ -104,7 +104,7 @@ func (a *App) AccountButton(c *ui.Context, b accountspage.Button) *ui.Element {
 //   - meaning：气泡说明。
 //
 // 返回：可链式判断点击的按钮。
-func (a *App) AccountIconButton(c *ui.Context, ic *ui.SVG, action, label, meaning string) *ui.Element {
+func (a *App) AccountIconButton(c *ui.Context, ic *ui.SVG, action, label, meaning string) ui.Element {
 	return a.iconOnlyButton(c, ic, action, label, meaning)
 }
 
@@ -119,7 +119,7 @@ func (a *App) AccountIconButton(c *ui.Context, ic *ui.SVG, action, label, meanin
 //
 // 返回：可链式判断点击的按钮。
 func (a *App) AccountPrimaryIconButton(c *ui.Context, ic *ui.SVG, action, label,
-	meaning string) *ui.Element {
+	meaning string) ui.Element {
 
 	return a.primaryIconOnlyButton(c, ic, action, label, meaning)
 }

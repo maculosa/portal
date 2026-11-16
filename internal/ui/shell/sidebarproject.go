@@ -25,7 +25,7 @@ func (a *App) projectSidebar(c *ui.Context) {
 		a.takeSidebarSearchFocus(search)
 
 		selected := a.sidebarSelection()
-		var list *ui.Element
+		var list ui.Element
 		widget.WithNeutralSelection(c, func() {
 			list = ui.Sidebar(c, &selected, func() {
 				if len(a.store.Projects()) == 0 {
@@ -222,7 +222,7 @@ func (a *App) toggleProjectPin(id string) {
 // projectCardDrag 给项目卡片挂拖拽排序：同组内落到别的卡片上换位置。
 // 跨组 / 跨置顶段（含与置顶项互拖）无效；搜索过滤时完全不挂；
 // 拖到列表空白不生效（项目的「段」是标签组，组末有明确的卡片落点）。
-func (a *App) projectCardDrag(item *ui.Element, p domain.Project) {
+func (a *App) projectCardDrag(item ui.Element, p domain.Project) {
 	if strings.TrimSpace(a.navCtl.Project) != "" {
 		return
 	}

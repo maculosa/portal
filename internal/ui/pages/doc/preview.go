@@ -102,7 +102,7 @@ func cell(c *ui.Context, t *ui.Theme, in []text.Inline, bold bool) {
 
 // richText 构建一个块的行内内容：链接用 ui.Link（点击由系统浏览器打开），
 // 其余片段用带样式的 Span，整段一起换行。
-func richText(c *ui.Context, in []text.Inline) *ui.Element {
+func richText(c *ui.Context, in []text.Inline) ui.Element {
 	t := c.Theme()
 	if !hasLink(in) {
 		return ui.RichText(c, spans(t, in)...)

@@ -198,8 +198,8 @@ func TestShortcutSectionUI(t *testing.T) {
 	if app.shortcutCtl.Recording() != actTaskNew {
 		t.Fatalf("应进入录制态，得到 %q", app.shortcutCtl.Recording())
 	}
-	if !tt.HasText("按下组合键…") {
-		t.Errorf("录制中应显示提示：%q", tt.Texts())
+	if !tt.HasText("键入新快捷键") || !tt.HasText("取消快捷键录制") {
+		t.Errorf("录制中应显示输入提示与取消按钮：%q", tt.Texts())
 	}
 
 	// Esc 取消录制：不落盘

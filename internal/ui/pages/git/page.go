@@ -37,11 +37,11 @@ type Host interface {
 	// GitPaneWidth 返回分支面板宽度的可写指针，拖拽结果由外壳持久化。
 	GitPaneWidth() *float32
 	// GitShortcuts 注册 Git 页快捷键；search 为搜索框元素（尚未构建时为空）。
-	GitShortcuts(c *ui.Context, projectID string, s *gitstate.State, search *ui.Element)
+	GitShortcuts(c *ui.Context, projectID string, s *gitstate.State, search ui.Element)
 	// GitRefreshButton 构建工具行上的「刷新」按钮。
-	GitRefreshButton(c *ui.Context) *ui.Element
+	GitRefreshButton(c *ui.Context) ui.Element
 	// GitCopyHashButton 构建详情里的「复制哈希」按钮。
-	GitCopyHashButton(c *ui.Context) *ui.Element
+	GitCopyHashButton(c *ui.Context) ui.Element
 	// NotifySuccess 以成功样式提示一条消息。
 	NotifySuccess(msg string)
 	// GitRelativeTime 把时间格式化为相对时间文案。
@@ -133,7 +133,7 @@ func branches(c *ui.Context, h Host, id string, s *gitstate.State) {
 			return items[i].Branch.Name
 		}
 
-		var list *ui.Element
+		var list ui.Element
 		widget.WithNeutralSelection(c, func() {
 			list = ui.List(c, &s.BranchList, len(items), func(i int) {
 				if items[i].Title != "" { // 分节标题行，点击折叠 / 展开，随列表滚动并吸顶
@@ -208,9 +208,9 @@ func branchMeta(b gitx.Branch, when string) string {
 
 // toolbar 构建工具行：搜索框、当前查看的分支、加载指示与刷新。
 // 返回搜索输入框元素，供搜索快捷键聚焦。
-func toolbar(c *ui.Context, h Host, id string, s *gitstate.State) *ui.Element {
+func toolbar(c *ui.Context, h Host, id string, s *gitstate.State) ui.Element {
 	t := c.Theme()
-	var input *ui.Element
+	var input ui.Element
 	ui.Row(c).Gap(10).AlignItems(ui.Center).Children(func() {
 		input = ui.TextInput(c, &s.Query).
 			Placeholder("搜索提交或作者").
@@ -252,7 +252,7 @@ func logTable(c *ui.Context, h Host, id string, s *gitstate.State) {
 	s.LogList.Key = func(i int) any { return commits[i].Hash }
 	s.LogList.Label = func(i int) string { return commits[i].Subject }
 
-	var table *ui.Element
+	var table ui.Element
 	widget.WithNeutralSelection(c, func() {
 		table = ui.Table(c, &s.LogList, columns, len(commits), func(row, col int) {
 			commit := commits[row]

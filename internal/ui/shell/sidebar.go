@@ -47,8 +47,8 @@ func (a *App) sidebar(c *ui.Context) {
 //
 // 参数：
 //   - input：当前模块侧栏的搜索框。
-func (a *App) takeSidebarSearchFocus(input *ui.Element) {
-	if !a.navCtl.SearchFocusPending() || input == nil {
+func (a *App) takeSidebarSearchFocus(input ui.Element) {
+	if !a.navCtl.SearchFocusPending() || !input.Valid() {
 		return
 	}
 	input.Focus()
@@ -74,13 +74,13 @@ const (
 // 宽度由 sideSplit 给出（可拖动调整），这里只填充分栏、留出与内容区一致的呼吸感；
 // 底色交给列表自己的 Surface，卡片底 + 一层列表底，比再叠一层弱底色更干净。
 // 列表底色必须自带圆角（见 sidebarListRadius），否则会像在卡片里贴了一张方纸。
-func sidebarShell(c *ui.Context) *ui.Element {
+func sidebarShell(c *ui.Context) ui.Element {
 	return ui.Column(c).Fill().Padding(sidebarPadding).Gap(10)
 }
 
 // sidebarSubtext 给侧栏卡片的次要行上色：选中项现在是中性选中底，
 // 次要信息仍用给定的灰色 / 语义色，不必再为蓝底反白让路。
-func sidebarSubtext(chosen bool, text *ui.Element, secondary ui.Color) {
+func sidebarSubtext(chosen bool, text ui.Element, secondary ui.Color) {
 	text.TextColor(secondary)
 }
 

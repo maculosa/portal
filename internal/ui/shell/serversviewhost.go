@@ -102,7 +102,7 @@ func (a *App) ServerShortcuts(c *ui.Context, id string, creating bool) {
 //   - b：按钮描述。
 //
 // 返回：可链式判断点击的按钮。
-func (a *App) LibraryButton(c *ui.Context, b serverspage.Button) *ui.Element {
+func (a *App) LibraryButton(c *ui.Context, b serverspage.Button) ui.Element {
 	return a.iconButton(c, buttonSpec{
 		icon: b.Icon, action: b.Action, text: b.Text,
 		label: b.Label, meaning: b.Meaning, primary: b.Primary,
@@ -119,7 +119,7 @@ func (a *App) LibraryButton(c *ui.Context, b serverspage.Button) *ui.Element {
 //   - meaning：气泡说明。
 //
 // 返回：可链式判断点击的按钮。
-func (a *App) LibraryIconButton(c *ui.Context, ic *ui.SVG, action, label, meaning string) *ui.Element {
+func (a *App) LibraryIconButton(c *ui.Context, ic *ui.SVG, action, label, meaning string) ui.Element {
 	return a.iconOnlyButton(c, ic, action, label, meaning)
 }
 
@@ -133,7 +133,7 @@ func (a *App) LibraryIconButton(c *ui.Context, ic *ui.SVG, action, label, meanin
 //   - meaning：气泡说明。
 //
 // 返回：可链式判断点击的按钮。
-func (a *App) LibraryPrimaryIconButton(c *ui.Context, ic *ui.SVG, action, label, meaning string) *ui.Element {
+func (a *App) LibraryPrimaryIconButton(c *ui.Context, ic *ui.SVG, action, label, meaning string) ui.Element {
 	return a.primaryIconOnlyButton(c, ic, action, label, meaning)
 }
 

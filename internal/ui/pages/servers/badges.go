@@ -145,7 +145,7 @@ func statusPill(c *ui.Context, dot string, dotColor ui.Color, text string, textC
 }
 
 // badgeButton 构建可点击的 pill 徽章；children 绘制内容，label 供无障碍与测试定位。
-func badgeButton(c *ui.Context, label string, children func()) *ui.Element {
+func badgeButton(c *ui.Context, label string, children func()) ui.Element {
 	b := ui.ButtonBase(c).Padding(2, 8).Gap(6).Radius(c.Theme().Radius + 2).
 		Background(c.Theme().Surface).Label(label)
 	b.Children(children)

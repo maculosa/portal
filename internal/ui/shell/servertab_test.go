@@ -365,7 +365,9 @@ func TestServerTabDeployParamsPersist(t *testing.T) {
 		t.Fatalf("聚焦排除规则：%v", err)
 	}
 	tt.Type("node_modules\n*.log")
-	if err := tt.Click("删除远端多余文件"); err != nil {
+	// 新版 Tester.Click 要求点击点落在控件自身：字段标签框覆盖整行、中心点不落在
+	// 复选框上会被判为「不是输入目标」，这里直接点复选框自己的说明文字。
+	if err := tt.Click("不可逆：会删掉远端目录里不在本地内容中的文件"); err != nil {
 		t.Fatalf("点击删除开关：%v", err)
 	}
 

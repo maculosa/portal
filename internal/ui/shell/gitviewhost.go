@@ -56,7 +56,7 @@ func (a *App) GitPaneWidth() *float32 {
 //   - projectID：项目 ID；
 //   - s：Git 页状态；
 //   - search：搜索框元素，尚未构建时为空。
-func (a *App) GitShortcuts(c *ui.Context, projectID string, s *gitstate.State, search *ui.Element) {
+func (a *App) GitShortcuts(c *ui.Context, projectID string, s *gitstate.State, search ui.Element) {
 	a.gitShortcuts(c, projectID, s, search)
 }
 
@@ -66,7 +66,7 @@ func (a *App) GitShortcuts(c *ui.Context, projectID string, s *gitstate.State, s
 //   - c：界面上下文。
 //
 // 返回：可链式判断点击的按钮。
-func (a *App) GitRefreshButton(c *ui.Context) *ui.Element {
+func (a *App) GitRefreshButton(c *ui.Context) ui.Element {
 	return a.iconOnlyButton(c, refreshIcon, actGitRefresh, "刷新", "重新读取 Git 状态与提交")
 }
 
@@ -76,7 +76,7 @@ func (a *App) GitRefreshButton(c *ui.Context) *ui.Element {
 //   - c：界面上下文。
 //
 // 返回：可链式判断点击的按钮。
-func (a *App) GitCopyHashButton(c *ui.Context) *ui.Element {
+func (a *App) GitCopyHashButton(c *ui.Context) ui.Element {
 	return a.iconButton(c, buttonSpec{
 		icon: copyIcon, text: "复制哈希", meaning: "复制这条提交的完整哈希",
 	})

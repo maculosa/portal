@@ -26,7 +26,7 @@ func (a *App) serverSidebar(c *ui.Context) {
 		a.takeSidebarSearchFocus(search)
 
 		selected := a.sidebarSelection()
-		var list *ui.Element
+		var list ui.Element
 		widget.WithNeutralSelection(c, func() {
 			list = ui.Sidebar(c, &selected, func() {
 				if len(a.store.Servers()) == 0 {

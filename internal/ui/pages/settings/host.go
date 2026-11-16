@@ -45,11 +45,11 @@ type Host interface {
 	SettingsStatus() Status
 
 	// SettingsButton 构建「图标 + 文字」按钮。
-	SettingsButton(c *ui.Context, b Button) *ui.Element
+	SettingsButton(c *ui.Context, b Button) ui.Element
 	// SettingsIconButton 构建「图标 + 文字」按钮（紧凑形态）。
-	SettingsIconButton(c *ui.Context, ic *ui.SVG, action, label, meaning string) *ui.Element
+	SettingsIconButton(c *ui.Context, ic *ui.SVG, action, label, meaning string) ui.Element
 	// SettingsIconOnlyButton 构建纯图标按钮。
-	SettingsIconOnlyButton(c *ui.Context, ic *ui.SVG, action, label, meaning string) *ui.Element
+	SettingsIconOnlyButton(c *ui.Context, ic *ui.SVG, action, label, meaning string) ui.Element
 	// SettingsOverflowMenu 构建「⋯」溢出菜单按钮。
 	SettingsOverflowMenu(c *ui.Context, label, tooltip string, build func(m *ui.Menu))
 

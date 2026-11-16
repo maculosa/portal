@@ -23,13 +23,13 @@ import (
 //   - primary：是否主色按钮。
 //
 // 返回可直接链式 .Clicked 的按钮。
-func iconTextButton(c *ui.Context, ic *ui.SVG, text, tip string, primary bool) *ui.Element {
+func iconTextButton(c *ui.Context, ic *ui.SVG, text, tip string, primary bool) ui.Element {
 	if tip == "" {
 		tip = text
 	}
 	// 两种按钮都必须只创建一次：先 Button 再改用 PrimaryButton 会让空按钮留在父容器里，
 	// 渲染成一条没有文字的空按钮（侧栏空态里那根灰色小长条）。
-	var b *ui.Element
+	var b ui.Element
 	if primary {
 		b = ui.PrimaryButton(c, "")
 	} else {
