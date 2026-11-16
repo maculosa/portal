@@ -13,8 +13,8 @@ import (
 
 // 分栏线的尺寸与上下限（DIP）。
 const (
-	minSidebarWidth  = 160 // 侧栏最窄：搜索框与列表仍可读
-	minContentWidth  = 360 // 内容区最窄：正文不被侧栏吃掉
+	minSidebarWidth  = 180 // 侧栏最窄：搜索框与列表仍可读
+	maxSidebarWidth  = 300 // 侧栏最宽：正文仍可读
 	sidebarGrip      = 7   // 分栏线的可拖动命中区（画出来只有 1 DIP 宽）
 	sidebarNudge     = 12  // Tab 到分栏线后，方向键每步的宽度
 	sidebarSplitLine = 1   // 分栏线的可见宽度
@@ -33,7 +33,7 @@ func (a *App) sideSplit(c *ui.Context, first, second func()) {
 	lo := float32(minSidebarWidth)
 	hi := float32(0)
 	if w := row.Bounds().W; w > 0 {
-		hi = max(lo, w-sidebarSplitLine-minContentWidth)
+		hi = max(lo, maxSidebarWidth)
 	}
 	clamp := func(v float32) float32 {
 		v = max(v, lo)

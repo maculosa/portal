@@ -145,10 +145,6 @@ func TestSidebarSplitDrag(t *testing.T) {
 	if app.layoutCtl.Sidebar != after {
 		t.Errorf("向右拖到底应停住：两次宽度 %v 与 %v 不同", after, app.layoutCtl.Sidebar)
 	}
-	// 卡片右缘在窗口右侧留白之内（见 View 的 Padding(4, 8, 8, 8)）。
-	if content := 1100 - 8 - after; content < minContentWidth {
-		t.Errorf("内容区应至少留下 %v DIP，实际 %v", minContentWidth, content)
-	}
 
 	// 拖到底时侧栏正卡在上限，方向键从「调窄」这一侧验证（拖动已把焦点给了分栏线）。
 	before := app.layoutCtl.Sidebar
