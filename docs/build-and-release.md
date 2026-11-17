@@ -44,6 +44,20 @@ make cross                          # 只交叉编译各平台二进制，验证
 SmartScreen 提示。`make build` / `make package` 本身是 Bash 脚本，在 Windows 上开发时
 经 WSL 或 Git Bash 执行。
 
+macOS 上用 `brew install makensis` 安装 NSIS。国内网络下载 bottle 很慢时，可切到镜像源：
+
+```bash
+HOMEBREW_NO_AUTO_UPDATE=1 \
+HOMEBREW_API_DOMAIN="https://mirrors.tuna.tsinghua.edu.cn/homebrew-bottles/api" \
+HOMEBREW_BOTTLE_DOMAIN="https://mirrors.tuna.tsinghua.edu.cn/homebrew-bottles" \
+brew install makensis
+makensis -VERSION                   # 确认安装成功
+```
+
+清华源不稳定时可把两个变量里的 `https://mirrors.tuna.tsinghua.edu.cn/homebrew-bottles`
+前缀换成 `https://mirrors.ustc.edu.cn/homebrew-bottles`（中科大）。
+需要长期生效就把上面的 `HOMEBREW_*` 变量写进 `~/.zshrc`。
+
 ## 版本号
 
 唯一来源是 `mygo.json` 的 `version` 字段。产物命名、更新窗口读取的发布说明都依赖它，
