@@ -1,0 +1,1143 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Portal · Graphite v2 · 设置窗口原型</title>
+<style>
+  :root {
+    --canvas: #050708;
+    --base: #0A0D10;
+    --content: #0C1014;
+    --panel: #11161B;
+    --raised: #161D23;
+    --active: #1B242B;
+    --inset: #080B0E;
+    --line: #1F272E;
+    --line-strong: #2C3842;
+    --text: #E8F0F5;
+    --text2: #A3B1BC;
+    --text3: #6E7D89;
+    --disabled: #47545F;
+    --accent: #35D6A8;
+    --accent-hover: #52E6BC;
+    --accent-soft: rgba(53, 214, 168, 0.10);
+    --accent-line: rgba(53, 214, 168, 0.28);
+    --on-accent: #04120D;
+    --success: #45D483;
+    --warning: #F2B84B;
+    --danger: #F06A6A;
+    --focus: rgba(53, 214, 168, 0.55);
+    --radius-xs: 4px;
+    --radius-sm: 6px;
+    --radius-md: 8px;
+    --radius-lg: 12px;
+    --radius-xl: 16px;
+    --sans: "SF Pro Text", -apple-system, BlinkMacSystemFont, "PingFang SC", "Segoe UI", sans-serif;
+    --display: "Avenir Next", "SF Pro Display", -apple-system, "PingFang SC", sans-serif;
+    --mono: "SF Mono", "JetBrains Mono", Menlo, Consolas, monospace;
+    --ease: cubic-bezier(0.2, 0.8, 0.2, 1);
+  }
+
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    padding: 30px 28px 24px;
+    min-height: 100vh;
+    background:
+      radial-gradient(760px 420px at 24% -8%, rgba(53, 214, 168, 0.10), transparent 64%),
+      radial-gradient(680px 460px at 102% 106%, rgba(99, 169, 255, 0.05), transparent 60%),
+      var(--canvas);
+    color: var(--text);
+    font-family: var(--sans);
+    -webkit-font-smoothing: antialiased;
+    display: flex; flex-direction: column; align-items: center; gap: 15px;
+  }
+  .ic { width: 15px; height: 15px; flex: none; stroke: currentColor; fill: none; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
+  .ic-sm { width: 13px; height: 13px; }
+  .ic-xs { width: 11px; height: 11px; }
+  .mono { font-family: var(--mono); font-variant-numeric: tabular-nums; }
+
+  .sheet-head, .sheet-foot { width: 920px; display: flex; align-items: center; justify-content: space-between; color: var(--text3); font-size: 10.5px; letter-spacing: 0.08em; }
+  .sheet-head { text-transform: uppercase; }
+  .brand { display: inline-flex; align-items: center; gap: 9px; color: var(--text2); font-size: 11px; letter-spacing: 0.12em; }
+  .brand-mark { width: 18px; height: 18px; color: var(--accent); }
+  .brand .slash { color: var(--line-strong); }
+  .sheet-meta { display: inline-flex; align-items: center; gap: 10px; }
+  .sep { width: 1px; height: 10px; background: var(--line-strong); }
+
+  /* ---------- 窗口 ---------- */
+  .window {
+    position: relative;
+    width: 920px; height: 780px;
+    display: flex; flex-direction: column;
+    background: var(--base);
+    border: 1px solid var(--line-strong);
+    border-radius: 18px;
+    box-shadow: 0 40px 110px rgba(0, 0, 0, 0.68), inset 0 1px 0 rgba(255, 255, 255, 0.03);
+    overflow: hidden;
+    isolation: isolate;
+    animation: windowIn 460ms var(--ease) both;
+  }
+  .window::before {
+    content: ""; position: absolute; inset: 0; pointer-events: none; z-index: 0;
+    background:
+      radial-gradient(600px 160px at 50% 0%, rgba(53, 214, 168, 0.055), transparent 72%),
+      radial-gradient(460px 220px at 100% 100%, rgba(99, 169, 255, 0.03), transparent 70%);
+  }
+
+  .topbar {
+    position: relative; z-index: 2;
+    flex: none; height: 38px;
+    display: flex; align-items: center; gap: 12px;
+    padding: 0 14px;
+    border-bottom: 1px solid var(--line);
+    background: rgba(10, 13, 16, 0.72);
+  }
+  .window-controls { display: flex; gap: 7px; }
+  .tl { width: 11px; height: 11px; border-radius: 999px; display: inline-block; box-shadow: inset 0 0 0 0.5px rgba(0, 0, 0, 0.35); }
+  .tl.red { background: #E5696B; } .tl.yellow { background: #E7B25A; } .tl.green { background: #4CC98A; }
+  .topbar-title { font-family: var(--display); font-size: 12.5px; font-weight: 600; color: var(--text2); letter-spacing: 0.01em; }
+  .topbar-spacer { flex: 1; }
+  .topbar-hint { display: inline-flex; align-items: center; gap: 6px; color: var(--text3); font-size: 9.8px; }
+  .topbar-hint kbd { font-family: var(--mono); font-size: 9px; color: var(--text2); background: var(--raised); border: 1px solid var(--line); border-radius: 4px; padding: 1px 4px; }
+
+  .shell { position: relative; z-index: 2; flex: 1; min-height: 0; display: flex; }
+
+  /* ---------- 左栏 ---------- */
+  .nav {
+    width: 200px; flex: none;
+    display: flex; flex-direction: column;
+    padding: 10px 8px 10px;
+    border-right: 1px solid var(--line);
+    background: linear-gradient(180deg, rgba(17, 22, 27, 0.55), rgba(12, 16, 20, 0.9));
+    overflow: auto;
+  }
+  .nav-group {
+    padding: 10px 10px 4px;
+    font-size: 9.4px; font-weight: 600; color: var(--text3); letter-spacing: 0.06em;
+  }
+  .nav-item {
+    width: 100%; height: 32px;
+    display: flex; align-items: center; gap: 9px;
+    padding: 0 10px;
+    border: 0; border-radius: var(--radius-md);
+    background: transparent; color: var(--text2);
+    font-family: var(--sans); font-size: 11.5px; font-weight: 500;
+    cursor: pointer; text-align: left;
+    transition: background 120ms var(--ease), color 120ms var(--ease);
+  }
+  .nav-item .ic { width: 15px; height: 15px; color: var(--text3); }
+  .nav-item:hover { background: var(--raised); color: var(--text); }
+  .nav-item:active { background: var(--active); }
+  .nav-item:focus-visible { outline: 2px solid var(--focus); outline-offset: -2px; }
+  .nav-item.active { background: var(--accent-soft); color: var(--text); box-shadow: inset 2px 0 0 var(--accent); }
+  .nav-item.active .ic { color: var(--accent); }
+  .nav-spacer { flex: 1; }
+  .nav-divider { height: 1px; background: var(--line); margin: 8px 6px; }
+  .nav-onboard {
+    height: 32px; display: flex; align-items: center; gap: 8px;
+    padding: 0 10px; border: 0; border-radius: var(--radius-md);
+    background: transparent; color: var(--text3);
+    font-family: var(--sans); font-size: 10.5px; cursor: pointer;
+    transition: background 120ms var(--ease), color 120ms var(--ease);
+  }
+  .nav-onboard:hover { background: var(--raised); color: var(--text2); }
+  .nav-onboard:focus-visible { outline: 2px solid var(--focus); outline-offset: -2px; }
+  .nav-onboard .grow { flex: 1; text-align: left; }
+
+  /* ---------- 内容区 ---------- */
+  .content { flex: 1; min-width: 0; min-height: 0; overflow: auto; padding: 20px 22px 26px; }
+  .content::-webkit-scrollbar { width: 8px; }
+  .content::-webkit-scrollbar-thumb { background: var(--line-strong); border-radius: 8px; }
+  .sec { display: none; animation: rise 220ms var(--ease) both; }
+  .sec.active { display: block; }
+
+  .sec-head { margin-bottom: 12px; }
+  .sec-head h1 {
+    margin: 0; font-family: var(--display);
+    font-size: 19px; line-height: 26px; font-weight: 600; letter-spacing: -0.012em;
+  }
+  .sec-head p { margin: 3px 0 0; font-size: 10.6px; line-height: 1.65; color: var(--text3); }
+
+  .sub {
+    padding: 12px 15px 13px;
+    background: var(--panel);
+    border: 1px solid var(--line);
+    border-radius: var(--radius-lg);
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.035);
+  }
+  .sub + .sub { margin-top: 10px; }
+  .sub-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; margin-bottom: 9px; }
+  .sub-head h2 { margin: 0; font-size: 12px; font-weight: 600; color: var(--text); }
+  .sub-head p { margin: 2px 0 0; font-size: 10px; line-height: 1.6; color: var(--text3); }
+  .sub-head .sub-act { display: inline-flex; align-items: center; gap: 6px; flex: none; }
+
+  .grid-2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+  .field { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+  .field > label { font-size: 9.8px; font-weight: 500; color: var(--text3); }
+  .select {
+    height: 32px; display: flex; align-items: center; justify-content: space-between; gap: 8px;
+    padding: 0 9px;
+    background: var(--inset); border: 1px solid var(--line); border-radius: var(--radius-md);
+    color: var(--text2); font-size: 11px; cursor: pointer;
+    transition: border-color 120ms var(--ease), box-shadow 120ms var(--ease);
+  }
+  .select:hover { border-color: var(--line-strong); }
+  .select:focus-visible { outline: 2px solid var(--focus); outline-offset: 1px; }
+  .select .ic { color: var(--text3); }
+  .input {
+    height: 32px; display: flex; align-items: center; gap: 6px;
+    padding: 0 9px;
+    background: var(--inset); border: 1px solid var(--line); border-radius: var(--radius-md);
+    color: var(--text2); font-size: 11px;
+  }
+  .input.focus { border-color: var(--accent); box-shadow: 0 0 0 2px var(--accent-soft); }
+  .input .ph { color: var(--text3); }
+  .hint { margin: 0; font-size: 9.4px; line-height: 1.6; color: var(--text3); }
+  .hint code { font-family: var(--mono); font-size: 9px; background: var(--inset); border: 1px solid var(--line); padding: 0 3px; border-radius: 3px; }
+
+  .btn {
+    height: 30px; padding: 0 10px;
+    display: inline-flex; align-items: center; gap: 6px;
+    border: 1px solid transparent; border-radius: var(--radius-md);
+    background: transparent; color: var(--text2);
+    font-family: var(--sans); font-size: 10.8px; font-weight: 500;
+    white-space: nowrap; cursor: pointer;
+    transition: background 120ms var(--ease), color 120ms var(--ease), border-color 120ms var(--ease), transform 90ms var(--ease);
+  }
+  .btn .ic { width: 13px; height: 13px; }
+  .btn:hover { background: var(--raised); color: var(--text); }
+  .btn:active { transform: scale(0.98); }
+  .btn:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+  .btn.secondary { border-color: var(--line-strong); }
+  .btn.primary { background: var(--accent); color: var(--on-accent); font-weight: 600; }
+  .btn.primary:hover { background: var(--accent-hover); color: var(--on-accent); }
+  .btn.ghost { color: var(--text3); }
+  .btn.danger { color: var(--danger); border-color: rgba(240, 106, 106, 0.32); }
+  .btn.tiny { height: 24px; padding: 0 8px; font-size: 10px; border-radius: 6px; }
+  .btn[disabled] { opacity: 0.45; cursor: not-allowed; }
+  .link-btn {
+    align-self: flex-start; border: 0; background: transparent;
+    padding: 0; color: var(--text3); font-family: var(--sans); font-size: 9.8px;
+    cursor: pointer; border-radius: 3px;
+  }
+  .link-btn:hover { color: var(--accent); }
+  .link-btn:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+
+  .check {
+    display: inline-flex; align-items: flex-start; gap: 8px;
+    font-size: 10.8px; color: var(--text2); cursor: pointer; line-height: 1.5;
+  }
+  .check + .check { margin-top: 8px; }
+  .checks-2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px 12px; }
+  .checks-2 .check + .check { margin-top: 0; }
+  .check .box {
+    width: 14px; height: 14px; flex: none; margin-top: 1px;
+    display: grid; place-items: center;
+    background: var(--inset); border: 1px solid var(--line-strong); border-radius: 4px;
+    color: transparent;
+  }
+  .check.on .box { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
+  .check .box .ic { width: 9px; height: 9px; stroke-width: 2.6; }
+  .switch { position: relative; display: inline-block; width: 30px; height: 17px; border-radius: 999px; background: var(--line-strong); flex: none; }
+  .switch.on { background: var(--accent); }
+  .switch::after { content: ""; position: absolute; top: 2px; left: 2px; width: 13px; height: 13px; border-radius: 999px; background: #fff; }
+  .switch.on::after { left: 15px; }
+
+  .note {
+    display: flex; gap: 7px; padding: 8px 10px; margin-top: 10px;
+    background: var(--inset); border: 1px solid var(--line); border-radius: var(--radius-md);
+    font-size: 9.4px; line-height: 1.65; color: var(--text3);
+  }
+  .note .ic { flex: none; margin-top: 1px; color: var(--text3); }
+  .note.warn { border-color: rgba(242, 184, 75, 0.28); background: rgba(242, 184, 75, 0.05); }
+  .note.warn .ic { color: var(--warning); }
+
+  /* 应用管理 */
+  .manager {
+    margin-top: 10px; padding: 10px 11px;
+    background: var(--inset); border: 1px solid var(--line); border-radius: var(--radius-md);
+  }
+  .manager-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 4px; }
+  .manager-head strong { font-size: 10.5px; font-weight: 600; color: var(--text); }
+  .app-row { display: flex; align-items: center; gap: 7px; padding: 4px 0; border-bottom: 1px solid var(--line); }
+  .app-row:last-of-type { border-bottom: 0; }
+  .app-name { flex: 1; min-width: 0; font-size: 10.4px; color: var(--text2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .app-tag { font-size: 8.4px; color: var(--text3); background: var(--panel); border: 1px solid var(--line); border-radius: 999px; padding: 1px 5px; }
+  .app-tag.custom { color: var(--accent); border-color: var(--accent-line); background: var(--accent-soft); }
+  .manager-actions { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin: 8px 0 6px; }
+
+  /* 外观 */
+  .color-row { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+  .swatch-lg { width: 34px; height: 34px; border-radius: 9px; background: var(--c); border: 1px solid rgba(255, 255, 255, 0.12); box-shadow: 0 0 18px rgba(53, 214, 168, 0.14); flex: none; }
+  .hex { font-family: var(--mono); font-size: 11px; color: var(--text2); }
+  .swatches { display: inline-flex; gap: 6px; }
+  .sw { width: 20px; height: 20px; border-radius: 6px; border: 1px solid rgba(255, 255, 255, 0.12); cursor: pointer; }
+  .sw.on { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+  .thumbs { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; margin: 10px 0 2px; }
+  .thumb { border: 1px solid var(--line); border-radius: var(--radius-md); overflow: hidden; cursor: pointer; background: var(--inset); }
+  .thumb.on { border-color: var(--accent); box-shadow: 0 0 0 2px var(--accent-soft); }
+  .thumb .pv { height: 36px; }
+  .thumb .pv.aurora { background: radial-gradient(60px 40px at 30% 20%, rgba(53, 214, 168, 0.55), transparent 70%), linear-gradient(150deg, #0B1512, #0A0D10 70%); }
+  .thumb .pv.gradient { background: linear-gradient(135deg, #E7EDF6, #F1ECF5 60%, #DCE7F2); }
+  .thumb .pv.paper { background: repeating-linear-gradient(45deg, #EFE9DC 0 3px, #E7E0D1 3px 4px); }
+  .thumb .pv.ink { background: radial-gradient(70px 50px at 70% 30%, rgba(99, 169, 255, 0.28), transparent 72%), #0B0E13; }
+  .thumb .pv.glass { background: linear-gradient(135deg, rgba(53, 214, 168, 0.22), rgba(99, 169, 255, 0.16) 55%, rgba(255, 255, 255, 0.06)); }
+  .thumb .pv.preset { background: linear-gradient(160deg, #123029, #0A0D10 62%, #0D1A28); }
+  .thumb .pv.solid { background: #E9EEF6; }
+  .thumb .pv.brutal { background: linear-gradient(90deg, #F2B84B 0 34%, #0A0D10 34% 66%, #35D6A8 66%); }
+  .thumb .pv.frosted { background: linear-gradient(120deg, #2A3A44, #1C262E 55%, #33434E); }
+  .thumb .lb { padding: 5px 7px; font-size: 9px; color: var(--text3); border-top: 1px solid var(--line); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .thumb.on .lb { color: var(--text); }
+
+  .slider-row { display: flex; align-items: center; gap: 10px; margin-top: 7px; }
+  .slider-row .sl-label { width: 112px; flex: none; font-size: 9.8px; color: var(--text3); }
+  .slider { position: relative; flex: 1; height: 4px; border-radius: 999px; background: var(--line-strong); }
+  .slider .fill { position: absolute; inset: 0 auto 0 0; border-radius: 999px; background: var(--accent); }
+  .slider .knob { position: absolute; top: 50%; width: 12px; height: 12px; border-radius: 999px; background: var(--text); box-shadow: 0 1px 4px rgba(0, 0, 0, 0.5); transform: translate(-50%, -50%); }
+  .slider-row .sl-val { width: 42px; flex: none; text-align: right; font-family: var(--mono); font-size: 9.6px; color: var(--text2); }
+
+  .recent-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-top: 11px; padding-top: 10px; border-top: 1px solid var(--line); }
+  .recent-row .recent-label { font-size: 9.4px; color: var(--text3); }
+  .recent-thumbs { display: inline-flex; gap: 6px; }
+  .mini-th { width: 30px; height: 20px; border-radius: 5px; border: 1px solid var(--line); cursor: pointer; }
+
+  .sub-actions { display: flex; align-items: center; gap: 10px; margin-top: 12px; }
+
+  /* 快捷键 */
+  .keygroup + .keygroup { margin-top: 12px; }
+  .keyrow { display: flex; align-items: center; gap: 12px; padding: 5px 0; border-bottom: 1px solid var(--line); }
+  .keyrow:last-child { border-bottom: 0; }
+  .keyrow .kr-text { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px; }
+  .keyrow .kr-name { font-size: 10.8px; color: var(--text2); }
+  .keyrow .kr-desc { font-size: 9.1px; color: var(--text3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .keys { display: inline-flex; align-items: center; gap: 3px; width: 132px; justify-content: flex-end; flex: none; }
+  kbd {
+    font-family: var(--mono); font-size: 9px; color: var(--text2);
+    background: var(--raised); border: 1px solid var(--line);
+    border-radius: 4px; padding: 2px 5px; line-height: 1.2;
+  }
+  .keyrow .reset { width: 18px; height: 18px; border: 0; border-radius: 4px; background: transparent; color: var(--text3); display: grid; place-items: center; cursor: pointer; }
+  .keyrow .reset:hover { background: var(--active); color: var(--text); }
+  .keyrow.recording .keys { justify-content: flex-end; }
+  .keyrow.recording .rec {
+    display: inline-flex; align-items: center; gap: 6px;
+    height: 24px; padding: 0 8px;
+    border: 1px solid var(--accent-line); border-radius: 6px;
+    background: var(--accent-soft); color: var(--accent);
+    font-family: var(--mono); font-size: 9px;
+  }
+  .keyrow.recording .x { width: 20px; height: 20px; border: 0; border-radius: 4px; background: transparent; color: var(--text3); display: grid; place-items: center; cursor: pointer; }
+  .keyrow.recording .x:hover { background: var(--active); color: var(--text); }
+
+  /* 归属 */
+  .chips-wrap { display: flex; flex-wrap: wrap; gap: 7px; }
+  .chip-x {
+    display: inline-flex; align-items: center; gap: 6px;
+    height: 26px; padding: 0 5px 0 10px;
+    background: var(--inset); border: 1px solid var(--line); border-radius: 999px;
+    font-size: 10px; color: var(--text2);
+  }
+  .chip-x button { width: 18px; height: 18px; border: 0; border-radius: 999px; background: transparent; color: var(--text3); display: grid; place-items: center; cursor: pointer; }
+  .chip-x button:hover { background: var(--active); color: var(--danger); }
+  .add-row { display: flex; align-items: center; gap: 8px; margin-top: 11px; }
+  .add-row .input { width: 240px; }
+
+  /* 密码库 */
+  .status-line { display: flex; align-items: center; gap: 9px; }
+  .status-line strong { font-size: 12px; font-weight: 600; }
+  .badge { display: inline-flex; align-items: center; gap: 5px; height: 20px; padding: 0 7px; border-radius: 999px; font-size: 9.4px; font-weight: 500; }
+  .badge .dot { width: 5px; height: 5px; border-radius: 999px; }
+  .badge.ok { color: var(--success); background: rgba(69, 212, 131, 0.09); border: 1px solid rgba(69, 212, 131, 0.22); }
+  .badge.ok .dot { background: var(--success); }
+  .badge.live { color: var(--accent); background: var(--accent-soft); border: 1px solid var(--accent-line); }
+  .badge.live .dot { background: var(--accent); }
+  .badge.warn { color: var(--warning); background: rgba(242, 184, 75, 0.09); border: 1px solid rgba(242, 184, 75, 0.22); }
+  .badge.warn .dot { background: var(--warning); }
+  .pw-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 9px; }
+  .pw-grid .input { color: var(--text3); letter-spacing: 0.08em; }
+  .row-actions { display: flex; align-items: center; gap: 10px; margin-top: 10px; }
+
+  /* 备份 */
+  .export-row { display: flex; align-items: center; gap: 10px; padding: 6px 0; border-bottom: 1px solid var(--line); }
+  .export-row:last-child { border-bottom: 0; }
+  .export-row .ex-name { width: 74px; flex: none; font-size: 10.2px; color: var(--text2); }
+  .export-row .ex-count { flex: 1; font-family: var(--mono); font-size: 9.2px; color: var(--text3); }
+  .backup-list { margin-top: 8px; border: 1px solid var(--line); border-radius: var(--radius-md); overflow: hidden; }
+  .backup-row { display: flex; align-items: center; gap: 9px; padding: 7px 9px; border-bottom: 1px solid var(--line); font-size: 9.6px; color: var(--text2); }
+  .backup-row:last-child { border-bottom: 0; }
+  .backup-row .bk-name { flex: 1; min-width: 0; font-family: var(--mono); font-size: 9.2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .backup-row .bk-meta { font-family: var(--mono); font-size: 8.6px; color: var(--text3); }
+  .backup-row .btn { height: 22px; padding: 0 7px; font-size: 9.2px; }
+
+  /* 关于 */
+  .about-line { display: flex; align-items: center; gap: 10px; }
+  .about-line .ver { font-family: var(--mono); font-size: 10.5px; color: var(--text3); }
+  .about-line .name { font-family: var(--display); font-size: 18px; font-weight: 600; letter-spacing: -0.01em; }
+  .kv-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 6px 0; border-bottom: 1px solid var(--line); font-size: 9.8px; color: var(--text2); }
+  .kv-row:last-child { border-bottom: 0; }
+  .kv-row .mono { font-size: 9.2px; color: var(--text3); }
+
+  /* 解锁弹层 */
+  .overlay {
+    position: absolute; inset: 0; z-index: 20;
+    display: none; align-items: center; justify-content: center;
+    background: rgba(4, 6, 8, 0.66);
+    backdrop-filter: blur(6px);
+  }
+  .overlay.active { display: flex; }
+  .modal {
+    width: 400px; padding: 20px;
+    background: var(--raised); border: 1px solid var(--line-strong); border-radius: 14px;
+    box-shadow: 0 24px 60px rgba(0, 0, 0, 0.62), inset 0 1px 0 rgba(255, 255, 255, 0.04);
+    animation: rise 180ms var(--ease) both;
+  }
+  .modal h2 { margin: 0; font-family: var(--display); font-size: 16px; font-weight: 600; }
+  .modal .m-sub { margin: 3px 0 12px; font-size: 10px; color: var(--text3); }
+  .modal .input { height: 34px; }
+  .modal .m-err { margin: 7px 0 0; font-size: 9.4px; color: var(--danger); }
+  .modal .m-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 14px; }
+
+  /* 提示 */
+  .toast {
+    position: absolute; z-index: 30; right: 18px; bottom: 18px;
+    display: flex; align-items: center; gap: 9px;
+    padding: 9px 10px 9px 11px;
+    background: rgba(22, 29, 35, 0.97); border: 1px solid var(--line-strong); border-radius: 10px;
+    box-shadow: 0 14px 38px rgba(0, 0, 0, 0.5);
+    transition: opacity 160ms var(--ease), transform 160ms var(--ease);
+  }
+  .toast.hidden { opacity: 0; transform: translateY(8px); pointer-events: none; }
+  .toast-ic { width: 24px; height: 24px; border-radius: 999px; display: grid; place-items: center; background: rgba(69, 212, 131, 0.12); color: var(--success); border: 1px solid rgba(69, 212, 131, 0.24); }
+  .toast-ic .ic { width: 12px; height: 12px; stroke-width: 2; }
+  .toast-text { display: flex; flex-direction: column; gap: 1px; min-width: 220px; }
+  .toast-title { font-size: 10.8px; font-weight: 600; }
+  .toast-sub { font-family: var(--mono); font-size: 9px; color: var(--text3); }
+  .toast-close { width: 22px; height: 22px; border: 0; border-radius: 5px; background: transparent; color: var(--text3); display: grid; place-items: center; cursor: pointer; }
+  .toast-close:hover { background: var(--active); color: var(--text); }
+
+  @keyframes windowIn { from { opacity: 0; transform: translateY(10px) scale(0.996); } to { opacity: 1; transform: none; } }
+  @keyframes rise { from { opacity: 0; transform: translateY(5px); } to { opacity: 1; transform: none; } }
+  @media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after { animation-duration: 0.001ms !important; animation-delay: 0ms !important; transition-duration: 0.001ms !important; }
+  }
+</style>
+</head>
+<body>
+
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <defs>
+    <symbol id="i-portal" viewBox="0 0 24 24"><path d="M12 2.8 20 7.4v9.2L12 21.2 4 16.6V7.4Z"/><path d="M12 7.4 16.6 10v4L12 16.6 7.4 14v-4Z" opacity=".28" fill="currentColor" stroke="none"/><circle cx="12" cy="12" r="2.1" fill="currentColor" stroke="none"/></symbol>
+    <symbol id="i-sliders" viewBox="0 0 24 24"><path d="M4 6h9M17 6h3M4 12h3M11 12h9M4 18h11M19 18h1"/><circle cx="15" cy="6" r="2"/><circle cx="9" cy="12" r="2"/><circle cx="17" cy="18" r="2"/></symbol>
+    <symbol id="i-monitor" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8M12 16v4"/></symbol>
+    <symbol id="i-keyboard" viewBox="0 0 24 24"><rect x="2.5" y="6" width="19" height="12" rx="2"/><path d="M6 10h.01M9.5 10h.01M13 10h.01M16.5 10h.01M6 14h.01M8.5 14h7M18 14h.01"/></symbol>
+    <symbol id="i-folder" viewBox="0 0 24 24"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2Z"/></symbol>
+    <symbol id="i-key" viewBox="0 0 24 24"><circle cx="8" cy="15" r="4"/><path d="M11 12 20 3l1 1-2 2 2 2-3 3-2-2-2 2"/></symbol>
+    <symbol id="i-cloud" viewBox="0 0 24 24"><path d="M6 18h11a3.5 3.5 0 0 0 .4-7 5.5 5.5 0 0 0-10.6-1.4A4 4 0 0 0 6 18Z"/></symbol>
+    <symbol id="i-help" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M9.5 9a2.5 2.5 0 1 1 3.2 2.4c-.6.2-.7.8-.7 1.4"/><path d="M12 17h.01"/></symbol>
+    <symbol id="i-chevron-down" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></symbol>
+    <symbol id="i-chevron-right" viewBox="0 0 24 24"><path d="m9 6 6 6-6 6"/></symbol>
+    <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
+    <symbol id="i-x" viewBox="0 0 24 24"><path d="m6 6 12 12M18 6 6 18"/></symbol>
+    <symbol id="i-check" viewBox="0 0 24 24"><path d="m5 12 4.5 4.5L19 7"/></symbol>
+    <symbol id="i-refresh" viewBox="0 0 24 24"><path d="M20 11a8 8 0 1 0-2.3 5.7"/><path d="M20 5v6h-6"/></symbol>
+    <symbol id="i-undo" viewBox="0 0 24 24"><path d="M4 10a8 8 0 1 1 2.3 7"/><path d="M4 4v6h6"/></symbol>
+    <symbol id="i-lock" viewBox="0 0 24 24"><rect x="4.5" y="10" width="15" height="10" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/></symbol>
+    <symbol id="i-lock-open" viewBox="0 0 24 24"><rect x="4.5" y="10" width="15" height="10" rx="2"/><path d="M8 10V7a4 4 0 0 1 7.5-2"/></symbol>
+    <symbol id="i-eye" viewBox="0 0 24 24"><path d="M2 12s3.5-6 10-6 10 6 10 6-3.5 6-10 6S2 12 2 12Z"/><circle cx="12" cy="12" r="2.5"/></symbol>
+    <symbol id="i-shield" viewBox="0 0 24 24"><path d="M12 3 5 6v5c0 4.5 3 7.8 7 9 4-1.2 7-4.5 7-9V6Z"/><path d="m9 12 2 2 4-4"/></symbol>
+    <symbol id="i-download" viewBox="0 0 24 24"><path d="M12 3v11"/><path d="m7.5 10 4.5 4.5 4.5-4.5"/><path d="M4 19h16"/></symbol>
+    <symbol id="i-upload" viewBox="0 0 24 24"><path d="M12 16V4"/><path d="m7.5 8.5 4.5-4.5 4.5 4.5"/><path d="M4 20h16"/></symbol>
+    <symbol id="i-archive" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="4" rx="1"/><path d="M5 8v11a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V8"/><path d="M10 12h4"/></symbol>
+    <symbol id="i-history" viewBox="0 0 24 24"><path d="M3.5 12a8.5 8.5 0 1 0 2.6-6.1"/><path d="M3.5 4v5h5"/><path d="M12 8v4.5l3 1.8"/></symbol>
+    <symbol id="i-more" viewBox="0 0 24 24"><circle cx="5" cy="12" r="1"/><circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/></symbol>
+    <symbol id="i-external" viewBox="0 0 24 24"><path d="M7 17 17 7M8 7h9v9"/></symbol>
+    <symbol id="i-terminal" viewBox="0 0 24 24"><path d="m5 7 5 5-5 5"/><path d="M12 17h7"/></symbol>
+    <symbol id="i-file" viewBox="0 0 24 24"><path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9Z"/><path d="M14 3v6h6M8 13h8M8 17h5"/></symbol>
+    <symbol id="i-server" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="7" rx="2"/><rect x="3" y="13" width="18" height="7" rx="2"/><path d="M7 7.5h.01M7 16.5h.01"/></symbol>
+    <symbol id="i-photo" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="9" cy="10" r="1.6"/><path d="m4 18 5.5-5 4 3.5L17 13l3 3"/></symbol>
+  </defs>
+</svg>
+
+<header class="sheet-head">
+  <div class="brand">
+    <svg class="brand-mark"><use href="#i-portal"/></svg>
+    Portal <span class="slash">/</span> Graphite v2
+  </div>
+  <div class="sheet-meta">
+    <span>设置窗口 · 7 个分类</span><span class="sep"></span><span class="mono">920 × 780</span><span class="sep"></span><span>默认 780 × 600 · 可缩放</span>
+  </div>
+</header>
+
+<div class="window" role="img" aria-label="Portal 设置窗口原型：左侧分类、右侧设置项">
+
+  <div class="topbar">
+    <div class="window-controls" aria-label="窗口控制"><i class="tl red"></i><i class="tl yellow"></i><i class="tl green"></i></div>
+    <span class="topbar-title">设置</span>
+    <span class="topbar-spacer"></span>
+    <span class="topbar-hint"><span>改动即时保存</span><span class="sep"></span><kbd>Esc</kbd><span>关闭窗口</span></span>
+  </div>
+
+  <div class="shell">
+
+    <!-- 左栏分类 -->
+    <nav class="nav" aria-label="设置分类">
+      <div class="nav-group">偏好</div>
+      <button class="nav-item active" data-sec="prefs"><svg class="ic"><use href="#i-sliders"/></svg>个人偏好</button>
+      <button class="nav-item" data-sec="appearance"><svg class="ic"><use href="#i-monitor"/></svg>外观</button>
+      <button class="nav-item" data-sec="keys"><svg class="ic"><use href="#i-keyboard"/></svg>快捷键</button>
+
+      <div class="nav-group">数据</div>
+      <button class="nav-item" data-sec="owners"><svg class="ic"><use href="#i-folder"/></svg>资产归属</button>
+      <button class="nav-item" data-sec="vault"><svg class="ic"><use href="#i-key"/></svg>密码库</button>
+      <button class="nav-item" data-sec="backup"><svg class="ic"><use href="#i-cloud"/></svg>备份与导出</button>
+
+      <button class="nav-item" data-sec="about"><svg class="ic"><use href="#i-help"/></svg>关于 Portal</button>
+
+      <div class="nav-spacer"></div>
+      <div class="nav-divider"></div>
+      <button class="nav-onboard" data-href="portal-onboard-graphite.html">
+        <svg class="ic ic-sm"><use href="#i-help"/></svg>
+        <span class="grow">首次引导</span>
+        <svg class="ic ic-xs"><use href="#i-external"/></svg>
+      </button>
+    </nav>
+
+    <!-- 右栏内容 -->
+    <div class="content">
+
+      <!-- 个人偏好 -->
+      <section class="sec active" data-sec="prefs">
+        <div class="sec-head">
+          <h1>个人偏好</h1>
+          <p>Portal 的行为：打开项目用的外部应用、任务通知与链接的打开方式。</p>
+        </div>
+
+        <div class="sub">
+          <div class="sub-head">
+            <div>
+              <h2>默认应用</h2>
+              <p>选择即设为默认；可管理自动识别与自定义应用，移除不会卸载软件。</p>
+            </div>
+          </div>
+          <div class="grid-2">
+            <div class="field">
+              <label>终端</label>
+              <div class="select" tabindex="0"><span>自动（WezTerm）</span><svg class="ic ic-xs"><use href="#i-chevron-down"/></svg></div>
+              <button class="link-btn" data-toast="展开终端管理">管理终端</button>
+              <p class="hint">优先使用已安装的应用；未指定时使用系统默认。</p>
+            </div>
+            <div class="field">
+              <label>编辑器</label>
+              <div class="select" tabindex="0"><span>自动（VS Code）</span><svg class="ic ic-xs"><use href="#i-chevron-down"/></svg></div>
+              <button class="link-btn" data-toast="收起编辑器管理">收起编辑器管理</button>
+              <p class="hint">用于「用编辑器打开」与文档页的外部打开。</p>
+            </div>
+          </div>
+
+          <div class="manager">
+            <div class="manager-head"><strong>管理编辑器</strong><button class="btn tiny ghost" data-toast="收起编辑器管理">收起</button></div>
+            <div class="app-row">
+              <span class="app-name">Visual Studio Code</span><span class="app-tag">自动识别</span>
+              <button class="btn tiny" disabled>默认</button>
+              <button class="btn tiny ghost" data-toast="已移除 Visual Studio Code">移除</button>
+            </div>
+            <div class="app-row">
+              <span class="app-name">Zed</span><span class="app-tag custom">自定义</span>
+              <button class="btn tiny" data-toast="已设为默认 Zed">设为默认</button>
+              <button class="btn tiny ghost" data-toast="已移除 Zed">移除</button>
+            </div>
+            <div class="app-row">
+              <span class="app-name">Cursor</span><span class="app-tag">自动识别</span>
+              <button class="btn tiny" data-toast="已设为默认 Cursor">设为默认</button>
+              <button class="btn tiny ghost" data-toast="已移除 Cursor">移除</button>
+            </div>
+            <div class="manager-actions">
+              <button class="btn tiny ghost" data-toast="已恢复自动识别列表">恢复自动识别列表</button>
+              <button class="btn tiny primary" data-toast="等待选择本机应用"><svg class="ic ic-xs"><use href="#i-plus"/></svg>选择本机应用</button>
+            </div>
+            <p class="hint">打开系统选择窗口挑选已安装的应用；名称与启动方式自动识别，无需填写路径或参数。</p>
+          </div>
+        </div>
+
+        <div class="sub">
+          <div class="sub-head">
+            <div>
+              <h2>任务通知</h2>
+              <p>通知含任务名、耗时与退出码；正看着该任务的输出时不打扰。</p>
+            </div>
+          </div>
+          <div class="check on" tabindex="0"><span class="box"><svg class="ic"><use href="#i-check"/></svg></span>任务结束时发送系统通知</div>
+        </div>
+
+        <div class="sub">
+          <div class="sub-head">
+            <div>
+              <h2>打开链接</h2>
+              <p>分别设置「打开域名」与「打开面板」的打开方式；关闭后使用系统浏览器。「登录」仍需应用内窗口（Windows 需 WebView2）。</p>
+            </div>
+          </div>
+          <div class="checks-2">
+            <div class="check on" tabindex="0"><span class="box"><svg class="ic"><use href="#i-check"/></svg></span>账号链接在应用内打开</div>
+            <div class="check on" tabindex="0"><span class="box"><svg class="ic"><use href="#i-check"/></svg></span>服务器面板链接在应用内打开</div>
+          </div>
+        </div>
+      </section>
+
+      <!-- 外观 -->
+      <section class="sec" data-sec="appearance">
+        <div class="sec-head">
+          <h1>外观</h1>
+          <p>主题、主色调与窗口背景；改动立即生效，不需要重启。</p>
+        </div>
+
+        <div class="sub">
+          <div class="sub-head">
+            <div><h2>主题</h2><p>「跟随系统」会随系统外观自动切换。</p></div>
+          </div>
+          <div class="grid-2">
+            <div class="field">
+              <label>主题</label>
+              <div class="select" tabindex="0"><span>深色</span><svg class="ic ic-xs"><use href="#i-chevron-down"/></svg></div>
+            </div>
+          </div>
+        </div>
+
+        <div class="sub">
+          <div class="sub-head">
+            <div><h2>主色调</h2><p>用于选中、运行状态与主按钮；青绿面积保持在单屏 8% 以内。</p></div>
+          </div>
+          <div class="color-row">
+            <span class="swatch-lg" style="--c:#35D6A8"></span>
+            <span class="hex">#35D6A8</span>
+            <span class="swatches" aria-label="预设主色调">
+              <i class="sw" style="background:#35D6A8" title="青绿"></i>
+              <i class="sw" style="background:#63A9FF" title="天蓝"></i>
+              <i class="sw" style="background:#F2B84B" title="琥珀"></i>
+              <i class="sw" style="background:#F06A6A" title="珊瑚"></i>
+              <i class="sw" style="background:#A98BFF" title="鸢尾"></i>
+              <i class="sw" style="background:#E8F0F5" title="纸白"></i>
+            </span>
+            <button class="btn tiny ghost" data-toast="已恢复默认主色调">恢复默认主色调</button>
+          </div>
+        </div>
+
+        <div class="sub">
+          <div class="sub-head">
+            <div>
+              <h2>窗口背景</h2>
+              <p>选择材质、颜色或插画，也可使用本地图片。背景图片只保存在本机，不随坚果云备份同步。</p>
+            </div>
+          </div>
+          <div class="grid-2">
+            <div class="field">
+              <label>背景类型</label>
+              <div class="select" tabindex="0"><span>渐变</span><svg class="ic ic-xs"><use href="#i-chevron-down"/></svg></div>
+            </div>
+          </div>
+
+          <div class="thumbs">
+            <div class="thumb on"><div class="pv gradient"></div><div class="lb">渐变</div></div>
+            <div class="thumb"><div class="pv aurora"></div><div class="lb">极光（默认）</div></div>
+            <div class="thumb"><div class="pv preset"></div><div class="lb">内置预设</div></div>
+            <div class="thumb"><div class="pv paper"></div><div class="lb">仿纸</div></div>
+          </div>
+
+          <div class="grid-2" style="margin-top:11px">
+            <div class="field">
+              <label>起始色</label>
+              <div class="input"><span class="sw" style="background:#E7EDF6"></span><span class="mono">#E7EDF6</span></div>
+            </div>
+            <div class="field">
+              <label>结束色</label>
+              <div class="input"><span class="sw" style="background:#F1ECF5"></span><span class="mono">#F1ECF5</span></div>
+            </div>
+          </div>
+
+          <div class="slider-row">
+            <span class="sl-label">渐变角度</span>
+            <span class="slider"><span class="fill" style="width:75%"></span><span class="knob" style="left:75%"></span></span>
+            <span class="sl-val">135°</span>
+          </div>
+          <div class="slider-row">
+            <span class="sl-label">背景不透明度</span>
+            <span class="slider"><span class="fill" style="width:100%"></span><span class="knob" style="left:100%"></span></span>
+            <span class="sl-val">100%</span>
+          </div>
+          <div class="slider-row">
+            <span class="sl-label">内容面板不透明度</span>
+            <span class="slider"><span class="fill" style="width:92%"></span><span class="knob" style="left:92%"></span></span>
+            <span class="sl-val">92%</span>
+          </div>
+
+          <div class="recent-row">
+            <span class="recent-label">最近使用 · 保留 8 条</span>
+            <span class="recent-thumbs">
+              <i class="mini-th" style="background:linear-gradient(135deg,#E7EDF6,#F1ECF5)"></i>
+              <i class="mini-th" style="background:linear-gradient(160deg,#123029,#0A0D10)"></i>
+              <i class="mini-th" style="background:repeating-linear-gradient(45deg,#EFE9DC 0 3px,#E7E0D1 3px 4px)"></i>
+              <i class="mini-th" style="background:linear-gradient(90deg,#F2B84B 0 34%,#0A0D10 34% 66%,#35D6A8 66%)"></i>
+            </span>
+          </div>
+        </div>
+
+        <div class="sub-actions">
+          <button class="btn secondary" data-toast="已恢复默认外观"><svg class="ic ic-sm"><use href="#i-undo"/></svg>恢复默认外观</button>
+          <span class="hint">主题回到跟随系统，主色调与窗口背景恢复默认。</span>
+        </div>
+      </section>
+
+      <!-- 快捷键 -->
+      <section class="sec" data-sec="keys">
+        <div class="sec-head">
+          <h1>快捷键</h1>
+          <p>改动即时生效，各处的键位提示会自动跟随；Esc 是「取消」语义，不参与自定义。</p>
+        </div>
+
+        <div class="sub">
+          <div class="sub-head">
+            <div><h2>全局</h2><p>任何窗口都可用；录制期间其余快捷键暂停。</p></div>
+            <span class="badge live"><span class="dot"></span>8 个分组 · 38 个动作</span>
+          </div>
+          <div class="keyrow">
+            <div class="kr-text"><span class="kr-name">打开设置</span><span class="kr-desc">打开独立的设置窗口；已打开时将其带到前台。</span></div>
+            <div class="keys"><kbd>⌘</kbd><kbd>,</kbd></div>
+          </div>
+          <div class="keyrow">
+            <div class="kr-text"><span class="kr-name">打开账号管理</span><span class="kr-desc">切换到全局账号模块，回到上次浏览的账号页面。</span></div>
+            <div class="keys"><kbd>⌘</kbd><kbd>⇧</kbd><kbd>A</kbd></div>
+          </div>
+          <div class="keyrow recording">
+            <div class="kr-text"><span class="kr-name">打开命令面板</span><span class="kr-desc">正在录制：按下新的组合键，Esc 取消。</span></div>
+            <div class="keys"><span class="rec">录制中…</span><button class="x" aria-label="取消录制"><svg class="ic ic-xs"><use href="#i-x"/></svg></button></div>
+          </div>
+          <div class="keyrow">
+            <div class="kr-text"><span class="kr-name">搜索当前列表</span><span class="kr-desc">聚焦当前模块侧栏的过滤框；Git 页使用「搜索提交」。</span></div>
+            <div class="keys"><kbd>⌘</kbd><kbd>F</kbd></div>
+          </div>
+        </div>
+
+        <div class="sub">
+          <div class="sub-head">
+            <div><h2>导航</h2><p>仅在项目模块生效。</p></div>
+          </div>
+          <div class="keyrow">
+            <div class="kr-text"><span class="kr-name">切换到「概览」页签</span><span class="kr-desc">在当前项目中打开「概览」页签。</span></div>
+            <div class="keys"><kbd>⌘</kbd><kbd>1</kbd></div>
+          </div>
+          <div class="keyrow">
+            <div class="kr-text"><span class="kr-name">切换到「任务」页签</span><span class="kr-desc">在当前项目中打开「任务」页签。</span></div>
+            <div class="keys"><kbd>⌘</kbd><kbd>2</kbd></div>
+          </div>
+          <div class="keyrow">
+            <div class="kr-text"><span class="kr-name">切换到「Git」页签</span><span class="kr-desc">在当前项目中打开「Git」页签。</span></div>
+            <div class="keys"><kbd>⌘</kbd><kbd>3</kbd></div>
+          </div>
+          <div class="keyrow">
+            <div class="kr-text"><span class="kr-name">切换到「文档」页签</span><span class="kr-desc">在当前项目中打开「文档」页签。</span></div>
+            <div class="keys"><kbd>⌘</kbd><kbd>4</kbd></div>
+          </div>
+          <div class="keyrow">
+            <div class="kr-text"><span class="kr-name">切换到「服务器」页签</span><span class="kr-desc">在当前项目中打开「服务器」页签。</span></div>
+            <div class="keys"><kbd>⌘</kbd><kbd>5</kbd></div>
+          </div>
+          <div class="keyrow">
+            <div class="kr-text"><span class="kr-name">切换到「账号」页签</span><span class="kr-desc">在当前项目中打开「账号」页签。</span></div>
+            <div class="keys"><kbd>⌘</kbd><kbd>6</kbd></div>
+          </div>
+        </div>
+
+        <div class="sub">
+          <div class="sub-head">
+            <div><h2>项目</h2><p>项目模块的常用动作；自定义键位带重置入口。</p></div>
+          </div>
+          <div class="keyrow">
+            <div class="kr-text"><span class="kr-name">置顶 / 取消置顶</span><span class="kr-desc">切换当前项目的置顶状态，置顶项目优先显示。</span></div>
+            <div class="keys"><kbd>⌘</kbd><kbd>⇧</kbd><kbd>P</kbd><button class="reset" data-toast="已恢复默认键位" aria-label="恢复默认键位"><svg class="ic ic-xs"><use href="#i-undo"/></svg></button></div>
+          </div>
+          <div class="keyrow">
+            <div class="kr-text"><span class="kr-name">复制路径</span><span class="kr-desc">把当前项目的本地目录路径复制到剪贴板。</span></div>
+            <div class="keys"><kbd>⌘</kbd><kbd>⇧</kbd><kbd>C</kbd></div>
+          </div>
+          <div class="keyrow">
+            <div class="kr-text"><span class="kr-name">在访达中显示</span><span class="kr-desc">在访达中显示当前项目的本地目录。</span></div>
+            <div class="keys"><kbd>⌘</kbd><kbd>⇧</kbd><kbd>F</kbd></div>
+          </div>
+          <div class="keyrow">
+            <div class="kr-text"><span class="kr-name">在终端中打开</span><span class="kr-desc">使用设置中选择的终端打开当前项目目录。</span></div>
+            <div class="keys"><kbd>⌘</kbd><kbd>⇧</kbd><kbd>T</kbd></div>
+          </div>
+          <div class="keyrow">
+            <div class="kr-text"><span class="kr-name">用编辑器打开</span><span class="kr-desc">使用设置中选择的编辑器打开当前项目目录。</span></div>
+            <div class="keys"><kbd>⌘</kbd><kbd>⇧</kbd><kbd>E</kbd></div>
+          </div>
+          <div class="keyrow">
+            <div class="kr-text"><span class="kr-name">从清单中移除</span><span class="kr-desc">仅在概览页签生效；确认后移除项目记录，不删除本地文件。</span></div>
+            <div class="keys"><kbd>⌘</kbd><kbd>⌫</kbd></div>
+          </div>
+        </div>
+
+        <div class="sub-actions">
+          <button class="btn secondary" data-toast="已恢复全部默认快捷键"><svg class="ic ic-sm"><use href="#i-undo"/></svg>恢复全部默认</button>
+          <span class="hint">点击键位开始录制；录制中按 Esc 取消，不改变原键位。</span>
+        </div>
+      </section>
+
+      <!-- 资产归属 -->
+      <section class="sec" data-sec="owners">
+        <div class="sec-head">
+          <h1>资产归属</h1>
+          <p>项目「所属」与服务器「所属公司」共用的清单；只在这里维护，两处只能从中选择。</p>
+        </div>
+
+        <div class="sub">
+          <div class="sub-head">
+            <div><h2>归属清单</h2><p>共 4 项；移除仍被引用的条目会先二次确认。</p></div>
+          </div>
+          <div class="chips-wrap">
+            <span class="chip-x">BANMAO STUDIO<button data-toast="确认移除 BANMAO STUDIO" aria-label="移除 BANMAO STUDIO"><svg class="ic ic-xs"><use href="#i-x"/></svg></button></span>
+            <span class="chip-x">客户项目<button data-toast="确认移除 客户项目" aria-label="移除 客户项目"><svg class="ic ic-xs"><use href="#i-x"/></svg></button></span>
+            <span class="chip-x">个人<button data-toast="已移除 个人" aria-label="移除 个人"><svg class="ic ic-xs"><use href="#i-x"/></svg></button></span>
+            <span class="chip-x">内部工具<button data-toast="已移除 内部工具" aria-label="移除 内部工具"><svg class="ic ic-xs"><use href="#i-x"/></svg></button></span>
+          </div>
+
+          <div class="add-row">
+            <div class="input focus" style="flex:1"><span class="ph">输入归属名，回车或点「添加」</span></div>
+            <button class="btn primary" data-toast="已添加到归属清单"><svg class="ic ic-sm"><use href="#i-plus"/></svg>添加</button>
+          </div>
+
+          <div class="note">
+            <svg class="ic ic-sm"><use href="#i-shield"/></svg>
+            <span>已有数据不会改名或清空：清单里删掉某个名称后，旧项目仍保留原值，只是不再出现在下拉里。</span>
+          </div>
+        </div>
+
+        <div class="sub">
+          <div class="sub-head">
+            <div><h2>使用情况</h2><p>清单项被引用时不能直接删除，需先处理引用。</p></div>
+          </div>
+          <div class="kv-row"><span>BANMAO STUDIO</span><span class="mono">5 个项目 · 2 台服务器</span></div>
+          <div class="kv-row"><span>客户项目</span><span class="mono">3 个项目 · 0 台服务器</span></div>
+          <div class="kv-row"><span>个人</span><span class="mono">0 个项目 · 0 台服务器</span></div>
+          <div class="kv-row"><span>内部工具</span><span class="mono">0 个项目 · 1 台服务器</span></div>
+        </div>
+      </section>
+
+      <!-- 密码库 -->
+      <section class="sec" data-sec="vault">
+        <div class="sec-head">
+          <h1>密码库</h1>
+          <p>密码只在本机以密文保存；解锁状态决定能否读取。</p>
+        </div>
+
+        <div class="sub">
+          <div class="sub-head">
+            <div><h2>状态</h2><p>上次使用：2026-11-17 20:38 · 关闭窗口或闲置到期后立即锁定。</p></div>
+            <span class="badge ok"><span class="dot"></span>已解锁</span>
+          </div>
+          <div class="row-actions">
+            <button class="btn secondary" data-toast="已锁定密码库"><svg class="ic ic-sm"><use href="#i-lock"/></svg>立即锁定密码库</button>
+          </div>
+        </div>
+
+        <div class="sub">
+          <div class="sub-head">
+            <div><h2>主密码</h2><p>修改后，用旧主密码加密的云端备份仍需旧主密码才能打开。</p></div>
+          </div>
+          <div class="pw-grid">
+            <div class="field"><label>当前密码</label><div class="input">••••••••••</div></div>
+            <div class="field"><label>新密码</label><div class="input"><span class="ph">至少 12 个字符</span></div></div>
+            <div class="field"><label>确认新密码</label><div class="input"><span class="ph">再输入一次</span></div></div>
+          </div>
+          <div class="row-actions" style="justify-content:space-between">
+            <div class="check on" tabindex="0"><span class="box"><svg class="ic"><use href="#i-check"/></svg></span>主密码交给系统钥匙串保管</div>
+            <button class="btn primary" data-toast="已修改主密码">修改主密码</button>
+          </div>
+        </div>
+
+        <div class="sub">
+          <div class="sub-head">
+            <div><h2>闲置自动锁定</h2><p>闲置时间按上次使用密码库（解锁、复制、保存）算，浏览普通页面不会延长。</p></div>
+          </div>
+          <div class="grid-2">
+            <div class="field">
+              <label>闲置自动锁定时间</label>
+              <div class="select" tabindex="0"><span>15 分钟</span><svg class="ic ic-xs"><use href="#i-chevron-down"/></svg></div>
+              <p class="hint">可选：1 / 5 / 15 / 30 分钟。</p>
+            </div>
+          </div>
+        </div>
+
+        <div class="sub">
+          <div class="sub-head">
+            <div><h2>自动填充</h2><p>「打开并登录」只填入账号与密码，不点击登录、不提交表单；页面域名与目标域名不一致时不填。</p></div>
+          </div>
+          <div class="check on" tabindex="0"><span class="box"><svg class="ic"><use href="#i-check"/></svg></span>允许「打开并登录」自动填充账号密码</div>
+        </div>
+
+        <div class="sub">
+          <div class="sub-head">
+            <div><h2>危险动作</h2><p>删除后所有密码将永久丢失；项目、服务器等元数据保留。删除入口在小节标题右侧的 ⋯ 里。</p></div>
+            <span class="sub-act"><button class="btn tiny ghost" data-toast="更多密码库操作" aria-label="更多密码库操作"><svg class="ic ic-sm"><use href="#i-more"/></svg></button></span>
+          </div>
+          <button class="btn danger" data-toast="请从 ⋯ 菜单确认删除密码库"><svg class="ic ic-sm"><use href="#i-lock"/></svg>删除密码库（需二次确认）</button>
+        </div>
+      </section>
+
+      <!-- 备份与导出 -->
+      <section class="sec" data-sec="backup">
+        <div class="sec-head">
+          <h1>备份与导出</h1>
+          <p>本地 JSON 导出用于查阅或迁移到其它工具，不能导回；要恢复数据请用坚果云备份。</p>
+        </div>
+
+        <div class="sub">
+          <div class="sub-head">
+            <div><h2>导出到本地文件</h2><p>密码默认不导出；勾选「包含密码」会以明文写入文件，导出前会再确认。</p></div>
+          </div>
+          <div class="export-row">
+            <span class="ex-name">服务器</span>
+            <div class="check" tabindex="0"><span class="box"><svg class="ic"><use href="#i-check"/></svg></span>包含密码</div>
+            <span class="ex-count">共 3 台</span>
+            <button class="btn secondary" data-toast="选择导出位置"><svg class="ic ic-sm"><use href="#i-upload"/></svg>导出</button>
+          </div>
+          <div class="export-row">
+            <span class="ex-name">账号</span>
+            <div class="check" tabindex="0"><span class="box"><svg class="ic"><use href="#i-check"/></svg></span>包含密码</div>
+            <span class="ex-count">共 4 个</span>
+            <button class="btn secondary" data-toast="选择导出位置"><svg class="ic ic-sm"><use href="#i-upload"/></svg>导出</button>
+          </div>
+          <div class="export-row">
+            <span class="ex-name">任务历史</span>
+            <span class="ex-count">共 128 条</span>
+            <button class="btn secondary" data-toast="选择导出位置"><svg class="ic ic-sm"><use href="#i-upload"/></svg>导出</button>
+          </div>
+        </div>
+
+        <div class="sub">
+          <div class="sub-head">
+            <div>
+              <h2>坚果云备份（WebDAV）</h2>
+              <p>应用密码在坚果云「账户信息 → 安全选项 → 第三方应用管理」里生成，不是登录密码。</p>
+            </div>
+            <span class="badge ok"><span class="dot"></span>已连接</span>
+          </div>
+          <div class="grid-2">
+            <div class="field">
+              <label>账号</label>
+              <div class="input mono">mo19@banmao.cc</div>
+            </div>
+            <div class="field">
+              <label>应用密码</label>
+              <div class="input"><span class="ph">••••••••••••</span><span style="flex:1"></span><button class="link-btn" data-toast="修改应用密码">修改</button></div>
+            </div>
+          </div>
+
+          <div class="row-actions">
+            <button class="btn primary" data-toast="正在备份到坚果云"><svg class="ic ic-sm"><use href="#i-archive"/></svg>立即备份</button>
+            <span class="hint">上次备份：今天 09:12 · 成功 · 42.1 MB</span>
+          </div>
+          <div class="check on" style="margin-top:9px" tabindex="0"><span class="box"><svg class="ic"><use href="#i-check"/></svg></span>每天自动备份到坚果云</div>
+
+          <div class="row-actions" style="justify-content:space-between">
+            <button class="btn secondary" data-toast="正在读取云端备份列表"><svg class="ic ic-sm"><use href="#i-history"/></svg>查看云端备份</button>
+            <span class="hint">保留最近 7 份</span>
+          </div>
+
+          <div class="backup-list">
+            <div class="backup-row">
+              <span class="t-dot ok" style="width:6px;height:6px;border-radius:999px;background:var(--success)"></span>
+              <span class="bk-name">portal-backup-2026-11-17-0912.json</span>
+              <span class="bk-meta">含密码库 · 42.1 MB</span>
+              <button class="btn ghost" data-toast="确认恢复这份备份">恢复</button>
+            </div>
+            <div class="backup-row">
+              <span class="t-dot ok" style="width:6px;height:6px;border-radius:999px;background:var(--success)"></span>
+              <span class="bk-name">portal-backup-2026-11-16-0912.json</span>
+              <span class="bk-meta">含密码库 · 41.8 MB</span>
+              <button class="btn ghost" data-toast="确认恢复这份备份">恢复</button>
+            </div>
+            <div class="backup-row">
+              <span class="t-dot ok" style="width:6px;height:6px;border-radius:999px;background:var(--success)"></span>
+              <span class="bk-name">portal-backup-2026-11-15-0912.json</span>
+              <span class="bk-meta">仅元数据 · 3.2 MB</span>
+              <button class="btn ghost" data-toast="确认恢复这份备份">恢复</button>
+            </div>
+          </div>
+
+          <div class="note">
+            <svg class="ic ic-sm"><use href="#i-shield"/></svg>
+            <span>密码库以密文一并上传，云端无法读取；没创建密码库时只上传元数据。旧版备份可能含明文密码，恢复后请删除云端旧文件。</span>
+          </div>
+        </div>
+      </section>
+
+      <!-- 关于 -->
+      <section class="sec" data-sec="about">
+        <div class="sec-head">
+          <h1>关于 Portal</h1>
+          <p>版本、数据位置与本机统计。</p>
+        </div>
+
+        <div class="sub">
+          <div class="about-line">
+            <span class="name">Portal</span>
+            <span class="ver">v1.7.3</span>
+            <span class="badge live"><span class="dot"></span>已是最新</span>
+            <span style="flex:1"></span>
+            <button class="btn secondary" data-toast="检查更新 · 当前为最新版本"><svg class="ic ic-sm"><use href="#i-refresh"/></svg>检查更新</button>
+          </div>
+          <p class="hint" style="margin-top:9px">本机的项目、服务器与账号资产管理工具；数据只存在本机，需要时可用「备份与导出」带出去。</p>
+
+          <div class="kv-row" style="margin-top:10px"><span>当前管理</span><span class="mono">8 个项目 / 3 台服务器 / 4 个账号</span></div>
+          <div class="kv-row"><span>数据结构</span><span class="mono">Version 2</span></div>
+          <div class="kv-row"><span>备份格式</span><span class="mono">BackupVersion 4</span></div>
+          <div class="kv-row"><span>数据位置</span><span class="mono">~/Library/Application Support/Portal</span></div>
+
+          <div class="row-actions">
+            <button class="btn secondary" data-toast="在访达中显示数据目录"><svg class="ic ic-sm"><use href="#i-folder"/></svg>在访达中显示</button>
+          </div>
+
+          <div class="note">
+            <svg class="ic ic-sm"><use href="#i-refresh"/></svg>
+            <span>检查更新由 mygo 内置更新窗口负责：发布说明、下载进度、安装与重启，以及「跳过此版本 / 稍后提醒」，并在后台按间隔自动检查。</span>
+          </div>
+        </div>
+      </section>
+
+    </div>
+  </div>
+
+  <!-- 解锁弹层 -->
+  <div class="overlay" id="unlock" role="dialog" aria-modal="true" aria-label="解锁密码库">
+    <div class="modal">
+      <h2>解锁密码库</h2>
+      <p class="m-sub">解锁后才能查看密码库。</p>
+      <div class="field">
+        <label>解锁密码</label>
+        <div class="input focus" style="height:34px"><span class="ph">输入主密码</span></div>
+      </div>
+      <p class="m-err">主密码不正确，请重试。</p>
+      <div class="m-actions">
+        <button class="btn" data-toast="已取消解锁"><svg class="ic ic-sm"><use href="#i-x"/></svg>取消</button>
+        <button class="btn secondary" data-toast="正在用系统钥匙串解锁"><svg class="ic ic-sm"><use href="#i-key"/></svg>用钥匙串解锁</button>
+        <button class="btn primary" data-toast="正在解锁密码库"><svg class="ic ic-sm"><use href="#i-lock-open"/></svg>解锁</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 提示 -->
+  <div class="toast hidden" id="toast" role="status">
+    <span class="toast-ic"><svg class="ic"><use href="#i-check"/></svg></span>
+    <span class="toast-text">
+      <span class="toast-title" id="toast-title">设置已保存</span>
+      <span class="toast-sub" id="toast-sub">改动即时生效</span>
+    </span>
+    <button class="toast-close" id="toast-close" aria-label="关闭提示"><svg class="ic ic-xs"><use href="#i-x"/></svg></button>
+  </div>
+</div>
+
+<footer class="sheet-foot">
+  <div class="legend" style="display:inline-flex;align-items:center;gap:12px">
+    <span style="width:8px;height:8px;border-radius:999px;background:var(--accent);box-shadow:0 0 10px rgba(53,214,168,.5)"></span>
+    <span class="mono">ACCENT #35D6A8</span>
+    <span class="sep"></span>
+    <span>设置窗口 · 深色主题</span>
+  </div>
+  <div class="legend" style="display:inline-flex;align-items:center;gap:12px">
+    <span>左侧分类切换 · 右侧内容滚动</span>
+    <span class="sep"></span>
+    <span class="mono">PORTAL / SETTINGS PROTOTYPE</span>
+  </div>
+</footer>
+
+<script>
+  const toast = document.getElementById('toast');
+  const toastTitle = document.getElementById('toast-title');
+  const toastSub = document.getElementById('toast-sub');
+  const overlay = document.getElementById('unlock');
+  const navItems = [...document.querySelectorAll('.nav-item')];
+  const sections = [...document.querySelectorAll('.sec')];
+  let hideTimer;
+
+  function showToast(title, sub) {
+    clearTimeout(hideTimer);
+    toastTitle.textContent = title;
+    toastSub.textContent = sub || '原型交互 · 未执行真实操作';
+    toast.classList.remove('hidden');
+    hideTimer = setTimeout(() => toast.classList.add('hidden'), 3000);
+  }
+
+  document.getElementById('toast-close').addEventListener('click', () => toast.classList.add('hidden'));
+
+  function setSection(name) {
+    const valid = navItems.some((n) => n.dataset.sec === name);
+    const target = valid ? name : 'prefs';
+    navItems.forEach((n) => n.classList.toggle('active', n.dataset.sec === target));
+    sections.forEach((s) => s.classList.toggle('active', s.dataset.sec === target));
+    overlay.classList.remove('active');
+    if (name === 'unlock') {
+      sections.forEach((s) => s.classList.toggle('active', s.dataset.sec === 'vault'));
+      navItems.forEach((n) => n.classList.toggle('active', n.dataset.sec === 'vault'));
+      overlay.classList.add('active');
+    }
+    document.querySelector('.content').scrollTop = 0;
+  }
+
+  navItems.forEach((item) => item.addEventListener('click', () => setSection(item.dataset.sec)));
+
+  document.querySelectorAll('[data-toast]').forEach((el) => {
+    el.addEventListener('click', (e) => {
+      e.stopPropagation();
+      showToast(el.dataset.toast);
+    });
+  });
+
+  document.querySelectorAll('[data-href]').forEach((el) => {
+    el.addEventListener('click', () => { window.location.href = el.dataset.href; });
+  });
+
+  // 勾选类控件切换
+  document.querySelectorAll('.check').forEach((el) => {
+    el.addEventListener('click', () => el.classList.toggle('on'));
+  });
+
+  // 预设色与背景缩略图切换
+  document.querySelectorAll('.swatches .sw').forEach((el) => {
+    el.addEventListener('click', () => {
+      document.querySelectorAll('.swatches .sw').forEach((s) => s.classList.remove('on'));
+      el.classList.add('on');
+      const swatch = document.querySelector('.swatch-lg');
+      swatch.style.setProperty('--c', getComputedStyle(el).backgroundColor);
+      document.querySelector('.hex').textContent = rgbToHex(getComputedStyle(el).backgroundColor);
+      showToast('主色调已更新');
+    });
+  });
+  document.querySelectorAll('.thumb').forEach((el) => {
+    el.addEventListener('click', () => {
+      document.querySelectorAll('.thumb').forEach((t) => t.classList.remove('on'));
+      el.classList.add('on');
+      showToast('背景已切换 · ' + el.querySelector('.lb').textContent);
+    });
+  });
+
+  document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape') overlay.classList.remove('active');
+  });
+  overlay.addEventListener('click', (e) => {
+    if (e.target === overlay) overlay.classList.remove('active');
+  });
+
+  function rgbToHex(rgb) {
+    const m = rgb.match(/\d+/g);
+    if (!m) return '';
+    return '#' + m.slice(0, 3).map((v) => Number(v).toString(16).padStart(2, '0')).join('').toUpperCase();
+  }
+
+  const initial = location.hash.replace('#', '');
+  setSection(initial || 'prefs');
+</script>
+</body>
+</html>

@@ -1,0 +1,2711 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Portal · Graphite v2 · 主窗口原型</title>
+<style>
+  :root {
+    --canvas: #050708;
+    --base: #0A0D10;
+    --content: #0C1014;
+    --panel: #11161B;
+    --raised: #161D23;
+    --active: #1B242B;
+    --inset: #080B0E;
+    --rail: rgba(14, 18, 22, 0.78);
+    --line: #1F272E;
+    --line-strong: #2C3842;
+    --text: #E8F0F5;
+    --text2: #A3B1BC;
+    --text3: #6E7D89;
+    --disabled: #47545F;
+    --accent: #35D6A8;
+    --accent-hover: #52E6BC;
+    --accent-pressed: #23B98D;
+    --accent-soft: rgba(53, 214, 168, 0.10);
+    --accent-line: rgba(53, 214, 168, 0.28);
+    --on-accent: #04120D;
+    --success: #45D483;
+    --warning: #F2B84B;
+    --danger: #F06A6A;
+    --info: #63A9FF;
+    --focus: rgba(53, 214, 168, 0.55);
+    --radius-xs: 4px;
+    --radius-sm: 6px;
+    --radius-md: 8px;
+    --radius-lg: 12px;
+    --radius-xl: 16px;
+    --radius-2xl: 18px;
+    --sans: "SF Pro Text", -apple-system, BlinkMacSystemFont, "PingFang SC", "Segoe UI", sans-serif;
+    --display: "Avenir Next", "SF Pro Display", -apple-system, "PingFang SC", sans-serif;
+    --mono: "SF Mono", "JetBrains Mono", Menlo, Consolas, monospace;
+    --ease: cubic-bezier(0.2, 0.8, 0.2, 1);
+    --ease-exit: cubic-bezier(0.4, 0, 1, 1);
+  }
+
+  * { box-sizing: border-box; }
+  html, body { min-height: 100%; }
+  body {
+    margin: 0;
+    padding: 30px 28px 26px;
+    background:
+      radial-gradient(900px 480px at 20% -10%, rgba(53, 214, 168, 0.10), transparent 62%),
+      radial-gradient(820px 560px at 104% 108%, rgba(99, 169, 255, 0.05), transparent 58%),
+      var(--canvas);
+    color: var(--text);
+    font-family: var(--sans);
+    -webkit-font-smoothing: antialiased;
+    text-rendering: optimizeLegibility;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 16px;
+  }
+
+  .ic { width: 16px; height: 16px; flex: none; stroke: currentColor; fill: none; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
+  .ic-sm { width: 14px; height: 14px; }
+  .ic-xs { width: 12px; height: 12px; }
+  .mono { font-family: var(--mono); font-variant-numeric: tabular-nums; }
+
+  /* ---------- 原型展示外框 ---------- */
+  .sheet-head, .sheet-foot {
+    width: 1440px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    color: var(--text3);
+    font-size: 10.5px;
+    letter-spacing: 0.08em;
+  }
+  .sheet-head { text-transform: uppercase; }
+  .brand { display: inline-flex; align-items: center; gap: 9px; color: var(--text2); font-size: 11px; letter-spacing: 0.12em; }
+  .brand-mark { width: 18px; height: 18px; color: var(--accent); }
+  .brand .slash { color: var(--line-strong); margin: 0 2px; }
+  .sheet-meta { display: inline-flex; align-items: center; gap: 10px; }
+  .sheet-meta .sep { width: 1px; height: 10px; background: var(--line-strong); }
+  .sheet-foot { color: var(--text3); }
+  .legend { display: inline-flex; align-items: center; gap: 14px; }
+  .legend .swatch { width: 8px; height: 8px; border-radius: 999px; background: var(--accent); box-shadow: 0 0 10px rgba(53, 214, 168, 0.5); }
+  .legend .mono { font-size: 10px; letter-spacing: 0.04em; }
+
+  /* ---------- 窗口 ---------- */
+  .window {
+    position: relative;
+    width: 1440px;
+    height: 900px;
+    display: flex;
+    flex-direction: column;
+    background: var(--base);
+    border: 1px solid var(--line-strong);
+    border-radius: var(--radius-2xl);
+    box-shadow:
+      0 40px 110px rgba(0, 0, 0, 0.68),
+      0 2px 0 rgba(255, 255, 255, 0.03) inset;
+    overflow: hidden;
+    animation: windowIn 520ms var(--ease) both;
+    isolation: isolate;
+  }
+  .window::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+    background:
+      radial-gradient(700px 180px at 52% 0%, rgba(53, 214, 168, 0.065), transparent 72%),
+      radial-gradient(520px 260px at 100% 100%, rgba(99, 169, 255, 0.035), transparent 70%);
+    z-index: 0;
+  }
+
+  /* ---------- 窗口控制（无标题栏） ---------- */
+  .window-controls {
+    height: 14px;
+    display: flex; align-items: center; justify-content: center; gap: 7px;
+    margin-bottom: 11px;
+  }
+  .tl { width: 11px; height: 11px; border-radius: 999px; display: inline-block; box-shadow: inset 0 0 0 0.5px rgba(0, 0, 0, 0.35); }
+  .tl.red { background: #E5696B; }
+  .tl.yellow { background: #E7B25A; }
+  .tl.green { background: #4CC98A; }
+
+  /* ---------- 主布局 ---------- */
+  .shell { position: relative; z-index: 2; flex: 1; min-height: 0; display: flex; }
+
+  /* ---------- 底部状态栏 ---------- */
+  .statusbar {
+    position: relative; z-index: 4;
+    flex: none;
+    height: 30px;
+    display: flex; align-items: center; justify-content: space-between;
+    padding: 0 10px 0 12px;
+    border-top: 1px solid var(--line);
+    background: rgba(8, 11, 14, 0.94);
+    backdrop-filter: blur(18px);
+    color: var(--text3);
+    font-size: 9.8px;
+    animation: rise 400ms 120ms var(--ease) both;
+  }
+  .status-left, .status-right { display: flex; align-items: center; gap: 2px; min-width: 0; }
+  .status-item {
+    height: 22px; padding: 0 7px;
+    display: inline-flex; align-items: center; gap: 5px;
+    border-radius: 5px; white-space: nowrap;
+    transition: background 120ms var(--ease), color 120ms var(--ease);
+  }
+  .status-left .status-item:hover { background: var(--raised); color: var(--text2); }
+  .status-dot { width: 5px; height: 5px; border-radius: 999px; background: var(--accent); box-shadow: 0 0 6px rgba(53, 214, 168, 0.6); flex: none; }
+  .status-sep { width: 1px; height: 10px; background: var(--line); margin: 0 4px; flex: none; }
+  .status-btn {
+    position: relative;
+    height: 22px; min-width: 24px; padding: 0 5px;
+    border: 0; border-radius: 5px;
+    background: transparent; color: var(--text3);
+    display: inline-flex; align-items: center; gap: 4px;
+    font-family: var(--mono); font-size: 9px;
+    cursor: pointer;
+    transition: background 120ms var(--ease), color 120ms var(--ease);
+  }
+  .status-btn .ic { width: 12px; height: 12px; }
+  .status-btn:hover { background: var(--raised); color: var(--text); }
+  .status-btn:focus-visible { outline: 2px solid var(--focus); outline-offset: 1px; }
+  .status-btn .count { color: var(--text2); }
+  .status-btn .live-dot { position: absolute; top: 3px; right: 3px; width: 4px; height: 4px; border-radius: 999px; background: var(--accent); box-shadow: 0 0 5px rgba(53, 214, 168, 0.7); }
+  .status-btn::after {
+    content: attr(data-tip);
+    position: absolute; bottom: 26px; left: 50%;
+    transform: translateX(-50%) translateY(3px);
+    padding: 4px 7px;
+    background: var(--raised); border: 1px solid var(--line-strong); border-radius: 5px;
+    color: var(--text); font-family: var(--sans); font-size: 10px; white-space: nowrap;
+    opacity: 0; pointer-events: none;
+    box-shadow: 0 8px 24px rgba(0, 0, 0, 0.45);
+    transition: opacity 120ms var(--ease), transform 120ms var(--ease);
+    z-index: 30;
+  }
+  .status-btn:hover::after { opacity: 1; transform: translateX(-50%) translateY(0); }
+  .statusbar .mono { font-size: 9px; letter-spacing: 0.03em; }
+
+  /* ---------- 图标栏 ---------- */
+  .rail {
+    width: 64px;
+    flex: none;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 6px;
+    padding: 12px 0 14px;
+    border-right: 1px solid var(--line);
+    background: var(--rail);
+    backdrop-filter: blur(24px) saturate(120%);
+    animation: rise 420ms var(--ease) both;
+  }
+  .rail-logo {
+    width: 40px; height: 40px; border-radius: 11px;
+    display: grid; place-items: center;
+    color: var(--accent);
+    background: linear-gradient(180deg, rgba(53, 214, 168, 0.12), rgba(53, 214, 168, 0.03));
+    border: 1px solid var(--accent-line);
+    box-shadow: 0 0 24px rgba(53, 214, 168, 0.12);
+    margin-bottom: 10px;
+  }
+  .rail-group { display: flex; flex-direction: column; gap: 4px; }
+  .rail-spacer { flex: 1; }
+  .rail-btn {
+    position: relative;
+    width: 40px; height: 40px;
+    border: 0; border-radius: 10px;
+    background: transparent;
+    color: var(--text3);
+    display: grid; place-items: center;
+    cursor: pointer;
+    transition: background 120ms var(--ease), color 120ms var(--ease), transform 90ms var(--ease);
+  }
+  .rail-btn .ic { width: 18px; height: 18px; }
+  .rail-btn:hover { background: var(--raised); color: var(--text); }
+  .rail-btn:active { transform: scale(0.96); }
+  .rail-btn:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+  .rail-btn.active { background: var(--accent-soft); color: var(--accent); }
+  .rail-btn.active::before {
+    content: "";
+    position: absolute; left: -12px; top: 10px; bottom: 10px;
+    width: 2px; border-radius: 2px; background: var(--accent);
+    box-shadow: 0 0 12px rgba(53, 214, 168, 0.5);
+  }
+  .rail-btn::after {
+    content: attr(data-tip);
+    position: absolute; left: 50px; top: 50%;
+    transform: translateY(-50%) translateX(-4px);
+    padding: 5px 8px;
+    background: var(--raised);
+    border: 1px solid var(--line-strong);
+    border-radius: var(--radius-sm);
+    color: var(--text);
+    font-size: 10.5px; white-space: nowrap;
+    opacity: 0; pointer-events: none;
+    box-shadow: 0 8px 24px rgba(0, 0, 0, 0.45);
+    transition: opacity 120ms var(--ease), transform 120ms var(--ease);
+    z-index: 30;
+  }
+  .rail-btn:hover::after { opacity: 1; transform: translateY(-50%) translateX(0); }
+  .rail-dot { position: absolute; top: 7px; right: 7px; width: 5px; height: 5px; border-radius: 999px; background: var(--accent); box-shadow: 0 0 6px rgba(53, 214, 168, 0.7); }
+
+  /* ---------- 侧栏 ---------- */
+  .sidebar {
+    width: 248px;
+    flex: none;
+    display: flex;
+    flex-direction: column;
+    min-height: 0;
+    border-right: 1px solid var(--line);
+    background: linear-gradient(180deg, rgba(17, 22, 27, 0.58), rgba(12, 16, 20, 0.9));
+    animation: rise 460ms 40ms var(--ease) both;
+  }
+  .side-head { display: flex; align-items: center; gap: 8px; padding: 17px 14px 11px 16px; }
+  .side-head h2 { margin: 0; font-size: 13px; font-weight: 600; letter-spacing: 0.01em; }
+  .side-count { font-family: var(--mono); font-size: 10.5px; color: var(--text3); }
+  .side-add { margin-left: auto; width: 26px; height: 26px; }
+  .side-search {
+    margin: 0 12px 12px;
+    height: 32px;
+    display: flex; align-items: center; gap: 7px;
+    padding: 0 9px;
+    background: var(--inset);
+    border: 1px solid var(--line);
+    border-radius: var(--radius-md);
+    color: var(--text3);
+    font-size: 11.5px;
+    cursor: text;
+    transition: border-color 120ms var(--ease), box-shadow 120ms var(--ease);
+  }
+  .side-search:hover { border-color: var(--line-strong); }
+  .side-search:focus-within { border-color: var(--accent); box-shadow: 0 0 0 2px var(--accent-soft); }
+  .side-search .ic { width: 13px; height: 13px; }
+  .side-search span { flex: 1; }
+  kbd {
+    font-family: var(--mono); font-size: 9.5px; color: var(--text3);
+    background: var(--raised); border: 1px solid var(--line);
+    border-radius: 4px; padding: 1px 4px; line-height: 1.4;
+  }
+  .side-list { flex: 1; min-height: 0; overflow: hidden; padding: 0 8px; }
+  .side-group { padding: 11px 8px 5px; display: flex; align-items: center; justify-content: space-between; }
+  .side-group span:first-child { font-size: 10px; font-weight: 600; color: var(--text3); letter-spacing: 0.06em; }
+  .side-group .g-count { font-family: var(--mono); font-size: 9.5px; color: var(--disabled); }
+
+  .project {
+    position: relative;
+    height: 40px;
+    display: flex; align-items: center; gap: 9px;
+    padding: 0 8px;
+    border-radius: var(--radius-md);
+    cursor: pointer;
+    transition: background 120ms var(--ease), color 120ms var(--ease);
+  }
+  .project:hover { background: var(--raised); }
+  .project:active { background: var(--active); }
+  .project:focus-visible { outline: 2px solid var(--focus); outline-offset: -2px; }
+  .project.active { background: var(--accent-soft); }
+  .project.active::before {
+    content: ""; position: absolute; left: 0; top: 8px; bottom: 8px;
+    width: 2px; border-radius: 2px; background: var(--accent);
+  }
+  .p-dot { width: 6px; height: 6px; border-radius: 999px; background: var(--disabled); flex: none; }
+  .p-dot.live { background: var(--accent); animation: pulse 1.8s ease-out infinite; }
+  .p-text { min-width: 0; flex: 1; display: flex; flex-direction: column; gap: 1px; }
+  .p-name { font-size: 12.5px; font-weight: 500; color: var(--text2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .project.active .p-name { color: var(--text); }
+  .p-meta { font-family: var(--mono); font-size: 9.8px; color: var(--text3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .p-branch { font-family: var(--mono); font-size: 9.5px; color: var(--disabled); flex: none; }
+
+  .side-foot {
+    flex: none;
+    padding: 11px 16px 13px;
+    border-top: 1px solid var(--line);
+    display: flex; align-items: center; justify-content: space-between;
+    color: var(--text3); font-size: 10px;
+  }
+  .side-foot .mono { font-size: 9.5px; }
+
+  /* ---------- 内容区 ---------- */
+  .content {
+    flex: 1; min-width: 0; min-height: 0;
+    display: flex; flex-direction: column;
+    background: var(--content);
+    animation: rise 500ms 70ms var(--ease) both;
+  }
+  .page-head {
+    flex: none;
+    padding: 14px 24px 0;
+    display: flex; align-items: flex-start; justify-content: space-between; gap: 20px;
+  }
+  .eyebrow {
+    display: flex; align-items: center; gap: 7px;
+    font-size: 9.8px; color: var(--text3); letter-spacing: 0.10em;
+    text-transform: uppercase;
+    margin-bottom: 5px;
+  }
+  .eyebrow .sep { color: var(--line-strong); }
+  .page-title-row { display: flex; align-items: center; gap: 10px; }
+  .page-title {
+    margin: 0;
+    font-family: var(--display);
+    font-size: 21px; line-height: 28px; font-weight: 600;
+    letter-spacing: -0.015em;
+  }
+  .chips { display: inline-flex; align-items: center; gap: 6px; }
+  .chip {
+    height: 21px; padding: 0 7px;
+    display: inline-flex; align-items: center; gap: 5px;
+    border: 1px solid var(--line);
+    border-radius: 999px;
+    background: rgba(255, 255, 255, 0.02);
+    color: var(--text3);
+    font-size: 10px; font-weight: 500;
+    white-space: nowrap;
+  }
+  .chip .dot { width: 5px; height: 5px; border-radius: 999px; background: var(--accent); }
+  .chip.mono { font-family: var(--mono); font-size: 9.8px; }
+  .pathline {
+    margin-top: 6px;
+    display: flex; align-items: center; gap: 6px;
+    color: var(--text3); font-family: var(--mono); font-size: 10.5px;
+  }
+  .pathline button { width: 20px; height: 20px; border: 0; background: transparent; color: var(--text3); border-radius: 4px; display: grid; place-items: center; cursor: pointer; }
+  .pathline button:hover { background: var(--raised); color: var(--text); }
+  .actions { display: flex; align-items: center; gap: 8px; padding-top: 19px; }
+  .btn {
+    height: 34px; padding: 0 12px;
+    display: inline-flex; align-items: center; gap: 7px;
+    border: 1px solid transparent;
+    border-radius: var(--radius-md);
+    background: transparent;
+    color: var(--text2);
+    font-family: var(--sans); font-size: 12px; font-weight: 500;
+    cursor: pointer;
+    white-space: nowrap;
+    transition: background 120ms var(--ease), color 120ms var(--ease), border-color 120ms var(--ease), transform 90ms var(--ease);
+  }
+  .btn:hover { background: var(--raised); color: var(--text); }
+  .btn:active { transform: scale(0.98); background: var(--active); }
+  .btn:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+  .btn .ic { width: 15px; height: 15px; }
+  .btn.secondary { border-color: var(--line-strong); }
+  .btn.primary { background: var(--accent); color: var(--on-accent); font-weight: 600; box-shadow: 0 0 0 0 rgba(53, 214, 168, 0); }
+  .btn.primary:hover { background: var(--accent-hover); color: var(--on-accent); box-shadow: 0 0 18px rgba(53, 214, 168, 0.18); }
+  .btn.primary:active { background: var(--accent-pressed); }
+  .icon-btn { width: 32px; height: 32px; padding: 0; justify-content: center; color: var(--text3); }
+  .icon-btn:hover { color: var(--text); }
+
+  .tabs {
+    flex: none;
+    margin-top: 12px;
+    padding: 0 24px;
+    height: 43px;
+    display: flex; align-items: stretch; gap: 24px;
+    border-bottom: 1px solid var(--line);
+  }
+  .tab {
+    position: relative;
+    border: 0; background: transparent;
+    padding: 0 1px 12px;
+    margin-bottom: -1px;
+    display: inline-flex; align-items: flex-end; gap: 6px;
+    color: var(--text3);
+    font-family: var(--sans); font-size: 12.5px; font-weight: 500;
+    cursor: pointer;
+    transition: color 120ms var(--ease);
+  }
+  .tab:hover { color: var(--text2); }
+  .tab:focus-visible { outline: 2px solid var(--focus); outline-offset: 3px; border-radius: 3px; }
+  .tab .n { font-family: var(--mono); font-size: 9.5px; color: var(--disabled); }
+  .tab.active { color: var(--text); }
+  .tab.active .n { color: var(--accent); }
+  .tab.active::after {
+    content: "";
+    position: absolute; left: 0; right: 0; bottom: 0;
+    height: 2px; border-radius: 2px 2px 0 0;
+    background: var(--accent);
+    box-shadow: 0 0 10px rgba(53, 214, 168, 0.35);
+  }
+
+  /* ---------- 内容板 ---------- */
+  .board {
+    flex: 1; min-height: 0;
+    padding: 16px 24px 20px;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 340px;
+    gap: 16px;
+    overflow: hidden;
+  }
+  .col-left, .col-right { min-width: 0; min-height: 0; display: flex; flex-direction: column; gap: 14px; }
+
+  .facts { display: grid; grid-template-columns: 1.7fr repeat(3, 1fr); gap: 12px; flex: none; }
+  .fact {
+    height: 72px; padding: 11px 13px;
+    display: flex; flex-direction: column; justify-content: center; gap: 3px;
+    background: var(--panel);
+    border: 1px solid var(--line);
+    border-radius: var(--radius-lg);
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.035);
+    animation: rise 420ms var(--ease) both;
+  }
+  .fact:nth-child(1) { animation-delay: 120ms; }
+  .fact:nth-child(2) { animation-delay: 150ms; }
+  .fact:nth-child(3) { animation-delay: 180ms; }
+  .fact:nth-child(4) { animation-delay: 210ms; }
+  .fact-label { font-size: 9.8px; color: var(--text3); letter-spacing: 0.05em; }
+  .fact-value { font-size: 12.5px; font-weight: 500; color: var(--text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .fact-value.mono { font-size: 11px; font-weight: 400; color: var(--text2); }
+  .fact-sub { font-size: 9.8px; color: var(--text3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .fact-sub .mono { font-size: 9.5px; }
+
+  .panel {
+    background: var(--panel);
+    border: 1px solid var(--line);
+    border-radius: var(--radius-lg);
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.035);
+    padding: 14px 16px;
+    animation: rise 440ms var(--ease) both;
+  }
+  .panel-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+  .panel-title { display: flex; flex-direction: column; gap: 1px; }
+  .panel-title h3 { margin: 0; font-size: 13.5px; font-weight: 600; letter-spacing: 0.005em; }
+  .panel-title p { margin: 0; font-size: 9.8px; color: var(--text3); }
+  .panel-link {
+    border: 0; background: transparent; color: var(--text3);
+    font-family: var(--sans); font-size: 10.5px; cursor: pointer;
+    display: inline-flex; align-items: center; gap: 4px; padding: 3px 4px; border-radius: 4px;
+  }
+  .panel-link:hover { color: var(--accent); background: var(--accent-soft); }
+  .panel-link:focus-visible { outline: 2px solid var(--focus); outline-offset: 1px; }
+
+  /* 运行概览 */
+  .run-panel { flex: none; height: 252px; display: flex; flex-direction: column; animation-delay: 240ms; }
+  .segment { display: inline-flex; padding: 2px; background: var(--inset); border: 1px solid var(--line); border-radius: var(--radius-md); }
+  .segment button {
+    border: 0; background: transparent; color: var(--text3);
+    font-family: var(--sans); font-size: 10px; padding: 3px 8px; border-radius: 5px; cursor: pointer;
+    transition: background 120ms var(--ease), color 120ms var(--ease);
+  }
+  .segment button:hover { color: var(--text2); }
+  .segment button.on { background: var(--raised); color: var(--text); box-shadow: inset 0 0 0 1px var(--line-strong); }
+  .metrics { display: flex; gap: 28px; margin-top: 13px; }
+  .metric { display: flex; flex-direction: column; gap: 1px; }
+  .metric .m-label { font-size: 9.8px; color: var(--text3); }
+  .metric .m-value { font-family: var(--mono); font-size: 19px; font-weight: 600; letter-spacing: -0.02em; color: var(--text); }
+  .metric .m-value small { font-size: 10px; font-weight: 400; color: var(--text3); margin-left: 2px; }
+  .metric .m-delta { font-size: 9.8px; color: var(--success); }
+  .metric .m-delta.down { color: var(--text3); }
+
+  .chart-wrap { margin-top: auto; }
+  .chart {
+    position: relative;
+    height: 104px;
+    display: flex; align-items: flex-end; gap: 6px;
+    padding: 4px 0 0;
+    background-image: repeating-linear-gradient(to top, rgba(255, 255, 255, 0.035) 0 1px, transparent 1px 26px);
+  }
+  .bar {
+    flex: 1; min-width: 4px;
+    border-radius: 3px 3px 1px 1px;
+    background: linear-gradient(180deg, rgba(53, 214, 168, 0.62), rgba(53, 214, 168, 0.14));
+    transform-origin: bottom;
+    animation: barIn 620ms var(--ease) both;
+    transition: filter 120ms var(--ease), background 120ms var(--ease);
+    position: relative;
+  }
+  .bar:hover { filter: brightness(1.25); }
+  .bar.peak {
+    background: linear-gradient(180deg, var(--accent), rgba(53, 214, 168, 0.30));
+    box-shadow: 0 0 18px rgba(53, 214, 168, 0.16);
+  }
+  .bar::after {
+    content: attr(data-v);
+    position: absolute; left: 50%; bottom: calc(100% + 5px);
+    transform: translateX(-50%) translateY(2px);
+    padding: 3px 6px;
+    background: var(--raised); border: 1px solid var(--line-strong); border-radius: 4px;
+    color: var(--text); font-family: var(--mono); font-size: 9px; white-space: nowrap;
+    opacity: 0; pointer-events: none;
+    transition: opacity 120ms var(--ease), transform 120ms var(--ease);
+  }
+  .bar:hover::after { opacity: 1; transform: translateX(-50%) translateY(0); }
+  .axis { display: flex; justify-content: space-between; margin-top: 5px; color: var(--text3); font-family: var(--mono); font-size: 8.8px; }
+  .chart-foot { display: flex; align-items: center; justify-content: space-between; margin-top: 2px; }
+  .chart-legend { display: inline-flex; align-items: center; gap: 6px; color: var(--text3); font-size: 9.5px; }
+  .chart-legend .sw { width: 7px; height: 7px; border-radius: 2px; background: var(--accent); }
+  .chart-legend .sw.fail { background: rgba(240, 106, 106, 0.55); }
+
+  /* 最近任务 */
+  .tasks-panel { flex: 1; min-height: 0; display: flex; flex-direction: column; padding-bottom: 8px; animation-delay: 280ms; }
+  .task-head, .task {
+    display: grid;
+    grid-template-columns: 8px minmax(72px, 0.85fr) minmax(120px, 1.5fr) 74px 52px 26px;
+    align-items: center; gap: 10px;
+  }
+  .task-head {
+    margin-top: 10px; padding: 0 8px 5px;
+    color: var(--text3); font-size: 9.2px; letter-spacing: 0.05em;
+    border-bottom: 1px solid var(--line);
+  }
+  .task-head span:nth-child(4), .task-head span:nth-child(5) { text-align: right; }
+  .task {
+    height: 38px; padding: 0 8px; border-radius: var(--radius-md);
+    cursor: default;
+    transition: background 120ms var(--ease);
+  }
+  .task:hover { background: var(--raised); }
+  .task:focus-visible { outline: 2px solid var(--focus); outline-offset: -2px; }
+  .task.running { background: linear-gradient(90deg, rgba(53, 214, 168, 0.065), transparent 62%); }
+  .task.running:hover { background: linear-gradient(90deg, rgba(53, 214, 168, 0.10), var(--raised) 70%); }
+  .t-dot { width: 6px; height: 6px; border-radius: 999px; background: var(--disabled); }
+  .t-dot.ok { background: var(--success); }
+  .t-dot.fail { background: var(--danger); }
+  .t-dot.live { background: var(--accent); animation: pulse 1.8s ease-out infinite; }
+  .t-name { font-size: 12px; font-weight: 500; color: var(--text2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .task.running .t-name { color: var(--text); }
+  .t-cmd { font-family: var(--mono); font-size: 10px; color: var(--text3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .t-dur, .t-time { font-family: var(--mono); font-size: 10px; color: var(--text3); text-align: right; }
+  .t-dur.live { color: var(--accent); }
+  .t-act { width: 24px; height: 24px; border: 0; border-radius: 6px; background: transparent; color: var(--text3); display: grid; place-items: center; cursor: pointer; }
+  .t-act:hover { background: var(--active); color: var(--text); }
+  .t-act.stop:hover { color: var(--danger); }
+  .t-act:focus-visible { outline: 2px solid var(--focus); outline-offset: 1px; }
+
+  /* 右侧 */
+  .deploy-panel { animation-delay: 200ms; }
+  .badge {
+    display: inline-flex; align-items: center; gap: 5px;
+    height: 20px; padding: 0 7px; border-radius: 999px;
+    font-size: 9.8px; font-weight: 500;
+  }
+  .badge .dot { width: 5px; height: 5px; border-radius: 999px; }
+  .badge.ok { color: var(--success); background: rgba(69, 212, 131, 0.09); border: 1px solid rgba(69, 212, 131, 0.22); }
+  .badge.ok .dot { background: var(--success); }
+  .badge.live { color: var(--accent); background: var(--accent-soft); border: 1px solid var(--accent-line); }
+  .badge.live .dot { background: var(--accent); animation: pulse 1.8s ease-out infinite; }
+
+  .server-row { display: flex; align-items: center; gap: 9px; margin-top: 11px; }
+  .server-ic {
+    width: 32px; height: 32px; border-radius: 9px;
+    display: grid; place-items: center;
+    background: var(--inset); border: 1px solid var(--line);
+    color: var(--text2);
+  }
+  .server-ic .ic { width: 16px; height: 16px; }
+  .server-text { min-width: 0; flex: 1; display: flex; flex-direction: column; gap: 1px; }
+  .server-name { font-size: 12.5px; font-weight: 600; color: var(--text); }
+  .server-meta { font-family: var(--mono); font-size: 9.5px; color: var(--text3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .server-row .ic-sm { color: var(--text3); }
+
+  .deploy-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px 12px; margin-top: 11px; }
+  .d-item { display: flex; flex-direction: column; gap: 1px; }
+  .d-item span { font-size: 9.2px; color: var(--text3); }
+  .d-item strong { font-family: var(--mono); font-size: 10px; font-weight: 500; color: var(--text2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+  .stage-track { display: flex; align-items: center; gap: 0; margin-top: 13px; }
+  .stage { display: flex; align-items: center; gap: 4px; }
+  .stage i {
+    width: 13px; height: 13px; border-radius: 999px;
+    display: grid; place-items: center;
+    background: rgba(69, 212, 131, 0.12);
+    border: 1px solid rgba(69, 212, 131, 0.30);
+    color: var(--success);
+    font-style: normal;
+  }
+  .stage i .ic { width: 8px; height: 8px; stroke-width: 2.4; }
+  .stage span { font-size: 9.2px; color: var(--text3); }
+  .stage-line { flex: 1; height: 1px; background: rgba(69, 212, 131, 0.25); margin: 0 4px; }
+
+  .health-row {
+    margin-top: 11px; padding: 8px 9px;
+    display: flex; align-items: center; gap: 8px;
+    background: var(--inset); border: 1px solid var(--line); border-radius: var(--radius-md);
+  }
+  .health-row .ic { color: var(--success); }
+  .health-row .cmd { flex: 1; font-family: var(--mono); font-size: 9.5px; color: var(--text3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .health-row .badge { height: 18px; font-family: var(--mono); font-size: 9px; }
+
+  .wide-btn { width: 100%; justify-content: center; margin-top: 10px; height: 32px; font-size: 11.5px; }
+
+  .quick-panel { animation-delay: 250ms; padding-bottom: 12px; }
+  .quick-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 7px; margin-top: 10px; }
+  .quick {
+    height: 36px; padding: 0 9px;
+    display: inline-flex; align-items: center; gap: 7px;
+    border: 1px solid var(--line); border-radius: var(--radius-md);
+    background: transparent; color: var(--text2);
+    font-family: var(--sans); font-size: 10.5px; cursor: pointer;
+    transition: background 120ms var(--ease), border-color 120ms var(--ease), color 120ms var(--ease), transform 90ms var(--ease);
+  }
+  .quick:hover { background: var(--raised); border-color: var(--line-strong); color: var(--text); }
+  .quick:active { transform: scale(0.985); }
+  .quick:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+  .quick .ic { width: 14px; height: 14px; color: var(--text3); }
+  .quick:hover .ic { color: var(--accent); }
+
+  .notes-panel { flex: 0 0 auto; animation-delay: 300ms; display: flex; flex-direction: column; }
+  .notes { margin-top: 9px; display: flex; flex-direction: column; gap: 6px; font-size: 10.8px; line-height: 1.6; color: var(--text2); }
+  .notes p { margin: 0; padding-left: 11px; position: relative; }
+  .notes p::before { content: ""; position: absolute; left: 0; top: 7px; width: 4px; height: 4px; border-radius: 999px; background: var(--line-strong); }
+  .notes-foot { margin-top: auto; padding-top: 9px; display: flex; align-items: center; justify-content: space-between; color: var(--text3); font-size: 9.2px; border-top: 1px solid var(--line); }
+  .notes-foot .ic { width: 12px; height: 12px; }
+
+  /* ---------- 多页面原型 ---------- */
+  .screen { display: none; flex: 1; min-height: 0; padding: 16px 24px 20px; overflow: hidden; }
+  .screen.active { display: flex; flex-direction: column; animation: rise 240ms var(--ease) both; }
+  .screen-actions { display: none; }
+  .screen-actions.active { display: flex; }
+  .board { display: none; }
+  .board.active { display: grid; }
+
+  .screen-toolbar { flex: none; display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 12px; }
+  .toolbar-group { display: flex; align-items: center; gap: 8px; min-width: 0; }
+  .seg { display: inline-flex; padding: 2px; background: var(--inset); border: 1px solid var(--line); border-radius: var(--radius-md); }
+  .seg button {
+    border: 0; background: transparent; color: var(--text3);
+    font-family: var(--sans); font-size: 10px; padding: 4px 9px; border-radius: 5px; cursor: pointer;
+    transition: background 120ms var(--ease), color 120ms var(--ease);
+  }
+  .seg button:hover { color: var(--text2); }
+  .seg button.on { background: var(--raised); color: var(--text); box-shadow: inset 0 0 0 1px var(--line-strong); }
+  .search {
+    height: 30px; min-width: 190px;
+    display: flex; align-items: center; gap: 7px;
+    padding: 0 9px;
+    background: var(--inset); border: 1px solid var(--line); border-radius: var(--radius-md);
+    color: var(--text3); font-size: 10.5px;
+    transition: border-color 120ms var(--ease), box-shadow 120ms var(--ease);
+  }
+  .search:hover { border-color: var(--line-strong); }
+  .search:focus-within { border-color: var(--accent); box-shadow: 0 0 0 2px var(--accent-soft); }
+  .search .ic { width: 13px; height: 13px; }
+  .search .ph { flex: 1; }
+  .panel-flush { padding: 0; overflow: hidden; display: flex; flex-direction: column; min-height: 0; }
+  .panel-head.pad { padding: 13px 14px 10px; flex: none; }
+  .scroll { flex: 1; min-height: 0; overflow: auto; }
+  .scroll::-webkit-scrollbar, .term::-webkit-scrollbar, .code::-webkit-scrollbar, .preview::-webkit-scrollbar { width: 8px; height: 8px; }
+  .scroll::-webkit-scrollbar-thumb, .term::-webkit-scrollbar-thumb, .code::-webkit-scrollbar-thumb, .preview::-webkit-scrollbar-thumb { background: var(--line-strong); border-radius: 8px; }
+  .list-foot {
+    flex: none; padding: 8px 14px; border-top: 1px solid var(--line);
+    color: var(--text3); font-size: 9px;
+  }
+  .badge.warn { color: var(--warning); background: rgba(242, 184, 75, 0.09); border: 1px solid rgba(242, 184, 75, 0.22); }
+  .badge.warn .dot { background: var(--warning); }
+  .badge.fail { color: var(--danger); background: rgba(240, 106, 106, 0.09); border: 1px solid rgba(240, 106, 106, 0.22); }
+  .badge.fail .dot { background: var(--danger); }
+  .badge.idle { color: var(--text3); background: var(--inset); border: 1px solid var(--line); }
+  .badge.idle .dot { background: var(--text3); }
+
+  /* 任务页 */
+  .tasks-grid.active { display: grid; grid-template-columns: 360px minmax(0, 1fr); gap: 14px; padding: 16px 24px 20px; }
+  .task-group { padding: 7px 8px 2px; }
+  .task-group-label {
+    display: flex; align-items: center; justify-content: space-between;
+    padding: 5px 8px; color: var(--text3); font-size: 9.2px; letter-spacing: 0.05em;
+  }
+  .task-group-label .mono { font-size: 8.8px; color: var(--disabled); }
+  .trow {
+    display: grid; grid-template-columns: 7px minmax(0, 1fr) auto;
+    gap: 9px; align-items: center;
+    padding: 7px 8px; border-radius: var(--radius-md); cursor: pointer;
+    transition: background 120ms var(--ease);
+  }
+  .trow:hover { background: var(--raised); }
+  .trow.active { background: var(--accent-soft); box-shadow: inset 2px 0 0 var(--accent); }
+  .t-dot { width: 6px; height: 6px; border-radius: 999px; background: var(--disabled); }
+  .t-dot.live { background: var(--accent); animation: pulse 1.8s ease-out infinite; }
+  .t-dot.ok { background: var(--success); }
+  .t-dot.fail { background: var(--danger); }
+  .trow-text { min-width: 0; display: flex; flex-direction: column; gap: 1px; }
+  .trow-name { font-size: 11.5px; font-weight: 500; color: var(--text2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .trow.active .trow-name { color: var(--text); }
+  .trow-cmd { font-family: var(--mono); font-size: 9.2px; color: var(--text3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .trow-meta { font-family: var(--mono); font-size: 8.6px; color: var(--text3); text-align: right; white-space: nowrap; }
+  .trow-meta .live { color: var(--accent); }
+
+  .run-head {
+    flex: none; display: flex; align-items: center; gap: 12px;
+    padding: 11px 14px; border-bottom: 1px solid var(--line);
+  }
+  .run-head .panel-title { flex: 1; }
+  .run-head .panel-title p { font-family: var(--mono); font-size: 9px; }
+  .term {
+    flex: 1; min-height: 0; overflow: auto;
+    padding: 12px 14px;
+    background: #06090B;
+    font-family: var(--mono); font-size: 10px; line-height: 1.85;
+    color: var(--text2);
+  }
+  .term .ln { display: flex; gap: 10px; }
+  .term .t { flex: none; color: var(--disabled); }
+  .term .ok { color: var(--success); }
+  .term .warn { color: var(--warning); }
+  .term .err { color: var(--danger); }
+  .term .acc { color: var(--accent); }
+  .term .dim { color: var(--text3); }
+  .term .cursor { display: inline-block; width: 6px; height: 12px; background: var(--accent); vertical-align: -1px; animation: blink 1.1s steps(2) infinite; }
+  .run-foot {
+    flex: none; display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px;
+    padding: 9px 14px; border-top: 1px solid var(--line); background: var(--panel);
+  }
+  .run-foot .k { display: block; font-size: 8.6px; color: var(--text3); margin-bottom: 1px; }
+  .run-foot .v { font-family: var(--mono); font-size: 9.2px; color: var(--text2); }
+
+  /* Git 页 */
+  .git-grid.active { display: grid; grid-template-columns: 205px minmax(0, 1fr) 330px; gap: 14px; padding: 16px 24px 20px; }
+  .branch {
+    display: flex; align-items: center; gap: 7px;
+    padding: 6px 8px; border-radius: 6px;
+    color: var(--text2); font-size: 10.5px; cursor: pointer;
+    transition: background 120ms var(--ease);
+  }
+  .branch:hover { background: var(--raised); }
+  .branch.active { background: var(--accent-soft); color: var(--text); box-shadow: inset 2px 0 0 var(--accent); }
+  .branch .ic { width: 12px; height: 12px; color: var(--text3); }
+  .branch.active .ic { color: var(--accent); }
+  .branch .ab { margin-left: auto; font-family: var(--mono); font-size: 8.4px; color: var(--text3); }
+  .commit {
+    display: grid; grid-template-columns: 58px minmax(0, 1fr) 74px;
+    gap: 9px; align-items: start;
+    padding: 7px 8px; border-radius: var(--radius-md); cursor: pointer;
+    transition: background 120ms var(--ease);
+  }
+  .commit:hover { background: var(--raised); }
+  .commit.active { background: var(--accent-soft); box-shadow: inset 2px 0 0 var(--accent); }
+  .commit .h { font-family: var(--mono); font-size: 9px; color: var(--accent); }
+  .commit .m { display: block; font-size: 10.8px; font-weight: 500; color: var(--text2); line-height: 1.45; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .commit.active .m { color: var(--text); }
+  .commit .s { display: block; font-family: var(--mono); font-size: 8.6px; color: var(--text3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .commit .when { font-family: var(--mono); font-size: 8.6px; color: var(--text3); text-align: right; }
+  .detail-block { padding: 11px 13px; border-bottom: 1px solid var(--line); }
+  .detail-block:last-child { border-bottom: 0; }
+  .detail-msg { margin: 0 0 6px; font-size: 12px; font-weight: 600; line-height: 1.5; color: var(--text); }
+  .detail-sub { font-family: var(--mono); font-size: 8.8px; color: var(--text3); }
+  .stat-line { display: flex; gap: 10px; margin-top: 6px; font-family: var(--mono); font-size: 9px; }
+  .stat-line .add { color: var(--success); }
+  .stat-line .del { color: var(--danger); }
+  .file-row { display: flex; align-items: center; gap: 8px; padding: 4px 0; font-family: var(--mono); font-size: 9px; color: var(--text2); }
+  .file-row .st { width: 12px; font-weight: 600; }
+  .file-row .st.m { color: var(--warning); }
+  .file-row .st.a { color: var(--success); }
+  .file-row .st.d { color: var(--danger); }
+  .file-row .num { margin-left: auto; font-size: 8.6px; color: var(--text3); }
+  .diff-box {
+    margin-top: 7px; padding: 8px 9px; background: var(--inset);
+    border: 1px solid var(--line); border-radius: 6px;
+    font-family: var(--mono); font-size: 8.8px; line-height: 1.7; color: var(--text3);
+    white-space: pre; overflow: auto;
+  }
+  .diff-box .add { color: var(--success); }
+  .diff-box .del { color: var(--danger); }
+
+  /* 文档页 */
+  .docs-grid.active { display: grid; grid-template-columns: 205px minmax(0, 1fr) minmax(0, 1fr); gap: 14px; padding: 16px 24px 20px; }
+  .tree-item {
+    display: flex; align-items: center; gap: 6px;
+    padding: 5px 8px; border-radius: 6px;
+    color: var(--text3); font-size: 10.2px; cursor: pointer;
+    transition: background 120ms var(--ease), color 120ms var(--ease);
+  }
+  .tree-item:hover { background: var(--raised); color: var(--text2); }
+  .tree-item.active { background: var(--accent-soft); color: var(--text); }
+  .tree-item .ic { width: 12px; height: 12px; }
+  .tree-item.dir { color: var(--text2); font-weight: 500; }
+  .tree-item.indent { padding-left: 22px; }
+  .editor { padding: 0; display: flex; flex-direction: column; overflow: hidden; }
+  .editor-bar {
+    flex: none; display: flex; align-items: center; gap: 8px;
+    padding: 8px 11px; border-bottom: 1px solid var(--line);
+    font-family: var(--mono); font-size: 9px; color: var(--text3);
+  }
+  .editor-bar .path { flex: 1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .code { flex: 1; min-height: 0; overflow: auto; padding: 10px 0; font-family: var(--mono); font-size: 9.8px; line-height: 1.85; color: var(--text2); }
+  .code .row { display: flex; gap: 12px; padding: 0 13px; }
+  .code .no { width: 22px; flex: none; text-align: right; color: var(--disabled); user-select: none; }
+  .code .tx { white-space: pre; }
+  .code .h { color: var(--accent); }
+  .code .b { color: var(--text); }
+  .code .c { color: var(--text3); }
+  .code .k { color: var(--warning); }
+  .preview { flex: 1; min-height: 0; overflow: auto; padding: 15px 17px; }
+  .preview h1 { margin: 0 0 7px; font-family: var(--display); font-size: 17px; letter-spacing: -0.01em; color: var(--text); }
+  .preview h2 { margin: 15px 0 5px; font-size: 12px; color: var(--text); }
+  .preview p { margin: 0 0 7px; font-size: 10.5px; line-height: 1.75; color: var(--text2); }
+  .preview ul { margin: 0 0 7px; padding-left: 15px; font-size: 10.5px; line-height: 1.8; color: var(--text2); }
+  .preview pre { margin: 7px 0; padding: 8px 10px; background: var(--inset); border: 1px solid var(--line); border-radius: 6px; font-family: var(--mono); font-size: 8.8px; line-height: 1.7; color: var(--text2); overflow: auto; }
+  .preview code { font-family: var(--mono); font-size: 9px; background: var(--inset); padding: 1px 4px; border-radius: 3px; }
+
+  /* 服务器页 */
+  .servers-grid.active { display: grid; grid-template-columns: 245px minmax(0, 1fr) 330px; gap: 14px; padding: 16px 24px 20px; }
+  .server-item {
+    display: flex; align-items: center; gap: 9px;
+    padding: 8px; border-radius: var(--radius-md); cursor: pointer;
+    transition: background 120ms var(--ease);
+  }
+  .server-item:hover { background: var(--raised); }
+  .server-item.active { background: var(--accent-soft); box-shadow: inset 2px 0 0 var(--accent); }
+  .server-item .server-ic { width: 28px; height: 28px; border-radius: 8px; }
+  .server-item .server-name { font-size: 11.5px; }
+  .server-item .server-meta { font-size: 8.8px; }
+  .remote-bar {
+    flex: none; display: flex; align-items: center; gap: 8px;
+    padding: 8px 10px; border-bottom: 1px solid var(--line);
+    background: var(--inset);
+  }
+  .remote-bar .prompt { font-family: var(--mono); font-size: 9.5px; color: var(--accent); }
+  .remote-bar .cmd { flex: 1; font-family: var(--mono); font-size: 9.5px; color: var(--text2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .hist-row { display: flex; align-items: center; gap: 8px; padding: 7px 0; border-bottom: 1px solid var(--line); font-size: 9.2px; }
+  .hist-row:last-child { border-bottom: 0; }
+  .hist-row .h-id { font-family: var(--mono); font-size: 8.6px; color: var(--text3); }
+  .hist-row .h-time { margin-left: auto; font-family: var(--mono); font-size: 8.4px; color: var(--text3); }
+
+  /* 账号页 */
+  .accounts-grid.active { display: grid; grid-template-columns: 270px minmax(0, 1fr); gap: 14px; padding: 16px 24px 20px; }
+  .acct-item {
+    display: flex; align-items: center; gap: 9px;
+    padding: 8px; border-radius: var(--radius-md); cursor: pointer;
+    transition: background 120ms var(--ease);
+  }
+  .acct-item:hover { background: var(--raised); }
+  .acct-item.active { background: var(--accent-soft); box-shadow: inset 2px 0 0 var(--accent); }
+  .acct-avatar {
+    width: 26px; height: 26px; border-radius: 7px;
+    display: grid; place-items: center;
+    background: var(--inset); border: 1px solid var(--line);
+    font-family: var(--mono); font-size: 9px; color: var(--text2);
+    flex: none;
+  }
+  .acct-text { min-width: 0; flex: 1; display: flex; flex-direction: column; gap: 1px; }
+  .acct-name { font-size: 11.2px; font-weight: 500; color: var(--text2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .acct-item.active .acct-name { color: var(--text); }
+  .acct-meta { font-family: var(--mono); font-size: 8.6px; color: var(--text3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .detail-card { padding: 13px 15px; border-bottom: 1px solid var(--line); }
+  .detail-card:last-child { border-bottom: 0; }
+  .cred-row { display: flex; align-items: center; gap: 8px; padding: 6px 0; }
+  .cred-label { width: 56px; flex: none; font-size: 9.2px; color: var(--text3); }
+  .cred-value { flex: 1; font-family: var(--mono); font-size: 9.8px; color: var(--text2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .cred-row .icon-btn { width: 24px; height: 24px; }
+  .switch { position: relative; display: inline-block; width: 30px; height: 17px; border-radius: 999px; background: var(--line-strong); flex: none; transition: background 120ms var(--ease); }
+  .switch.on { background: var(--accent); }
+  .switch::after { content: ""; position: absolute; top: 2px; left: 2px; width: 13px; height: 13px; border-radius: 999px; background: #fff; transition: left 120ms var(--ease); }
+  .switch.on::after { left: 15px; }
+  .notice {
+    display: flex; gap: 7px; padding: 8px 10px;
+    background: var(--inset); border: 1px solid var(--line); border-radius: var(--radius-md);
+    font-size: 9.2px; line-height: 1.65; color: var(--text3);
+  }
+  .notice .ic { flex: none; color: var(--text3); margin-top: 1px; }
+  .ref-chip { display: inline-flex; align-items: center; gap: 5px; height: 22px; padding: 0 7px; margin: 0 5px 5px 0; border: 1px solid var(--line); border-radius: 5px; font-size: 9.2px; color: var(--text2); }
+
+  /* ---------- 全局模块（服务器管理 / 账号管理 / 使用帮助） ---------- */
+  .page-head.head-view { display: none; }
+  .page-head.head-view.active { display: flex; }
+  .sidebar.module-sidebar { display: none; }
+  .sidebar.module-sidebar.active { display: flex; }
+  .tabs.is-hidden { display: none; }
+
+  .side-item {
+    display: flex; align-items: center; gap: 9px;
+    padding: 8px 9px; border-radius: var(--radius-md);
+    cursor: pointer;
+    transition: background 120ms var(--ease);
+  }
+  .side-item:hover { background: var(--raised); }
+  .side-item:active { background: var(--active); }
+  .side-item:focus-visible { outline: 2px solid var(--focus); outline-offset: -2px; }
+  .side-item.active { background: var(--accent-soft); box-shadow: inset 2px 0 0 var(--accent); }
+  .side-item .server-ic { width: 28px; height: 28px; border-radius: 8px; }
+  .side-text { min-width: 0; flex: 1; display: flex; flex-direction: column; gap: 1px; }
+  .side-name { font-size: 11.5px; font-weight: 500; color: var(--text2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .side-item.active .side-name { color: var(--text); }
+  .side-meta { font-family: var(--mono); font-size: 8.6px; color: var(--text3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .side-badge { margin-left: auto; flex: none; font-family: var(--mono); font-size: 8.4px; color: var(--text3); }
+  .side-badge.live { color: var(--accent); }
+  .side-badge.fail { color: var(--danger); }
+  .side-avatar {
+    width: 28px; height: 28px; border-radius: 8px;
+    display: grid; place-items: center; flex: none;
+    background: var(--inset); border: 1px solid var(--line);
+    font-family: var(--mono); font-size: 9px; color: var(--text2);
+  }
+  .side-item.active .side-avatar { border-color: var(--accent-line); color: var(--accent); }
+
+  .serverlib-grid.active, .accountlib-grid.active {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 330px;
+    grid-template-rows: auto minmax(0, 1fr);
+    gap: 14px;
+    padding: 16px 24px 20px;
+  }
+  .stats-grid { grid-column: 1 / -1; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; }
+  .stat-card {
+    padding: 12px 14px;
+    display: flex; flex-direction: column; gap: 2px;
+    background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius-lg);
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.035);
+  }
+  .stat-card .s-label { font-size: 9.4px; color: var(--text3); letter-spacing: 0.05em; }
+  .stat-card .s-value { font-family: var(--mono); font-size: 21px; font-weight: 600; letter-spacing: -0.02em; color: var(--text); }
+  .stat-card .s-value small { font-size: 10px; font-weight: 400; color: var(--text3); margin-left: 3px; }
+  .stat-card .s-sub { font-size: 9.2px; color: var(--text3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .stat-card .s-sub .up { color: var(--success); }
+  .stat-card .s-sub .down { color: var(--danger); }
+
+  .asset-head {
+    flex: none;
+    display: flex; align-items: center; gap: 11px;
+    padding: 13px 15px; border-bottom: 1px solid var(--line);
+  }
+  .asset-icon {
+    width: 38px; height: 38px; border-radius: 10px; flex: none;
+    display: grid; place-items: center;
+    background: linear-gradient(180deg, rgba(53, 214, 168, 0.10), rgba(53, 214, 168, 0.02));
+    border: 1px solid var(--accent-line);
+    color: var(--accent);
+  }
+  .asset-icon .ic { width: 18px; height: 18px; }
+  .asset-title { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+  .asset-title h3 { margin: 0; font-size: 14px; font-weight: 600; letter-spacing: -0.005em; }
+  .asset-title p { margin: 0; font-family: var(--mono); font-size: 9.4px; color: var(--text3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+  .spec-grid {
+    display: grid; grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 1px; background: var(--line);
+    border: 1px solid var(--line); border-radius: var(--radius-md);
+    overflow: hidden;
+  }
+  .spec-item { padding: 8px 10px; display: flex; flex-direction: column; gap: 2px; background: var(--panel); }
+  .spec-item .k { font-size: 8.8px; color: var(--text3); }
+  .spec-item .v { font-family: var(--mono); font-size: 9.8px; color: var(--text2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .link-row {
+    display: flex; align-items: center; gap: 8px;
+    padding: 6px 0; border-bottom: 1px solid var(--line);
+    font-size: 9.6px; color: var(--text2);
+  }
+  .link-row:last-child { border-bottom: 0; }
+  .link-row .ic { width: 12px; height: 12px; color: var(--text3); flex: none; }
+  .link-row > span:nth-child(2) { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .link-row .mono { font-family: var(--mono); font-size: 8.8px; color: var(--text3); }
+  .link-row .btn.icon-btn { width: 22px; height: 22px; }
+
+  .help-grid.active {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 310px;
+    gap: 14px;
+    padding: 16px 24px 20px;
+  }
+  .help-hero { flex: none; padding: 16px; border-bottom: 1px solid var(--line); }
+  .help-search {
+    height: 40px; display: flex; align-items: center; gap: 9px;
+    padding: 0 12px;
+    background: var(--inset); border: 1px solid var(--line-strong); border-radius: 10px;
+    color: var(--text3); font-size: 11.5px; cursor: text;
+    transition: border-color 120ms var(--ease), box-shadow 120ms var(--ease);
+  }
+  .help-search:hover { border-color: var(--text3); }
+  .help-search:focus-within { border-color: var(--accent); box-shadow: 0 0 0 2px var(--accent-soft); }
+  .help-search .ic { width: 15px; height: 15px; flex: none; }
+  .help-search span { flex: 1; }
+  .help-cards { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; margin-top: 13px; }
+  .help-card {
+    display: flex; align-items: flex-start; gap: 10px;
+    padding: 11px 12px; text-align: left;
+    background: transparent; border: 1px solid var(--line); border-radius: var(--radius-lg);
+    color: var(--text2); font-family: var(--sans); cursor: pointer;
+    transition: background 120ms var(--ease), border-color 120ms var(--ease), transform 90ms var(--ease);
+  }
+  .help-card:hover { background: var(--raised); border-color: var(--line-strong); }
+  .help-card:active { transform: scale(0.995); }
+  .help-card:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+  .help-card .hc-ic {
+    width: 30px; height: 30px; border-radius: 8px; flex: none;
+    display: grid; place-items: center;
+    background: var(--inset); border: 1px solid var(--line); color: var(--accent);
+  }
+  .help-card .hc-ic .ic { width: 15px; height: 15px; }
+  .help-card strong { display: block; font-size: 11.5px; font-weight: 600; color: var(--text); }
+  .help-card span span { display: block; margin-top: 2px; font-size: 9.2px; line-height: 1.5; color: var(--text3); }
+
+  .shortcut-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 5px 0; font-size: 10px; color: var(--text2); }
+  .shortcut-row .keys { display: inline-flex; gap: 4px; flex: none; }
+  .trouble-row { display: flex; align-items: flex-start; gap: 9px; padding: 7px 0; border-bottom: 1px solid var(--line); font-size: 10px; color: var(--text2); }
+  .trouble-row:last-child { border-bottom: 0; }
+  .trouble-row .ic { width: 13px; height: 13px; color: var(--text3); flex: none; margin-top: 1px; }
+  .trouble-row .tr-sub { display: block; margin-top: 2px; font-size: 9.2px; line-height: 1.55; color: var(--text3); }
+  .version-line { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 6px 0; border-bottom: 1px solid var(--line); font-size: 9.8px; color: var(--text2); }
+  .version-line:last-child { border-bottom: 0; }
+  .version-line .mono { font-family: var(--mono); font-size: 9px; color: var(--text3); }
+
+  /* 命令面板 */
+  .palette-screen {
+    position: absolute; inset: 0; z-index: 18;
+    display: none; align-items: flex-start; justify-content: center;
+    padding-top: 88px;
+    background: rgba(4, 6, 8, 0.58);
+    backdrop-filter: blur(5px);
+  }
+  .palette-screen.active { display: flex; }
+  .palette-panel {
+    width: 560px; background: var(--raised);
+    border: 1px solid var(--line-strong); border-radius: 14px;
+    box-shadow: 0 24px 60px rgba(0, 0, 0, 0.62), inset 0 1px 0 rgba(255, 255, 255, 0.04);
+    overflow: hidden;
+    animation: rise 180ms var(--ease) both;
+  }
+  .palette-search { display: flex; align-items: center; gap: 9px; padding: 12px 14px; border-bottom: 1px solid var(--line); color: var(--text3); }
+  .palette-search .ic { width: 15px; height: 15px; }
+  .palette-search .q { flex: 1; font-size: 12px; color: var(--text2); }
+  .palette-group { padding: 6px 8px; }
+  .palette-label { padding: 5px 8px 3px; font-size: 8.8px; letter-spacing: 0.08em; color: var(--text3); }
+  .pitem {
+    display: flex; align-items: center; gap: 8px;
+    padding: 6px 8px; border-radius: 6px;
+    font-size: 10.8px; color: var(--text2);
+  }
+  .pitem.active { background: var(--accent-soft); color: var(--text); box-shadow: inset 2px 0 0 var(--accent); }
+  .pitem .ic { width: 13px; height: 13px; color: var(--text3); }
+  .pitem.active .ic { color: var(--accent); }
+  .pitem .hint { margin-left: auto; font-family: var(--mono); font-size: 8.8px; color: var(--text3); }
+  .palette-foot { display: flex; align-items: center; gap: 12px; padding: 8px 12px; border-top: 1px solid var(--line); font-size: 8.8px; color: var(--text3); }
+
+  @keyframes blink { 50% { opacity: 0; } }
+
+  /* ---------- Toast ---------- */
+  .toast {
+    position: absolute; z-index: 20; right: 20px; bottom: 42px;
+    display: flex; align-items: center; gap: 10px;
+    min-width: 384px;
+    padding: 9px 10px 9px 11px;
+    background: rgba(22, 29, 35, 0.97);
+    border: 1px solid var(--line-strong);
+    border-radius: 10px;
+    box-shadow: 0 14px 38px rgba(0, 0, 0, 0.5), inset 0 1px 0 rgba(255, 255, 255, 0.04);
+    transition: opacity 160ms var(--ease-exit), transform 160ms var(--ease-exit);
+  }
+  .toast.hidden { opacity: 0; transform: translateY(8px); pointer-events: none; }
+  .toast-ic {
+    width: 26px; height: 26px; border-radius: 999px;
+    display: grid; place-items: center;
+    background: rgba(69, 212, 131, 0.12);
+    color: var(--success);
+    border: 1px solid rgba(69, 212, 131, 0.24);
+  }
+  .toast-ic .ic { width: 13px; height: 13px; stroke-width: 2; }
+  .toast-text { flex: 1; display: flex; flex-direction: column; gap: 1px; }
+  .toast-title { font-size: 11.5px; font-weight: 600; color: var(--text); }
+  .toast-sub { font-family: var(--mono); font-size: 9.5px; color: var(--text3); }
+  .toast-close { width: 24px; height: 24px; border: 0; border-radius: 6px; background: transparent; color: var(--text3); display: grid; place-items: center; cursor: pointer; }
+  .toast-close:hover { background: var(--active); color: var(--text); }
+
+  /* ---------- 动效 ---------- */
+  @keyframes windowIn { from { opacity: 0; transform: translateY(10px) scale(0.995); } to { opacity: 1; transform: none; } }
+  @keyframes rise { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
+  @keyframes barIn { from { transform: scaleY(0.02); opacity: 0.25; } to { transform: scaleY(1); opacity: 1; } }
+  @keyframes toastIn { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: translateY(0); } }
+  @keyframes pulse {
+    0%, 100% { box-shadow: 0 0 0 0 rgba(53, 214, 168, 0.42); }
+    55% { box-shadow: 0 0 0 4px rgba(53, 214, 168, 0); }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after {
+      animation-duration: 0.001ms !important;
+      animation-delay: 0ms !important;
+      transition-duration: 0.001ms !important;
+    }
+  }
+</style>
+</head>
+<body>
+
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <defs>
+    <symbol id="i-folder" viewBox="0 0 24 24"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2Z"/></symbol>
+    <symbol id="i-server" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="7" rx="2"/><rect x="3" y="13" width="18" height="7" rx="2"/><path d="M7 7.5h.01M7 16.5h.01"/></symbol>
+    <symbol id="i-key" viewBox="0 0 24 24"><circle cx="8" cy="15" r="4"/><path d="M11 12 20 3l1 1-2 2 2 2-3 3-2-2-2 2"/></symbol>
+    <symbol id="i-sliders" viewBox="0 0 24 24"><path d="M4 6h9M17 6h3M4 12h3M11 12h9M4 18h11M19 18h1"/><circle cx="15" cy="6" r="2"/><circle cx="9" cy="12" r="2"/><circle cx="17" cy="18" r="2"/></symbol>
+    <symbol id="i-help" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M9.5 9a2.5 2.5 0 1 1 3.2 2.4c-.6.2-.7.8-.7 1.4"/><path d="M12 17h.01"/></symbol>
+    <symbol id="i-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.4-3.4"/></symbol>
+    <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
+    <symbol id="i-play" viewBox="0 0 24 24"><path d="M7 4.5v15l12-7.5Z"/></symbol>
+    <symbol id="i-stop" viewBox="0 0 24 24"><rect x="6" y="6" width="12" height="12" rx="1.5"/></symbol>
+    <symbol id="i-folder-open" viewBox="0 0 24 24"><path d="M3 8a2 2 0 0 1 2-2h4l2 2h6a2 2 0 0 1 2 2v1"/><path d="M4 19h14.5a2 2 0 0 0 1.9-1.4l1.4-5A1.5 1.5 0 0 0 20.4 11H7.2a2 2 0 0 0-1.9 1.4L4 17Z"/></symbol>
+    <symbol id="i-more" viewBox="0 0 24 24"><circle cx="5" cy="12" r="1"/><circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/></symbol>
+    <symbol id="i-terminal" viewBox="0 0 24 24"><path d="m5 7 5 5-5 5"/><path d="M12 17h7"/></symbol>
+    <symbol id="i-git" viewBox="0 0 24 24"><path d="M6 4v11"/><circle cx="18" cy="6" r="2.5"/><circle cx="6" cy="18" r="2.5"/><path d="M18 8.5a7.5 7.5 0 0 1-7.5 7.5H6"/></symbol>
+    <symbol id="i-file" viewBox="0 0 24 24"><path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9Z"/><path d="M14 3v6h6M8 13h8M8 17h5"/></symbol>
+    <symbol id="i-copy" viewBox="0 0 24 24"><rect x="9" y="9" width="12" height="12" rx="2"/><path d="M5 15H4a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v1"/></symbol>
+    <symbol id="i-check" viewBox="0 0 24 24"><path d="m5 12 4.5 4.5L19 7"/></symbol>
+    <symbol id="i-x" viewBox="0 0 24 24"><path d="m6 6 12 12M18 6 6 18"/></symbol>
+    <symbol id="i-chevron-right" viewBox="0 0 24 24"><path d="m9 6 6 6-6 6"/></symbol>
+    <symbol id="i-arrow-up-right" viewBox="0 0 24 24"><path d="M7 17 17 7M8 7h9v9"/></symbol>
+    <symbol id="i-refresh" viewBox="0 0 24 24"><path d="M20 11a8 8 0 1 0-2.3 5.7"/><path d="M20 5v6h-6"/></symbol>
+    <symbol id="i-shield" viewBox="0 0 24 24"><path d="M12 3 5 6v5c0 4.5 3 7.8 7 9 4-1.2 7-4.5 7-9V6Z"/><path d="m9 12 2 2 4-4"/></symbol>
+    <symbol id="i-monitor" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8M12 16v4"/></symbol>
+    <symbol id="i-portal" viewBox="0 0 24 24"><path d="M12 2.8 20 7.4v9.2L12 21.2 4 16.6V7.4Z"/><path d="M12 7.4 16.6 10v4L12 16.6 7.4 14v-4Z" opacity=".28" fill="currentColor" stroke="none"/><circle cx="12" cy="12" r="2.1" fill="currentColor" stroke="none"/></symbol>
+    <symbol id="i-cloud" viewBox="0 0 24 24"><path d="M6 18h11a3.5 3.5 0 0 0 .4-7 5.5 5.5 0 0 0-10.6-1.4A4 4 0 0 0 6 18Z"/></symbol>
+    <symbol id="i-bell" viewBox="0 0 24 24"><path d="M18 9a6 6 0 0 0-12 0c0 6-2.5 6.5-2.5 8.5h17C20.5 15.5 18 15 18 9"/><path d="M10 20.5h4"/></symbol>
+    <symbol id="i-eye" viewBox="0 0 24 24"><path d="M2 12s3.5-6 10-6 10 6 10 6-3.5 6-10 6S2 12 2 12Z"/><circle cx="12" cy="12" r="2.5"/></symbol>
+    <symbol id="i-book" viewBox="0 0 24 24"><path d="M4 5.5A2.5 2.5 0 0 1 6.5 3H19v18H6.5A2.5 2.5 0 0 1 4 18.5Z"/><path d="M4 17.5A2.5 2.5 0 0 1 6.5 15H19"/></symbol>
+    <symbol id="i-keyboard" viewBox="0 0 24 24"><rect x="2.5" y="6" width="19" height="12" rx="2"/><path d="M6 10h.01M9.5 10h.01M13 10h.01M16.5 10h.01M6 14h.01M8.5 14h7M18 14h.01"/></symbol>
+    <symbol id="i-download" viewBox="0 0 24 24"><path d="M12 3v11"/><path d="m7.5 10 4.5 4.5 4.5-4.5"/><path d="M4 19h16"/></symbol>
+    <symbol id="i-message" viewBox="0 0 24 24"><path d="M20 15a2 2 0 0 1-2 2H8l-4 3V6a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2Z"/></symbol>
+    <symbol id="i-database" viewBox="0 0 24 24"><ellipse cx="12" cy="6" rx="7" ry="3"/><path d="M5 6v6c0 1.7 3.1 3 7 3s7-1.3 7-3V6"/><path d="M5 12v6c0 1.7 3.1 3 7 3s7-1.3 7-3v-6"/></symbol>
+    <symbol id="i-zap" viewBox="0 0 24 24"><path d="M13 2 4 14h6l-1 8 9-12h-6Z"/></symbol>
+  </defs>
+</svg>
+
+<header class="sheet-head">
+  <div class="brand">
+    <svg class="brand-mark"><use href="#i-portal"/></svg>
+    Portal <span class="slash">/</span> Graphite v2
+  </div>
+  <div class="sheet-meta">
+    <span>主窗口 · 项目概览</span><span class="sep"></span><span class="mono">1440 × 900</span><span class="sep"></span><span>无标题栏 · 底部状态栏</span>
+  </div>
+</header>
+
+<div class="window" role="img" aria-label="Portal 主窗口原型：无标题栏，底部状态栏，深色石墨界面，青绿强调色">
+
+  <div class="shell">
+
+    <!-- 图标栏 -->
+    <nav class="rail" aria-label="模块">
+      <div class="window-controls" aria-label="窗口控制"><i class="tl red"></i><i class="tl yellow"></i><i class="tl green"></i></div>
+      <div class="rail-logo"><svg class="ic" style="width:20px;height:20px"><use href="#i-portal"/></svg></div>
+      <div class="rail-group">
+        <button class="rail-btn active" data-tip="项目 · ⌘1" data-screen="overview" aria-label="项目"><svg class="ic"><use href="#i-folder"/></svg></button>
+        <button class="rail-btn" data-tip="服务器管理" data-screen="serverlib" aria-label="服务器管理"><svg class="ic"><use href="#i-server"/></svg></button>
+        <button class="rail-btn" data-tip="账号管理 · ⌘⇧A" data-screen="accountlib" aria-label="账号管理"><svg class="ic"><use href="#i-key"/></svg><span class="rail-dot"></span></button>
+        <button class="rail-btn" data-tip="命令面板 · ⌘K" data-palette="1" aria-label="命令面板"><svg class="ic"><use href="#i-search"/></svg></button>
+      </div>
+      <div class="rail-spacer"></div>
+      <div class="rail-group">
+        <button class="rail-btn" data-tip="使用帮助" data-screen="help" aria-label="使用帮助"><svg class="ic"><use href="#i-help"/></svg></button>
+        <button class="rail-btn" data-tip="设置 · ⌘," data-href="portal-settings-graphite.html" aria-label="设置"><svg class="ic"><use href="#i-sliders"/></svg></button>
+      </div>
+    </nav>
+
+    <!-- 侧栏 -->
+    <aside class="sidebar module-sidebar active" data-sidebar="project" aria-label="项目列表">
+      <div class="side-head">
+        <h2>项目</h2><span class="side-count">08</span>
+        <button class="btn icon-btn side-add" data-tip="添加项目" aria-label="添加项目"><svg class="ic ic-sm"><use href="#i-plus"/></svg></button>
+      </div>
+      <div class="side-search" role="search">
+        <svg class="ic"><use href="#i-search"/></svg>
+        <span>搜索项目</span>
+        <kbd>⌘F</kbd>
+      </div>
+
+      <div class="side-list">
+        <div class="side-group"><span>置顶</span><span class="g-count">02</span></div>
+
+        <div class="project active" tabindex="0">
+          <span class="p-dot live"></span>
+          <span class="p-text"><span class="p-name">portal-mygo</span><span class="p-meta">~/banmao/portal-mygo</span></span>
+          <span class="p-branch">main</span>
+        </div>
+        <div class="project" tabindex="0">
+          <span class="p-dot"></span>
+          <span class="p-text"><span class="p-name">kacha</span><span class="p-meta">~/banmao/kacha</span></span>
+          <span class="p-branch">main</span>
+        </div>
+
+        <div class="side-group"><span>BANMAO STUDIO</span><span class="g-count">03</span></div>
+
+        <div class="project" tabindex="0">
+          <span class="p-dot live"></span>
+          <span class="p-text"><span class="p-name">snapgo</span><span class="p-meta">~/banmao/snapgo</span></span>
+          <span class="p-branch">dev</span>
+        </div>
+        <div class="project" tabindex="0">
+          <span class="p-dot"></span>
+          <span class="p-text"><span class="p-name">portal-web</span><span class="p-meta">~/banmao/portal-web</span></span>
+          <span class="p-branch">main</span>
+        </div>
+        <div class="project" tabindex="0">
+          <span class="p-dot"></span>
+          <span class="p-text"><span class="p-name">ops-scripts</span><span class="p-meta">~/banmao/ops</span></span>
+          <span class="p-branch">main</span>
+        </div>
+
+        <div class="side-group"><span>客户项目</span><span class="g-count">03</span></div>
+
+        <div class="project" tabindex="0">
+          <span class="p-dot"></span>
+          <span class="p-text"><span class="p-name">acme-site</span><span class="p-meta">~/clients/acme</span></span>
+          <span class="p-branch">release</span>
+        </div>
+        <div class="project" tabindex="0">
+          <span class="p-dot live"></span>
+          <span class="p-text"><span class="p-name">data-sync</span><span class="p-meta">~/clients/data-sync</span></span>
+          <span class="p-branch">main</span>
+        </div>
+        <div class="project" tabindex="0">
+          <span class="p-dot"></span>
+          <span class="p-text"><span class="p-name">docs-site</span><span class="p-meta">~/clients/docs</span></span>
+          <span class="p-branch">main</span>
+        </div>
+      </div>
+
+      <div class="side-foot">
+        <span>8 个项目 · 3 个运行中</span>
+        <span class="mono">⌘K</span>
+      </div>
+    </aside>
+
+    <!-- 服务器管理侧栏 -->
+    <aside class="sidebar module-sidebar" data-sidebar="serverlib" aria-label="服务器资产库">
+      <div class="side-head">
+        <h2>服务器</h2><span class="side-count">03</span>
+        <button class="btn icon-btn side-add" data-tip="添加服务器" aria-label="添加服务器" data-toast="添加服务器"><svg class="ic ic-sm"><use href="#i-plus"/></svg></button>
+      </div>
+      <div class="side-search" role="search">
+        <svg class="ic"><use href="#i-search"/></svg>
+        <span>搜索服务器或 IP</span>
+        <kbd>⌘F</kbd>
+      </div>
+
+      <div class="side-list">
+        <div class="side-group"><span>生产</span><span class="g-count">01</span></div>
+        <div class="side-item active" tabindex="0">
+          <span class="server-ic"><svg class="ic ic-sm"><use href="#i-server"/></svg></span>
+          <span class="side-text"><span class="side-name">生产 web 1</span><span class="side-meta">43.139.**.** · production</span></span>
+          <span class="side-badge live">在线</span>
+        </div>
+
+        <div class="side-group"><span>预发</span><span class="g-count">01</span></div>
+        <div class="side-item" tabindex="0">
+          <span class="server-ic"><svg class="ic ic-sm"><use href="#i-server"/></svg></span>
+          <span class="side-text"><span class="side-name">预发 web 2</span><span class="side-meta">43.139.**.** · staging</span></span>
+          <span class="side-badge live">在线</span>
+        </div>
+
+        <div class="side-group"><span>备份</span><span class="g-count">01</span></div>
+        <div class="side-item" tabindex="0">
+          <span class="server-ic"><svg class="ic ic-sm"><use href="#i-database"/></svg></span>
+          <span class="side-text"><span class="side-name">备份节点</span><span class="side-meta">10.0.0.8 · backup</span></span>
+          <span class="side-badge fail">停止</span>
+        </div>
+      </div>
+
+      <div class="side-foot">
+        <span>3 台 · 2 在线 · 1 停止</span>
+        <span class="mono">SSH</span>
+      </div>
+    </aside>
+
+    <!-- 账号管理侧栏 -->
+    <aside class="sidebar module-sidebar" data-sidebar="accountlib" aria-label="全局账号库">
+      <div class="side-head">
+        <h2>账号</h2><span class="side-count">04</span>
+        <button class="btn icon-btn side-add" data-tip="新建账号" aria-label="新建账号" data-toast="新建账号"><svg class="ic ic-sm"><use href="#i-plus"/></svg></button>
+      </div>
+      <div class="side-search" role="search">
+        <svg class="ic"><use href="#i-search"/></svg>
+        <span>搜索账号或域名</span>
+        <kbd>⌘F</kbd>
+      </div>
+
+      <div class="side-list">
+        <div class="side-group"><span>网站</span><span class="g-count">01</span></div>
+        <div class="side-item active" tabindex="0">
+          <span class="side-avatar">AD</span>
+          <span class="side-text"><span class="side-name">前台 admin</span><span class="side-meta">portal.banmao.cc · 1 凭据</span></span>
+          <span class="side-badge live">填充</span>
+        </div>
+
+        <div class="side-group"><span>面板</span><span class="g-count">01</span></div>
+        <div class="side-item" tabindex="0">
+          <span class="side-avatar">BT</span>
+          <span class="side-text"><span class="side-name">宝塔面板</span><span class="side-meta">bt.banmao.cc · 1 凭据</span></span>
+        </div>
+
+        <div class="side-group"><span>数据</span><span class="g-count">02</span></div>
+        <div class="side-item" tabindex="0">
+          <span class="side-avatar">DB</span>
+          <span class="side-text"><span class="side-name">数据库</span><span class="side-meta">db.internal · 2 凭据</span></span>
+        </div>
+        <div class="side-item" tabindex="0">
+          <span class="side-avatar">S3</span>
+          <span class="side-text"><span class="side-name">对象存储</span><span class="side-meta">s3.banmao.cc · 1 凭据</span></span>
+        </div>
+      </div>
+
+      <div class="side-foot">
+        <span>4 个账号 · 5 组凭据</span>
+        <span class="mono">⌘⇧A</span>
+      </div>
+    </aside>
+
+    <!-- 使用帮助侧栏 -->
+    <aside class="sidebar module-sidebar" data-sidebar="help" aria-label="帮助主题">
+      <div class="side-head">
+        <h2>帮助</h2><span class="side-count">07</span>
+        <button class="btn icon-btn side-add" data-tip="打开在线文档" aria-label="打开在线文档" data-toast="打开在线文档"><svg class="ic ic-sm"><use href="#i-arrow-up-right"/></svg></button>
+      </div>
+      <div class="side-search" role="search">
+        <svg class="ic"><use href="#i-search"/></svg>
+        <span>搜索帮助</span>
+        <kbd>⌘F</kbd>
+      </div>
+
+      <div class="side-list">
+        <div class="side-group"><span>入门</span><span class="g-count">02</span></div>
+        <div class="side-item active" tabindex="0">
+          <span class="side-avatar"><svg class="ic ic-sm"><use href="#i-play"/></svg></span>
+          <span class="side-text"><span class="side-name">快速开始</span><span class="side-meta">5 分钟跑通第一个任务</span></span>
+        </div>
+        <div class="side-item" tabindex="0">
+          <span class="side-avatar"><svg class="ic ic-sm"><use href="#i-keyboard"/></svg></span>
+          <span class="side-text"><span class="side-name">快捷键</span><span class="side-meta">键盘操作与命令面板</span></span>
+        </div>
+
+        <div class="side-group"><span>使用</span><span class="g-count">03</span></div>
+        <div class="side-item" tabindex="0">
+          <span class="side-avatar"><svg class="ic ic-sm"><use href="#i-folder"/></svg></span>
+          <span class="side-text"><span class="side-name">项目与任务</span><span class="side-meta">目录、分组、定时与批量</span></span>
+        </div>
+        <div class="side-item" tabindex="0">
+          <span class="side-avatar"><svg class="ic ic-sm"><use href="#i-server"/></svg></span>
+          <span class="side-text"><span class="side-name">服务器与部署</span><span class="side-meta">SSH、rsync 与回滚</span></span>
+        </div>
+        <div class="side-item" tabindex="0">
+          <span class="side-avatar"><svg class="ic ic-sm"><use href="#i-key"/></svg></span>
+          <span class="side-text"><span class="side-name">账号与密码库</span><span class="side-meta">凭据、自动填充与解锁</span></span>
+        </div>
+
+        <div class="side-group"><span>维护</span><span class="g-count">02</span></div>
+        <div class="side-item" tabindex="0">
+          <span class="side-avatar"><svg class="ic ic-sm"><use href="#i-cloud"/></svg></span>
+          <span class="side-text"><span class="side-name">备份与恢复</span><span class="side-meta">坚果云 WebDAV · 保留 7 份</span></span>
+        </div>
+        <div class="side-item" tabindex="0">
+          <span class="side-avatar"><svg class="ic ic-sm"><use href="#i-help"/></svg></span>
+          <span class="side-text"><span class="side-name">故障排查</span><span class="side-meta">启动、连接与权限问题</span></span>
+        </div>
+      </div>
+
+      <div class="side-foot">
+        <span>内容随版本内置</span>
+        <span class="mono">v1.7.3</span>
+      </div>
+    </aside>
+
+    <!-- 内容区 -->
+    <main class="content">
+      <div class="page-head head-view active" data-head="project">
+        <div>
+          <div class="eyebrow"><span>项目</span><span class="sep">/</span><span>Banmao Studio</span><span class="sep">/</span><span>本地</span></div>
+          <div class="page-title-row">
+            <h1 class="page-title">portal-mygo</h1>
+            <div class="chips">
+              <span class="chip"><span class="dot"></span>Banmao Studio</span>
+              <span class="chip">Go 1.27</span>
+              <span class="chip">桌面应用</span>
+            </div>
+          </div>
+          <div class="pathline">
+            <span>/Users/mo19/Workspaces/banmao/portal-mygo</span>
+            <button class="copy-btn" data-copy="/Users/mo19/Workspaces/banmao/portal-mygo" aria-label="复制路径"><svg class="ic ic-xs"><use href="#i-copy"/></svg></button>
+            <span style="color:var(--line-strong)">·</span>
+            <span>main</span>
+            <span style="color:var(--line-strong)">·</span>
+            <span>a91f3c2</span>
+          </div>
+        </div>
+        <div class="actions screen-actions active" data-actions="overview">
+          <button class="btn icon-btn" data-tip="在终端中打开" aria-label="在终端中打开"><svg class="ic"><use href="#i-terminal"/></svg></button>
+          <button class="btn secondary" data-toast="已打开项目目录"><svg class="ic"><use href="#i-folder"/></svg>打开目录</button>
+          <button class="btn primary" data-toast="已启动任务 dev"><svg class="ic"><use href="#i-play"/></svg>运行任务</button>
+          <button class="btn icon-btn" aria-label="更多操作"><svg class="ic"><use href="#i-more"/></svg></button>
+        </div>
+        <div class="actions screen-actions" data-actions="tasks">
+          <button class="btn secondary" data-toast="新建任务"><svg class="ic"><use href="#i-plus"/></svg>新建任务</button>
+          <button class="btn primary" data-toast="已开始批量运行"><svg class="ic"><use href="#i-play"/></svg>批量运行</button>
+          <button class="btn icon-btn" aria-label="更多操作"><svg class="ic"><use href="#i-more"/></svg></button>
+        </div>
+        <div class="actions screen-actions" data-actions="git">
+          <button class="btn secondary" data-toast="已刷新提交历史"><svg class="ic"><use href="#i-refresh"/></svg>刷新</button>
+          <button class="btn primary" data-toast="已拉取最新提交"><svg class="ic"><use href="#i-git"/></svg>拉取</button>
+          <button class="btn icon-btn" aria-label="更多操作"><svg class="ic"><use href="#i-more"/></svg></button>
+        </div>
+        <div class="actions screen-actions" data-actions="docs">
+          <button class="btn secondary" data-toast="搜索文档正文"><svg class="ic"><use href="#i-search"/></svg>搜索</button>
+          <button class="btn primary" data-toast="新建文档"><svg class="ic"><use href="#i-plus"/></svg>新建文档</button>
+          <button class="btn icon-btn" aria-label="更多操作"><svg class="ic"><use href="#i-more"/></svg></button>
+        </div>
+        <div class="actions screen-actions" data-actions="servers">
+          <button class="btn secondary" data-toast="正在测试连接"><svg class="ic"><use href="#i-refresh"/></svg>连接测试</button>
+          <button class="btn primary" data-toast="已开始部署"><svg class="ic"><use href="#i-play"/></svg>部署</button>
+          <button class="btn icon-btn" aria-label="更多操作"><svg class="ic"><use href="#i-more"/></svg></button>
+        </div>
+        <div class="actions screen-actions" data-actions="accounts">
+          <button class="btn secondary" data-toast="搜索账号"><svg class="ic"><use href="#i-search"/></svg>搜索</button>
+          <button class="btn primary" data-toast="新建账号"><svg class="ic"><use href="#i-plus"/></svg>新建账号</button>
+          <button class="btn icon-btn" aria-label="更多操作"><svg class="ic"><use href="#i-more"/></svg></button>
+        </div>
+      </div>
+
+      <!-- 服务器管理页头 -->
+      <div class="page-head head-view" data-head="serverlib">
+        <div>
+          <div class="eyebrow"><span>全局</span><span class="sep">/</span><span>服务器资产库</span><span class="sep">/</span><span>3 台</span></div>
+          <div class="page-title-row">
+            <h1 class="page-title">服务器</h1>
+            <div class="chips">
+              <span class="chip"><span class="dot"></span>2 台在线</span>
+              <span class="chip">SSH 会话复用</span>
+              <span class="chip mono">rsync</span>
+            </div>
+          </div>
+          <div class="pathline">
+            <span>资产、连接与部署统一管理</span>
+            <span style="color:var(--line-strong)">·</span>
+            <span>被 3 个项目引用</span>
+          </div>
+        </div>
+        <div class="actions">
+          <button class="btn secondary" data-toast="已导入服务器清单"><svg class="ic"><use href="#i-download"/></svg>导入</button>
+          <button class="btn primary" data-toast="添加服务器"><svg class="ic"><use href="#i-plus"/></svg>添加服务器</button>
+          <button class="btn icon-btn" aria-label="更多操作"><svg class="ic"><use href="#i-more"/></svg></button>
+        </div>
+      </div>
+
+      <!-- 账号管理页头 -->
+      <div class="page-head head-view" data-head="accountlib">
+        <div>
+          <div class="eyebrow"><span>全局</span><span class="sep">/</span><span>账号库</span><span class="sep">/</span><span>4 个账号</span></div>
+          <div class="page-title-row">
+            <h1 class="page-title">账号</h1>
+            <div class="chips">
+              <span class="chip"><span class="dot"></span>密码库已解锁</span>
+              <span class="chip">5 组凭据</span>
+              <span class="chip">1 个自动填充</span>
+            </div>
+          </div>
+          <div class="pathline">
+            <span>密码保存在系统钥匙串或本地密码库</span>
+            <span style="color:var(--line-strong)">·</span>
+            <span>不写入 portal.json</span>
+          </div>
+        </div>
+        <div class="actions">
+          <button class="btn secondary" data-toast="已导出账号清单（不含密码）"><svg class="ic"><use href="#i-download"/></svg>导出</button>
+          <button class="btn primary" data-toast="新建账号"><svg class="ic"><use href="#i-plus"/></svg>新建账号</button>
+          <button class="btn icon-btn" aria-label="更多操作"><svg class="ic"><use href="#i-more"/></svg></button>
+        </div>
+      </div>
+
+      <!-- 使用帮助页头 -->
+      <div class="page-head head-view" data-head="help">
+        <div>
+          <div class="eyebrow"><span>支持</span><span class="sep">/</span><span>使用帮助</span><span class="sep">/</span><span>离线可用</span></div>
+          <div class="page-title-row">
+            <h1 class="page-title">使用帮助</h1>
+            <div class="chips">
+              <span class="chip"><span class="dot"></span>v1.7.3</span>
+              <span class="chip">7 个主题</span>
+              <span class="chip mono">⌘?</span>
+            </div>
+          </div>
+          <div class="pathline"><span>按主题浏览，或直接搜索功能与报错信息</span></div>
+        </div>
+        <div class="actions">
+          <button class="btn secondary" data-toast="已打开在线文档"><svg class="ic"><use href="#i-book"/></svg>打开文档</button>
+          <button class="btn primary" data-toast="已打开问题反馈"><svg class="ic"><use href="#i-message"/></svg>报告问题</button>
+          <button class="btn icon-btn" aria-label="更多操作"><svg class="ic"><use href="#i-more"/></svg></button>
+        </div>
+      </div>
+
+      <div class="tabs" role="tablist" aria-label="项目页签">
+        <button class="tab active" role="tab" aria-selected="true" data-screen="overview">概览</button>
+        <button class="tab" role="tab" aria-selected="false" data-screen="tasks">任务 <span class="n">12</span></button>
+        <button class="tab" role="tab" aria-selected="false" data-screen="git">Git</button>
+        <button class="tab" role="tab" aria-selected="false" data-screen="docs">文档 <span class="n">24</span></button>
+        <button class="tab" role="tab" aria-selected="false" data-screen="servers">服务器 <span class="n">3</span></button>
+        <button class="tab" role="tab" aria-selected="false" data-screen="accounts">账号 <span class="n">4</span></button>
+      </div>
+
+      <div class="board screen active" data-screen="overview">
+        <!-- 左列 -->
+        <div class="col-left">
+
+          <div class="facts">
+            <div class="fact">
+              <span class="fact-label">本地路径</span>
+              <span class="fact-value mono">~/Workspaces/banmao/portal-mygo</span>
+              <span class="fact-sub">本地文件夹锚点 · 已建立索引</span>
+            </div>
+            <div class="fact">
+              <span class="fact-label">归属</span>
+              <span class="fact-value">Banmao Studio</span>
+              <span class="fact-sub">2 个项目</span>
+            </div>
+            <div class="fact">
+              <span class="fact-label">默认分支</span>
+              <span class="fact-value mono">main</span>
+              <span class="fact-sub mono">a91f3c2 · chore(release)</span>
+            </div>
+            <div class="fact">
+              <span class="fact-label">最近打开</span>
+              <span class="fact-value">2 分钟前</span>
+              <span class="fact-sub">今天 20:41</span>
+            </div>
+          </div>
+
+          <section class="panel run-panel">
+            <div class="panel-head">
+              <div class="panel-title">
+                <h3>运行概览</h3>
+                <p>最近 14 天的任务执行情况</p>
+              </div>
+              <div class="segment" role="group" aria-label="时间范围">
+                <button class="on">近 14 天</button>
+                <button>近 30 天</button>
+              </div>
+            </div>
+
+            <div class="metrics">
+              <div class="metric">
+                <span class="m-label">今日运行</span>
+                <span class="m-value">24<small>次</small></span>
+                <span class="m-delta">+18.2% 较昨日</span>
+              </div>
+              <div class="metric">
+                <span class="m-label">成功率</span>
+                <span class="m-value">95.8<small>%</small></span>
+                <span class="m-delta">+2.4% 较上周</span>
+              </div>
+              <div class="metric">
+                <span class="m-label">平均耗时</span>
+                <span class="m-value">42<small>s</small></span>
+                <span class="m-delta down">-8.1% 较上周</span>
+              </div>
+            </div>
+
+            <div class="chart-wrap">
+              <div class="chart" aria-hidden="true">
+                <div class="bar" style="height:38%;animation-delay:300ms" data-v="9 次"></div>
+                <div class="bar" style="height:52%;animation-delay:330ms" data-v="13 次"></div>
+                <div class="bar" style="height:44%;animation-delay:360ms" data-v="11 次"></div>
+                <div class="bar" style="height:66%;animation-delay:390ms" data-v="17 次"></div>
+                <div class="bar" style="height:58%;animation-delay:420ms" data-v="15 次"></div>
+                <div class="bar" style="height:72%;animation-delay:450ms" data-v="19 次"></div>
+                <div class="bar" style="height:49%;animation-delay:480ms" data-v="12 次"></div>
+                <div class="bar" style="height:63%;animation-delay:510ms" data-v="16 次"></div>
+                <div class="bar" style="height:80%;animation-delay:540ms" data-v="21 次"></div>
+                <div class="bar" style="height:57%;animation-delay:570ms" data-v="14 次"></div>
+                <div class="bar" style="height:69%;animation-delay:600ms" data-v="18 次"></div>
+                <div class="bar" style="height:76%;animation-delay:630ms" data-v="20 次"></div>
+                <div class="bar peak" style="height:88%;animation-delay:660ms" data-v="24 次"></div>
+                <div class="bar" style="height:64%;animation-delay:690ms" data-v="17 次"></div>
+              </div>
+              <div class="axis"><span>11-04</span><span>11-06</span><span>11-08</span><span>11-10</span><span>11-12</span><span>11-14</span><span>11-17</span></div>
+              <div class="chart-foot">
+                <div class="chart-legend"><span class="sw"></span>成功 23<span style="margin-left:8px" class="sw fail"></span>失败 1</div>
+                <span style="color:var(--text3);font-size:9.5px">峰值 24 次 · 11-17</span>
+              </div>
+            </div>
+          </section>
+
+          <section class="panel tasks-panel">
+            <div class="panel-head">
+              <div class="panel-title">
+                <h3>最近任务</h3>
+                <p>当前项目的运行记录</p>
+              </div>
+              <button class="panel-link">查看全部 <svg class="ic ic-xs"><use href="#i-arrow-up-right"/></svg></button>
+            </div>
+
+            <div class="task-head"><span></span><span>任务</span><span>命令</span><span>耗时</span><span>时间</span><span></span></div>
+
+            <div class="task running" tabindex="0">
+              <span class="t-dot live"></span>
+              <span class="t-name">dev</span>
+              <span class="t-cmd">pnpm dev</span>
+              <span class="t-dur live">02:14</span>
+              <span class="t-time">20:41</span>
+              <button class="t-act stop" aria-label="停止任务"><svg class="ic ic-xs"><use href="#i-stop"/></svg></button>
+            </div>
+
+            <div class="task" tabindex="0">
+              <span class="t-dot ok"></span>
+              <span class="t-name">test</span>
+              <span class="t-cmd">go test ./...</span>
+              <span class="t-dur">1.8s</span>
+              <span class="t-time">14:22</span>
+              <button class="t-act" aria-label="运行任务"><svg class="ic ic-xs"><use href="#i-play"/></svg></button>
+            </div>
+
+            <div class="task" tabindex="0">
+              <span class="t-dot ok"></span>
+              <span class="t-name">build</span>
+              <span class="t-cmd">make build</span>
+              <span class="t-dur">42s</span>
+              <span class="t-time">14:05</span>
+              <button class="t-act" aria-label="运行任务"><svg class="ic ic-xs"><use href="#i-play"/></svg></button>
+            </div>
+
+            <div class="task" tabindex="0">
+              <span class="t-dot ok"></span>
+              <span class="t-name">deploy</span>
+              <span class="t-cmd">./scripts/deploy.sh</span>
+              <span class="t-dur">18.4s</span>
+              <span class="t-time">14:00</span>
+              <button class="t-act" aria-label="运行任务"><svg class="ic ic-xs"><use href="#i-play"/></svg></button>
+            </div>
+
+            <div class="task" tabindex="0">
+              <span class="t-dot fail"></span>
+              <span class="t-name">lint</span>
+              <span class="t-cmd">golangci-lint run</span>
+              <span class="t-dur">0.9s</span>
+              <span class="t-time">13:58</span>
+              <button class="t-act" aria-label="重新运行"><svg class="ic ic-xs"><use href="#i-refresh"/></svg></button>
+            </div>
+
+            <div class="task" tabindex="0">
+              <span class="t-dot ok"></span>
+              <span class="t-name">format</span>
+              <span class="t-cmd">gofmt -l .</span>
+              <span class="t-dur">0.3s</span>
+              <span class="t-time">13:55</span>
+              <button class="t-act" aria-label="运行任务"><svg class="ic ic-xs"><use href="#i-play"/></svg></button>
+            </div>
+          </section>
+        </div>
+
+        <!-- 右列 -->
+        <div class="col-right">
+
+          <section class="panel deploy-panel">
+            <div class="panel-head">
+              <div class="panel-title">
+                <h3>部署状态</h3>
+                <p>项目引用的服务器</p>
+              </div>
+              <span class="badge ok"><span class="dot"></span>健康</span>
+            </div>
+
+            <div class="server-row">
+              <span class="server-ic"><svg class="ic"><use href="#i-server"/></svg></span>
+              <span class="server-text">
+                <span class="server-name">生产 web 1</span>
+                <span class="server-meta">43.139.**.** · production</span>
+              </span>
+              <svg class="ic ic-sm"><use href="#i-chevron-right"/></svg>
+            </div>
+
+            <div class="deploy-grid">
+              <div class="d-item"><span>Release</span><strong>20261117-143012</strong></div>
+              <div class="d-item"><span>Commit</span><strong>a91f3c2</strong></div>
+              <div class="d-item"><span>环境</span><strong>production</strong></div>
+              <div class="d-item"><span>耗时</span><strong>18.4s</strong></div>
+            </div>
+
+            <div class="stage-track" aria-label="部署阶段">
+              <span class="stage"><i><svg class="ic"><use href="#i-check"/></svg></i><span>构建</span></span>
+              <span class="stage-line"></span>
+              <span class="stage"><i><svg class="ic"><use href="#i-check"/></svg></i><span>上传</span></span>
+              <span class="stage-line"></span>
+              <span class="stage"><i><svg class="ic"><use href="#i-check"/></svg></i><span>切换</span></span>
+              <span class="stage-line"></span>
+              <span class="stage"><i><svg class="ic"><use href="#i-check"/></svg></i><span>健康</span></span>
+            </div>
+
+            <div class="health-row">
+              <svg class="ic ic-sm"><use href="#i-shield"/></svg>
+              <span class="cmd">curl -fsS /healthz</span>
+              <span class="badge ok"><span class="dot"></span>200 OK</span>
+            </div>
+
+            <button class="btn secondary wide-btn" data-toast="打开部署记录">查看部署记录</button>
+          </section>
+
+          <section class="panel quick-panel">
+            <div class="panel-head">
+              <div class="panel-title"><h3>快速操作</h3><p>最近使用的入口</p></div>
+            </div>
+            <div class="quick-grid">
+              <button class="quick" data-toast="已打开终端"><svg class="ic"><use href="#i-terminal"/></svg>终端</button>
+              <button class="quick" data-toast="已拉取 Git 更新"><svg class="ic"><use href="#i-git"/></svg>Git 拉取</button>
+              <button class="quick" data-toast="已打开文档页"><svg class="ic"><use href="#i-file"/></svg>打开文档</button>
+              <button class="quick" data-toast="已打开服务器面板"><svg class="ic"><use href="#i-monitor"/></svg>服务器面板</button>
+            </div>
+          </section>
+
+          <section class="panel notes-panel">
+            <div class="panel-head">
+              <div class="panel-title"><h3>备注</h3><p>Markdown · 自动保存</p></div>
+              <button class="panel-link" data-toast="进入备注编辑"><svg class="ic ic-xs"><use href="#i-file"/></svg>编辑</button>
+            </div>
+            <div class="notes">
+              <p>本周把命令面板的排序改成：动作 → 项目 → 服务器 → 账号，每类最多 5 条。</p>
+              <p>部署页还需要补一个失败阶段的耗时对比，方便定位是哪一步变慢。</p>
+            </div>
+            <div class="notes-foot">
+              <span>已保存 · 20:38</span>
+              <svg class="ic"><use href="#i-check"/></svg>
+            </div>
+          </section>
+        </div>
+      </div>
+
+      <!-- 任务页 -->
+      <section class="screen tasks-grid" data-screen="tasks">
+        <div class="panel panel-flush">
+          <div class="panel-head pad">
+            <div class="panel-title"><h3>任务</h3><p>12 个任务 · 2 个运行中</p></div>
+            <button class="btn icon-btn" data-tip="新建任务" data-toast="新建任务"><svg class="ic ic-sm"><use href="#i-plus"/></svg></button>
+          </div>
+          <div style="padding:0 12px 8px"><div class="search"><svg class="ic"><use href="#i-search"/></svg><span class="ph">搜索任务</span><kbd>⌘F</kbd></div></div>
+          <div class="scroll">
+            <div class="task-group">
+              <div class="task-group-label"><span>开发</span><span class="mono">02</span></div>
+              <div class="trow active" tabindex="0">
+                <span class="t-dot live"></span>
+                <span class="trow-text"><span class="trow-name">dev</span><span class="trow-cmd">pnpm dev</span></span>
+                <span class="trow-meta"><span class="live">运行中 02:14</span></span>
+              </div>
+              <div class="trow" tabindex="0">
+                <span class="t-dot ok"></span>
+                <span class="trow-text"><span class="trow-name">test</span><span class="trow-cmd">go test ./...</span></span>
+                <span class="trow-meta">手动 · 1.8s</span>
+              </div>
+            </div>
+            <div class="task-group">
+              <div class="task-group-label"><span>构建与发布</span><span class="mono">03</span></div>
+              <div class="trow" tabindex="0">
+                <span class="t-dot ok"></span>
+                <span class="trow-text"><span class="trow-name">build</span><span class="trow-cmd">make build</span></span>
+                <span class="trow-meta">手动 · 42s</span>
+              </div>
+              <div class="trow" tabindex="0">
+                <span class="t-dot ok"></span>
+                <span class="trow-text"><span class="trow-name">deploy</span><span class="trow-cmd">./scripts/deploy.sh</span></span>
+                <span class="trow-meta">每天 18:00</span>
+              </div>
+              <div class="trow" tabindex="0">
+                <span class="t-dot fail"></span>
+                <span class="trow-text"><span class="trow-name">lint</span><span class="trow-cmd">golangci-lint run</span></span>
+                <span class="trow-meta" style="color:var(--danger)">失败 0.9s</span>
+              </div>
+            </div>
+            <div class="task-group">
+              <div class="task-group-label"><span>维护</span><span class="mono">02</span></div>
+              <div class="trow" tabindex="0">
+                <span class="t-dot ok"></span>
+                <span class="trow-text"><span class="trow-name">backup</span><span class="trow-cmd">./scripts/backup.sh</span></span>
+                <span class="trow-meta">每天 09:00</span>
+              </div>
+              <div class="trow" tabindex="0">
+                <span class="t-dot ok"></span>
+                <span class="trow-text"><span class="trow-name">format</span><span class="trow-cmd">gofmt -l .</span></span>
+                <span class="trow-meta">手动 · 0.3s</span>
+              </div>
+            </div>
+          </div>
+          <div class="list-foot">按分组展示 · 批量运行按当前顺序执行</div>
+        </div>
+
+        <div class="panel panel-flush">
+          <div class="run-head">
+            <div class="panel-title"><h3>dev</h3><p>pnpm dev · ~/banmao/portal-mygo</p></div>
+            <span class="badge live"><span class="dot"></span>运行中 · 02:14</span>
+            <div class="toolbar-group">
+              <button class="btn secondary" data-toast="已停止任务 dev"><svg class="ic ic-sm"><use href="#i-stop"/></svg>停止</button>
+              <button class="btn icon-btn" data-tip="清空输出" data-toast="已清空输出"><svg class="ic ic-sm"><use href="#i-x"/></svg></button>
+              <button class="btn icon-btn" data-tip="复制输出" data-toast="已复制输出"><svg class="ic ic-sm"><use href="#i-copy"/></svg></button>
+              <button class="btn icon-btn" data-tip="更多操作"><svg class="ic ic-sm"><use href="#i-more"/></svg></button>
+            </div>
+          </div>
+          <div class="term">
+            <div class="ln"><span class="t">20:41:03</span><span class="acc">$ pnpm dev</span></div>
+            <div class="ln"><span class="t">20:41:04</span><span>&gt; portal-web@1.7.3 dev</span></div>
+            <div class="ln"><span class="t">20:41:04</span><span>&gt; vite --host</span></div>
+            <div class="ln"><span class="t">20:41:04</span><span class="ok">VITE v5.4.2  ready in 312 ms</span></div>
+            <div class="ln"><span class="t">20:41:04</span><span>→  Local:   http://localhost:5173/</span></div>
+            <div class="ln"><span class="t">20:41:04</span><span>→  Network: http://192.168.1.12:5173/</span></div>
+            <div class="ln"><span class="t">20:41:12</span><span class="dim">hmr update /src/ui/shell/pages.go</span></div>
+            <div class="ln"><span class="t">20:41:19</span><span class="dim">hmr update /src/ui/design/tokens.go</span></div>
+            <div class="ln"><span class="t">20:41:27</span><span class="ok">✓ built in 118 ms</span></div>
+            <div class="ln"><span class="t">20:41:31</span><span class="warn">warn: 依赖 @types/node 可升级到 22.10.2</span></div>
+            <div class="ln"><span class="t">20:41:36</span><span class="dim">waiting for changes...</span><span class="cursor"></span></div>
+          </div>
+          <div class="run-foot">
+            <div><span class="k">工作目录</span><span class="v">~/banmao/portal-mygo</span></div>
+            <div><span class="k">启动于</span><span class="v">20:41:03</span></div>
+            <div><span class="k">定时</span><span class="v">每天 09:00</span></div>
+            <div><span class="k">重试</span><span class="v">0 / 2 · 30s</span></div>
+          </div>
+        </div>
+      </section>
+
+      <!-- Git 页 -->
+      <section class="screen git-grid" data-screen="git">
+        <div class="panel panel-flush">
+          <div class="panel-head pad">
+            <div class="panel-title"><h3>分支</h3><p>5 个本地分支</p></div>
+            <button class="btn icon-btn" data-tip="刷新分支" data-toast="已刷新分支"><svg class="ic ic-sm"><use href="#i-refresh"/></svg></button>
+          </div>
+          <div style="padding:0 12px 8px"><div class="search"><svg class="ic"><use href="#i-search"/></svg><span class="ph">搜索分支</span></div></div>
+          <div class="scroll" style="padding:0 8px 8px">
+            <div class="branch active"><svg class="ic"><use href="#i-git"/></svg>main<span class="ab">↑2</span></div>
+            <div class="branch"><svg class="ic"><use href="#i-git"/></svg>dev<span class="ab">↑4 ↓1</span></div>
+            <div class="branch"><svg class="ic"><use href="#i-git"/></svg>release/1.7<span class="ab">↑1</span></div>
+            <div class="branch"><svg class="ic"><use href="#i-git"/></svg>feature/palette<span class="ab">↑7</span></div>
+            <div class="branch"><svg class="ic"><use href="#i-git"/></svg>fix/win-rsync<span class="ab">↑2 ↓3</span></div>
+          </div>
+          <div class="list-foot">点击分支切换提交历史</div>
+        </div>
+
+        <div class="panel panel-flush">
+          <div class="panel-head pad">
+            <div class="panel-title"><h3>提交历史</h3><p class="mono">main · a91f3c2</p></div>
+            <button class="btn icon-btn" data-tip="拉取最新" data-toast="已拉取最新提交"><svg class="ic ic-sm"><use href="#i-refresh"/></svg></button>
+          </div>
+          <div style="padding:0 12px 8px"><div class="search"><svg class="ic"><use href="#i-search"/></svg><span class="ph">搜索提交信息或哈希</span><kbd>⌘F</kbd></div></div>
+          <div class="scroll" style="padding:0 8px 8px">
+            <div class="commit active" tabindex="0">
+              <span class="h">a91f3c2</span>
+              <span><span class="m">chore(release): v1.7.3</span><span class="s">mo19 · 2 小时前 · v1.7.3</span></span>
+              <span class="when">20:12</span>
+            </div>
+            <div class="commit" tabindex="0">
+              <span class="h">37a9f20</span>
+              <span><span class="m">feat: 终端与编辑器自定义管理</span><span class="s">mo19 · 昨天 · main</span></span>
+              <span class="when">昨天</span>
+            </div>
+            <div class="commit" tabindex="0">
+              <span class="h">8c41d0e</span>
+              <span><span class="m">fix: 设置窗口固定尺寸并居中</span><span class="s">mo19 · 昨天</span></span>
+              <span class="when">昨天</span>
+            </div>
+            <div class="commit" tabindex="0">
+              <span class="h">2f6b1aa</span>
+              <span><span class="m">docs: 补充 UI 设计规范与原型</span><span class="s">mo19 · 11-16</span></span>
+              <span class="when">11-16</span>
+            </div>
+            <div class="commit" tabindex="0">
+              <span class="h">5d0c9e1</span>
+              <span><span class="m">refactor: 拆分 server state 控制器</span><span class="s">mo19 · 11-15</span></span>
+              <span class="when">11-15</span>
+            </div>
+            <div class="commit" tabindex="0">
+              <span class="h">91b2c7d</span>
+              <span><span class="m">test: 增加部署回滚用例</span><span class="s">mo19 · 11-15</span></span>
+              <span class="when">11-15</span>
+            </div>
+          </div>
+          <div class="list-foot">已加载最近 100 条 · 滚动加载更多</div>
+        </div>
+
+        <div class="panel panel-flush">
+          <div class="detail-block">
+            <p class="detail-msg">chore(release): v1.7.3</p>
+            <div class="detail-sub">a91f3c2 · mo19 · 2026-11-17 20:12</div>
+            <div style="margin-top:7px" class="chips">
+              <span class="chip mono">v1.7.3</span>
+              <span class="chip mono">HEAD → main</span>
+            </div>
+            <div class="stat-line"><span class="add">+42</span><span class="del">−8</span><span style="color:var(--text3)">3 个文件</span></div>
+          </div>
+          <div class="detail-block">
+            <div class="panel-title" style="margin-bottom:5px"><h3 style="font-size:10.5px">变更文件</h3></div>
+            <div class="file-row"><span class="st m">M</span>CHANGELOG.md<span class="num">+18 −0</span></div>
+            <div class="file-row"><span class="st m">M</span>mygo.json<span class="num">+1 −1</span></div>
+            <div class="file-row"><span class="st a">A</span>docs/code-wiki.md<span class="num">+23 −7</span></div>
+          </div>
+          <div class="detail-block">
+            <div class="panel-title" style="margin-bottom:4px"><h3 style="font-size:10.5px">差异预览</h3></div>
+            <div class="diff-box">@@ -1,3 +1,4 @@
+<span class="del">-# Portal</span>
+<span class="add">+# Portal Code Wiki</span>
+<span class="add">+</span>
+ 本地优先的开发者工作台。</div>
+          </div>
+          <div class="detail-block">
+            <div class="panel-title" style="margin-bottom:4px"><h3 style="font-size:10.5px">提交说明</h3></div>
+            <p style="margin:0;font-size:9.6px;line-height:1.7;color:var(--text3)">发布 v1.7.3：新增终端与编辑器自定义管理、账号与服务器面板链接独立开关，补充 UI 设计规范与 Code Wiki。</p>
+          </div>
+          <div class="detail-block" style="display:flex;gap:7px">
+            <button class="btn secondary" style="flex:1;justify-content:center;height:30px" data-toast="已复制提交哈希"><svg class="ic ic-sm"><use href="#i-copy"/></svg>复制哈希</button>
+            <button class="btn secondary" style="flex:1;justify-content:center;height:30px" data-toast="打开提交"><svg class="ic ic-sm"><use href="#i-arrow-up-right"/></svg>打开提交</button>
+          </div>
+        </div>
+      </section>
+
+      <!-- 文档页 -->
+      <section class="screen docs-grid" data-screen="docs">
+        <div class="panel panel-flush">
+          <div class="panel-head pad">
+            <div class="panel-title"><h3>文档</h3><p>24 个 Markdown 文件</p></div>
+            <button class="btn icon-btn" data-tip="新建文档" data-toast="新建文档"><svg class="ic ic-sm"><use href="#i-plus"/></svg></button>
+          </div>
+          <div style="padding:0 12px 8px"><div class="search"><svg class="ic"><use href="#i-search"/></svg><span class="ph">搜索正文</span><kbd>⌘F</kbd></div></div>
+          <div class="scroll" style="padding:0 8px 8px">
+            <div class="tree-item dir"><svg class="ic"><use href="#i-folder"/></svg>docs</div>
+            <div class="tree-item indent"><svg class="ic"><use href="#i-file"/></svg>architecture.md</div>
+            <div class="tree-item indent active"><svg class="ic"><use href="#i-file"/></svg>code-wiki.md</div>
+            <div class="tree-item indent"><svg class="ic"><use href="#i-file"/></svg>ui-design-system.md</div>
+            <div class="tree-item indent"><svg class="ic"><use href="#i-file"/></svg>build-and-release.md</div>
+            <div class="tree-item dir"><svg class="ic"><use href="#i-folder"/></svg>specs</div>
+            <div class="tree-item indent"><svg class="ic"><use href="#i-file"/></svg>project-tabs.md</div>
+            <div class="tree-item"><svg class="ic"><use href="#i-file"/></svg>README.md</div>
+          </div>
+          <div class="list-foot">仅索引 Markdown · 支持全文搜索</div>
+        </div>
+
+        <div class="panel panel-flush">
+          <div class="editor-bar">
+            <span class="path">docs / code-wiki.md</span>
+            <span>Markdown</span>
+            <span class="badge ok" style="height:18px;font-size:8.5px"><span class="dot"></span>已保存</span>
+          </div>
+          <div class="code">
+            <div class="row"><span class="no">1</span><span class="tx h"># Portal Code Wiki</span></div>
+            <div class="row"><span class="no">2</span><span class="tx"> </span></div>
+            <div class="row"><span class="no">3</span><span class="tx">Portal 是本地优先的开发者工作台。</span></div>
+            <div class="row"><span class="no">4</span><span class="tx"> </span></div>
+            <div class="row"><span class="no">5</span><span class="tx h">## 分层架构</span></div>
+            <div class="row"><span class="no">6</span><span class="tx"> </span></div>
+            <div class="row"><span class="no">7</span><span class="tx">- <span class="k">domain</span>：纯模型与规则</span></div>
+            <div class="row"><span class="no">8</span><span class="tx">- <span class="k">storage</span>：数据与历史</span></div>
+            <div class="row"><span class="no">9</span><span class="tx">- <span class="k">service</span>：用例编排</span></div>
+            <div class="row"><span class="no">10</span><span class="tx">- <span class="k">ui</span>：外壳与页面</span></div>
+            <div class="row"><span class="no">11</span><span class="tx"> </span></div>
+            <div class="row"><span class="no">12</span><span class="tx h">## 依赖方向</span></div>
+            <div class="row"><span class="no">13</span><span class="tx"> </span></div>
+            <div class="row"><span class="no">14</span><span class="tx c">```text</span></div>
+            <div class="row"><span class="no">15</span><span class="tx">cmd → ui → service → storage → domain</span></div>
+            <div class="row"><span class="no">16</span><span class="tx c">```</span></div>
+            <div class="row"><span class="no">17</span><span class="tx"> </span></div>
+            <div class="row"><span class="no">18</span><span class="tx">> 详细说明见 [架构说明](architecture.md)。</span></div>
+          </div>
+          <div class="list-foot">18 行 · UTF-8 · 自动保存关闭</div>
+        </div>
+
+        <div class="panel panel-flush">
+          <div class="editor-bar"><span class="path">预览</span><span>实时渲染</span><span class="badge ok" style="height:18px;font-size:8.5px"><span class="dot"></span>已同步</span></div>
+          <div class="preview">
+            <h1>Portal Code Wiki</h1>
+            <p>Portal 是本地优先的开发者工作台，把项目、命令、Git、文档、服务器与账号收敛到一个窗口。</p>
+            <h2>分层架构</h2>
+            <ul>
+              <li><code>domain</code>：纯模型与规则</li>
+              <li><code>storage</code>：数据与历史</li>
+              <li><code>service</code>：用例编排</li>
+              <li><code>ui</code>：外壳与页面</li>
+            </ul>
+            <h2>依赖方向</h2>
+            <pre>cmd → ui → service → storage → domain</pre>
+            <p>详细说明见 <code>architecture.md</code>。</p>
+          </div>
+        </div>
+      </section>
+
+      <!-- 服务器页 -->
+      <section class="screen servers-grid" data-screen="servers">
+        <div class="panel panel-flush">
+          <div class="panel-head pad">
+            <div class="panel-title"><h3>服务器</h3><p>3 台 · 2 台在线</p></div>
+            <button class="btn icon-btn" data-tip="添加服务器" data-toast="添加服务器"><svg class="ic ic-sm"><use href="#i-plus"/></svg></button>
+          </div>
+          <div style="padding:0 12px 8px"><div class="search"><svg class="ic"><use href="#i-search"/></svg><span class="ph">搜索服务器</span></div></div>
+          <div class="scroll" style="padding:0 8px 8px">
+            <div class="server-item active" tabindex="0">
+              <span class="server-ic"><svg class="ic ic-sm"><use href="#i-server"/></svg></span>
+              <span class="server-text"><span class="server-name">生产 web 1</span><span class="server-meta">43.139.**.** · production</span></span>
+              <span class="badge ok" style="height:18px;font-size:8.5px"><span class="dot"></span>健康</span>
+            </div>
+            <div class="server-item" tabindex="0">
+              <span class="server-ic"><svg class="ic ic-sm"><use href="#i-server"/></svg></span>
+              <span class="server-text"><span class="server-name">预发 web 2</span><span class="server-meta">43.139.**.** · staging</span></span>
+              <span class="badge ok" style="height:18px;font-size:8.5px"><span class="dot"></span>健康</span>
+            </div>
+            <div class="server-item" tabindex="0">
+              <span class="server-ic"><svg class="ic ic-sm"><use href="#i-server"/></svg></span>
+              <span class="server-text"><span class="server-name">备份节点</span><span class="server-meta">10.0.0.8 · backup</span></span>
+              <span class="badge idle" style="height:18px;font-size:8.5px"><span class="dot"></span>停止</span>
+            </div>
+          </div>
+          <div class="list-foot">串行批量部署 · 失败即停可配置</div>
+        </div>
+
+        <div class="panel panel-flush">
+          <div class="run-head">
+            <div class="panel-title"><h3>生产 web 1</h3><p>root@43.139.**.** · /var/www/portal</p></div>
+            <span class="badge ok"><span class="dot"></span>连接正常</span>
+            <div class="toolbar-group">
+              <button class="btn secondary" style="height:30px" data-toast="已打开服务器面板"><svg class="ic ic-sm"><use href="#i-monitor"/></svg>面板</button>
+              <button class="btn primary" style="height:30px" data-toast="已开始部署"><svg class="ic ic-sm"><use href="#i-play"/></svg>部署</button>
+            </div>
+          </div>
+          <div class="screen-toolbar" style="margin:0;padding:8px 12px;border-bottom:1px solid var(--line)">
+            <div class="seg"><button class="on">远端命令</button><button>部署</button><button>历史</button></div>
+            <span class="detail-sub">会话复用 · 1.2s</span>
+          </div>
+          <div class="remote-bar">
+            <span class="prompt">$</span>
+            <span class="cmd">uptime &amp;&amp; df -h</span>
+            <button class="btn primary" style="height:26px;padding:0 9px;font-size:10px" data-toast="已执行远端命令">运行</button>
+          </div>
+          <div class="term">
+            <div class="ln"><span class="t">20:42:10</span><span class="acc">$ ssh prod-web-1 'uptime &amp;&amp; df -h'</span></div>
+            <div class="ln"><span class="t">20:42:11</span><span> 20:42:11 up 42 days, 3:18, 2 users, load average: 0.12, 0.18, 0.15</span></div>
+            <div class="ln"><span class="t">20:42:11</span><span>Filesystem      Size  Used Avail Use% Mounted on</span></div>
+            <div class="ln"><span class="t">20:42:11</span><span>/dev/vda1        80G   31G   45G  41% /</span></div>
+            <div class="ln"><span class="t">20:42:11</span><span class="ok">exit 0</span></div>
+            <div class="ln"><span class="t">20:42:11</span><span class="dim">connection reused · ssh master</span><span class="cursor"></span></div>
+          </div>
+          <div class="run-foot">
+            <div><span class="k">连接</span><span class="v">ssh prod-web-1</span></div>
+            <div><span class="k">耗时</span><span class="v">1.2s</span></div>
+            <div><span class="k">退出码</span><span class="v">0</span></div>
+            <div><span class="k">会话</span><span class="v">复用</span></div>
+          </div>
+        </div>
+
+        <div class="col-right">
+          <section class="panel deploy-panel">
+            <div class="panel-head">
+              <div class="panel-title"><h3>部署状态</h3><p>最近一次发布</p></div>
+              <span class="badge ok"><span class="dot"></span>健康</span>
+            </div>
+            <div class="deploy-grid">
+              <div class="d-item"><span>Release</span><strong>20261117-143012</strong></div>
+              <div class="d-item"><span>Commit</span><strong>a91f3c2</strong></div>
+              <div class="d-item"><span>阶段</span><strong>已完成</strong></div>
+              <div class="d-item"><span>耗时</span><strong>18.4s</strong></div>
+            </div>
+            <div class="stage-track" aria-label="部署阶段">
+              <span class="stage"><i><svg class="ic"><use href="#i-check"/></svg></i><span>构建</span></span>
+              <span class="stage-line"></span>
+              <span class="stage"><i><svg class="ic"><use href="#i-check"/></svg></i><span>上传</span></span>
+              <span class="stage-line"></span>
+              <span class="stage"><i><svg class="ic"><use href="#i-check"/></svg></i><span>切换</span></span>
+              <span class="stage-line"></span>
+              <span class="stage"><i><svg class="ic"><use href="#i-check"/></svg></i><span>健康</span></span>
+            </div>
+            <div class="health-row">
+              <svg class="ic ic-sm"><use href="#i-shield"/></svg>
+              <span class="cmd">curl -fsS /healthz</span>
+              <span class="badge ok"><span class="dot"></span>200 OK</span>
+            </div>
+          </section>
+
+          <section class="panel" style="flex:none;padding:12px 14px">
+            <div class="panel-title" style="margin-bottom:5px"><h3 style="font-size:11px">部署参数</h3><p>项目引用 · 生产 web 1</p></div>
+            <div class="cred-row"><span class="cred-label">构建</span><span class="cred-value">make build</span></div>
+            <div class="cred-row"><span class="cred-label">上传</span><span class="cred-value">. → /var/www/portal</span></div>
+            <div class="cred-row"><span class="cred-label">保留</span><span class="cred-value">5 个版本</span></div>
+            <div class="cred-row"><span class="cred-label">健康</span><span class="cred-value">curl -fsS /healthz</span></div>
+          </section>
+
+          <section class="panel panel-flush" style="flex:1">
+            <div class="panel-head pad"><div class="panel-title"><h3>最近部署</h3><p>保留 20 条</p></div><button class="panel-link">查看全部</button></div>
+            <div class="scroll" style="padding:0 14px 8px">
+              <div class="hist-row"><span class="t-dot ok"></span><span>生产 web 1</span><span class="h-id">20261117-143012</span><span class="h-time">18.4s</span></div>
+              <div class="hist-row"><span class="t-dot ok"></span><span>生产 web 1</span><span class="h-id">20261117-090511</span><span class="h-time">21.0s</span></div>
+              <div class="hist-row"><span class="t-dot fail"></span><span>预发 web 2</span><span class="h-id">20261116-183042</span><span class="h-time">构建失败</span></div>
+              <div class="hist-row"><span class="t-dot ok"></span><span>预发 web 2</span><span class="h-id">20261116-140255</span><span class="h-time">19.7s</span></div>
+            </div>
+          </section>
+        </div>
+      </section>
+
+      <!-- 账号页 -->
+      <section class="screen accounts-grid" data-screen="accounts">
+        <div class="panel panel-flush">
+          <div class="panel-head pad">
+            <div class="panel-title"><h3>账号</h3><p>4 个账号 · 1 个启用自动填充</p></div>
+            <button class="btn icon-btn" data-tip="新建账号" data-toast="新建账号"><svg class="ic ic-sm"><use href="#i-plus"/></svg></button>
+          </div>
+          <div style="padding:0 12px 8px"><div class="search"><svg class="ic"><use href="#i-search"/></svg><span class="ph">搜索账号或域名</span><kbd>⌘F</kbd></div></div>
+          <div class="scroll" style="padding:0 8px 8px">
+            <div class="acct-item active" tabindex="0">
+              <span class="acct-avatar">AD</span>
+              <span class="acct-text"><span class="acct-name">前台 admin</span><span class="acct-meta">portal.banmao.cc · 1 凭据</span></span>
+              <span class="badge ok" style="height:18px;font-size:8.5px"><span class="dot"></span>自动填充</span>
+            </div>
+            <div class="acct-item" tabindex="0">
+              <span class="acct-avatar">BT</span>
+              <span class="acct-text"><span class="acct-name">宝塔面板</span><span class="acct-meta">bt.banmao.cc · 1 凭据</span></span>
+            </div>
+            <div class="acct-item" tabindex="0">
+              <span class="acct-avatar">DB</span>
+              <span class="acct-text"><span class="acct-name">数据库</span><span class="acct-meta">db.internal · 2 凭据</span></span>
+            </div>
+            <div class="acct-item" tabindex="0">
+              <span class="acct-avatar">S3</span>
+              <span class="acct-text"><span class="acct-name">对象存储</span><span class="acct-meta">s3.banmao.cc · 1 凭据</span></span>
+            </div>
+          </div>
+          <div class="list-foot">密码保存在钥匙串或密码库，不写入 portal.json</div>
+        </div>
+
+        <div class="panel panel-flush">
+          <div class="panel-head pad">
+            <div class="panel-title"><h3>前台 admin</h3><p class="mono">portal.banmao.cc</p></div>
+            <span class="badge ok"><span class="dot"></span>域名已校验</span>
+            <button class="btn primary" style="height:30px" data-toast="正在填充账号与密码"><svg class="ic ic-sm"><use href="#i-key"/></svg>登录并填充</button>
+            <button class="btn icon-btn" data-tip="更多操作"><svg class="ic ic-sm"><use href="#i-more"/></svg></button>
+          </div>
+          <div class="scroll">
+            <div class="detail-card">
+              <div class="panel-title" style="margin-bottom:6px"><h3 style="font-size:11px">凭据</h3><p>1 组账号密码</p></div>
+              <div class="cred-row"><span class="cred-label">账号</span><span class="cred-value">admin</span><button class="btn icon-btn" data-toast="已复制账号"><svg class="ic ic-xs"><use href="#i-copy"/></svg></button></div>
+              <div class="cred-row"><span class="cred-label">密码</span><span class="cred-value">••••••••••••</span><button class="btn icon-btn" data-toast="已显示密码"><svg class="ic ic-xs"><use href="#i-eye"/></svg></button><button class="btn icon-btn" data-toast="已复制密码"><svg class="ic ic-xs"><use href="#i-copy"/></svg></button></div>
+              <div class="cred-row"><span class="cred-label">备注</span><span class="cred-value" style="font-family:var(--sans);font-size:10px">生产后台 · 仅本人使用</span></div>
+            </div>
+            <div class="detail-card">
+              <div style="display:flex;align-items:center;gap:10px">
+                <div style="flex:1"><div class="panel-title"><h3 style="font-size:11px">自动填充</h3><p>仅在显式点击「登录并填充」时执行</p></div></div>
+                <span class="switch on" role="switch" aria-checked="true"></span>
+              </div>
+              <div class="notice" style="margin-top:9px"><svg class="ic ic-xs"><use href="#i-shield"/></svg><span>域名一致性校验通过才会填充；只填充账号与密码，不自动提交，不点击登录。</span></div>
+            </div>
+            <div class="detail-card">
+              <div class="panel-title" style="margin-bottom:6px"><h3 style="font-size:11px">关联项目</h3><p>引用该账号的项目</p></div>
+              <span class="ref-chip"><svg class="ic ic-xs"><use href="#i-folder"/></svg>portal-mygo</span>
+              <span class="ref-chip"><svg class="ic ic-xs"><use href="#i-folder"/></svg>portal-web</span>
+            </div>
+            <div class="detail-card">
+              <div class="panel-title" style="margin-bottom:6px"><h3 style="font-size:11px">最近使用</h3><p>登录与复制记录</p></div>
+              <div class="hist-row"><span class="t-dot ok"></span><span>登录并填充</span><span class="h-id">portal.banmao.cc</span><span class="h-time">今天 20:41</span></div>
+              <div class="hist-row"><span class="t-dot ok"></span><span>复制密码</span><span class="h-id">本机</span><span class="h-time">昨天 18:22</span></div>
+              <div class="hist-row"><span class="t-dot ok"></span><span>创建账号</span><span class="h-id">portal-mygo</span><span class="h-time">11-15</span></div>
+            </div>
+            <div class="detail-card">
+              <div class="notice"><svg class="ic ic-xs"><use href="#i-shield"/></svg><span>密码保存在系统钥匙串或本地密码库，不写入 portal.json；复制后 30 秒自动清空剪贴板。</span></div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- 服务器管理（全局资产库） -->
+      <section class="screen serverlib-grid" data-screen="serverlib">
+        <div class="stats-grid">
+          <div class="stat-card">
+            <span class="s-label">服务器</span>
+            <span class="s-value">3<small>台</small></span>
+            <span class="s-sub">生产 1 · 预发 1 · 备份 1</span>
+          </div>
+          <div class="stat-card">
+            <span class="s-label">在线</span>
+            <span class="s-value">2<small>/ 3</small></span>
+            <span class="s-sub"><span class="up">连接正常</span> · 1 台停止</span>
+          </div>
+          <div class="stat-card">
+            <span class="s-label">本月部署</span>
+            <span class="s-value">18<small>次</small></span>
+            <span class="s-sub">成功 17 · 失败 1</span>
+          </div>
+          <div class="stat-card">
+            <span class="s-label">平均耗时</span>
+            <span class="s-value">19.4<small>s</small></span>
+            <span class="s-sub">较上月 −2.1s</span>
+          </div>
+        </div>
+
+        <div class="panel panel-flush">
+          <div class="asset-head">
+            <span class="asset-icon"><svg class="ic"><use href="#i-server"/></svg></span>
+            <span class="asset-title">
+              <h3>生产 web 1</h3>
+              <p>root@43.139.**.** · /var/www/portal</p>
+            </span>
+            <span class="badge ok"><span class="dot"></span>连接正常</span>
+            <button class="btn secondary" style="height:30px" data-toast="已打开 SSH 终端"><svg class="ic ic-sm"><use href="#i-terminal"/></svg>终端</button>
+            <button class="btn primary" style="height:30px" data-toast="已开始部署"><svg class="ic ic-sm"><use href="#i-play"/></svg>部署</button>
+            <button class="btn icon-btn" aria-label="更多操作"><svg class="ic ic-sm"><use href="#i-more"/></svg></button>
+          </div>
+
+          <div class="scroll">
+            <div class="detail-card">
+              <div class="panel-title" style="margin-bottom:6px"><h3 style="font-size:11px">规格与连接</h3><p>最近探测 12 秒前</p></div>
+              <div class="spec-grid">
+                <div class="spec-item"><span class="k">主机</span><span class="v">43.139.**.**:22</span></div>
+                <div class="spec-item"><span class="k">系统</span><span class="v">Ubuntu 22.04 LTS</span></div>
+                <div class="spec-item"><span class="k">CPU / 内存</span><span class="v">2 vCPU · 4 GB</span></div>
+                <div class="spec-item"><span class="k">磁盘</span><span class="v">80 GB · 已用 41%</span></div>
+                <div class="spec-item"><span class="k">面板</span><span class="v">宝塔 8.0.5</span></div>
+                <div class="spec-item"><span class="k">登录方式</span><span class="v">密钥 · 复用 4h</span></div>
+              </div>
+            </div>
+
+            <div class="detail-card">
+              <div class="panel-title" style="margin-bottom:6px"><h3 style="font-size:11px">管理入口</h3><p>本机打开或复制</p></div>
+              <div class="link-row">
+                <svg class="ic"><use href="#i-monitor"/></svg><span>宝塔面板</span><span class="mono">bt.banmao.cc</span>
+                <button class="btn icon-btn" data-toast="已打开面板"><svg class="ic ic-xs"><use href="#i-arrow-up-right"/></svg></button>
+              </div>
+              <div class="link-row">
+                <svg class="ic"><use href="#i-terminal"/></svg><span>SSH 终端</span><span class="mono">ssh prod-web-1</span>
+                <button class="btn icon-btn" data-toast="已复制 SSH 命令"><svg class="ic ic-xs"><use href="#i-copy"/></svg></button>
+              </div>
+              <div class="link-row">
+                <svg class="ic"><use href="#i-shield"/></svg><span>健康检查</span><span class="mono">curl -fsS /healthz</span>
+                <span class="badge ok" style="height:18px;font-family:var(--mono);font-size:8.5px"><span class="dot"></span>200</span>
+              </div>
+            </div>
+
+            <div class="detail-card">
+              <div class="panel-title" style="margin-bottom:6px"><h3 style="font-size:11px">关联项目</h3><p>部署目标引用这台服务器</p></div>
+              <span class="ref-chip"><svg class="ic ic-xs"><use href="#i-folder"/></svg>portal-mygo</span>
+              <span class="ref-chip"><svg class="ic ic-xs"><use href="#i-folder"/></svg>portal-web</span>
+              <span class="ref-chip"><svg class="ic ic-xs"><use href="#i-folder"/></svg>acme-site</span>
+            </div>
+
+            <div class="detail-card">
+              <div class="panel-title" style="margin-bottom:6px"><h3 style="font-size:11px">最近部署</h3><p>保留 20 条</p></div>
+              <div class="hist-row"><span class="t-dot ok"></span><span>portal-mygo</span><span class="h-id">20261117-143012</span><span class="h-time">18.4s</span></div>
+              <div class="hist-row"><span class="t-dot ok"></span><span>portal-web</span><span class="h-id">20261117-090511</span><span class="h-time">21.0s</span></div>
+            </div>
+          </div>
+
+          <div class="list-foot">资产信息随项目一起备份，不含明文密码</div>
+        </div>
+
+        <div class="col-right">
+          <section class="panel" style="flex:none;padding:13px 15px">
+            <div class="panel-head">
+              <div class="panel-title"><h3>连接健康</h3><p>最近 24 小时</p></div>
+              <span class="badge ok"><span class="dot"></span>正常</span>
+            </div>
+            <div class="deploy-grid">
+              <div class="d-item"><span>SSH 延迟</span><strong>42 ms</strong></div>
+              <div class="d-item"><span>会话复用</span><strong>4 小时</strong></div>
+              <div class="d-item"><span>失败重试</span><strong>0 次</strong></div>
+              <div class="d-item"><span>最后探测</span><strong>12s 前</strong></div>
+            </div>
+          </section>
+
+          <section class="panel" style="flex:none;padding:13px 15px">
+            <div class="panel-title" style="margin-bottom:6px"><h3 style="font-size:11px">资产提醒</h3><p>需要关注</p></div>
+            <div class="link-row"><span class="t-dot ok"></span><span>磁盘使用 41%</span><span class="mono">正常</span></div>
+            <div class="link-row"><span class="t-dot fail"></span><span>备份节点离线</span><span class="mono">3 天</span></div>
+            <div class="link-row"><span class="t-dot ok"></span><span>证书剩余 68 天</span><span class="mono">正常</span></div>
+          </section>
+
+          <section class="panel" style="flex:1;padding:13px 15px">
+            <div class="panel-title" style="margin-bottom:6px"><h3 style="font-size:11px">备注</h3><p>Markdown · 自动保存</p></div>
+            <div class="notes">
+              <p>生产机只允许在 10:00–22:00 部署。</p>
+              <p>变更前先跑健康检查脚本。</p>
+            </div>
+          </section>
+        </div>
+      </section>
+
+      <!-- 账号管理（全局账号库） -->
+      <section class="screen accountlib-grid" data-screen="accountlib">
+        <div class="stats-grid">
+          <div class="stat-card">
+            <span class="s-label">账号</span>
+            <span class="s-value">4<small>个</small></span>
+            <span class="s-sub">网站 1 · 面板 1 · 数据 2</span>
+          </div>
+          <div class="stat-card">
+            <span class="s-label">凭据</span>
+            <span class="s-value">5<small>组</small></span>
+            <span class="s-sub">全部保存在钥匙串或密码库</span>
+          </div>
+          <div class="stat-card">
+            <span class="s-label">自动填充</span>
+            <span class="s-value">1<small>个</small></span>
+            <span class="s-sub">仅在显式点击时执行</span>
+          </div>
+          <div class="stat-card">
+            <span class="s-label">安全提醒</span>
+            <span class="s-value">1<small>项</small></span>
+            <span class="s-sub"><span class="down">数据库密码 180 天未更新</span></span>
+          </div>
+        </div>
+
+        <div class="panel panel-flush">
+          <div class="asset-head">
+            <span class="asset-icon"><svg class="ic"><use href="#i-key"/></svg></span>
+            <span class="asset-title">
+              <h3>前台 admin</h3>
+              <p>portal.banmao.cc · 1 组凭据</p>
+            </span>
+            <span class="badge ok"><span class="dot"></span>域名已校验</span>
+            <button class="btn primary" style="height:30px" data-toast="正在填充账号与密码"><svg class="ic ic-sm"><use href="#i-key"/></svg>登录并填充</button>
+            <button class="btn icon-btn" aria-label="更多操作"><svg class="ic ic-sm"><use href="#i-more"/></svg></button>
+          </div>
+
+          <div class="scroll">
+            <div class="detail-card">
+              <div class="panel-title" style="margin-bottom:6px"><h3 style="font-size:11px">凭据</h3><p>1 组账号密码</p></div>
+              <div class="cred-row">
+                <span class="cred-label">账号</span><span class="cred-value">admin</span>
+                <button class="btn icon-btn" data-toast="已复制账号"><svg class="ic ic-xs"><use href="#i-copy"/></svg></button>
+              </div>
+              <div class="cred-row">
+                <span class="cred-label">密码</span><span class="cred-value">••••••••••••</span>
+                <button class="btn icon-btn" data-toast="已显示密码"><svg class="ic ic-xs"><use href="#i-eye"/></svg></button>
+                <button class="btn icon-btn" data-toast="已复制密码"><svg class="ic ic-xs"><use href="#i-copy"/></svg></button>
+              </div>
+              <div class="cred-row">
+                <span class="cred-label">备注</span><span class="cred-value" style="font-family:var(--sans);font-size:10px">生产后台 · 仅本人使用</span>
+              </div>
+            </div>
+
+            <div class="detail-card">
+              <div style="display:flex;align-items:center;gap:10px">
+                <div style="flex:1"><div class="panel-title"><h3 style="font-size:11px">自动填充</h3><p>仅在显式点击「登录并填充」时执行</p></div></div>
+                <span class="switch on" role="switch" aria-checked="true"></span>
+              </div>
+              <div class="notice" style="margin-top:9px"><svg class="ic ic-xs"><use href="#i-shield"/></svg><span>域名一致性校验通过才会填充；只填充账号与密码，不自动提交，不点击登录。</span></div>
+            </div>
+
+            <div class="detail-card">
+              <div class="panel-title" style="margin-bottom:6px"><h3 style="font-size:11px">关联项目</h3><p>引用该账号的项目</p></div>
+              <span class="ref-chip"><svg class="ic ic-xs"><use href="#i-folder"/></svg>portal-mygo</span>
+              <span class="ref-chip"><svg class="ic ic-xs"><use href="#i-folder"/></svg>portal-web</span>
+            </div>
+
+            <div class="detail-card">
+              <div class="panel-title" style="margin-bottom:6px"><h3 style="font-size:11px">关联服务器</h3><p>该账号所在的主机</p></div>
+              <span class="ref-chip"><svg class="ic ic-xs"><use href="#i-server"/></svg>生产 web 1</span>
+              <span class="ref-chip"><svg class="ic ic-xs"><use href="#i-server"/></svg>预发 web 2</span>
+            </div>
+
+            <div class="detail-card">
+              <div class="panel-title" style="margin-bottom:6px"><h3 style="font-size:11px">最近使用</h3><p>登录与复制记录</p></div>
+              <div class="hist-row"><span class="t-dot ok"></span><span>登录并填充</span><span class="h-id">portal.banmao.cc</span><span class="h-time">今天 20:41</span></div>
+              <div class="hist-row"><span class="t-dot ok"></span><span>复制密码</span><span class="h-id">本机</span><span class="h-time">昨天 18:22</span></div>
+            </div>
+          </div>
+
+          <div class="list-foot">密码保存在系统钥匙串或本地密码库，不写入 portal.json</div>
+        </div>
+
+        <div class="col-right">
+          <section class="panel" style="flex:none;padding:13px 15px">
+            <div class="panel-head">
+              <div class="panel-title"><h3>安全检查</h3><p>账号库整体状态</p></div>
+              <span class="badge warn"><span class="dot"></span>1 项建议</span>
+            </div>
+            <div class="link-row"><span class="t-dot ok"></span><span>密码库已解锁</span><span class="mono">20:38</span></div>
+            <div class="link-row"><span class="t-dot ok"></span><span>域名一致性校验</span><span class="mono">通过</span></div>
+            <div class="link-row"><span class="t-dot fail"></span><span>数据库密码过期</span><span class="mono">180 天</span></div>
+            <div class="link-row"><span class="t-dot ok"></span><span>剪贴板自动清空</span><span class="mono">30s</span></div>
+          </section>
+
+          <section class="panel" style="flex:none;padding:13px 15px">
+            <div class="panel-title" style="margin-bottom:6px"><h3 style="font-size:11px">密码库</h3><p>本地加密 · Argon2id</p></div>
+            <div class="version-line"><span>状态</span><span class="mono" style="color:var(--accent)">已解锁</span></div>
+            <div class="version-line"><span>自动锁定</span><span class="mono">15 分钟</span></div>
+            <div class="version-line"><span>托管</span><span class="mono">系统钥匙串</span></div>
+            <button class="btn secondary wide-btn" data-toast="已锁定密码库">立即锁定</button>
+          </section>
+
+          <section class="panel" style="flex:1;padding:13px 15px">
+            <div class="panel-title" style="margin-bottom:6px"><h3 style="font-size:11px">安全提示</h3><p>来自内置规则</p></div>
+            <div class="notice"><svg class="ic ic-xs"><use href="#i-shield"/></svg><span>复制密码后 30 秒自动清空剪贴板；关闭窗口时密码库立即锁定。</span></div>
+          </section>
+        </div>
+      </section>
+
+      <!-- 使用帮助 -->
+      <section class="screen help-grid" data-screen="help">
+        <div class="panel panel-flush">
+          <div class="help-hero">
+            <div class="help-search">
+              <svg class="ic"><use href="#i-search"/></svg>
+              <span>搜索功能、快捷键或报错信息</span>
+              <kbd>⌘F</kbd>
+            </div>
+            <div class="help-cards">
+              <button class="help-card" data-toast="打开快速开始">
+                <span class="hc-ic"><svg class="ic"><use href="#i-play"/></svg></span>
+                <span><strong>快速开始</strong><span>添加项目并跑通第一个任务</span></span>
+              </button>
+              <button class="help-card" data-toast="打开快捷键说明">
+                <span class="hc-ic"><svg class="ic"><use href="#i-keyboard"/></svg></span>
+                <span><strong>快捷键</strong><span>页签、命令面板与常用动作</span></span>
+              </button>
+              <button class="help-card" data-toast="打开部署说明">
+                <span class="hc-ic"><svg class="ic"><use href="#i-server"/></svg></span>
+                <span><strong>服务器与部署</strong><span>SSH、rsync 与失败回滚</span></span>
+              </button>
+              <button class="help-card" data-toast="打开密码库说明">
+                <span class="hc-ic"><svg class="ic"><use href="#i-key"/></svg></span>
+                <span><strong>账号与密码库</strong><span>凭据存储、自动填充与解锁</span></span>
+              </button>
+            </div>
+          </div>
+
+          <div class="scroll">
+            <div class="detail-card">
+              <div class="panel-title" style="margin-bottom:4px"><h3 style="font-size:11px">常用快捷键</h3><p>同时适配 Windows / Linux 的 Ctrl</p></div>
+              <div class="shortcut-row"><span>打开命令面板</span><span class="keys"><kbd>⌘</kbd><kbd>K</kbd></span></div>
+              <div class="shortcut-row"><span>切换项目页签</span><span class="keys"><kbd>⌘</kbd><kbd>1</kbd><kbd>…</kbd><kbd>6</kbd></span></div>
+              <div class="shortcut-row"><span>打开账号管理</span><span class="keys"><kbd>⌘</kbd><kbd>⇧</kbd><kbd>A</kbd></span></div>
+              <div class="shortcut-row"><span>打开设置</span><span class="keys"><kbd>⌘</kbd><kbd>,</kbd></span></div>
+              <div class="shortcut-row"><span>页面内搜索</span><span class="keys"><kbd>⌘</kbd><kbd>F</kbd></span></div>
+              <div class="shortcut-row"><span>关闭浮层</span><span class="keys"><kbd>esc</kbd></span></div>
+            </div>
+
+            <div class="detail-card">
+              <div class="panel-title" style="margin-bottom:4px"><h3 style="font-size:11px">故障排查</h3><p>按出现频率排序</p></div>
+              <div class="trouble-row">
+                <svg class="ic"><use href="#i-terminal"/></svg>
+                <div>启动时提示找不到 mygo<span class="tr-sub">确认 Go 版本与 go.mod 一致，执行 <code>go tool mygo version</code> 检查工具链。</span></div>
+              </div>
+              <div class="trouble-row">
+                <svg class="ic"><use href="#i-server"/></svg>
+                <div>SSH 连接超时或密钥被拒<span class="tr-sub">先在本机终端执行同一条 ssh 命令；确认密钥已加入 ssh-agent 与服务器 authorized_keys。</span></div>
+              </div>
+              <div class="trouble-row">
+                <svg class="ic"><use href="#i-cloud"/></svg>
+                <div>部署失败在「上传」阶段<span class="tr-sub">Windows 需安装 rsync；确认远端目录可写、磁盘空间充足。</span></div>
+              </div>
+              <div class="trouble-row">
+                <svg class="ic"><use href="#i-key"/></svg>
+                <div>密码库无法解锁<span class="tr-sub">检查系统钥匙串是否可用；忘记主密码只能从备份恢复。</span></div>
+              </div>
+            </div>
+          </div>
+
+          <div class="list-foot">帮助内容随版本内置，离线可查</div>
+        </div>
+
+        <div class="col-right">
+          <section class="panel" style="flex:none;padding:13px 15px">
+            <div class="panel-head">
+              <div class="panel-title"><h3>版本与更新</h3><p>当前安装版本</p></div>
+              <span class="badge live"><span class="dot"></span>最新</span>
+            </div>
+            <div class="version-line"><span>Portal</span><span class="mono">v1.7.3</span></div>
+            <div class="version-line"><span>数据结构</span><span class="mono">Version 2</span></div>
+            <div class="version-line"><span>备份格式</span><span class="mono">BackupVersion 4</span></div>
+            <div class="version-line"><span>检查时间</span><span class="mono">今天 20:12</span></div>
+            <button class="btn secondary wide-btn" data-toast="已检查更新 · 当前为最新版本">检查更新</button>
+          </section>
+
+          <section class="panel" style="flex:none;padding:13px 15px">
+            <div class="panel-title" style="margin-bottom:6px"><h3 style="font-size:11px">文档与支持</h3><p>离线文档与在线入口</p></div>
+            <div class="link-row">
+              <svg class="ic"><use href="#i-book"/></svg><span>Code Wiki</span><span class="mono">本地</span>
+              <button class="btn icon-btn" data-toast="打开 Code Wiki"><svg class="ic ic-xs"><use href="#i-arrow-up-right"/></svg></button>
+            </div>
+            <div class="link-row">
+              <svg class="ic"><use href="#i-file"/></svg><span>UI 设计规范</span><span class="mono">v2.0</span>
+              <button class="btn icon-btn" data-toast="打开设计规范"><svg class="ic ic-xs"><use href="#i-arrow-up-right"/></svg></button>
+            </div>
+            <div class="link-row">
+              <svg class="ic"><use href="#i-message"/></svg><span>问题反馈</span><span class="mono">GitCode</span>
+              <button class="btn icon-btn" data-toast="打开问题反馈"><svg class="ic ic-xs"><use href="#i-arrow-up-right"/></svg></button>
+            </div>
+          </section>
+
+          <section class="panel" style="flex:1;padding:13px 15px">
+            <div class="panel-title" style="margin-bottom:6px"><h3 style="font-size:11px">关于 Portal</h3><p>本地优先的开发者工作台</p></div>
+            <div class="notice"><svg class="ic ic-xs"><use href="#i-portal"/></svg><span>Portal 把项目、任务、Git、文档、服务器与账号收敛到一个窗口；数据默认保存在本机。</span></div>
+            <div class="version-line" style="margin-top:8px"><span>数据目录</span><span class="mono">~/Library/Application Support/Portal</span></div>
+            <div class="version-line"><span>许可证</span><span class="mono">MIT</span></div>
+          </section>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <!-- 底部状态栏 -->
+  <footer class="statusbar" aria-label="应用状态栏">
+    <div class="status-left">
+      <span class="status-item"><span class="status-dot"></span>已保存 · 20:41</span>
+      <span class="status-sep"></span>
+      <span class="status-item"><svg class="ic ic-xs"><use href="#i-git"/></svg>main</span>
+      <span class="status-item"><svg class="ic ic-xs"><use href="#i-check"/></svg>Go 1.27</span>
+    </div>
+    <div class="status-right">
+      <button class="status-btn" data-tip="运行中的任务 · 2" data-toast="打开任务面板"><svg class="ic"><use href="#i-terminal"/></svg><span class="count">2</span></button>
+      <button class="status-btn" data-tip="部署健康 · 生产 web 1" data-toast="打开部署记录"><svg class="ic"><use href="#i-shield"/></svg></button>
+      <button class="status-btn" data-tip="自动备份已开启 · 今天 09:12" data-toast="自动备份已开启"><svg class="ic"><use href="#i-cloud"/></svg><span class="live-dot"></span></button>
+      <button class="status-btn" data-tip="密码库已解锁" data-toast="密码库已解锁"><svg class="ic"><use href="#i-key"/></svg></button>
+      <button class="status-btn" data-tip="没有新通知" data-toast="没有新通知"><svg class="ic"><use href="#i-bell"/></svg></button>
+      <span class="status-sep"></span>
+      <button class="status-btn" data-tip="命令面板 · ⌘K" data-palette="1"><span class="mono">⌘K</span></button>
+      <span class="status-item mono">v1.7.3</span>
+    </div>
+  </footer>
+
+  <!-- 命令面板 -->
+  <div class="palette-screen" id="palette" role="dialog" aria-modal="true" aria-label="命令面板">
+    <div class="palette-panel">
+      <div class="palette-search">
+        <svg class="ic"><use href="#i-search"/></svg>
+        <span class="q">portal</span>
+        <kbd>esc</kbd>
+      </div>
+      <div class="palette-group">
+        <div class="palette-label">动作</div>
+        <div class="pitem"><svg class="ic"><use href="#i-terminal"/></svg>运行任务 dev<span class="hint">⌘R</span></div>
+        <div class="pitem"><svg class="ic"><use href="#i-plus"/></svg>新建任务<span class="hint">⌘N</span></div>
+        <div class="pitem"><svg class="ic"><use href="#i-sliders"/></svg>打开设置<span class="hint">⌘,</span></div>
+      </div>
+      <div class="palette-group">
+        <div class="palette-label">项目</div>
+        <div class="pitem active"><svg class="ic"><use href="#i-folder"/></svg>portal-mygo<span class="hint">main · 运行中</span></div>
+        <div class="pitem"><svg class="ic"><use href="#i-folder"/></svg>portal-web<span class="hint">main</span></div>
+        <div class="pitem"><svg class="ic"><use href="#i-folder"/></svg>snapgo<span class="hint">dev</span></div>
+      </div>
+      <div class="palette-group">
+        <div class="palette-label">服务器</div>
+        <div class="pitem"><svg class="ic"><use href="#i-server"/></svg>生产 web 1<span class="hint">production</span></div>
+        <div class="pitem"><svg class="ic"><use href="#i-server"/></svg>预发 web 2<span class="hint">staging</span></div>
+      </div>
+      <div class="palette-group">
+        <div class="palette-label">账号</div>
+        <div class="pitem"><svg class="ic"><use href="#i-key"/></svg>前台 admin<span class="hint">portal.banmao.cc</span></div>
+        <div class="pitem"><svg class="ic"><use href="#i-key"/></svg>宝塔面板<span class="hint">bt.banmao.cc</span></div>
+      </div>
+      <div class="palette-foot">
+        <span><kbd>↑</kbd><kbd>↓</kbd> 选择</span>
+        <span><kbd>↵</kbd> 打开</span>
+        <span><kbd>esc</kbd> 关闭</span>
+        <span style="margin-left:auto">Portal · Graphite v2</span>
+      </div>
+    </div>
+  </div>
+
+  <!-- Toast -->
+  <div class="toast hidden" id="toast" role="status">
+    <span class="toast-ic"><svg class="ic"><use href="#i-check"/></svg></span>
+    <span class="toast-text">
+      <span class="toast-title" id="toast-title">部署完成 · 生产 web 1</span>
+      <span class="toast-sub" id="toast-sub">release 20261117-143012 · 耗时 18.4s</span>
+    </span>
+    <button class="toast-close" id="toast-close" aria-label="关闭提示"><svg class="ic ic-xs"><use href="#i-x"/></svg></button>
+  </div>
+</div>
+
+<footer class="sheet-foot">
+  <div class="legend">
+    <span class="swatch"></span><span class="mono">ACCENT #35D6A8</span>
+    <span class="sep" style="width:1px;height:10px;background:var(--line-strong)"></span>
+    <span>Graphite v2.0 · 深色主题</span>
+  </div>
+  <div class="legend">
+    <span>⌘1–⌘6 项目页 · 图标栏切换全局模块 · ⌘K 命令面板</span>
+    <span class="sep" style="width:1px;height:10px;background:var(--line-strong)"></span>
+    <span class="mono">PORTAL / UI PROTOTYPE</span>
+  </div>
+</footer>
+
+<script>
+  const toast = document.getElementById('toast');
+  const toastTitle = document.getElementById('toast-title');
+  const toastSub = document.getElementById('toast-sub');
+  let hideTimer;
+
+  function showToast(title, sub) {
+    clearTimeout(hideTimer);
+    toastTitle.textContent = title;
+    toastSub.textContent = sub || 'Portal · Graphite v2';
+    toast.classList.remove('hidden');
+    hideTimer = setTimeout(() => toast.classList.add('hidden'), 3200);
+  }
+
+  document.getElementById('toast-close').addEventListener('click', () => {
+    toast.classList.add('hidden');
+  });
+
+  document.querySelectorAll('[data-toast]').forEach((el) => {
+    el.addEventListener('click', () => showToast(el.dataset.toast, '原型交互 · 未执行真实操作'));
+  });
+
+  document.querySelectorAll('[data-copy]').forEach((el) => {
+    el.addEventListener('click', () => {
+      navigator.clipboard?.writeText(el.dataset.copy).catch(() => {});
+      showToast('已复制路径', el.dataset.copy);
+    });
+  });
+
+  const palette = document.getElementById('palette');
+  const tabs = [...document.querySelectorAll('.tab')];
+  const screens = [...document.querySelectorAll('.screen')];
+  const actionGroups = [...document.querySelectorAll('.screen-actions')];
+  const heads = [...document.querySelectorAll('.head-view')];
+  const sidebars = [...document.querySelectorAll('.module-sidebar')];
+  const railButtons = [...document.querySelectorAll('.rail-btn[data-screen]')];
+  const tabsBar = document.querySelector('.tabs');
+  const projectScreens = ['overview', 'tasks', 'git', 'docs', 'servers', 'accounts'];
+  const globalScreens = ['serverlib', 'accountlib', 'help'];
+
+  function closePalette() {
+    palette.classList.remove('active');
+  }
+
+  function setScreen(name) {
+    const isProject = projectScreens.includes(name);
+    const moduleName = isProject ? 'project' : name;
+
+    tabs.forEach((t) => {
+      const on = t.dataset.screen === name;
+      t.classList.toggle('active', on);
+      t.setAttribute('aria-selected', on ? 'true' : 'false');
+    });
+    screens.forEach((s) => s.classList.toggle('active', s.dataset.screen === name));
+    actionGroups.forEach((g) => g.classList.toggle('active', g.dataset.actions === name));
+    heads.forEach((h) => h.classList.toggle('active', h.dataset.head === moduleName));
+    sidebars.forEach((s) => s.classList.toggle('active', s.dataset.sidebar === moduleName));
+    railButtons.forEach((b) => b.classList.toggle('active', b.dataset.screen === (isProject ? 'overview' : name)));
+    tabsBar.classList.toggle('is-hidden', !isProject);
+    closePalette();
+  }
+
+  tabs.forEach((tab) => {
+    tab.addEventListener('click', () => setScreen(tab.dataset.screen));
+  });
+
+  railButtons.forEach((btn) => {
+    btn.addEventListener('click', () => setScreen(btn.dataset.screen));
+  });
+
+  document.querySelectorAll('[data-href]').forEach((el) => {
+    el.addEventListener('click', () => { window.location.href = el.dataset.href; });
+  });
+
+  document.querySelectorAll('[data-palette]').forEach((el) => {
+    el.addEventListener('click', () => palette.classList.add('active'));
+  });
+
+  palette.addEventListener('click', (e) => {
+    if (e.target === palette) closePalette();
+  });
+
+  document.addEventListener('keydown', (e) => {
+    if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
+      e.preventDefault();
+      palette.classList.toggle('active');
+    }
+    if (e.key === 'Escape') closePalette();
+    if ((e.metaKey || e.ctrlKey) && /^[1-6]$/.test(e.key)) {
+      e.preventDefault();
+      setScreen(projectScreens[Number(e.key) - 1]);
+    }
+  });
+
+  document.querySelectorAll('.trow, .commit, .branch, .tree-item, .server-item, .acct-item, .side-item, .pitem').forEach((el) => {
+    el.addEventListener('click', () => {
+      [...el.parentElement.children].forEach((c) => c.classList.remove('active'));
+      el.classList.add('active');
+    });
+  });
+
+  const initial = location.hash.replace('#', '');
+  if (initial === 'palette') {
+    setScreen('overview');
+    palette.classList.add('active');
+  } else if ([...projectScreens, ...globalScreens].includes(initial)) {
+    setScreen(initial);
+  }
+</script>
+</body>
+</html>
