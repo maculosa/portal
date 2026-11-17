@@ -71,7 +71,7 @@ type CropSession struct {
 // 不进入持久化设置；落盘由外壳完成。
 type FormState struct {
 	AppManager            string
-	AppPicking            string // 正在等待系统应用选择对话框的应用类别；空表示没有进行中的选择
+	AppPicking            string          // 正在等待系统应用选择对话框的应用类别；空表示没有进行中的选择
 	SettingsSection       string          // 设置窗口左侧选中的分类；空表示默认第一项
 	OwnerDraft            string          // 归属清单输入框草稿
 	NutstoreAccount       string          // 坚果云账号输入框的会话镜像（改动即落盘）

@@ -539,7 +539,6 @@ func TestDetectedAppRemovalPersists(t *testing.T) {
 	}
 }
 
-
 func TestSettingsLinkTogglesIndependent(t *testing.T) {
 	app, tt := settingsApp(t)
 	tt.Scroll(settingsWindowWidth-100, settingsWindowHeight/2, 0, 600)
