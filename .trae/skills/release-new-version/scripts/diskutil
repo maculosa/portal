@@ -1,0 +1,14 @@
+#!/bin/bash
+# 文件：scripts/diskutil（发布垫片）
+# 功能：让 mygo 的 diskutil 能力探测返回失败，回退到 hdiutil convert。
+# 说明：mygo v0.8.0 用 `diskutil image create from -h` 探测新接口，部分旧版 macOS
+#       探测返回成功但实际不认 `--format`，导致创建 dmg 报 Unknown option。
+#       这里只拦截该探测，其余调用原样转发给系统 diskutil。
+# 用法：把本目录前置到 PATH 后执行 make release。
+# 返回：探测固定返回 1；其余为系统 diskutil 的退出码。
+
+if [ "$1" = "image" ] && [ "$2" = "create" ] && [ "$3" = "from" ] && [ "$4" = "-h" ]; then
+    exit 1
+fi
+
+exec /usr/bin/diskutil "$@"

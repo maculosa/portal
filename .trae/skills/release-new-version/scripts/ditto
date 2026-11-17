@@ -1,0 +1,17 @@
+#!/bin/bash
+# 文件：scripts/ditto（发布垫片）
+# 功能：本机 ditto 不支持 --noclone 时，去掉该参数后交给系统 ditto。
+# 说明：mygo v0.8.0 创建 dmg 时固定使用 `ditto --noclone`；旧版 macOS 的 ditto
+#       会报 unrecognized option 导致打包中断。去掉该参数只退化为普通拷贝，
+#       产物内容与签名保持一致。
+# 用法：把本目录前置到 PATH 后执行 make release。
+# 返回：系统 ditto 的退出码。
+
+args=()
+for arg in "$@"; do
+    if [ "$arg" != "--noclone" ]; then
+        args+=("$arg")
+    fi
+done
+
+exec /usr/bin/ditto "${args[@]}"
