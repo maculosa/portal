@@ -2,7 +2,7 @@
   "name": "Portal",
   "identifier": "cc.banmao.portal",
   "main": "./cmd/portal",
-  "version": "1.7.1",
+  "version": "1.7.2",
   "copyright": "© 2026 Banmao Studio",
   "out": "build",
   "macos": {
