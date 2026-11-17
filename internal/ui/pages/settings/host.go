@@ -63,10 +63,15 @@ type Host interface {
 
 	// SettingsApplyApp 处理默认应用下拉的选择。
 	SettingsApplyApp(kind AppKind, value string)
+	SettingsAddApp(kind AppKind)
+	SettingsRemoveApp(kind AppKind, id string)
+	SettingsDefaultApp(kind AppKind, id string)
+	SettingsRestoreApps(kind AppKind)
 	// SettingsSetTaskNotify 开关「任务结束发系统通知」。
 	SettingsSetTaskNotify(on bool)
 	// SettingsSetLinksInBrowser 设置「打开域名」是否交给系统默认浏览器。
 	SettingsSetLinksInBrowser(on bool)
+	SettingsSetPanelLinksInBrowser(on bool)
 	// SettingsSetAutoFillPassword 开关「打开并登录」自动填充账号密码。
 	SettingsSetAutoFillPassword(on bool)
 	// SettingsSetTheme 应用并保存主题下拉的选择（显示名）。

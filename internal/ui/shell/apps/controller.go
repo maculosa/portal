@@ -6,6 +6,8 @@
 package apps
 
 import (
+	"slices"
+
 	"cc.banmao.portal/portal/internal/domain"
 	"cc.banmao.portal/portal/internal/platform/dock"
 )
@@ -33,11 +35,21 @@ func NewController(terms, editors []dock.AppChoice) *Controller {
 //   - kind：应用类别（终端 / 编辑器）。
 //
 // 返回：该类别的候选列表。
-func (c *Controller) List(kind dock.AppKind) []dock.AppChoice {
+func (c *Controller) List(settings domain.Settings, kind dock.AppKind) []dock.AppChoice {
+	detected, custom, hidden := c.terms, settings.CustomTerminals, settings.HiddenTerminals
 	if kind == dock.AppEditor {
-		return c.editors
+		detected, custom, hidden = c.editors, settings.CustomEditors, settings.HiddenEditors
 	}
-	return c.terms
+	out := make([]dock.AppChoice, 0, len(detected)+len(custom))
+	for _, choice := range detected {
+		if !slices.Contains(hidden, choice.ID) {
+			out = append(out, choice)
+		}
+	}
+	for _, app := range custom {
+		out = append(out, dock.AppChoice{ID: app.ID, Name: app.Name, Custom: &app})
+	}
+	return out
 }
 
 // Current 返回某类当前生效的应用：按设置解析，未设置时取候选表第一项。
@@ -49,9 +61,9 @@ func (c *Controller) List(kind dock.AppKind) []dock.AppChoice {
 // 返回：当前生效的应用。
 func (c *Controller) Current(settings domain.Settings, kind dock.AppKind) dock.AppChoice {
 	if kind == dock.AppEditor {
-		return dock.ResolveApp(settings.Editor, c.editors)
+		return dock.ResolveApp(settings.Editor, c.List(settings, kind))
 	}
-	return dock.ResolveApp(settings.Terminal, c.terms)
+	return dock.ResolveApp(settings.Terminal, c.List(settings, kind))
 }
 
 // Set 替换候选表（测试注入固定列表时使用）。

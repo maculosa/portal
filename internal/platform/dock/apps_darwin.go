@@ -8,10 +8,13 @@
 package dock
 
 import (
+	"fmt"
+	"os"
 	"path/filepath"
 	"strconv"
 	"strings"
 
+	"cc.banmao.portal/portal/internal/domain"
 	"cc.banmao.portal/portal/internal/platform/remote"
 )
 
@@ -36,6 +39,80 @@ var editorSpecs = []appSpec{
 	{choice: AppChoice{ID: "nova", Name: "Nova"}, app: "Nova"},
 	{choice: AppChoice{ID: "bbedit", Name: "BBEdit"}, app: "BBEdit"},
 	{choice: AppChoice{ID: "textedit", Name: "文本编辑"}, app: "TextEdit"},
+}
+
+// Only these known executables inside the selected bundle may be used. Never probe
+// PATH or another installation as a fallback. Keep the bundle itself in ExternalApp.Path.
+var terminalBundleProfiles = []struct {
+	launcher string
+	bin      string
+	name     string
+}{
+	{"macos-terminal", "Terminal", "系统终端"},
+	{"macos-iterm2", "iTerm2", "iTerm2"},
+	{"macos-wezterm", "wezterm", "WezTerm"},
+	{"macos-kitty", "kitty", "kitty"},
+	{"macos-ghostty", "ghostty", "Ghostty"},
+	{"macos-alacritty", "alacritty", "Alacritty"},
+}
+
+func selectedApp(kind AppKind, path string) (domain.ExternalApp, error) {
+	app := defaultSelectedApp(kind, path)
+	if kind != AppTerminal || !strings.EqualFold(filepath.Ext(filepath.Base(path)), ".app") {
+		return app, nil
+	}
+	info, err := os.Stat(path)
+	if err != nil {
+		return domain.ExternalApp{}, err
+	}
+	if !info.IsDir() {
+		return app, nil
+	}
+	for _, profile := range terminalBundleProfiles {
+		bin := filepath.Join(path, "Contents", "MacOS", profile.bin)
+		if _, err := resolveCustomAppPath(AppTerminal, bin); err != nil {
+			continue
+		}
+		app.Name, app.Launcher = profile.name, profile.launcher
+		app.OpenArgs, app.SSHArgs = terminalTemplates(profile.bin)
+		if profile.launcher == "macos-terminal" || profile.launcher == "macos-iterm2" {
+			app.OpenArgs, app.SSHArgs = []string{"{path}"}, []string{"{command}"}
+		}
+		return app, nil
+	}
+	return domain.ExternalApp{}, fmt.Errorf("不支持的终端应用包 %q：未找到可执行的 Terminal、iTerm2、WezTerm、kitty、Ghostty 或 Alacritty 启动入口", path)
+}
+
+// customLauncherArgv receives a validated profile. A nil target means directory open.
+func customLauncherArgv(app domain.ExternalApp, path string, target *remote.RemoteTarget) (string, []string, error) {
+	for _, profile := range terminalBundleProfiles {
+		if app.Launcher != profile.launcher {
+			continue
+		}
+		if profile.launcher == "macos-terminal" || profile.launcher == "macos-iterm2" {
+			if target == nil {
+				return "/usr/bin/open", []string{"-a", app.Path, "--", path}, nil
+			}
+			// Only a fully escaped application-path literal enters script source. The
+			// shell command is passed as argv, and every ssh argument is shell-quoted.
+			action := "do script (item 1 of argv)"
+			if profile.launcher == "macos-iterm2" {
+				action = "create window with default profile command (item 1 of argv)"
+			}
+			script := "on run argv\n tell application \"" + appleScriptEscape(app.Path) + "\"\n  " + action + "\n  activate\n end tell\nend run"
+			command := customSSHArgs(app, *target)
+			for i, arg := range command {
+				command[i] = remote.QuoteShell(arg)
+			}
+			return "/usr/bin/osascript", []string{"-e", script, "--", strings.Join(command, " ")}, nil
+		}
+		bin := filepath.Join(app.Path, "Contents", "MacOS", profile.bin)
+		if target != nil {
+			return bin, customSSHArgs(app, *target), nil
+		}
+		return bin, customOpenArgs(app, path), nil
+	}
+	return "", nil, fmt.Errorf("不支持的启动配置：%q", app.Launcher)
 }
 
 // appExists 判断 .app 是否安装：依次查 /Applications、系统目录与 ~/Applications。
@@ -132,8 +209,7 @@ func sshLine(target remote.RemoteTarget) string {
 	return line + " " + remote.QuoteShell(target.HostString())
 }
 
-// appleScriptEscape 转义 AppleScript 字符串字面量里的反斜杠与双引号。
+// appleScriptEscape escapes data for an AppleScript string literal, including line breaks.
 func appleScriptEscape(s string) string {
-	s = strings.ReplaceAll(s, `\`, `\\`)
-	return strings.ReplaceAll(s, `"`, `\"`)
+	return strings.NewReplacer(`\`, `\\`, `"`, `\"`, "\n", `\n`, "\r", `\r`, "\t", `\t`).Replace(s)
 }

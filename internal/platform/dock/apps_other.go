@@ -7,7 +7,20 @@
 
 package dock
 
-import "cc.banmao.portal/portal/internal/platform/remote"
+import (
+	"fmt"
+
+	"cc.banmao.portal/portal/internal/domain"
+	"cc.banmao.portal/portal/internal/platform/remote"
+)
+
+func selectedApp(kind AppKind, path string) (domain.ExternalApp, error) {
+	return defaultSelectedApp(kind, path), nil
+}
+
+func customLauncherArgv(app domain.ExternalApp, _ string, _ *remote.RemoteTarget) (string, []string, error) {
+	return "", nil, fmt.Errorf("不支持的启动配置：%q", app.Launcher)
+}
 
 // terminalSpecs / editorSpecs 在未适配的平台上为空，由界面回退系统默认。
 var (

@@ -58,8 +58,20 @@ func Load(dir string) (*Store, error) {
 		return s, nil
 	}
 	s.migrateV1(data)
+	s.migrateLinkSettings(data)
 	s.applyDefaults()
 	return s, nil
+}
+
+func (s *Store) migrateLinkSettings(data []byte) {
+	var doc struct {
+		Settings struct {
+			PanelLinksInBrowser *bool `json:"panelLinksInBrowser"`
+		} `json:"settings"`
+	}
+	if json.Unmarshal(data, &doc) == nil && doc.Settings.PanelLinksInBrowser == nil {
+		s.doc.Settings.PanelLinksInBrowser = s.doc.Settings.LinksInBrowser
+	}
 }
 
 // recoverCorrupt 备份无法解析的文件并以空库继续，把原因记入 warning。
@@ -77,9 +89,6 @@ func (s *Store) recoverCorrupt(path string, cause error) {
 func (s *Store) applyDefaults() {
 	if s.doc.Version <= 0 {
 		s.doc.Version = domain.Version
-	}
-	if s.doc.Settings.Editor == "" {
-		s.doc.Settings.Editor = "code"
 	}
 	if s.doc.Projects == nil {
 		s.doc.Projects = []domain.Project{}
@@ -183,6 +192,26 @@ func (s *Store) SetTerminalApp(id string) {
 // SetEditorApp 记录「用编辑器打开」使用的编辑器应用 ID；空串回到自动。
 func (s *Store) SetEditorApp(id string) {
 	s.doc.Settings.Editor = id
+}
+
+func (s *Store) SetCustomTerminals(apps []domain.ExternalApp) {
+	s.doc.Settings.CustomTerminals = apps
+}
+
+func (s *Store) SetCustomEditors(apps []domain.ExternalApp) {
+	s.doc.Settings.CustomEditors = apps
+}
+
+func (s *Store) SetHiddenTerminals(ids []string) {
+	s.doc.Settings.HiddenTerminals = ids
+}
+
+func (s *Store) SetHiddenEditors(ids []string) {
+	s.doc.Settings.HiddenEditors = ids
+}
+
+func (s *Store) SetPanelLinksInBrowser(on bool) {
+	s.doc.Settings.PanelLinksInBrowser = on
 }
 
 // SetTheme 记录界面外观选择：light / dark；空串表示跟随系统。

@@ -8,8 +8,19 @@
 package dock
 
 import (
+	"fmt"
+
+	"cc.banmao.portal/portal/internal/domain"
 	"cc.banmao.portal/portal/internal/platform/remote"
 )
+
+func selectedApp(kind AppKind, path string) (domain.ExternalApp, error) {
+	return defaultSelectedApp(kind, path), nil
+}
+
+func customLauncherArgv(app domain.ExternalApp, _ string, _ *remote.RemoteTarget) (string, []string, error) {
+	return "", nil, fmt.Errorf("不支持的启动配置：%q", app.Launcher)
+}
 
 // terminalSpecs 是终端候选表，顺序即默认优先级。
 // Linux 桌面没有统一的「系统终端」，x-terminal-emulator 是 Debian 系的通用入口，

@@ -633,7 +633,7 @@ func TestBackgroundCropLocksWindowAspect(t *testing.T) {
 	app, _ := testAppDir(t, t.TempDir(), config{})
 	app.mainSize = [2]float32{1000, 500}
 	app.dropBackgroundImage(writeTestPNG(t))
-	tt := ui.NewTester(app.settingsView, settingsWindowWidth, settingsWindowHeight)
+	tt := newSettingsTester(app)
 	openSettingsSection(t, tt, "外观")
 
 	// 测试图是正方形，主窗口 2:1：取景框归一化后也是 2:1。
@@ -750,7 +750,7 @@ func TestSettingsNarrowWindowWraps(t *testing.T) {
 	}
 	app.store.SetBackground(domain.Background{Mode: design.BackdropPreset, Preset: "ocean"})
 	w := settingsstate.MinWindowWidth
-	tt := ui.NewTester(app.settingsView, w, settingsWindowHeight)
+	tt := ui.NewTester(app.settingsView, w, settingsTestViewportHeight)
 
 	openSettingsSection(t, tt, "外观")
 	for _, p := range design.BackdropPresets() {

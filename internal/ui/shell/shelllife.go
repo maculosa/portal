@@ -25,6 +25,9 @@ func (a *App) rebindDialogWindows(win *mygo.Window) {
 	if p, ok := a.imagePicker.(*dialogImagePicker); ok {
 		p.win = win
 	}
+	if p, ok := a.appPicker.(*dialogAppPicker); ok {
+		p.win = win
+	}
 }
 
 // Flush 把内存中的变更落盘（退出前调用）；失败静默，避免阻断退出流程。

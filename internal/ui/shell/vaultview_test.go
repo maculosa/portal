@@ -47,7 +47,7 @@ func vaultSettingsDir(t *testing.T, dir string, cfg config) (*App, *storage.Stor
 // openVaultSettings 创建设置窗口测试器并切到「密码库」分类。
 func openVaultSettings(t *testing.T, app *App) *ui.Tester {
 	t.Helper()
-	tt := ui.NewTester(app.settingsView, settingsWindowWidth, settingsWindowHeight)
+	tt := newSettingsTester(app)
 	openSettingsSection(t, tt, "密码库")
 	return tt
 }

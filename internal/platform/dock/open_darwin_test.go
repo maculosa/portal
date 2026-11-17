@@ -9,9 +9,83 @@ package dock
 
 import (
 	"context"
+	"os"
+	"path/filepath"
 	"slices"
 	"testing"
+
+	"cc.banmao.portal/portal/internal/domain"
 )
+
+func TestOpenCustomEditorBundle(t *testing.T) {
+	bundle := filepath.Join(t.TempDir(), "Editor spaces ;$&.app")
+	if err := os.Mkdir(bundle, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	const path = "/tmp/a b;'\"$(id)&{path}.txt"
+	cases := []struct {
+		name string
+		args []string
+		want []string
+	}{
+		{"default", nil, []string{"open", "-a", bundle, path}},
+		{"normalized default", []string{"{path}"}, []string{"open", "-a", bundle, path}},
+		{"custom flags", []string{"--new-window", "{path}"}, []string{"open", "-a", bundle, "--args", "--new-window", path}},
+		{"embedded path", []string{"--file={path}"}, []string{"open", "-a", bundle, "--args", "--file=" + path}},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			app := domain.ExternalApp{Name: "编辑器", Path: bundle, OpenArgs: tc.args}
+			var got []string
+			o := &opener{
+				chooser: chooserOf(AppChoice{}, AppChoice{Custom: &app}),
+				launch: func(name string, args ...string) error {
+					got = append([]string{name}, args...)
+					return nil
+				},
+			}
+			if err := o.Open(KindEditor, path); err != nil {
+				t.Fatal(err)
+			}
+			if !slices.Equal(got, tc.want) {
+				t.Errorf("argv = %q, want %q", got, tc.want)
+			}
+		})
+	}
+	if err := os.Remove(bundle); err != nil {
+		t.Fatal(err)
+	}
+	app := domain.ExternalApp{Name: "编辑器", Path: bundle}
+	o := &opener{
+		chooser: chooserOf(AppChoice{}, AppChoice{app: "TextEdit", Custom: &app}),
+		launch: func(string, ...string) error {
+			t.Fatal("missing bundle must not fall back")
+			return nil
+		},
+	}
+	if err := o.Open(KindEditor, path); err == nil {
+		t.Error("missing bundle must fail")
+	}
+}
+
+func TestOpenCustomExecutableWithAppExtension(t *testing.T) {
+	bin := customExecutable(t, "editor.app")
+	app := domain.ExternalApp{Name: "编辑器", Path: bin}
+	var got []string
+	o := &opener{
+		chooser: chooserOf(AppChoice{}, AppChoice{Custom: &app}),
+		launch: func(name string, args ...string) error {
+			got = append([]string{name}, args...)
+			return nil
+		},
+	}
+	if err := o.Open(KindEditor, "/tmp/file"); err != nil {
+		t.Fatal(err)
+	}
+	if want := []string{bin, "/tmp/file"}; !slices.Equal(got, want) {
+		t.Errorf("argv = %q, want %q", got, want)
+	}
+}
 
 // TestOpenCommands 验证三种打开方式按当前选择构造出的命令与参数。
 func TestOpenCommands(t *testing.T) {

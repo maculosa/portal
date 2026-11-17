@@ -45,12 +45,11 @@ func (a *App) showSettingsWindow() {
 		TitleBarStyle: mygo.TitleBarHidden,
 		// Windows / Linux 上不让菜单栏常驻，避免压住自绘窗口条。
 		AutoHideMenuBar: true,
-		// 记住窗口上次的位置与大小（与主窗口一样按 StateKey 恢复）。
+		// 固定尺寸、每次居中打开：不设 StateKey，免得旧版本存下的窗口大小盖过这里的尺寸。
 		DisableResize:     true,
 		DisableMinimize:   true,
 		DisableMaximize:   true,
 		DisableFullScreen: true,
-		StateKey:          "settings",
 		Content:           ui.View(a.settingsView),
 	})
 	a.settingsWin = w

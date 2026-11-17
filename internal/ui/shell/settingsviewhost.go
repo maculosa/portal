@@ -74,16 +74,17 @@ func (a *App) cropAspect() float32 {
 func (a *App) SettingsStatus(section string) settingspage.Status {
 	settings := a.store.Settings()
 	st := settingspage.Status{
-		TaskNotifyOn:      !settings.TaskNotifyOff,
-		LinksInBrowser:    settings.LinksInBrowser,
-		AutoFillPassword:  settings.AutoFillPassword,
-		ThemeLabel:        themeLabel(themeChoice(settings.Theme)),
-		AccentColor:       settings.AccentColor,
-		Background:        settingsstate.NormalizeBackground(settings.Background),
-		BackgroundPresets: backgroundSwatches,
-		BackgroundMissing: a.bgMissing,
-		ShortcutRecording: a.shortcutCtl.Recording() != "",
-		UpdateCheckable:   a.svc.UpdateCheckable(),
+		TaskNotifyOn:        !settings.TaskNotifyOff,
+		LinksInBrowser:      settings.LinksInBrowser,
+		PanelLinksInBrowser: settings.PanelLinksInBrowser,
+		AutoFillPassword:    settings.AutoFillPassword,
+		ThemeLabel:          themeLabel(themeChoice(settings.Theme)),
+		AccentColor:         settings.AccentColor,
+		Background:          settingsstate.NormalizeBackground(settings.Background),
+		BackgroundPresets:   backgroundSwatches,
+		BackgroundMissing:   a.bgMissing,
+		ShortcutRecording:   a.shortcutCtl.Recording() != "",
+		UpdateCheckable:     a.svc.UpdateCheckable(),
 	}
 	switch section {
 	case settingsstate.SectionPrefs:
@@ -114,12 +115,21 @@ func (a *App) settingsApps() []settingspage.AppSetting {
 	out := make([]settingspage.AppSetting, 0, 2)
 	for _, kind := range []settingspage.AppKind{settingspage.AppTerminal, settingspage.AppEditor} {
 		appKind := settingsAppKind(kind)
+		settings := a.store.Settings()
+		choices := a.appsCtl.List(settings, appKind)
+		items := make([]settingspage.AppItem, 0, len(choices))
+		for _, choice := range choices {
+			items = append(items, settingspage.AppItem{ID: choice.ID, Name: choice.Name, Custom: choice.Custom != nil})
+		}
+		hidden := settings.HiddenTerminals
+		if kind == settingspage.AppEditor {
+			hidden = settings.HiddenEditors
+		}
 		out = append(out, settingspage.AppSetting{
-			Kind:    kind,
-			Label:   kindAppLabel(appKind),
-			Options: append([]string{appAutoLabel}, appNames(a.appsCtl.List(appKind))...),
-			Value:   a.appSettingLabel(appKind),
-			Hint:    a.appSettingHint(appKind),
+			Kind: kind, Label: kindAppLabel(appKind),
+			Options: append([]string{appAutoLabel}, appNames(choices)...),
+			Value:   a.appSettingLabel(appKind), Hint: a.appSettingHint(appKind),
+			Items: items, DefaultID: a.appSettingID(appKind), HasHidden: len(hidden) > 0,
 		})
 	}
 	return out
@@ -268,6 +278,16 @@ func (a *App) SettingsSetTaskNotify(on bool) { a.setTaskNotify(on) }
 // 参数：
 //   - on：true 表示交给系统浏览器，false 表示应用内窗口。
 func (a *App) SettingsSetLinksInBrowser(on bool) { a.setLinksInBrowser(on) }
+
+func (a *App) SettingsSetPanelLinksInBrowser(on bool) {
+	a.store.SetPanelLinksInBrowser(on)
+	a.persist()
+	if on {
+		a.notifySettingsSuccess("「打开面板」将使用系统默认浏览器")
+	} else {
+		a.notifySettingsSuccess("「打开面板」将在应用内窗口打开")
+	}
+}
 
 // SettingsSetAutoFillPassword 开关「打开并登录」自动填充。
 //

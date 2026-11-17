@@ -137,6 +137,7 @@ type App struct {
 	confirm               confirmFunc           // 二次确认（测试注入以避免弹出真实对话框）
 	fileSaver             fileSaver             // 导出文件的保存位置选择（测试注入以避免弹出真实对话框）
 	imagePicker           imagePicker           // 背景图片的选择对话框（测试注入以避免弹出真实对话框）
+	appPicker             appPicker             // 终端 / 编辑器的应用选择对话框（测试注入以避免弹出真实对话框）
 	bgImage               *ui.Bitmap            // 已解码的当前背景图片缓存；nil 表示未加载或已清除
 	bgImageName           string                // 当前缓存对应的图片文件名
 	bgImageLoaded         bool                  // 是否已尝试加载当前设置里的背景图片
@@ -174,6 +175,7 @@ type config struct {
 	confirm     confirmFunc
 	fileSaver   fileSaver
 	imagePicker imagePicker            // 背景图片选择；缺省用系统对话框
+	appPicker   appPicker              // 终端 / 编辑器应用选择；缺省用系统对话框
 	nutstore    webdav.NutstoreBackend // 坚果云备份（WebDAV）；缺省用真实实现
 	settingsWin windowOpener           // 打开设置窗口；缺省用真实实现
 	terms       []dock.AppChoice       // 终端候选；测试注入固定列表，缺省时真实探测
@@ -204,6 +206,9 @@ func newApp(s *storage.Store, cfg config) *App {
 	if cfg.imagePicker == nil {
 		cfg.imagePicker = &dialogImagePicker{}
 	}
+	if cfg.appPicker == nil {
+		cfg.appPicker = &dialogAppPicker{}
+	}
 	// 应用候选：缺省时真实探测一次（供默认选择与界面选择器共用）。
 	if cfg.terms == nil || cfg.editors == nil {
 		terms, editors := dock.DetectApps()
@@ -215,7 +220,8 @@ func newApp(s *storage.Store, cfg config) *App {
 		}
 	}
 	// 选择解析：每次打开时读最新设置并解析，切换应用后立即生效。
-	chooser := appChooser{settings: s.Settings, terms: cfg.terms, editors: cfg.editors}
+	appsCtl := apps.NewController(cfg.terms, cfg.editors)
+	chooser := appChooser{settings: s.Settings, apps: appsCtl}
 	if cfg.opener == nil {
 		cfg.opener = dock.NewOpener(chooser)
 	}
@@ -265,6 +271,7 @@ func newApp(s *storage.Store, cfg config) *App {
 		confirm:      cfg.confirm,
 		fileSaver:    cfg.fileSaver,
 		imagePicker:  cfg.imagePicker,
+		appPicker:    cfg.appPicker,
 		openSettings: cfg.settingsWin,
 		pending:      s.Warning(), // 启动期的非致命问题（如文件损坏已备份），首帧提示
 	}
@@ -278,7 +285,7 @@ func newApp(s *storage.Store, cfg config) *App {
 		Sidebar:   sidebarPaneWidth(s),
 	})
 	a.probeCtl = probe.NewController(a)
-	a.appsCtl = apps.NewController(cfg.terms, cfg.editors)
+	a.appsCtl = appsCtl
 	a.gitCtl = gitstate.NewController(a) // 控制器需要 App 指针，构造后再注入
 	a.taskCtl = taskpkg.NewController(a)
 	a.docCtl = docstate.NewController(a)

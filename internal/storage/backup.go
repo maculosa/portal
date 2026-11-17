@@ -310,7 +310,7 @@ func (s *Store) Restore(data []byte, write SecretWriter) (RestoreResult, error) 
 	if doc.Version > BackupVersion {
 		return RestoreResult{}, ErrBackupTooNew
 	}
-	restored := domain.Document{}
+	restored := domain.Document{Settings: domain.Settings{Editor: "code"}}
 	if err := json.Unmarshal(doc.Document, &restored); err != nil {
 		return RestoreResult{}, fmt.Errorf("%w：%v", ErrNotBackupFile, err)
 	}
@@ -332,6 +332,7 @@ func (s *Store) Restore(data []byte, write SecretWriter) (RestoreResult, error) 
 	s.doc.Settings.LastBackupAt = keep.LastBackupAt
 	s.doc.Settings.LastBackupOK = keep.LastBackupOK
 	s.migrateV1(doc.Document) // 与 Load 同一路径：旧结构备份也能恢复
+	s.migrateLinkSettings(doc.Document)
 	s.applyDefaults()
 	if err := s.Save(); err != nil {
 		return RestoreResult{}, fmt.Errorf("写入恢复数据失败：%w", err)

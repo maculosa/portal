@@ -8,6 +8,7 @@ package settings
 import (
 	"github.com/egoist/mygo/ui"
 
+	"cc.banmao.portal/portal/internal/ui/design"
 	"cc.banmao.portal/portal/internal/ui/widget"
 )
 
@@ -23,6 +24,58 @@ func appSettingBody(c *ui.Context, h Host, st Status) {
 		fields = append(fields, appSettingField(c, h, app))
 	}
 	widget.FormGrid(c, fields...)
+	for _, app := range st.Apps {
+		if h.SettingsForm().AppManager == string(app.Kind) {
+			appManager(c, h, app)
+		}
+	}
+}
+
+func appManager(c *ui.Context, h Host, app AppSetting) {
+	form := h.SettingsForm()
+	ui.Column(c).Key("manage-" + string(app.Kind)).Gap(design.SpaceSM).FillWidth().Children(func() {
+		ui.Row(c).AlignItems(ui.Center).Children(func() {
+			ui.Text(c, "管理"+app.Label).Bold()
+			ui.Spacer(c)
+			if ui.Button(c, "收起").Label("收起应用管理").Clicked() {
+				form.AppManager = ""
+			}
+		})
+		for _, item := range app.Items {
+			ui.Row(c).Key(item.ID).AlignItems(ui.Center).Gap(design.SpaceSM).Children(func() {
+				ui.Text(c, item.Name).Grow(1)
+				if item.Custom {
+					mutedHint(c, "自定义")
+				}
+				text := "设为默认"
+				if app.DefaultID == item.ID {
+					text = "默认"
+				}
+				if ui.Button(c, text).Label("设为默认 " + item.Name).Disabled(app.DefaultID == item.ID).Clicked() {
+					h.SettingsDefaultApp(app.Kind, item.ID)
+				}
+				if ui.Button(c, "移除").Label("移除应用 " + item.Name).Clicked() {
+					h.SettingsRemoveApp(app.Kind, item.ID)
+				}
+			})
+		}
+		if len(app.Items) == 0 {
+			mutedHint(c, "列表为空，未指定应用时使用系统默认。")
+		}
+		if app.HasHidden && ui.Button(c, "恢复自动识别列表").Label("恢复自动识别列表").Clicked() {
+			h.SettingsRestoreApps(app.Kind)
+		}
+		picking := form.AppPicking == string(app.Kind)
+		text := "选择本机应用"
+		if picking {
+			text = "等待选择…"
+		}
+		if h.SettingsButton(c, Button{Icon: plusIcon, Text: text, Label: "添加" + app.Label, Primary: true}).
+			Disabled(picking).Clicked() {
+			h.SettingsAddApp(app.Kind)
+		}
+		mutedHint(c, "打开系统选择窗口挑选已安装的应用；名称与启动方式自动识别，无需填写路径或参数。")
+	})
 }
 
 // appSettingField 构建一项应用设置：label 在上、下拉在下，说明垫在控件下方。
@@ -42,6 +95,12 @@ func appSettingField(c *ui.Context, h Host, app AppSetting) widget.FormField {
 			h.SettingsApplyApp(app.Kind, value)
 		}
 		mutedHint(c, app.Hint)
+		if ui.Button(c, "管理"+app.Label).Label("管理" + app.Label).Clicked() {
+			form := h.SettingsForm()
+			if form.AppManager != string(app.Kind) {
+				form.AppManager = string(app.Kind)
+			}
+		}
 	}}
 }
 
@@ -65,9 +124,13 @@ func notifySettingBody(c *ui.Context, h Host, st Status) {
 //   - h：宿主能力；
 //   - st：本帧状态快照。
 func linkSettingBody(c *ui.Context, h Host, st Status) {
-	inApp := !st.LinksInBrowser
-	if ui.Checkbox(c, &inApp, "在应用内打开链接").Label("在应用内打开链接").Changed() {
-		h.SettingsSetLinksInBrowser(!inApp)
+	accountInApp := !st.LinksInBrowser
+	if ui.Checkbox(c, &accountInApp, "账号链接在应用内打开").Label("账号链接在应用内打开").Changed() {
+		h.SettingsSetLinksInBrowser(!accountInApp)
+	}
+	panelInApp := !st.PanelLinksInBrowser
+	if ui.Checkbox(c, &panelInApp, "服务器面板链接在应用内打开").Label("服务器面板链接在应用内打开").Changed() {
+		h.SettingsSetPanelLinksInBrowser(!panelInApp)
 	}
 }
 

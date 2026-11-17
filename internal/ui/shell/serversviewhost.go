@@ -271,7 +271,7 @@ func (a *App) openPanelPage(serverID, panelID, title, rawURL string, fill *webFi
 		a.notifyError("面板地址不是有效的 http/https 链接")
 		return
 	}
-	if fill == nil && a.store.Settings().LinksInBrowser {
+	if fill == nil && a.store.Settings().PanelLinksInBrowser {
 		a.openIn(dock.KindURL, normalizeAddr(rawURL))
 		return
 	}

@@ -46,7 +46,7 @@ func sections(h Host, st Status) []Section {
 			Subs: []Sub{
 				{
 					Title: "默认应用",
-					Hint:  "候选来自本机自动识别，默认按优先级自动选择。",
+					Hint:  "选择即设为默认；可管理自动识别与自定义应用，移除不会卸载软件。",
 					Body:  func(c *ui.Context) { appSettingBody(c, h, st) },
 				},
 				{
@@ -56,7 +56,7 @@ func sections(h Host, st Status) []Section {
 				},
 				{
 					Title: "打开链接",
-					Hint:  "「打开域名」「打开面板」默认在 Portal 的网页窗口里打开（Windows 需 WebView2 运行时）。",
+					Hint:  "分别设置「打开域名」与「打开面板」的打开方式；关闭后使用系统浏览器。「登录」仍需应用内窗口（Windows 需 WebView2）。",
 					Body:  func(c *ui.Context) { linkSettingBody(c, h, st) },
 				},
 			},

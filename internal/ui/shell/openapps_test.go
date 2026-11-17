@@ -1,13 +1,31 @@
 package shell
 
 import (
+	"errors"
+	"os"
 	"strings"
 	"testing"
 
 	"github.com/egoist/mygo/ui"
 
+	"cc.banmao.portal/portal/internal/domain"
 	"cc.banmao.portal/portal/internal/platform/dock"
+	settingspage "cc.banmao.portal/portal/internal/ui/pages/settings"
 )
+
+// fakeAppPicker 返回预设路径，避免测试弹出真实系统选择对话框。
+type fakeAppPicker struct {
+	path  string
+	err   error
+	calls int
+	kind  dock.AppKind
+}
+
+func (f *fakeAppPicker) PickApp(kind dock.AppKind) (string, error) {
+	f.calls++
+	f.kind = kind
+	return f.path, f.err
+}
 
 // appCandidates 返回固定的探测候选：两个终端与两个编辑器（供设置页测试注入）。
 func appCandidates() (terms, editors []dock.AppChoice) {
@@ -320,21 +338,248 @@ func TestSettingsEditorSwitch(t *testing.T) {
 	}
 }
 
-// TestSettingsNoopOnSameChoice 验证选择当前生效项不产生保存与提示。
-func TestSettingsNoopOnSameChoice(t *testing.T) {
+func TestSettingsPinsAutomaticChoice(t *testing.T) {
 	app, tt := settingsApp(t)
 
 	if err := tt.Click("终端应用"); err != nil {
 		t.Fatalf("展开终端选择器：%v", err)
 	}
-	// 未设置时显示「自动」，选 WezTerm（当前生效的第一项）应无写入
+	// 显式选择不能继续跟随自动优先级。
 	if err := tt.Click("WezTerm"); err != nil {
 		t.Fatalf("选择 WezTerm：%v", err)
 	}
-	if got := app.store.Settings().Terminal; got != "" {
-		t.Errorf("与生效项一致时不应写入设置，得到 %q", got)
+	if got := app.store.Settings().Terminal; got != "wezterm" {
+		t.Errorf("应固定默认应用，得到 %q", got)
 	}
-	if tt.HasText("已切换") {
-		t.Errorf("不应有切换提示：%q", tt.Texts())
+	if !tt.HasText("终端已切换：WezTerm") {
+		t.Errorf("应有切换提示：%q", tt.Texts())
+	}
+}
+
+func TestCustomAppLifecycle(t *testing.T) {
+	for _, kind := range []settingspage.AppKind{settingspage.AppTerminal, settingspage.AppEditor} {
+		t.Run(string(kind), func(t *testing.T) {
+			dir := t.TempDir()
+			path, err := os.Executable()
+			if err != nil {
+				t.Fatal(err)
+			}
+			picker := &fakeAppPicker{path: path}
+			app, _ := testAppDir(t, dir, config{appPicker: picker})
+			app.appsCtl.Set(appCandidates())
+			app.SettingsAddApp(kind)
+			if picker.calls != 1 || picker.kind != settingsAppKind(kind) {
+				t.Fatalf("应打开对应类别的应用选择器：%+v", picker)
+			}
+			appKind := settingsAppKind(kind)
+			items := app.appsCtl.List(app.store.Settings(), appKind)
+			if len(items) != 3 || items[2].Custom == nil {
+				t.Fatalf("自定义项未加入列表：%+v", items)
+			}
+			id := items[2].ID
+			app.SettingsDefaultApp(kind, id)
+			chooser := appChooser{settings: app.store.Settings, apps: app.appsCtl}
+			current := chooser.Terminal
+			if kind == settingspage.AppEditor {
+				current = chooser.Editor
+			}
+			if current().ID != id {
+				t.Fatal("选择器未实时使用自定义应用")
+			}
+			again, _ := testAppDir(t, dir, config{})
+			again.appsCtl.Set(appCandidates())
+			if got := again.appsCtl.Current(again.store.Settings(), appKind); got.ID != id || got.Custom.Path != path {
+				t.Fatalf("重启丢失默认项或路径：%+v", got)
+			}
+			app.SettingsRemoveApp(kind, id)
+			if app.appSettingID(appKind) != "" || current().ID == id {
+				t.Fatal("移除默认项后未恢复自动选择")
+			}
+			again, _ = testAppDir(t, dir, config{})
+			again.appsCtl.Set(appCandidates())
+			if again.appSettingID(appKind) != "" || len(again.appsCtl.List(again.store.Settings(), appKind)) != 2 {
+				t.Fatal("移除与自动选择未落盘")
+			}
+		})
+	}
+}
+
+func TestSettingsManageDetectedApps(t *testing.T) {
+	app, tt := settingsApp(t)
+	if err := tt.Click("管理终端"); err != nil {
+		t.Fatal(err)
+	}
+	if err := tt.Click("设为默认 WezTerm"); err != nil {
+		t.Fatal(err)
+	}
+	if app.store.Settings().Terminal != "wezterm" {
+		t.Fatal("管理列表未固定默认应用")
+	}
+	if err := tt.Click("移除应用 WezTerm"); err != nil {
+		t.Fatal(err)
+	}
+	if app.store.Settings().Terminal != "" || app.appsCtl.Current(app.store.Settings(), dock.AppTerminal).ID != "iterm2" {
+		t.Fatal("默认项删除后应自动使用下一候选")
+	}
+	if err := tt.Click("恢复自动识别列表"); err != nil {
+		t.Fatal(err)
+	}
+	if len(app.appsCtl.List(app.store.Settings(), dock.AppTerminal)) != 2 {
+		t.Fatal("没有恢复自动识别列表")
+	}
+	if err := tt.Click("收起应用管理"); err != nil {
+		t.Fatal(err)
+	}
+	if app.formsCtl.AppManager != "" || tt.HasText("选择本机应用") {
+		t.Fatal("应用管理没有收起")
+	}
+}
+
+func TestSettingsAddAppThroughPicker(t *testing.T) {
+	path, err := os.Executable()
+	if err != nil {
+		t.Fatal(err)
+	}
+	picker := &fakeAppPicker{path: path}
+	app, _ := testApp(t, config{appPicker: picker})
+	app.appsCtl.Set(appCandidates())
+	tt := ui.NewTester(app.settingsView, settingsWindowWidth, settingsWindowHeight)
+	if err := tt.Click("管理编辑器"); err != nil {
+		t.Fatal(err)
+	}
+	// 不应再有手动名称 / 路径 / JSON 参数输入框。
+	for _, label := range []string{"自定义应用名称", "自定义应用路径", "自定义应用打开参数", "自定义应用 SSH 参数"} {
+		if _, ok := tt.Find(label); ok {
+			t.Fatalf("不应再显示手动配置输入框 %q：%q", label, tt.Texts())
+		}
+	}
+	tt.Scroll(settingsWindowWidth-100, settingsWindowHeight/2, 0, 400)
+	if err := tt.Click("添加编辑器"); err != nil {
+		t.Fatal(err)
+	}
+	if picker.calls != 1 || picker.kind != dock.AppEditor {
+		t.Fatalf("点击添加应打开编辑器选择器：%+v", picker)
+	}
+	if got := app.store.Settings().CustomEditors; len(got) != 1 || got[0].Path != path {
+		t.Fatalf("选择器未保存应用：%+v", got)
+	}
+	if app.formsCtl.AppPicking != "" {
+		t.Fatal("选择完成后应清除等待状态")
+	}
+}
+
+func TestSettingsAddAppCancelAndError(t *testing.T) {
+	path, err := os.Executable()
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, tc := range []struct {
+		name   string
+		picker fakeAppPicker
+		want   int
+	}{
+		{"取消", fakeAppPicker{path: ""}, 0},
+		{"对话框失败", fakeAppPicker{err: errors.New("dialog failed")}, 0},
+		{"无效路径", fakeAppPicker{path: "/missing/app"}, 0},
+		{"有效选择", fakeAppPicker{path: path}, 1},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			picker := tc.picker
+			app, _ := testApp(t, config{appPicker: &picker})
+			app.appsCtl.Set(appCandidates())
+			app.SettingsAddApp(settingspage.AppTerminal)
+			if got := len(app.store.Settings().CustomTerminals); got != tc.want {
+				t.Fatalf("自定义终端数量应为 %d，得到 %d", tc.want, got)
+			}
+			if app.formsCtl.AppPicking != "" {
+				t.Fatal("结束后应清除等待状态")
+			}
+		})
+	}
+}
+
+func TestSettingsAddAppRestoresHiddenDetected(t *testing.T) {
+	app, _ := testApp(t, config{})
+	app.appsCtl.Set(appCandidates())
+	// 先隐藏自动检测的 WezTerm。
+	app.SettingsRemoveApp(settingspage.AppTerminal, "wezterm")
+	if len(app.appsCtl.List(app.store.Settings(), dock.AppTerminal)) != 1 {
+		t.Fatal("前置条件：WezTerm 应已被隐藏")
+	}
+	// 通过选择器再次选中同名应用：应恢复而不是新增重复项。
+	// 用真实 WezTerm 路径不可控，这里直接验证 addPickedApp 的恢复分支。
+	app.addPickedApp(dock.AppTerminal, domain.ExternalApp{Name: "WezTerm", Path: "/Applications/WezTerm.app"})
+	items := app.appsCtl.List(app.store.Settings(), dock.AppTerminal)
+	if len(items) != 2 {
+		t.Fatalf("应恢复隐藏项而不是新增：%+v", items)
+	}
+	for _, item := range items {
+		if item.Custom != nil {
+			t.Fatalf("恢复的应是自动检测项而非自定义项：%+v", item)
+		}
+	}
+	if len(app.store.Settings().HiddenTerminals) != 0 {
+		t.Fatal("隐藏列表应已清空对应项")
+	}
+}
+
+func TestDetectedAppRemovalPersists(t *testing.T) {
+	dir := t.TempDir()
+	app, _ := testAppDir(t, dir, config{})
+	app.appsCtl.Set(appCandidates())
+	app.SettingsRemoveApp(settingspage.AppTerminal, "wezterm")
+	app.SettingsRemoveApp(settingspage.AppEditor, "vscode")
+	again, _ := testAppDir(t, dir, config{})
+	again.appsCtl.Set(appCandidates())
+	if got := again.appsCtl.Current(again.store.Settings(), dock.AppTerminal); got.ID != "iterm2" {
+		t.Fatalf("移除的终端重启后再次出现：%+v", got)
+	}
+	if got := again.appsCtl.Current(again.store.Settings(), dock.AppEditor); got.ID != "cursor" {
+		t.Fatalf("移除的编辑器重启后再次出现：%+v", got)
+	}
+}
+
+
+func TestSettingsLinkTogglesIndependent(t *testing.T) {
+	app, tt := settingsApp(t)
+	tt.Scroll(settingsWindowWidth-100, settingsWindowHeight/2, 0, 600)
+	if err := tt.Click("账号链接在应用内打开"); err != nil {
+		t.Fatal(err)
+	}
+	if !app.store.Settings().LinksInBrowser || app.store.Settings().PanelLinksInBrowser {
+		t.Fatal("账号开关影响了面板开关")
+	}
+	if err := tt.Click("服务器面板链接在应用内打开"); err != nil {
+		t.Fatal(err)
+	}
+	if !app.store.Settings().LinksInBrowser || !app.store.Settings().PanelLinksInBrowser {
+		t.Fatal("面板开关未独立更新")
+	}
+	if err := tt.Click("账号链接在应用内打开"); err != nil {
+		t.Fatal(err)
+	}
+	if app.store.Settings().LinksInBrowser || !app.store.Settings().PanelLinksInBrowser {
+		t.Fatal("恢复账号开关影响了面板开关")
+	}
+}
+
+func TestAccountAndPanelRoutingIndependent(t *testing.T) {
+	for _, accountExternal := range []bool{false, true} {
+		for _, panelExternal := range []bool{false, true} {
+			opener := &fakeOpener{}
+			app, store := testApp(t, config{opener: opener})
+			account := store.AddAccount(domain.Account{Name: "测试", URL: "account.example.com"})
+			store.SetLinksInBrowser(accountExternal)
+			store.SetPanelLinksInBrowser(panelExternal)
+			app.OpenAccountURL(account.ID)
+			if (len(opener.calls) == 1) != accountExternal {
+				t.Fatal("账号没有遵守独立开关")
+			}
+			opener.calls = nil
+			app.OpenPanel("server", "panel", "测试面板", "panel.example.com")
+			if (len(opener.calls) == 1) != panelExternal {
+				t.Fatal("面板没有遵守独立开关")
+			}
+		}
 	}
 }

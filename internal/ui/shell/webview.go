@@ -9,6 +9,8 @@ package shell
 
 import (
 	"encoding/json"
+	"fmt"
+	"html"
 	"net/url"
 	"strings"
 
@@ -114,16 +116,54 @@ func (a *App) newWebWindow(key, title, rawURL string, fill *webFill) *mygo.Windo
 			delete(a.webviews, key)
 		}
 	})
+	page := w.Page()
+	page.OnDidFailLoad(func(err *mygo.LoadError) {
+		// 使用空白源，避免错误页被当作目标站点触发凭据填充。
+		page.LoadHTML(webLoadErrorHTML(rawURL, err), "")
+	})
 	if fill != nil {
-		w.Page().OnDOMReady(func() { a.startFill(w, fill) })
+		page.OnDOMReady(func() { a.startFill(w, fill) })
 	}
-	if err := w.Page().LoadURL(normalizeAddr(rawURL)); err != nil {
+	if err := page.LoadURL(normalizeAddr(rawURL)); err != nil {
 		w.Destroy()
 		a.notifyError("打开网页失败：" + err.Error())
 		return w
 	}
 	w.Show()
 	return w
+}
+
+func webLoadErrorHTML(rawURL string, loadErr *mygo.LoadError) string {
+	address := normalizeAddr(rawURL)
+	retry := ""
+	if isWebURL(address) {
+		u, err := url.Parse(address)
+		if err == nil {
+			u.User = nil
+			address = u.String()
+			retry = `<a href="` + html.EscapeString(address) + `">重试</a>`
+		}
+	}
+	return `<!doctype html>
+<html lang="zh-CN"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<title>无法打开网页</title>
+<style>
+:root { color-scheme: light dark; font: 15px/1.6 system-ui, sans-serif; }
+body { margin: 0; padding: 48px 24px; }
+main { max-width: 640px; margin: auto; }
+h1 { font-size: 24px; }
+p { overflow-wrap: anywhere; }
+.detail { opacity: .7; }
+a { display: inline-block; padding: 8px 24px; border-radius: 8px; color: #fff; background: #1768c5; text-decoration: none; }
+</style></head><body><main>
+<h1>无法打开网页</h1>
+<p>` + html.EscapeString(address) + `</p>
+<p class="detail">` + html.EscapeString(loadErr.Description) + fmt.Sprintf("（错误码：%d）", loadErr.Code) + `</p>
+<p>请检查面板地址、端口和网络连接。若使用 HTTPS，请确认服务器证书有效且受系统信任。</p>
+<p>可将同一地址复制到系统浏览器中检查；也可在「设置 → 个人偏好」中切换为系统浏览器打开链接。</p>
+` + retry + `</main></body></html>`
 }
 
 // startFill 在主线程启动一次填充：标记已执行后交给后台 goroutine，

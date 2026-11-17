@@ -9,10 +9,10 @@ package settingsstate
 const (
 	AppAutoLabel    = "自动" // 「自动」选项的显示文本
 	NavWidth        = 190  // 左侧分类列表的宽度（DIP）
-	WindowWidth     = 900  // 设置窗口默认宽度
+	WindowWidth     = 780  // 设置窗口默认宽度
 	WindowHeight    = 600  // 设置窗口默认高度
-	MinWindowWidth  = 620  // 设置窗口最小宽度
-	MinWindowHeight = 420  // 设置窗口最小高度
+	MinWindowWidth  = 780  // 设置窗口最小宽度
+	MinWindowHeight = 600  // 设置窗口最小高度
 )
 
 // 设置分类 ID：会话态记住选中项，也用于「快捷键」分类的特判。
@@ -70,6 +70,8 @@ type CropSession struct {
 // FormState 是设置窗口的会话状态：选中分类、归属草稿、坚果云账号镜像与导出开关。
 // 不进入持久化设置；落盘由外壳完成。
 type FormState struct {
+	AppManager            string
+	AppPicking            string // 正在等待系统应用选择对话框的应用类别；空表示没有进行中的选择
 	SettingsSection       string          // 设置窗口左侧选中的分类；空表示默认第一项
 	OwnerDraft            string          // 归属清单输入框草稿
 	NutstoreAccount       string          // 坚果云账号输入框的会话镜像（改动即落盘）

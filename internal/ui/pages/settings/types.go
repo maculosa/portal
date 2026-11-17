@@ -123,11 +123,20 @@ const (
 
 // AppSetting 是一类应用选择的下拉快照。
 type AppSetting struct {
-	Kind    AppKind // 应用类别
-	Label   string  // 字段标签，如「终端」
-	Options []string
-	Value   string // 当前显示值
-	Hint    string // 控件下方的说明
+	Kind      AppKind // 应用类别
+	Label     string  // 字段标签，如「终端」
+	Options   []string
+	Value     string // 当前显示值
+	Hint      string // 控件下方的说明
+	Items     []AppItem
+	DefaultID string
+	HasHidden bool
+}
+
+type AppItem struct {
+	ID     string
+	Name   string
+	Custom bool
 }
 
 // ExportRow 是一个导出入口的行快照。
@@ -207,27 +216,28 @@ type BackgroundHistoryItem struct {
 // 列表类字段（应用候选、背景历史、导出、坚果云、快捷键、关于页统计）只在对应分类
 // 显示时才填，其余分类下为零值，避免每帧为看不见的分类组装数据。
 type Status struct {
-	Apps               []AppSetting // 终端与编辑器下拉
-	TaskNotifyOn       bool         // 任务结束是否发系统通知
-	LinksInBrowser     bool         // 「打开域名」是否交给系统默认浏览器
-	AutoFillPassword   bool         // 是否允许「打开并登录」自动填充账号密码
-	ThemeLabel         string       // 主题下拉的当前显示值
-	AccentColor        string
-	Background         domain.Background       // 窗口背景设置（已归一化）
-	BackgroundPresets  []PresetSwatch          // 内置预设色块
-	BackgroundMissing  bool                    // 图片模式但本地图片缺失
-	BackgroundHistory  []BackgroundHistoryItem // 最近使用的背景
-	BackgroundCrop     *BackgroundCrop         // 等待剪裁的图片；nil 表示没有剪裁会话
-	Owners             []string                // 资产归属清单
-	ExportRows         []ExportRow             // 三个导出入口
-	Nutstore           Nutstore                // 坚果云小节
-	ShortcutGroups     []ShortcutGroup         // 快捷键分组
-	ShortcutRecording  bool                    // 是否有动作正在录制
-	HasCustomShortcuts bool                    // 是否存在自定义键位
-	Version            string                  // 应用版本
-	DataPath           string                  // 数据文件路径
-	ProjectCount       int                     // 项目数
-	ServerCount        int                     // 服务器数
-	AccountCount       int                     // 账号数
-	UpdateCheckable    bool                    // 是否接入了更新插件
+	Apps                []AppSetting // 终端与编辑器下拉
+	TaskNotifyOn        bool         // 任务结束是否发系统通知
+	PanelLinksInBrowser bool
+	LinksInBrowser      bool   // 「打开域名」是否交给系统默认浏览器
+	AutoFillPassword    bool   // 是否允许「打开并登录」自动填充账号密码
+	ThemeLabel          string // 主题下拉的当前显示值
+	AccentColor         string
+	Background          domain.Background       // 窗口背景设置（已归一化）
+	BackgroundPresets   []PresetSwatch          // 内置预设色块
+	BackgroundMissing   bool                    // 图片模式但本地图片缺失
+	BackgroundHistory   []BackgroundHistoryItem // 最近使用的背景
+	BackgroundCrop      *BackgroundCrop         // 等待剪裁的图片；nil 表示没有剪裁会话
+	Owners              []string                // 资产归属清单
+	ExportRows          []ExportRow             // 三个导出入口
+	Nutstore            Nutstore                // 坚果云小节
+	ShortcutGroups      []ShortcutGroup         // 快捷键分组
+	ShortcutRecording   bool                    // 是否有动作正在录制
+	HasCustomShortcuts  bool                    // 是否存在自定义键位
+	Version             string                  // 应用版本
+	DataPath            string                  // 数据文件路径
+	ProjectCount        int                     // 项目数
+	ServerCount         int                     // 服务器数
+	AccountCount        int                     // 账号数
+	UpdateCheckable     bool                    // 是否接入了更新插件
 }

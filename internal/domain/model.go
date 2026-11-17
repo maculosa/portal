@@ -25,8 +25,22 @@ type Document struct {
 	Accounts []Account `json:"accounts,omitempty"`
 }
 
+type ExternalApp struct {
+	ID       string   `json:"id"`
+	Name     string   `json:"name"`
+	Path     string   `json:"path"`
+	OpenArgs []string `json:"openArgs"`
+	SSHArgs  []string `json:"sshArgs,omitempty"`
+	// Launcher is an optional dock-managed launch profile; empty means direct argv templates.
+	Launcher string `json:"launcher,omitempty"`
+}
+
 // Settings 是应用级设置。
 type Settings struct {
+	CustomTerminals []ExternalApp `json:"customTerminals,omitempty"`
+	CustomEditors   []ExternalApp `json:"customEditors,omitempty"`
+	HiddenTerminals []string      `json:"hiddenTerminals,omitempty"`
+	HiddenEditors   []string      `json:"hiddenEditors,omitempty"`
 	// Terminal 是「在终端中打开」使用的终端应用 ID（见 core 终端候选表，
 	// 如 wezterm / iterm2 / terminal）；空表示自动（探测结果第一项）。
 	Terminal string `json:"terminal,omitempty"`
@@ -80,6 +94,8 @@ type Settings struct {
 	// LinksInBrowser 为真时「打开域名」交给系统默认浏览器；
 	// 默认（字段缺失）为在 Portal 的应用内网页窗口打开。
 	LinksInBrowser bool `json:"linksInBrowser,omitempty"`
+	// 显式保存 false，避免旧配置迁移覆盖独立选择。
+	PanelLinksInBrowser bool `json:"panelLinksInBrowser"`
 	// AutoFillPassword 为真时账号详情里的「登录」按钮会填入账号与密码。
 	// 默认关闭；只填不提交，且要求页面域名与账号域名一致。
 	AutoFillPassword bool `json:"autoFillPassword,omitempty"`

@@ -66,6 +66,35 @@ func v1Backup(t *testing.T, src *Store, secrets map[string]string) []byte {
 	return append(data, '\n')
 }
 
+func TestRestoreMigratesLinkSettings(t *testing.T) {
+	s, _ := backupStore(t)
+	data, err := json.Marshal(BackupDoc{
+		Format: BackupFormat, Version: BackupVersion,
+		Document: json.RawMessage(`{"version":2,"settings":{"linksInBrowser":true},"projects":[],"servers":[],"accounts":[]}`),
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.Restore(data, nil); err != nil {
+		t.Fatal(err)
+	}
+	if !s.Settings().LinksInBrowser || !s.Settings().PanelLinksInBrowser {
+		t.Fatal("恢复旧备份应保留两类链接原有的打开方式")
+	}
+	s.SetPanelLinksInBrowser(false)
+	s.SetEditorApp("")
+	backup, err := s.Backup()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.Restore(backup.Data, nil); err != nil {
+		t.Fatal(err)
+	}
+	if !s.Settings().LinksInBrowser || s.Settings().PanelLinksInBrowser || s.Settings().Editor != "" {
+		t.Fatal("恢复新备份应保留独立开关与自动编辑器设置")
+	}
+}
+
 // TestRestoreRejectsUnsafeIDs 验证备份里带冒号或为空的 ID 会被拒绝：
 // 这类 ID 会让钥匙串引用名撞名，读出别处的密码。
 func TestRestoreRejectsUnsafeIDs(t *testing.T) {

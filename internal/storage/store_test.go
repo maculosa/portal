@@ -368,3 +368,39 @@ func TestLinkOpenSettingsOldFile(t *testing.T) {
 		t.Error("旧数据缺失 autoFillPassword 时应保持关闭")
 	}
 }
+
+func TestIndependentLinkSettingsMigration(t *testing.T) {
+	for _, settings := range []string{
+		`{"linksInBrowser":true}`,
+		`{"linksInBrowser":true,"panelLinksInBrowser":false}`,
+		`{"linksInBrowser":false,"panelLinksInBrowser":true}`,
+		`{}`,
+	} {
+		t.Run(settings, func(t *testing.T) {
+			dir := t.TempDir()
+			if err := os.WriteFile(filepath.Join(dir, fileName), []byte(`{"settings":`+settings+`}`), 0600); err != nil {
+				t.Fatal(err)
+			}
+			s, err := Load(dir)
+			if err != nil {
+				t.Fatal(err)
+			}
+			wantPanel := settings == `{"linksInBrowser":true}` || settings == `{"linksInBrowser":false,"panelLinksInBrowser":true}`
+			if s.Settings().PanelLinksInBrowser != wantPanel {
+				t.Fatalf("旧设置迁移错误：%+v", s.Settings())
+			}
+			s.SetLinksInBrowser(true)
+			s.SetPanelLinksInBrowser(false)
+			if err := s.Save(); err != nil {
+				t.Fatal(err)
+			}
+			again, err := Load(dir)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if !again.Settings().LinksInBrowser || again.Settings().PanelLinksInBrowser {
+				t.Fatal("独立 false 值不应在重启后被迁移覆盖")
+			}
+		})
+	}
+}

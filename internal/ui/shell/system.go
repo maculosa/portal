@@ -3,8 +3,11 @@ package shell
 import (
 	"os"
 	"path/filepath"
+	"runtime"
 
 	"github.com/egoist/mygo"
+
+	"cc.banmao.portal/portal/internal/platform/dock"
 )
 
 // confirmFunc 询问用户是否继续；测试注入以避免弹出真实对话框。
@@ -25,6 +28,58 @@ func (p *dialogPicker) PickFolder() (string, error) {
 		Directory:         true,
 		CreateDirectories: true,
 	})
+	if err != nil {
+		return "", err
+	}
+	if len(paths) == 0 {
+		return "", nil
+	}
+	return paths[0], nil
+}
+
+// appPicker 选择本机已安装的终端或编辑器；生产实现包装系统「打开」对话框，测试注入。
+type appPicker interface {
+	// PickApp 打开应用选择对话框并返回所选应用路径。
+	// 用户取消时返回空路径且 err 为 nil；对话框本身失败才返回错误。
+	PickApp(kind dock.AppKind) (string, error)
+}
+
+// dialogAppPicker 用系统的「打开」对话框实现 appPicker。
+type dialogAppPicker struct {
+	win *mygo.Window // 对话框的父窗口，创建窗口后回填
+}
+
+// PickApp 打开应用选择对话框：macOS 选择 .app 应用包或命令行可执行文件，
+// Windows 选择 .exe，Linux 选择可执行文件。
+// 用户取消时返回空路径且 err 为 nil。
+func (p *dialogAppPicker) PickApp(kind dock.AppKind) (string, error) {
+	label := "终端"
+	if kind == dock.AppEditor {
+		label = "编辑器"
+	}
+	opts := mygo.OpenDialogOptions{
+		Parent:      p.win,
+		Title:       "选择" + label + "应用",
+		ButtonLabel: "添加",
+		Message:     "选择已安装的应用，名称与启动方式会自动识别。",
+	}
+	switch runtime.GOOS {
+	case "darwin":
+		opts.DefaultPath = "/Applications"
+		opts.Filters = []mygo.FileFilter{
+			{Name: "应用程序", Extensions: []string{"app"}},
+			{Name: "可执行文件", MIMETypes: []string{"public.unix-executable"}},
+		}
+	case "windows":
+		if dir := os.Getenv("ProgramFiles"); dir != "" {
+			opts.DefaultPath = dir
+		}
+		opts.Filters = []mygo.FileFilter{{Name: "应用程序", Extensions: []string{"exe"}}}
+	default:
+		opts.DefaultPath = "/usr/bin"
+		opts.Filters = []mygo.FileFilter{{Name: "可执行文件", MIMETypes: []string{"application/x-executable", "application/x-sharedlib"}}}
+	}
+	paths, err := mygo.Dialog.Open(opts)
 	if err != nil {
 		return "", err
 	}

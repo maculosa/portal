@@ -97,13 +97,13 @@ func (f *fakeNutstore) uploads() []string {
 	return out
 }
 
-// newSettingsTester 构造设置窗口的测试器。
-// 导出区新增「任务历史」一行后，云端备份列表里的「恢复」会落到默认窗口高度之下，
-// 因此测试窗口略高一些，保证目标按钮的点击中心可见（真实窗口里滚动即可看到）。
+// settingsTestViewportHeight 是交互测试用的设置窗口高度：真实窗口只有 400 高，
+// 下方的控件要滚动才看得到；测试只关心行为，放高视口让目标按钮直接可点。
+const settingsTestViewportHeight = 800
+
+// newSettingsTester 构造视口加高的设置窗口测试器。
 func newSettingsTester(app *App) *ui.Tester {
-	tt := ui.NewTester(app.settingsView, settingsWindowWidth, settingsWindowHeight)
-	tt.SetSize(settingsWindowWidth, settingsWindowHeight+180)
-	return tt
+	return ui.NewTester(app.settingsView, settingsWindowWidth, settingsTestViewportHeight)
 }
 
 // backupApp 构造带注入的坚果云实现与钥匙串、并驱动「设置窗口 · 备份与导出分类」的应用。

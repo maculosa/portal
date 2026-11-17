@@ -11,9 +11,46 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/egoist/mygo"
+
 	"cc.banmao.portal/portal/internal/domain"
 	"cc.banmao.portal/portal/internal/storage"
 )
+
+func TestWebLoadErrorHTML(t *testing.T) {
+	page := webLoadErrorHTML(`http://user:secret@127.0.0.1:8888/login?a=1&b=2`, &mygo.LoadError{
+		Code: -1202, Description: `<script>alert("unsafe")</script>`,
+	})
+	for _, want := range []string{
+		"无法打开网页", "错误码：-1202", "服务器证书", "重试",
+		`href="http://127.0.0.1:8888/login?a=1&amp;b=2"`,
+		"&lt;script&gt;", "default-src 'none'",
+	} {
+		if !strings.Contains(page, want) {
+			t.Errorf("错误页缺少 %q", want)
+		}
+	}
+	for _, unwanted := range []string{"user:secret", "<script>", "<input", "<form"} {
+		if strings.Contains(page, unwanted) {
+			t.Errorf("错误页不应包含 %q", unwanted)
+		}
+	}
+}
+
+func TestWebLoadErrorRetryURL(t *testing.T) {
+	for _, raw := range []string{"127.0.0.1:8888/login", "https://example.com/panel"} {
+		page := webLoadErrorHTML(raw, &mygo.LoadError{Description: "connection failed"})
+		if !strings.Contains(page, `href="`+normalizeAddr(raw)+`"`) {
+			t.Errorf("未提供规范化重试地址：%s", raw)
+		}
+	}
+	for _, raw := range []string{"", "javascript://alert(1)", "file:///tmp/panel.html", `https://[::1`} {
+		page := webLoadErrorHTML(raw, &mygo.LoadError{})
+		if strings.Contains(page, "href=") {
+			t.Errorf("非法地址不应生成链接：%s", raw)
+		}
+	}
+}
 
 // TestWebHost 验证网址到 host 的解析：补协议、大小写、端口与非 http/https 的处理。
 func TestWebHost(t *testing.T) {

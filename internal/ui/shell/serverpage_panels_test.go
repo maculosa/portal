@@ -161,7 +161,7 @@ func TestServerPagePanelCard(t *testing.T) {
 	secrets := &fakeSecrets{}
 	opener := &fakeOpener{}
 	app, s := testApp(t, config{secrets: secrets, opener: opener})
-	s.SetLinksInBrowser(true) // 本用例验证交给系统浏览器；应用内打开见 TestServerPagePanelOpenInApp
+	s.SetPanelLinksInBrowser(true) // 本用例验证交给系统浏览器；应用内打开见 TestServerPagePanelOpenInApp
 	srv := s.AddServer(domain.Server{Name: "生产", Host: "dev-box"})
 	sid := srv.ID
 	tt := serverPanelsView(t, app, sid)

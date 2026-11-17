@@ -7,7 +7,13 @@
 package shell
 
 import (
+	"slices"
+	"strings"
+
+	"cc.banmao.portal/portal/internal/domain"
 	"cc.banmao.portal/portal/internal/platform/dock"
+	"cc.banmao.portal/portal/internal/storage"
+	settingspage "cc.banmao.portal/portal/internal/ui/pages/settings"
 )
 
 // appSettingLabel 返回设置页下拉应显示的文本：
@@ -21,14 +27,18 @@ import (
 func (a *App) appSettingLabel(kind dock.AppKind) string {
 	id := a.appSettingID(kind)
 	if id != "" {
-		for _, choice := range a.appsCtl.List(kind) {
+		for _, choice := range a.appsCtl.List(a.store.Settings(), kind) {
 			if choice.ID == id {
 				return choice.Name
 			}
 		}
 	}
 	// 空值或旧的非法值都等同自动（打开时按候选表第一项解析）
-	return appAutoLabel + "（" + a.appsCtl.Current(a.store.Settings(), kind).Name + "）"
+	name := a.appsCtl.Current(a.store.Settings(), kind).Name
+	if name == "" {
+		name = "系统默认"
+	}
+	return appAutoLabel + "（" + name + "）"
 }
 
 // appSettingHint 返回设置项下方的说明：应用用途。
@@ -57,12 +67,11 @@ func (a *App) applyAppSetting(kind dock.AppKind, value string) {
 		}
 		return
 	}
-	for _, choice := range a.appsCtl.List(kind) {
+	for _, choice := range a.appsCtl.List(a.store.Settings(), kind) {
 		if choice.Name != value {
 			continue
 		}
-		// 与当前生效项一致时不写入：未设置时选到「自动生效的那一项」也属于此列。
-		if a.appsCtl.Current(a.store.Settings(), kind).ID == choice.ID {
+		if a.appSettingID(kind) == choice.ID {
 			return
 		}
 		a.saveAppSetting(kind, choice.ID)
@@ -96,6 +105,140 @@ func (a *App) saveAppSetting(kind dock.AppKind, id string) {
 		a.store.SetTerminalApp(id)
 	}
 	a.persist()
+}
+
+// SettingsAddApp 打开系统应用选择对话框，选中后自动识别名称与启动方式并加入列表。
+// 对话框会阻塞到用户作答，因此走 asyncRun；取消时静默返回。
+func (a *App) SettingsAddApp(kind settingspage.AppKind) {
+	if a.formsCtl.AppPicking != "" {
+		return
+	}
+	appKind := settingsAppKind(kind)
+	a.formsCtl.AppPicking = string(kind)
+	var entry domain.ExternalApp
+	a.asyncRun(func() error {
+		path, err := a.appPicker.PickApp(appKind)
+		if err != nil || path == "" {
+			return err
+		}
+		entry, err = dock.AppFromPath(appKind, path)
+		return err
+	}, func(err error) {
+		a.formsCtl.AppPicking = ""
+		if err != nil {
+			a.notifySettingsError(err.Error())
+			return
+		}
+		if entry.Name == "" {
+			return // 用户取消
+		}
+		a.addPickedApp(appKind, entry)
+	})
+}
+
+// addPickedApp 把选择器识别出的应用加入列表：
+// 同名已检测应用被隐藏时恢复它而不是重复添加；同名自定义应用路径相同则提示已存在。
+func (a *App) addPickedApp(appKind dock.AppKind, entry domain.ExternalApp) {
+	settings := a.store.Settings()
+	all := settings
+	all.HiddenTerminals, all.HiddenEditors = nil, nil
+	for _, choice := range a.appsCtl.List(all, appKind) {
+		if !strings.EqualFold(choice.Name, entry.Name) {
+			continue
+		}
+		if choice.Custom != nil {
+			if choice.Custom.Path == entry.Path {
+				a.notifySettingsSuccess("该应用已在列表中：" + choice.Name)
+				return
+			}
+			a.notifySettingsError("已有同名应用，请换一个名称")
+			return
+		}
+		// 匹配到自动检测的应用：从隐藏列表恢复，不新增重复项。
+		hidden := settings.HiddenTerminals
+		if appKind == dock.AppEditor {
+			hidden = settings.HiddenEditors
+		}
+		hidden = slices.DeleteFunc(slices.Clone(hidden), func(id string) bool { return id == choice.ID })
+		if appKind == dock.AppEditor {
+			a.store.SetHiddenEditors(hidden)
+		} else {
+			a.store.SetHiddenTerminals(hidden)
+		}
+		a.persist()
+		a.notifySettingsSuccess("已恢复应用：" + choice.Name)
+		return
+	}
+	if entry.ID == "" {
+		entry.ID = "custom:" + storage.NewID()
+	}
+	if appKind == dock.AppEditor {
+		a.store.SetCustomEditors(append(slices.Clone(settings.CustomEditors), entry))
+	} else {
+		a.store.SetCustomTerminals(append(slices.Clone(settings.CustomTerminals), entry))
+	}
+	a.persist()
+	a.notifySettingsSuccess("已添加" + kindAppLabel(appKind) + "：" + entry.Name)
+}
+
+func (a *App) SettingsDefaultApp(kind settingspage.AppKind, id string) {
+	appKind := settingsAppKind(kind)
+	if id == "" {
+		a.applyAppSetting(appKind, appAutoLabel)
+		return
+	}
+	for _, choice := range a.appsCtl.List(a.store.Settings(), appKind) {
+		if choice.ID == id {
+			a.saveAppSetting(appKind, id)
+			a.notifySettingsSuccess("默认" + kindAppLabel(appKind) + "已设置为：" + choice.Name)
+			return
+		}
+	}
+}
+
+func (a *App) SettingsRemoveApp(kind settingspage.AppKind, id string) {
+	appKind := settingsAppKind(kind)
+	settings := a.store.Settings()
+	for _, choice := range a.appsCtl.List(settings, appKind) {
+		if choice.ID != id {
+			continue
+		}
+		custom, hidden := settings.CustomTerminals, settings.HiddenTerminals
+		if kind == settingspage.AppEditor {
+			custom, hidden = settings.CustomEditors, settings.HiddenEditors
+		}
+		if choice.Custom != nil {
+			custom = slices.DeleteFunc(slices.Clone(custom), func(app domain.ExternalApp) bool { return app.ID == id })
+		} else {
+			hidden = append(slices.Clone(hidden), id)
+		}
+		if kind == settingspage.AppEditor {
+			a.store.SetCustomEditors(custom)
+			a.store.SetHiddenEditors(hidden)
+			if settings.Editor == id {
+				a.store.SetEditorApp("")
+			}
+		} else {
+			a.store.SetCustomTerminals(custom)
+			a.store.SetHiddenTerminals(hidden)
+			if settings.Terminal == id {
+				a.store.SetTerminalApp("")
+			}
+		}
+		a.persist()
+		a.notifySettingsSuccess("已从列表移除：" + choice.Name)
+		return
+	}
+}
+
+func (a *App) SettingsRestoreApps(kind settingspage.AppKind) {
+	if kind == settingspage.AppEditor {
+		a.store.SetHiddenEditors(nil)
+	} else {
+		a.store.SetHiddenTerminals(nil)
+	}
+	a.persist()
+	a.notifySettingsSuccess("已恢复自动识别的应用列表")
 }
 
 // setLinksInBrowser 保存「打开域名」的打开方式并落盘。

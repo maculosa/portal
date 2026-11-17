@@ -124,7 +124,7 @@ func TestThemeSettingPersists(t *testing.T) {
 func TestAccentColorPersistsAndPreviews(t *testing.T) {
 	dir := t.TempDir()
 	app, _ := testAppDir(t, dir, config{})
-	tt := ui.NewTester(app.settingsView, settingsWindowWidth, settingsWindowHeight)
+	tt := newSettingsTester(app)
 	openSettingsSection(t, tt, "外观")
 	if err := tt.Click("主色调 自定义颜色"); err != nil {
 		t.Fatal(err)
