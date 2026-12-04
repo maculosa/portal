@@ -10,6 +10,7 @@ import (
 	"github.com/egoist/mygo/ui"
 
 	"cc.banmao.portal/portal/internal/platform/keychain"
+	"cc.banmao.portal/portal/internal/ui/design"
 	"cc.banmao.portal/portal/internal/ui/onboardstate"
 	"cc.banmao.portal/portal/internal/ui/widget"
 )
@@ -49,39 +50,41 @@ func leftPanel(c *ui.Context, t *ui.Theme, step int) {
 		Border(1, widget.GlassHairline(t)).Children(func() {
 		// 顶部步骤指示圆点。
 		stepDots(c, t, step)
-		// 居中插图。
-		ui.Spacer(c)
+		// 居中插图：占满剩余高度，图标与光晕一起居中。
 		illustration(c, step)
-		ui.Spacer(c)
 		// 底部步骤编号。
-		ui.Textf(c, "%d / %d", step+1, onboardstate.Steps).
-			FontSize(12).TextColor(t.TextMuted).Center().Padding(0, 0, 16, 0)
+		ui.Row(c).FillWidth().Center().Padding(0, 0, 18, 0).Children(func() {
+			ui.Textf(c, "%d / %d", step+1, onboardstate.Steps).
+				FontSize(12).TextColor(t.TextMuted)
+		})
 	})
 }
 
-// illustration 根据当前步骤渲染对应的插图。
+// illustration 渲染当前步骤的插图：同心圆光晕 + 强调色图标。
+// 用矢量图形而非位图，保证深色版式下与 Graphite 原型一致。
 //
 // 参数：
 //   - c：绘制上下文；
 //   - step：当前步骤。
 func illustration(c *ui.Context, step int) {
-	var bmp *ui.Bitmap
-	switch step {
-	case 0:
-		bmp = welcomeBmp
-	case 1:
-		bmp = projectsBmp
-	case 2:
-		bmp = serversBmp
-	case 3:
-		bmp = accountsBmp
-	case 4:
-		bmp = finishBmp
-	}
-	if bmp == nil {
-		return
-	}
-	ui.Image(c, bmp).Size(320, 320).Fit(ui.Contain).Radius(24)
+	t := c.Theme()
+	accent := t.Accent
+	ic := []*ui.SVG{folderIcon, folderIcon, serverIcon, personIcon, checkIcon}[step]
+	ui.Box(c).FillWidth().Grow(1).Center().Draw(func(p *ui.Painter, r ui.Rect) {
+		cx, cy := r.X+r.W/2, r.Y+r.H/2
+		for _, ring := range []struct {
+			radius float32
+			alpha  float32
+		}{{150, 0.03}, {118, 0.05}, {84, 0.08}} {
+			p.Fill(ui.Rect{X: cx - ring.radius, Y: cy - ring.radius,
+				W: ring.radius * 2, H: ring.radius * 2},
+				accent.Alpha(ring.alpha), ring.radius)
+		}
+		p.Stroke(ui.Rect{X: cx - 150, Y: cy - 150, W: 300, H: 300},
+			accent.Alpha(0.22), 150, 1)
+	}).Children(func() {
+		ui.Icon(c, ic).FontSize(76).TextColor(accent)
+	})
 }
 
 // rightPanel 右侧内容区：标题 + 描述 + 功能要点，底部导航。
@@ -94,21 +97,45 @@ func illustration(c *ui.Context, step int) {
 func rightPanel(c *ui.Context, t *ui.Theme, h Host, step int) {
 	widget.GlassPane(ui.Column(c).Width(onboardstate.RightWidth).Shrink(0), widget.GlassPaneRadius).
 		Border(1, widget.GlassHairline(t)).Children(func() {
-		ui.Column(c).Grow(1).MinHeight(0).Padding(32, 36, 24, 24).Children(func() {
-			switch step {
-			case 0:
-				welcomeContent(c, t)
-			case 1:
-				projectsContent(c, t)
-			case 2:
-				serversContent(c, t)
-			case 3:
-				accountsContent(c, t)
-			case 4:
-				finishContent(c, t)
-			}
+		ui.Column(c).FillWidth().Grow(1).MinHeight(0).Children(func() {
+			ui.Scroll(c).Grow(1).MinHeight(0).FillWidth().
+				Padding(28, 32, 20, 32).Children(func() {
+				stepChip(c, t, step)
+				ui.Box(c).Height(6)
+				switch step {
+				case 0:
+					welcomeContent(c, t)
+				case 1:
+					projectsContent(c, t)
+				case 2:
+					serversContent(c, t)
+				case 3:
+					accountsContent(c, t)
+				case 4:
+					finishContent(c, t)
+				}
+			})
 		})
 		nav(c, t, h, step)
+	})
+}
+
+// stepChip 构建右侧内容顶部的步骤徽标：序号 + 步骤名。
+//
+// 参数：
+//   - c：绘制上下文；
+//   - t：当前主题；
+//   - step：当前步骤。
+func stepChip(c *ui.Context, t *ui.Theme, step int) {
+	names := []string{"欢迎", "项目", "服务器", "账号", "完成"}
+	ui.Row(c).Height(22).Gap(8).AlignItems(ui.Center).Children(func() {
+		ui.Row(c).Height(20).Padding(0, 7).Radius(999).
+			Background(design.GraphiteAccentSoft()).Border(1, design.GraphiteAccentLine()).
+			AlignItems(ui.Center).Children(func() {
+			ui.Textf(c, "%02d", step+1).Font("monospace").FontSize(10).
+				TextColor(t.Accent)
+		})
+		ui.Text(c, names[step]).FontSize(12).TextColor(design.GraphiteText2())
 	})
 }
 
@@ -132,6 +159,12 @@ func welcomeContent(c *ui.Context, t *ui.Theme) {
 				featureCard(c, t, personIcon, "账号凭据", "集中管理域名与登录凭据")
 				featureCard(c, t, backupIcon, "云端备份", "一键备份到坚果云，自动同步")
 			})
+		})
+		widget.Tile(ui.Row(c).FillWidth().Gap(8).AlignItems(ui.Center).
+			Padding(12), t, widget.GlassCardRadius).Children(func() {
+			ui.Icon(c, lockIcon).FontSize(14).TextColor(t.Accent)
+			ui.Text(c, "数据只保存在本机。密码写入系统钥匙串或本地密码库，不进入项目配置。").
+				FontSize(11).TextColor(t.TextMuted).Wrap().Grow(1)
 		})
 	})
 }
@@ -239,7 +272,7 @@ func stepDots(c *ui.Context, t *ui.Theme, step int) {
 	ui.Row(c).Center().Gap(8).Padding(16).Children(func() {
 		for i := 0; i < onboardstate.Steps; i++ {
 			size := float32(6)
-			bg := t.SurfaceHover
+			bg := design.GraphiteDisabled()
 			if i == step {
 				size = 8
 				bg = t.Accent

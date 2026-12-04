@@ -22,6 +22,7 @@ var (
 	arrowLeftIcon  = icon.Must("arrow-left")  // 上一步
 	arrowRightIcon = icon.Must("arrow-right") // 下一步
 	checkIcon      = icon.Must("check")       // 开始使用
+	lockIcon       = icon.Must("lock")        // 数据保存说明
 )
 
 // Host 是引导视图依赖的宿主能力，由应用外壳（*App）实现。
