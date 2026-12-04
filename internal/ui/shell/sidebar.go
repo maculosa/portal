@@ -13,7 +13,6 @@ import (
 
 	"cc.banmao.portal/portal/internal/storage"
 	"cc.banmao.portal/portal/internal/ui/design"
-	"cc.banmao.portal/portal/internal/ui/widget"
 )
 
 // unowned 是没有归属（Owner 为空）的项目所在分组的标题。
@@ -64,73 +63,6 @@ func sidebarPaneWidth(s *storage.Store) float32 {
 		return w
 	}
 	return defaultSidebarWidth
-}
-
-// 侧栏留白与列表底圆角：列表底嵌在卡片里，圆角要按「卡片圆角 - 这层留白」收缩，
-// 两圈圆角才同心；留白与内容区其他卡片的内边距一致。顶部留 14 给标题行、左右 12
-// 给搜索框与列表项，对齐原型的 .sidebar。
-const (
-	sidebarPadding    float32 = design.SpaceMD
-	sidebarListRadius float32 = widget.GlassPaneRadius - sidebarPadding
-	sidebarPadTop     float32 = 14
-)
-
-// sidebarShell 构建模块侧栏的外壳：它不再是独立的悬浮面板，而是合并卡片里分栏线左侧那一栏。
-// 宽度由 sideSplit 给出（可拖动调整），这里只填充分栏、留出与内容区一致的呼吸感；
-// 底色交给列表自己的 Surface，卡片底 + 一层列表底，比再叠一层弱底色更干净。
-// 列表底色必须自带圆角（见 sidebarListRadius），否则会像在卡片里贴了一张方纸。
-func sidebarShell(c *ui.Context) ui.Element {
-	return ui.Column(c).Fill().Padding(sidebarPadTop, sidebarPadding, sidebarPadding, sidebarPadding).Gap(design.SpaceSM)
-}
-
-// sidebarHeader 构建侧栏标题行：模块名 + 两位计数 + 右侧动作（一般是「+」）。
-// 原型 .side-head 把计数紧跟在标题后面，用小号等宽字。
-//
-// 参数：
-//   - c：当前帧上下文；
-//   - title：模块名；
-//   - count：计数（负数表示不显示）；
-//   - actions：右侧动作的构建函数。
-func sidebarHeader(c *ui.Context, title string, count int, actions func()) {
-	t := c.Theme()
-	ui.Row(c).FillWidth().Height(design.SidebarHeadHeight).AlignItems(ui.Center).Gap(design.SpaceXS).Children(func() {
-		ui.Text(c, title).FontSize(design.FontBody).FontWeight(600).TextColor(t.Text)
-		if count >= 0 {
-			ui.Textf(c, "%02d", count).FontSize(design.FontMicro).FontWeight(500).
-				TextColor(design.GraphiteText3())
-		}
-		ui.Spacer(c)
-		if actions != nil {
-			actions()
-		}
-	})
-}
-
-// sidebarSectionHeader 构建分组标题：可点击折叠，右侧是两位计数。
-// 原型 .side-group 的标签是 10px / 600 / text3，上间距 11、下方 5。
-//
-// 参数：
-//   - c：当前帧上下文；
-//   - title：分组标题；
-//   - count：组内条目数；
-//   - open：折叠状态指针，nil 表示不可折叠。
-func sidebarSectionHeader(c *ui.Context, title string, count int, open *bool) {
-	head := ui.ButtonBase(c).FillWidth().Height(design.SidebarGroupHeight).
-		AlignItems(ui.Center).Gap(design.SpaceSM).Padding(0, design.SpaceSM).
-		Radius(design.RadiusMD).Label(title)
-	if head.Hovered() {
-		head.Background(design.GraphiteRaised())
-	}
-	head.Children(func() {
-		ui.Text(c, title).FontSize(design.SidebarGroupFont).FontWeight(600).
-			TextColor(design.GraphiteText3()).LetterSpacing(0.4).SingleLine()
-		ui.Spacer(c)
-		ui.Textf(c, "%02d", count).FontSize(design.FontMicro).FontWeight(500).
-			TextColor(design.GraphiteDisabled())
-	})
-	if open != nil && head.Clicked() {
-		*open = !*open
-	}
 }
 
 // sidebarSearchField 构建侧栏搜索框：左侧放大镜、中间无框输入、右侧快捷键提示，

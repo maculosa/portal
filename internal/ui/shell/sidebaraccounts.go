@@ -18,7 +18,7 @@ import (
 
 // accountSidebar 构建账号模块侧栏：搜索框、账号列表与底部「＋ 新建账号」。
 func (a *App) accountSidebar(c *ui.Context) {
-	sidebarShell(c).Children(func() {
+	widget.SidebarShell(c).Children(func() {
 		search := ui.TextInput(c, &a.navCtl.Account).Placeholder("搜索账号").Label("搜索账号")
 		a.takeSidebarSearchFocus(search)
 
@@ -53,7 +53,7 @@ func (a *App) accountSidebar(c *ui.Context) {
 				}
 			})
 		})
-		list.Background(design.GraphiteBase()).Grow(1).Radius(sidebarListRadius).Label("导航")
+		list.Background(design.GraphiteBase()).Grow(1).Radius(widget.SidebarListRadius).Label("导航")
 		// 拖到列表空白（卡片之外）：把账号移到所在段末尾；搜索态不挂（与卡片一致）。
 		if strings.TrimSpace(a.navCtl.Account) == "" {
 			if dragged, ok := ui.Drop[string](list); ok {

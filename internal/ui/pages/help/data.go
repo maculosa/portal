@@ -27,12 +27,6 @@ var (
 	backupIcon     = icon.Must("backup")      // 备份与恢复
 )
 
-// State 是帮助页的会话状态，由外壳持有。
-type State struct {
-	Query    string // 搜索词，同时过滤主题、快捷键与故障排查
-	Selected string // 当前选中的主题标题
-}
-
 // Section 是一个帮助主题（左侧侧栏的条目）。
 type Section struct {
 	Title  string // 条目名称

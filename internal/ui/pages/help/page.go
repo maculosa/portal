@@ -14,6 +14,7 @@ import (
 	"github.com/egoist/mygo/ui"
 
 	"cc.banmao.portal/portal/internal/ui/design"
+	"cc.banmao.portal/portal/internal/ui/helpstate"
 	"cc.banmao.portal/portal/internal/ui/widget"
 )
 
@@ -31,7 +32,7 @@ type Host interface {
 	// HelpInfo 返回版本与数据目录信息。
 	HelpInfo() Info
 	// HelpState 返回帮助页的会话状态（搜索词与当前条目）。
-	HelpState() *State
+	HelpState() *helpstate.State
 	// HelpOpenDocs 打开本地 Code Wiki。
 	HelpOpenDocs()
 	// HelpReportIssue 打开问题反馈页面。
@@ -55,7 +56,7 @@ func Page(c *ui.Context, h Host) {
 }
 
 // body 构建帮助页主体：左栏内容与右栏 310 宽的侧卡。
-func body(c *ui.Context, h Host, s *State) {
+func body(c *ui.Context, h Host, s *helpstate.State) {
 	ui.Scroll(c).Grow(1).MinHeight(0).FillWidth().
 		Padding(design.SpaceLG, design.ContentPadX, design.ContentPadBot, design.ContentPadX).Children(func() {
 		ui.Row(c).Grow(1).FillWidth().AlignItems(ui.Start).Gap(design.ColumnGap).Children(func() {
@@ -79,7 +80,7 @@ func infoOf(h Host) Info { return h.HelpInfo() }
 
 // header 构建帮助页页头：面包屑、标题与芯片、右侧动作，逐行加入父列。
 // 不另起一层 Column：外层列按行高度直接排布，页头与内容不会互相覆盖。
-func header(c *ui.Context, h Host, info Info, s *State) {
+func header(c *ui.Context, h Host, info Info, s *helpstate.State) {
 	ui.Row(c).FillWidth().Height(22).AlignItems(ui.Center).Gap(design.SpaceXS).
 		Padding(design.PageHeadPadTop, design.ContentPadX, 0, design.ContentPadX).Children(func() {
 		for i, crumb := range []string{"支持", "使用帮助", "离线可用"} {
@@ -113,7 +114,7 @@ func header(c *ui.Context, h Host, info Info, s *State) {
 }
 
 // searchCard 构建搜索框卡片。
-func searchCard(c *ui.Context, h Host, s *State) {
+func searchCard(c *ui.Context, h Host, s *helpstate.State) {
 	widget.Card(ui.Box(c).FillWidth().Padding(design.SpaceLG), c.Theme()).Children(func() {
 		row := ui.Row(c).FillWidth().Height(40).AlignItems(ui.Center).Gap(design.SpaceSM).
 			Padding(0, design.SpaceMD).Radius(design.RadiusLG).
@@ -128,7 +129,7 @@ func searchCard(c *ui.Context, h Host, s *State) {
 }
 
 // quickCards 构建四个快速入口卡（2×2）。
-func quickCards(c *ui.Context, s *State) {
+func quickCards(c *ui.Context, s *helpstate.State) {
 	// 原型只放四条最常走的入口，其余主题仍在左侧栏里浏览。
 	quick := make([]Section, 0, 4)
 	for _, want := range []string{"快速开始", "快捷键", "服务器与部署", "账号与密码库"} {
@@ -166,7 +167,7 @@ func sectionMatches(sec Section, query string) bool {
 }
 
 // topicCard 构建一张主题入口卡：图标方块 + 标题 + 说明。
-func topicCard(c *ui.Context, s *State, sec Section) {
+func topicCard(c *ui.Context, s *helpstate.State, sec Section) {
 	t := c.Theme()
 	card := widget.Card(ui.ButtonBase(c).Grow(1).MinWidth(0).AlignItems(ui.Center).
 		Gap(design.SpaceMD).Padding(design.SpaceMD, design.SpaceLG).
@@ -192,7 +193,7 @@ func topicCard(c *ui.Context, s *State, sec Section) {
 }
 
 // shortcutCard 构建常用快捷键面板。
-func shortcutCard(c *ui.Context, s *State) {
+func shortcutCard(c *ui.Context, s *helpstate.State) {
 	panel := widget.Panel(ui.Column(c).FillWidth(), c.Theme())
 	panel.Background(design.GraphitePanel())
 	panel.Children(func() {
@@ -213,7 +214,7 @@ func shortcutCard(c *ui.Context, s *State) {
 }
 
 // troubleCard 构建故障排查面板。
-func troubleCard(c *ui.Context, s *State) {
+func troubleCard(c *ui.Context, s *helpstate.State) {
 	panel := widget.Panel(ui.Column(c).FillWidth(), c.Theme())
 	panel.Background(design.GraphitePanel())
 	panel.Children(func() {

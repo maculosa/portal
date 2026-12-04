@@ -21,7 +21,7 @@ import (
 // serverSidebar 构建服务器模块侧栏：搜索框、服务器列表与底部「＋ 新建服务器」。
 // 置顶的服务器排在整个列表最前（置顶区，平铺），其余按所属公司分组。
 func (a *App) serverSidebar(c *ui.Context) {
-	sidebarShell(c).Children(func() {
+	widget.SidebarShell(c).Children(func() {
 		search := ui.TextInput(c, &a.navCtl.Server).Placeholder("搜索服务器").Label("搜索服务器")
 		a.takeSidebarSearchFocus(search)
 
@@ -63,7 +63,7 @@ func (a *App) serverSidebar(c *ui.Context) {
 				}
 			})
 		})
-		if list.Background(design.GraphiteBase()).Grow(1).Radius(sidebarListRadius).Label("导航").Changed() {
+		if list.Background(design.GraphiteBase()).Grow(1).Radius(widget.SidebarListRadius).Label("导航").Changed() {
 			a.openSidebarPath(selected)
 		}
 

@@ -40,7 +40,7 @@ func TestHelpPageSearchFilters(t *testing.T) {
 	if _, ok := tt.Find("搜索帮助"); !ok {
 		t.Fatalf("找不到帮助搜索框")
 	}
-	app.helpState.Query = "坚果云"
+	app.HelpState().Query = "坚果云"
 	tt.Frame()
 
 	if !tt.HasText("故障排查") {
@@ -84,10 +84,10 @@ func TestHelpPageSidebarTopics(t *testing.T) {
 		t.Fatalf("点击侧栏主题失败：%v", err)
 	}
 	tt.Frame()
-	if got := app.helpState.Selected; got == "" {
+	if got := app.HelpState().Selected; got == "" {
 		t.Errorf("点击主题后应记录选中项，得到空")
 	}
-	if s := app.helpState; s.Query != "" {
+	if s := app.HelpState(); s.Query != "" {
 		t.Errorf("初始搜索词应为空，得到 %q", s.Query)
 	}
 	_ = help.Sections()

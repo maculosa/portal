@@ -24,7 +24,7 @@ import (
 	accpkg "cc.banmao.portal/portal/internal/ui/accountstate"
 	"cc.banmao.portal/portal/internal/ui/docstate"
 	"cc.banmao.portal/portal/internal/ui/gitstate"
-	"cc.banmao.portal/portal/internal/ui/pages/help"
+	"cc.banmao.portal/portal/internal/ui/helpstate"
 	palettestate "cc.banmao.portal/portal/internal/ui/palettestate"
 	remotepkg "cc.banmao.portal/portal/internal/ui/remotestate"
 	serverpkg "cc.banmao.portal/portal/internal/ui/serverstate"
@@ -123,7 +123,7 @@ type App struct {
 	remoteCtl     *remotepkg.Controller    // 项目服务器页的远端执行与部署
 	accountCtl    *accpkg.Controller       // 账号模块的草稿、引用与账号库会话
 	paletteCtl    *palettestate.Controller // 命令面板（⌘K）的会话状态与执行分派
-	helpState     help.State               // 使用帮助页的搜索词与选中主题
+	helpCtl       *helpstate.Controller    // 使用帮助页的搜索词与选中主题
 	pending       string                   // 待显示的一次性提示，下一帧作为 toast 显示
 	pendingKind   toastKind                // 提示的类型：决定色标与停留时长
 	pendingAction string                   // 提示里的行动按钮文案；空为纯文本提示
@@ -304,6 +304,7 @@ func newApp(s *storage.Store, cfg config) *App {
 	a.notesCtl = notes.NewController(a)
 	a.shortcutCtl = shortcut.NewController(a)
 	a.navCtl = nav.NewController()
+	a.helpCtl = helpstate.NewController()
 	if a.openSettings == nil {
 		a.openSettings = a.showSettingsWindow // 生产：创建真实的设置窗口
 	}

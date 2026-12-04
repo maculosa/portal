@@ -24,9 +24,9 @@ import (
 // 底部是项目数与运行中任务数的小结。结构对齐 Graphite 原型。
 func (a *App) projectSidebar(c *ui.Context) {
 	projects := a.store.Projects()
-	sidebarShell(c).Children(func() {
+	widget.SidebarShell(c).Children(func() {
 		// 标题行：项目 + 两位计数 + 添加按钮。
-		sidebarHeader(c, "项目", len(projects), func() {
+		widget.SidebarHeader(c, "项目", len(projects), func() {
 			if a.iconOnlyButton(c, plusIcon, "", "添加项目", "选择一个本地文件夹作为项目").Clicked() {
 				a.AddProjectByPicker()
 			}
@@ -61,7 +61,7 @@ func (a *App) projectSidebar(c *ui.Context) {
 				duplicated := duplicatedNames(pinned, groups)
 				if len(pinned) > 0 { // 置顶区：分组标题 + “_”计数，可折叠
 					open := !a.navCtl.Collapsed("置顶")
-					sidebarSectionHeader(c, "置顶", len(pinned), &open)
+					widget.SidebarSectionHeader(c, "置顶", len(pinned), &open)
 					a.navCtl.SetCollapsed("置顶", !open)
 					if open {
 						for _, p := range pinned {
@@ -72,7 +72,7 @@ func (a *App) projectSidebar(c *ui.Context) {
 				a.projectGroupList(c, groups, duplicated)
 			})
 		})
-		if list.Background(design.GraphiteBase()).Grow(1).Radius(sidebarListRadius).Label("导航").Changed() {
+		if list.Background(design.GraphiteBase()).Grow(1).Radius(widget.SidebarListRadius).Label("导航").Changed() {
 			a.openSidebarPath(selected)
 		}
 
@@ -98,7 +98,7 @@ func (a *App) projectSidebar(c *ui.Context) {
 func (a *App) projectGroupList(c *ui.Context, groups []group, duplicated map[string]bool) {
 	if strings.TrimSpace(a.navCtl.Project) != "" {
 		for _, g := range groups { // 搜索时只有「搜索结果」一组
-			sidebarSectionHeader(c, g.title, len(g.projects), nil)
+			widget.SidebarSectionHeader(c, g.title, len(g.projects), nil)
 			for _, p := range g.projects {
 				a.sidebarItem(c, p, duplicated[p.Name])
 			}
@@ -139,7 +139,7 @@ func duplicatedNames(pinned []domain.Project, groups []group) map[string]bool {
 // open 指针每帧由 map 推出，点击翻转后在帧末写回。
 func (a *App) projectGroupSection(c *ui.Context, g group, duplicated map[string]bool) {
 	open := !a.navCtl.Collapsed(g.title)
-	sidebarSectionHeader(c, g.title, len(g.projects), &open)
+	widget.SidebarSectionHeader(c, g.title, len(g.projects), &open)
 	a.navCtl.SetCollapsed(g.title, !open)
 	if !open {
 		return

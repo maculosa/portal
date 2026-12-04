@@ -1,5 +1,6 @@
 // 文件：helpviewhost.go
-// 功能：使用帮助页的宿主实现：帮助页壳层、侧栏、版本信息与文档 / 反馈 / 更新入口。
+// 功能：帮助模块的外壳适配：页面装配、版本信息、搜索框、图标按钮与外部动作。
+//       会话状态在 helpstate，页面与侧栏视图在 pages/help。
 // 作者：Portal
 // 日期：2026-11-25
 
@@ -14,8 +15,14 @@ import (
 
 	"cc.banmao.portal/portal/internal/domain"
 	"cc.banmao.portal/portal/internal/platform/dock"
-	"cc.banmao.portal/portal/internal/ui/design"
+	"cc.banmao.portal/portal/internal/ui/helpstate"
 	"cc.banmao.portal/portal/internal/ui/pages/help"
+)
+
+// 编译期断言：App 同时实现帮助页主体与侧栏的宿主接口。
+var (
+	_ help.Host        = (*App)(nil)
+	_ help.SidebarHost = (*App)(nil)
 )
 
 // helpPage 渲染使用帮助页：帮助是独立模块，不显示项目页签。
@@ -47,8 +54,29 @@ func (a *App) HelpInfo() help.Info {
 
 // HelpState 返回帮助页的会话状态（搜索词与选中主题）。
 //
-// 返回：应用持有的帮助状态指针。
-func (a *App) HelpState() *help.State { return &a.helpState }
+// 返回：应用持有的帮助控制器状态指针。
+func (a *App) HelpState() *helpstate.State { return a.helpCtl.State() }
+
+// HelpSearchField 构建帮助侧栏搜索框，并复用主窗口的 ⌘F 焦点处理。
+//
+// 参数：
+//   - c：当前帧上下文；
+//   - value：帮助搜索词绑定。
+//
+// 返回：搜索框所在行。
+func (a *App) HelpSearchField(c *ui.Context, value *string) ui.Element {
+	return a.sidebarSearchField(c, value, "搜索帮助", "⌘F")
+}
+
+// HelpDocsButton 构建帮助侧栏顶部的「打开文档」图标按钮。
+//
+// 参数：
+//   - c：当前帧上下文。
+//
+// 返回：带无障碍标签与快捷键气泡的按钮。
+func (a *App) HelpDocsButton(c *ui.Context) ui.Element {
+	return a.iconOnlyButton(c, externalIcon, "", "打开文档", "打开本地 Code Wiki")
+}
 
 // HelpOpenDocs 打开本地 Code Wiki：优先用编辑器打开仓库里的 docs/code-wiki.md，
 // 找不到时退回到访达里的数据目录并给出提示。
@@ -71,72 +99,8 @@ func (a *App) HelpReportIssue() {
 // HelpCheckUpdate 触发一次更新检查。
 func (a *App) HelpCheckUpdate() { a.svc.CheckForUpdate() }
 
-// helpSidebar 构建帮助模块的侧栏：标题、搜索、三个主题分组与版本脚注。
+// helpSidebar 构建帮助模块侧栏。
 //
 // 参数：
 //   - c：当前帧上下文。
-func (a *App) helpSidebar(c *ui.Context) {
-	s := &a.helpState
-	topics := help.Sections()
-	sidebarShell(c).Children(func() {
-		sidebarHeader(c, "帮助", len(topics), func() {
-			if a.iconOnlyButton(c, externalIcon, "", "打开文档", "打开本地 Code Wiki").Clicked() {
-				a.HelpOpenDocs()
-			}
-		})
-		a.sidebarSearchField(c, &s.Query, "搜索帮助", "⌘F")
-		ui.Scroll(c).Grow(1).Gap(2).Children(func() {
-			for _, group := range []string{"入门", "使用", "维护"} {
-				items := make([]help.Section, 0, 3)
-				for _, t := range topics {
-					if t.Group == group {
-						items = append(items, t)
-					}
-				}
-				if len(items) == 0 {
-					continue
-				}
-				sidebarSectionHeader(c, group, len(items), nil)
-				for _, item := range items {
-					a.helpSidebarItem(c, s, item)
-				}
-			}
-		})
-		ui.Box(c).FillWidth().Height(1).Shrink(0).Background(design.GraphiteLine())
-		ui.Row(c).FillWidth().Height(design.SidebarFootHeight).AlignItems(ui.Center).Children(func() {
-			ui.Text(c, "内容随版本内置").FontSize(design.FontMicro).TextColor(design.GraphiteText3())
-			ui.Spacer(c)
-			ui.Text(c, "v"+appVersion()).FontSize(design.FontMicro).TextColor(design.GraphiteDisabled())
-		})
-	})
-}
-
-// helpSidebarItem 构建帮助侧栏的一条主题：图标 + 标题 + 说明。
-//
-// 参数：
-//   - c：当前帧上下文；
-//   - s：帮助状态（记录选中项）；
-//   - item：主题数据。
-func (a *App) helpSidebarItem(c *ui.Context, s *help.State, item help.Section) {
-	chosen := s.Selected == item.Title
-	el := ui.SidebarItem(c, item.Title, nil, "").Label(item.Title).
-		MinHeight(design.SidebarRowHeight).Wrap().GapY(1).Padding(6, 8).
-		Radius(design.RadiusMD).Children(func() {
-		ui.Row(c).FillWidth().AlignItems(ui.Center).Gap(design.SpaceSM).Children(func() {
-			ui.Icon(c, item.Icon).FontSize(15).TextColor(design.GraphiteText3()).Shrink(0)
-			ui.Column(c).Gap(0).MinWidth(0).Children(func() {
-				ui.Text(c, item.Title).FontSize(12.5).FontWeight(500).
-					TextColor(design.GraphiteText2()).SingleLine()
-				ui.Text(c, item.Desc).FontSize(design.FontMicro).TextColor(design.GraphiteText3()).
-					SingleLine().Ellipsis("…")
-			})
-		})
-	})
-	if chosen {
-		el.Background(design.GraphiteAccentSoft()).BorderWidth(0, 0, 0, 2).
-			BorderColor(c.Theme().Accent)
-	}
-	if el.Clicked() {
-		s.Selected = item.Title
-	}
-}
+func (a *App) helpSidebar(c *ui.Context) { help.Sidebar(c, a) }
