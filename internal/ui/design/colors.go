@@ -8,9 +8,9 @@ package design
 
 import "github.com/egoist/mygo/ui"
 
-// ContentSurface 返回内容面板的近实底：只留极弱的背景色透出，
-// 让正文、表格和输入框有一个稳定的阅读底，而不是叠在彩色光斑上。
-// 深色提高到 0.96，避免极光透过正文区让文字显得发灰。
+// ContentSurface 返回内容面板的不透明实底（Graphite content #0C1014），
+// 让正文、表格和输入框有一个稳定的阅读底，靠 1px 描边分层而不是叠在光斑上。
+// 主题恒为深色，浅色分支保留但不再是主路径。
 //
 // 参数：
 //   - t：当前主题。
@@ -18,12 +18,12 @@ import "github.com/egoist/mygo/ui"
 // 返回：内容面板底色。
 func ContentSurface(t *ui.Theme) ui.Color {
 	if t.Dark {
-		return ui.RGBA(16, 23, 35, 0.96)
+		return GraphiteContent()
 	}
 	return ui.RGBA(250, 251, 253, 0.94)
 }
 
-// CardSurface 返回内容区卡片的填充：比内容底略深一档（浅色）或略亮一档（深色），
+// CardSurface 返回内容区卡片的填充（Graphite panel #11161B）：比内容底略亮一档，
 // 靠描边分层，不再用第二层玻璃去折射第一层玻璃。
 //
 // 参数：
@@ -32,12 +32,13 @@ func ContentSurface(t *ui.Theme) ui.Color {
 // 返回：卡片底色。
 func CardSurface(t *ui.Theme) ui.Color {
 	if t.Dark {
-		return ui.RGBA(255, 255, 255, 0.045)
+		return GraphitePanel()
 	}
 	return ui.RGBA(22, 38, 60, 0.035)
 }
 
-// TextDisabled 返回禁用态文字色。禁用文字允许低于 4.5:1，但不得承载操作信息。
+// TextDisabled 返回禁用态文字色（Graphite disabled #47545F）。
+// 禁用文字允许低于 4.5:1，但不得承载操作信息。
 //
 // 参数：
 //   - t：当前主题。
@@ -45,12 +46,12 @@ func CardSurface(t *ui.Theme) ui.Color {
 // 返回：禁用文字色。
 func TextDisabled(t *ui.Theme) ui.Color {
 	if t.Dark {
-		return ui.Hex("#6B7C91")
+		return GraphiteDisabled()
 	}
 	return ui.Hex("#8C99AB")
 }
 
-// OverlayColor 返回模态遮罩色：深色下更重，抵消亮背景衬托。
+// OverlayColor 返回模态遮罩色：深色下 rgba(0,0,0,0.5)。
 //
 // 参数：
 //   - t：当前主题。
@@ -58,7 +59,7 @@ func TextDisabled(t *ui.Theme) ui.Color {
 // 返回：遮罩色。
 func OverlayColor(t *ui.Theme) ui.Color {
 	if t.Dark {
-		return ui.RGBA(0, 0, 0, 0.48)
+		return ui.RGBA(0, 0, 0, 0.5)
 	}
 	return ui.RGBA(0, 0, 0, 0.28)
 }
@@ -81,7 +82,7 @@ func AccentSoft(t *ui.Theme) ui.Color {
 // 返回：轨道底色。
 func TrackColor(t *ui.Theme) ui.Color {
 	if t.Dark {
-		return ui.RGBA(255, 255, 255, 0.10)
+		return GraphiteInset()
 	}
 	return ui.RGBA(0, 0, 0, 0.08)
 }

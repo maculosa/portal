@@ -18,7 +18,7 @@ func ParseColor(s string) (ui.Color, bool) {
 		return c, true
 	}
 	s = strings.ToLower(strings.TrimSpace(s))
-	if !(strings.HasPrefix(s, "rgb(") || strings.HasPrefix(s, "hsl(")) || !strings.HasSuffix(s, ")") {
+	if (!strings.HasPrefix(s, "rgb(") && !strings.HasPrefix(s, "hsl(")) || !strings.HasSuffix(s, ")") {
 		return ui.Color{}, false
 	}
 	body := s[4 : len(s)-1]

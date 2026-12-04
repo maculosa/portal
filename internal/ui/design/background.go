@@ -364,18 +364,14 @@ func FormatHex(c ui.Color) string {
 	return string(out)
 }
 
-// ContentSurfaceAlpha 返回指定不透明度的内容面板底色。
-// alpha < 0 时沿用主题默认值；0 表示完全透明；否则只替换透明度，保留原有 RGB，避免偏色。
+// ContentSurfaceAlpha 返回内容面板底色。Graphite v2 的内容面是不透明实底，
+// 不再随不透明度变化：保留签名兼容旧调用点，但忽略 alpha，恒返回 ContentSurface。
 //
 // 参数：
 //   - t：当前主题；
-//   - alpha：目标不透明度（0~1），负数表示未设置。
+//   - alpha：目标不透明度（保留签名，取值不再影响结果）。
 //
-// 返回：内容面板底色。
+// 返回：不透明的内容面板底色。
 func ContentSurfaceAlpha(t *ui.Theme, alpha float32) ui.Color {
-	if alpha < 0 {
-		return ContentSurface(t)
-	}
-	base := ContentSurface(t)
-	return ui.RGBA(base.R, base.G, base.B, alpha)
+	return ContentSurface(t)
 }

@@ -1,15 +1,14 @@
 // 文件：theme.go
-// 功能：把界面配色集中在一处，并补上主题结构里没有的语义色
-//       （禁用文字、遮罩、柔和强调、进度轨）。浅色 / 深色两套映射跟随系统外观；
-//       设置页可把外观固定为浅色或深色，或继续跟随系统。
+// 功能：把界面配色集中在一处。Graphite v2 用固定的扁平深色主题取代旧的
+//       玻璃渐变 / 浅色 / 自定义强调色体系：无论存储的外观值是什么，应用时
+//       都构造 Dark=true 的石墨主题，框架控件也强制深色源。
+//       设置页外观控件与存储函数签名保留（后续阶段再处理），但不再影响配色。
 // 作者：Portal
 // 日期：2026-11-05
 
 package shell
 
 import (
-	"math"
-
 	"cc.banmao.portal/portal/internal/ui/design"
 	"cc.banmao.portal/portal/internal/ui/settingsstate"
 	"github.com/egoist/mygo"
@@ -63,28 +62,22 @@ func themeChoiceOfLabel(label string) string { return settingsstate.ThemeChoiceO
 // 返回：light / dark / 空串。
 func themeSetting(choice string) string { return settingsstate.ThemeSetting(choice) }
 
-// themeSource 把外观取值转成 mygo 的外观源。
+// themeSource 把外观取值转成 mygo 的外观源。Graphite v2 恒为深色：
+// 无论存储的是 light / dark / system，都强制 mygo.ThemeDark，让框架控件始终深色。
 //
 // 参数：
-//   - choice：已归一的外观取值。
+//   - choice：已归一的外观取值（保留签名，取值不再影响结果）。
 //
-// 返回：mygo.ThemeLight、mygo.ThemeDark 或 mygo.ThemeSystem。
+// 返回：恒为 mygo.ThemeDark。
 func themeSource(choice string) mygo.ThemeSource {
-	switch choice {
-	case themeLight:
-		return mygo.ThemeLight
-	case themeDark:
-		return mygo.ThemeDark
-	default:
-		return mygo.ThemeSystem
-	}
+	return mygo.ThemeDark
 }
 
-// applyThemeSource 把已存的外观值应用到当前进程：启动沿用上次选择、
-// 设置页切换后立即生效都走这里。
+// applyThemeSource 把外观应用到当前进程：启动沿用上次选择、设置页切换后
+// 立即生效都走这里。Graphite v2 下始终应用深色源（忽略存储值）。
 //
 // 参数：
-//   - theme：domain.Settings.Theme 的存储值。
+//   - theme：domain.Settings.Theme 的存储值（保留签名，取值不再影响结果）。
 func applyThemeSource(theme string) {
 	mygo.Theme.SetSource(themeSource(themeChoice(theme)))
 }
@@ -110,93 +103,40 @@ func (a *App) setTheme(choice string) {
 	a.notifySettingsSuccess("主题已切换：" + themeLabel(themeChoice(setting)))
 }
 
-// applyGlassTheme 把本帧主题换成中性玻璃调色板：背景留一点冷暖偏移，
-// 控件用低对比的中性面，蓝色只留给主操作与选中。
-// 浅色 / 深色两套映射按当前生效的外观取（可固定为浅色、深色或跟随系统）。
+// applyGraphiteTheme 把本帧主题换成 Graphite v2 扁平深色调色板：近黑 canvas 打底，
+// 控件用不透明分层表面 + 1px 描边，青绿强调色只留给主操作与选中。
+// 无论当前生效的外观是浅色 / 深色 / 跟随系统，都强制构造 Dark=true 的石墨主题。
 //
 // 参数：
 //   - c：当前帧上下文，函数结束时会把新主题写回上下文。
-func applyGlassTheme(c *ui.Context) {
-	base := c.Theme()
-	t := *base
-	if t.Dark {
-		t.Background = ui.Hex("#080C15")
-		t.Surface = ui.RGBA(255, 255, 255, 0.08)
-		t.SurfaceHover = ui.RGBA(255, 255, 255, 0.12)
-		t.SurfacePressed = ui.RGBA(255, 255, 255, 0.18)
-		t.Border = ui.RGBA(255, 255, 255, 0.14)
-		t.Text = ui.Hex("#EDF3FA")
-		t.TextMuted = ui.Hex("#98A8BC")
-		t.Accent = ui.Hex("#4D9EF5")
-		t.AccentHover = ui.Hex("#74B6FF")
-		t.AccentPressed = ui.Hex("#2F86DE")
-		t.AccentText = ui.Hex("#06111F")
-		t.Danger = ui.Hex("#F26D6D")
-		t.Warning = ui.Hex("#E9A23B")
-		t.Success = ui.Hex("#3BC98C")
-		t.Selection = ui.RGBA(77, 158, 245, 0.26)
-		t.Focus = ui.RGBA(116, 182, 255, 0.62)
-		t.Scrollbar = ui.RGBA(255, 255, 255, 0.24)
-		t.Inverse = ui.RGBA(237, 243, 250, 0.94)
-		t.InverseText = ui.Hex("#0A1220")
-	} else {
-		t.Background = ui.Hex("#E9EEF6")
-		t.Surface = ui.RGBA(22, 38, 60, 0.055)
-		t.SurfaceHover = ui.RGBA(22, 38, 60, 0.085)
-		t.SurfacePressed = ui.RGBA(22, 38, 60, 0.12)
-		t.Border = ui.RGBA(22, 38, 60, 0.12)
-		t.Text = ui.Hex("#122033")
-		// 次要文字加深到 #4E5C6E：11px 副标题压在磨砂玻璃上时对比度约 5.5:1，
-		// 原来的 #5D6C80 在偏蓝光斑区只有约 4.2:1，不满足 AA 的小字线。
-		t.TextMuted = ui.Hex("#4E5C6E")
-		t.Accent = ui.Hex("#0A74E8")
-		t.AccentHover = ui.Hex("#2C8DF3")
-		t.AccentPressed = ui.Hex("#085FC0")
-		t.AccentText = ui.Hex("#FFFFFF")
-		t.Danger = ui.Hex("#D6454B")
-		t.Warning = ui.Hex("#A96300")
-		t.Success = ui.Hex("#0B8F63")
-		t.Selection = ui.RGBA(10, 116, 232, 0.16)
-		t.Focus = ui.RGBA(10, 116, 232, 0.50)
-		t.Scrollbar = ui.RGBA(22, 38, 60, 0.22)
-		t.Inverse = ui.RGBA(18, 32, 51, 0.92)
-		t.InverseText = ui.Hex("#F5F9FF")
-	}
+func applyGraphiteTheme(c *ui.Context) {
+	t := *c.Theme()
+	t.Dark = true
+	t.Background = design.GraphiteCanvas()
+	t.Surface = design.GraphiteRaised()
+	t.SurfaceHover = design.GraphiteActive()
+	t.SurfacePressed = design.GraphiteActive().Mix(ui.RGB(255, 255, 255), 0.06)
+	t.Border = design.GraphiteLine()
+	t.Text = design.GraphiteText()
+	t.TextMuted = design.GraphiteText2()
+	t.Accent = design.GraphiteAccent()
+	t.AccentHover = design.GraphiteAccentHover()
+	t.AccentPressed = design.GraphiteAccentPressed()
+	t.AccentText = design.GraphiteOnAccent()
+	t.Danger = design.GraphiteDanger()
+	t.Warning = design.GraphiteWarning()
+	t.Success = design.GraphiteSuccess()
+	t.Selection = design.GraphiteAccentSoft()
+	t.Focus = design.GraphiteFocus()
+	t.Scrollbar = design.GraphiteLineStrong()
+	t.Inverse = design.GraphiteText()
+	t.InverseText = design.GraphiteCanvas()
 	t.Radius = design.RadiusLG
 	c.SetTheme(&t)
 }
 
+// applyAppearanceTheme 应用石墨主题。Graphite v2 用固定强调色，
+// 不再读取用户自定义 AccentColor（设置页控件保留，后续阶段再处理）。
 func (a *App) applyAppearanceTheme(c *ui.Context) {
-	applyGlassTheme(c)
-	color, ok := design.ParseHexColor(a.store.Settings().AccentColor)
-	if !ok {
-		return
-	}
-	t := *c.Theme()
-	t.Accent = color
-	t.AccentHover = color.Mix(ui.RGB(255, 255, 255), 0.16)
-	t.AccentPressed = color.Mix(ui.RGB(0, 0, 0), 0.16)
-	t.AccentText = accentForeground(color)
-	t.Selection = color.Alpha(0.16)
-	t.Focus = color.Alpha(0.5)
-	if t.Dark {
-		t.Selection = color.Alpha(0.26)
-		t.Focus = t.AccentHover.Alpha(0.62)
-	}
-	c.SetTheme(&t)
-}
-
-func accentForeground(color ui.Color) ui.Color {
-	linear := func(v uint8) float64 {
-		x := float64(v) / 255
-		if x <= 0.04045 {
-			return x / 12.92
-		}
-		return math.Pow((x+0.055)/1.055, 2.4)
-	}
-	luminance := 0.2126*linear(color.R) + 0.7152*linear(color.G) + 0.0722*linear(color.B)
-	if (luminance+0.05)/0.05 >= 1.05/(luminance+0.05) {
-		return ui.RGB(0, 0, 0)
-	}
-	return ui.RGB(255, 255, 255)
+	applyGraphiteTheme(c)
 }

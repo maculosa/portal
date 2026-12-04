@@ -43,13 +43,14 @@ const (
 	Space3XL float32 = 32 // 页面大外边距
 )
 
-// 圆角档位（5 档 + 胶囊）。
+// 圆角档位（6 档 + 胶囊）。数值对齐 Graphite v2 原型 :root 的 --radius-*。
 const (
+	RadiusXS   float32 = 4   // tag、徽标、行内 code（RadiusSM 的语义别名）
 	RadiusSM   float32 = 4   // tag、徽标、行内 code
 	RadiusMD   float32 = 6   // 输入框、小按钮
 	RadiusLG   float32 = 8   // 按钮、列表项、控件
 	RadiusXL   float32 = 12  // 卡片、面板、弹层
-	Radius2XL  float32 = 20  // 结构面板：图标栏、侧栏、内容区
+	Radius2XL  float32 = 18  // 结构面板：图标栏、侧栏、内容区
 	RadiusFull float32 = 999 // chip、状态点、头像
 )
 

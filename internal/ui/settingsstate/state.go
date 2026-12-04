@@ -8,7 +8,7 @@ package settingsstate
 // 设置窗口的尺寸与排版常量。
 const (
 	AppAutoLabel    = "自动" // 「自动」选项的显示文本
-	NavWidth        = 190  // 左侧分类列表的宽度（DIP）
+	NavWidth        = 200  // 左侧分类列表的宽度（DIP）
 	WindowWidth     = 780  // 设置窗口默认宽度
 	WindowHeight    = 600  // 设置窗口默认高度
 	MinWindowWidth  = 780  // 设置窗口最小宽度

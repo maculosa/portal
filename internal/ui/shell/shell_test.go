@@ -502,6 +502,17 @@ func TestTabTablesAligned(t *testing.T) {
 	}
 }
 
+// enterMetaEditing 通过页头 ⋯ 菜单进入项目信息编辑态。
+func enterMetaEditing(t *testing.T, tt *ui.Tester) {
+	t.Helper()
+	if err := tt.Click("更多项目操作"); err != nil {
+		t.Fatalf("打开项目菜单：%v", err)
+	}
+	if err := tt.ChooseMenuItem("编辑项目信息"); err != nil {
+		t.Fatalf("进入项目信息编辑态：%v", err)
+	}
+}
+
 // TestOverviewShowsProbe 验证概览页展示探测摘要。
 func TestOverviewShowsProbe(t *testing.T) {
 	info := dock.Info{PathExists: true, IsGit: true, Branch: "main", Stacks: []string{"Go", "Node"}}
@@ -509,11 +520,17 @@ func TestOverviewShowsProbe(t *testing.T) {
 	app.AddProject(mkProject(t, "probe-view"))
 	tt := ui.NewTester(app.View, 900, 640)
 
-	if !tt.HasText("Git：main（工作区干净）") {
-		t.Errorf("缺少 git 摘要，当前文本：%q", tt.Texts())
+	if !tt.HasText("main") {
+		t.Errorf("缺少分支摘要，当前文本：%q", tt.Texts())
 	}
-	if !tt.HasText("技术栈：Go、Node") {
-		t.Errorf("缺少技术栈摘要，当前文本：%q", tt.Texts())
+	if !tt.HasText("工作区干净") {
+		t.Errorf("缺少工作区状态，当前文本：%q", tt.Texts())
+	}
+	if !tt.HasText(goVersionLabel()) {
+		t.Errorf("缺少 Go 技术栈芯片，当前文本：%q", tt.Texts())
+	}
+	if !tt.HasText("Node") {
+		t.Errorf("缺少 Node 技术栈芯片，当前文本：%q", tt.Texts())
 	}
 }
 
@@ -542,7 +559,7 @@ func TestNotesSavedOnBlur(t *testing.T) {
 		t.Fatalf("草稿未写入：%q", got)
 	}
 
-	if err := tt.Click("编辑"); err != nil { // 点「项目信息」的编辑按钮，使备注区失焦
+	if err := tt.Click("更多项目操作"); err != nil { // 点页头菜单按钮，使备注区失焦
 		t.Fatalf("切换焦点：%v", err)
 	}
 	if got := s.Projects()[0].Notes; got != "构建用 make build" {
@@ -575,8 +592,8 @@ func TestQuickActionCallsOpener(t *testing.T) {
 	app.AddProject(mkProject(t, "open-me"))
 	tt := ui.NewTester(app.View, 900, 640)
 
-	if err := tt.Click(dock.RevealInFileManagerLabel()); err != nil {
-		t.Fatalf("点击快捷操作：%v", err)
+	if err := tt.Click("打开目录"); err != nil {
+		t.Fatalf("点击打开目录：%v", err)
 	}
 	if len(opener.calls) != 1 {
 		t.Fatalf("应调用打开器一次，得到 %v", opener.calls)
@@ -616,9 +633,7 @@ func TestTagChipRemovedByClick(t *testing.T) {
 	app.addTag(p, "go")
 	tt := ui.NewTester(app.View, 900, 640)
 
-	if err := tt.Click("编辑"); err != nil { // 标签的移除入口只在编辑态出现
-		t.Fatalf("进入项目信息编辑态：%v", err)
-	}
+	enterMetaEditing(t, tt) // 标签的移除入口只在编辑态出现
 	if err := tt.Click("移除标签 go"); err != nil {
 		t.Fatalf("点击标签移除按钮：%v", err)
 	}
@@ -698,9 +713,7 @@ func TestNameEditPersists(t *testing.T) {
 	app.AddProject(mkProject(t, "rename"))
 	tt := ui.NewTester(app.View, 900, 640)
 
-	if err := tt.Click("编辑"); err != nil { // 名称输入框在编辑态才出现
-		t.Fatalf("进入项目信息编辑态：%v", err)
-	}
+	enterMetaEditing(t, tt) // 名称输入框在编辑态才出现
 	if err := tt.Click("项目名称"); err != nil {
 		t.Fatalf("聚焦名称输入框：%v", err)
 	}

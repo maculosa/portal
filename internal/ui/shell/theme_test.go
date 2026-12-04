@@ -43,14 +43,10 @@ func TestThemeChoiceMapping(t *testing.T) {
 		t.Errorf("深色应落盘 dark，得到 %q", got)
 	}
 
-	sources := map[string]mygo.ThemeSource{
-		themeLight:  mygo.ThemeLight,
-		themeDark:   mygo.ThemeDark,
-		themeSystem: mygo.ThemeSystem,
-	}
-	for choice, want := range sources {
-		if got := themeSource(choice); got != want {
-			t.Errorf("themeSource(%q) = %q，期望 %q", choice, got, want)
+	// Graphite v2 恒为深色：无论存储 light / dark / system，themeSource 都强制 ThemeDark。
+	for _, choice := range []string{themeLight, themeDark, themeSystem, "nonsense", ""} {
+		if got := themeSource(choice); got != mygo.ThemeDark {
+			t.Errorf("themeSource(%q) = %q，期望恒为 %q", choice, got, mygo.ThemeDark)
 		}
 	}
 }
@@ -194,35 +190,43 @@ func TestAccentPopoverFitsWindow(t *testing.T) {
 	}
 }
 
-func TestAccentThemeTokens(t *testing.T) {
+// TestGraphiteThemeTokens 验证 Graphite v2 主题恒为深色石墨调色板：
+// 无论框架外观源是浅色还是深色、无论存储了什么自定义主色调，
+// applyAppearanceTheme 都构造固定的石墨令牌，自定义强调色不再生效。
+func TestGraphiteThemeTokens(t *testing.T) {
 	app, _ := testAppDir(t, t.TempDir(), config{})
 	for _, dark := range []bool{false, true} {
-		var actual, base ui.Theme
+		var actual ui.Theme
 		tt := ui.NewTester(func(c *ui.Context) {
-			applyGlassTheme(c)
-			base = *c.Theme()
 			app.applyAppearanceTheme(c)
 			actual = *c.Theme()
 		}, 200, 120)
 		tt.SetDark(dark)
-		for _, value := range []string{"#000000", "#FFFFFF", "#777777", "#E8833A", "#22304A", "#3FA796"} {
+		for _, value := range []string{"", "#000000", "#FFFFFF", "#E8833A", "#3FA796"} {
 			app.store.SetAccentColor(value)
 			tt.Frame()
-			want, _ := design.ParseHexColor(value)
-			if actual.Accent != want || actual.Selection.R != want.R || actual.Selection.G != want.G || actual.Selection.B != want.B {
-				t.Fatalf("主色调未作用于强调/选中：%q dark=%v", value, dark)
+			if !actual.Dark {
+				t.Fatalf("石墨主题应恒为深色（dark=%v，accent=%q）", dark, value)
 			}
-			if actual.AccentText != accentForeground(want) || actual.Focus.A == 0 {
-				t.Fatal("主操作文字/焦点色未派生")
+			if actual.Accent != design.GraphiteAccent() || actual.AccentHover != design.GraphiteAccentHover() ||
+				actual.AccentPressed != design.GraphiteAccentPressed() || actual.AccentText != design.GraphiteOnAccent() {
+				t.Fatalf("自定义主色调 %q 不应覆盖石墨强调色：%+v", value, actual.Accent)
 			}
-			if actual.Danger != base.Danger || actual.Success != base.Success || actual.Warning != base.Warning || actual.Text != base.Text {
-				t.Fatal("主色调不应改变语义色或正文色")
+			if actual.Selection != design.GraphiteAccentSoft() || actual.Focus != design.GraphiteFocus() {
+				t.Fatal("选中 / 焦点色应为石墨令牌")
 			}
-		}
-		app.store.SetAccentColor("")
-		tt.Frame()
-		if actual.Accent != base.Accent || actual.Selection != base.Selection {
-			t.Fatal("恢复默认后应沿用当前浅深主题")
+			if actual.Background != design.GraphiteCanvas() || actual.Surface != design.GraphiteRaised() ||
+				actual.Border != design.GraphiteLine() || actual.Text != design.GraphiteText() ||
+				actual.TextMuted != design.GraphiteText2() {
+				t.Fatal("背景 / 表面 / 描边 / 文字应为石墨令牌")
+			}
+			if actual.Danger != design.GraphiteDanger() || actual.Warning != design.GraphiteWarning() ||
+				actual.Success != design.GraphiteSuccess() {
+				t.Fatal("语义色应为石墨令牌")
+			}
+			if actual.Radius != design.RadiusLG {
+				t.Fatalf("控件圆角应为 RadiusLG，得到 %v", actual.Radius)
+			}
 		}
 	}
 }

@@ -6,9 +6,9 @@
 package widget
 
 import (
+	"bytes"
 	"image"
 	"image/color"
-	"math"
 	"testing"
 
 	"cc.banmao.portal/portal/internal/ui/design"
@@ -86,31 +86,15 @@ func TestBackdropOpacityZeroHidesLayer(t *testing.T) {
 	}
 }
 
-// TestContentPaneWithOpacityDefaults 验证 alpha<0 沿用默认底色，0 表示完全透明。
+// TestContentPaneWithOpacityDefaults 验证 Graphite v2 内容面恒为不透明实底：
+// ContentSurfaceAlpha 忽略 alpha，深色返回不透明石墨 content。
 func TestContentPaneWithOpacityDefaults(t *testing.T) {
-	th := ui.LightTheme()
-	want := design.ContentSurface(th)
-	if got := design.ContentSurfaceAlpha(th, -1); got != want {
-		t.Fatalf("alpha=-1 应沿用默认底色，得到 %v", got)
-	}
-	if got := design.ContentSurfaceAlpha(th, 0); got.A != 0 {
-		t.Fatalf("alpha=0 应完全透明，得到 %v", got)
-	}
-}
-
-// TestContentTintAlpha 验证磨砂底色的浓度：0 不叠底色，1 封顶在常量上，
-// 负数（未设置）按最大值处理。
-func TestContentTintAlpha(t *testing.T) {
-	cases := []struct{ in, want float32 }{
-		{-1, contentTintCeiling},
-		{0, 0},
-		{0.5, contentTintCeiling * 0.5},
-		{1, contentTintCeiling},
-		{2, contentTintCeiling},
-	}
-	for _, c := range cases {
-		if got := contentTintAlpha(c.in); math.Abs(float64(got-c.want)) > 1e-6 {
-			t.Errorf("不透明度 %v 的底色浓度 = %v，期望 %v", c.in, got, c.want)
+	th := ui.DarkTheme()
+	want := design.GraphiteContent()
+	for _, alpha := range []float32{-1, 0, 0.5, 1} {
+		got := design.ContentSurfaceAlpha(th, alpha)
+		if got != want || got.A != 255 {
+			t.Fatalf("alpha=%v 应返回不透明 content %v，得到 %v", alpha, want, got)
 		}
 	}
 }
@@ -153,40 +137,39 @@ func hardEdges(img *image.RGBA, r image.Rectangle, threshold int) int {
 	return n
 }
 
-// TestContentPaneFrostsBackdrop 验证内容区是磨砂玻璃而不是半透明色块：
-// 面板下的棋盘格边被模糊成平滑过渡，硬边数为 0；面板外仍是清晰的格子。
-// 半透明色块只会整体压暗、不会抹平格边，因此这条断言能区分两种实现。
-func TestContentPaneFrostsBackdrop(t *testing.T) {
-	tt := ui.NewTester(func(c *ui.Context) {
-		ui.Column(c).Fill().Children(func() {
-			ui.Box(c).Fill().Draw(checkerPainter(30))
-			ContentPaneWithOpacity(
-				ui.Box(c).Absolute().Top(40).Left(40).Width(220).Height(120),
-				c.Theme(), 1,
-			)
-		})
-	}, 320, 220)
-	img := tt.Image()
+// TestContentPaneIsFlatOpaque 验证 Graphite v2 内容区是扁平不透明实底而不是玻璃：
+// 面板完全盖住下方棋盘（面板内无格边、像素等于 content 色），面板外仍是清晰格子；
+// alpha 被忽略，0 与 1 都渲染成同一块不透明石墨内容面。
+func TestContentPaneIsFlatOpaque(t *testing.T) {
+	render := func(alpha float32) *image.RGBA {
+		tt := ui.NewTester(func(c *ui.Context) {
+			ui.Column(c).Fill().Children(func() {
+				ui.Box(c).Fill().Draw(checkerPainter(30))
+				ContentPaneWithOpacity(
+					ui.Box(c).Absolute().Top(40).Left(40).Width(220).Height(120),
+					c.Theme(), alpha,
+				)
+			})
+		}, 320, 220)
+		return tt.Image()
+	}
+	img := render(1)
 
 	inside := hardEdges(img, image.Rect(70, 70, 230, 140), 30)
 	outside := hardEdges(img, image.Rect(70, 10, 230, 35), 30)
 	if outside < 8 {
 		t.Fatalf("面板外的棋盘没有格边（%d），测试前提不成立", outside)
 	}
-	if inside > 2 {
-		t.Fatalf("内容区没有磨砂效果：面板内仍有 %d 处硬边，面板外 %d 处", inside, outside)
+	if inside != 0 {
+		t.Fatalf("内容区不是不透明实底：面板内仍有 %d 处硬边，面板外 %d 处", inside, outside)
 	}
-
-	// 对照组：同样的位置叠一层半透明底色（旧实现），格边应当仍在，
-	// 用来证明上面的断言确实在测「模糊」而不是「变淡」。
-	plain := ui.NewTester(func(c *ui.Context) {
-		ui.Column(c).Fill().Children(func() {
-			ui.Box(c).Fill().Draw(checkerPainter(30))
-			ui.Box(c).Absolute().Top(40).Left(40).Width(220).Height(120).Radius(GlassPaneRadius).Clip().
-				Background(design.ContentSurfaceAlpha(c.Theme(), 0.5))
-		})
-	}, 320, 220)
-	if got := hardEdges(plain.Image(), image.Rect(70, 70, 230, 140), 30); got <= 2 {
-		t.Fatalf("对照组的半透明底色也抹平了格边（%d 处），断言失去区分力", got)
+	// 面板内部像素应等于石墨 content #0C1014。
+	want := design.GraphiteContent()
+	if c := img.RGBAAt(150, 100); c.R != want.R || c.G != want.G || c.B != want.B || c.A != 255 {
+		t.Fatalf("内容面像素应为不透明 content %v，得到 %v", want, c)
+	}
+	// alpha=0 被忽略：仍是不透明实底，与 alpha=1 完全一致。
+	if zero := render(0); !bytes.Equal(img.Pix, zero.Pix) {
+		t.Fatal("alpha=0 应被忽略，内容面仍为不透明实底")
 	}
 }

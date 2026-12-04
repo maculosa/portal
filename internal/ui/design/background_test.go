@@ -127,23 +127,21 @@ func TestNewPresetListsDoNotExposeStorage(t *testing.T) {
 	}
 }
 
-// TestContentSurfaceAlpha 验证只替换透明度，保留 RGB；负数表示未设置，0 表示完全透明。
+// TestContentSurfaceAlpha 验证 Graphite v2 内容面恒为不透明实底：
+// ContentSurfaceAlpha 忽略 alpha，任何取值都返回 ContentSurface（深色为不透明 content）。
 func TestContentSurfaceAlpha(t *testing.T) {
 	for _, th := range []*ui.Theme{ui.LightTheme(), ui.DarkTheme()} {
 		base := ContentSurface(th)
-		if got := ContentSurfaceAlpha(th, -1); got != base {
-			t.Fatalf("未设置时应沿用默认底色：base=%v got=%v", base, got)
+		for _, alpha := range []float32{-1, 0, 0.5, 0.8, 1, 2} {
+			if got := ContentSurfaceAlpha(th, alpha); got != base {
+				t.Fatalf("alpha=%v 应忽略并返回默认底色：base=%v got=%v", alpha, base, got)
+			}
 		}
-		got := ContentSurfaceAlpha(th, 0.8)
-		if got.R != base.R || got.G != base.G || got.B != base.B {
-			t.Fatalf("RGB 不应变化：base=%v got=%v", base, got)
-		}
-		if got.A >= base.A {
-			t.Fatalf("透明度未降低：base.A=%d got.A=%d", base.A, got.A)
-		}
-		if transparent := ContentSurfaceAlpha(th, 0); transparent.A != 0 {
-			t.Fatalf("0 应为完全透明，得到 A=%d", transparent.A)
-		}
+	}
+	// 深色内容面是不透明石墨 content #0C1014。
+	dark := ui.DarkTheme()
+	if got := ContentSurface(dark); got != GraphiteContent() || got.A != 255 {
+		t.Fatalf("深色内容面应为不透明 content，得到 %v", got)
 	}
 }
 

@@ -16,10 +16,10 @@ import (
 	"cc.banmao.portal/portal/internal/ui/pages/runview"
 )
 
-// statesView 把一段内容包成可测的根视图（带上玻璃主题）。
+// statesView 把一段内容包成可测的根视图（带上石墨主题）。
 func statesView(content func(c *ui.Context)) func(c *ui.Context) {
 	return func(c *ui.Context) {
-		applyGlassTheme(c)
+		applyGraphiteTheme(c)
 		ui.Column(c).Fill().Children(func() { content(c) })
 	}
 }
@@ -130,9 +130,7 @@ func TestTagRemoveButtonKeyboard(t *testing.T) {
 	app.addTag(p, "go")
 	tt := ui.NewTester(app.View, 900, 640)
 
-	if err := tt.Click("编辑"); err != nil { // 标签的移除入口只在编辑态出现
-		t.Fatalf("进入项目信息编辑态：%v", err)
-	}
+	enterMetaEditing(t, tt) // 标签的移除入口只在编辑态出现
 	r, ok := tt.Find("移除标签 go")
 	if !ok {
 		t.Fatal("标签移除按钮应有无障碍名「移除标签 go」")

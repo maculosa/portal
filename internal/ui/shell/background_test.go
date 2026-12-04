@@ -603,7 +603,9 @@ func TestBackgroundTypesAndPresets(t *testing.T) {
 			if got := app.store.Settings().Background; got.Preset != preset.ID {
 				t.Fatalf("预设未应用：%+v", got)
 			}
-			if mode == design.BackdropGradient && app.backdrop().From != preset.LightFrom {
+			// Graphite v2 恒为深色：设置页渐变预设按当前主题取深色端点落盘，
+			// 因此绘制参数的 From 应为预设的 DarkFrom（而非旧浅色主题的 LightFrom）。
+			if mode == design.BackdropGradient && app.backdrop().From != preset.DarkFrom {
 				t.Fatal("渐变预设未传递至绘制参数")
 			}
 			if mode == design.BackdropIllustration && app.backdrop().Preset.ID != preset.ID {

@@ -1,6 +1,7 @@
 // 文件：glass.go
-// 功能：液态玻璃外观的基础构件：窗口背景、结构玻璃、内容面板、卡片底、
-//       中性选中色、顶部提示层与吸顶磨砂条。
+// 功能：Graphite v2 扁平深色表面的基础构件：窗口背景、结构面板、内容面板、
+//       卡片底、中性选中色、顶部提示层与吸顶条。旧的「液态玻璃」材质已被
+//       不透明分层表面 + 1px 描边取代；导出函数签名保留，调用点无需改动。
 // 作者：Portal
 // 日期：2026-11-05
 
@@ -10,13 +11,11 @@ import (
 	"sync/atomic"
 
 	"cc.banmao.portal/portal/internal/ui/design"
-	"github.com/egoist/mygo/plugins/glass"
 	"github.com/egoist/mygo/ui"
 )
 
-// 玻璃外观的尺寸：只收敛圆角，不把整页做成大圆角气泡。
-// 结构面板（图标栏 / 侧栏）用 Regular 磨砂；内容区也是磨砂玻璃，
-// 只是染色更浓、正文依旧压在磨砂底色上（见 ContentPaneWithOpacity）。
+// 石墨表面的尺寸：只收敛圆角，不把整页做成大圆角气泡。
+// 结构面板（图标栏 / 侧栏）与内容区都用不透明分层表面 + 描边。
 // 数值来自 design 令牌，避免两处圆角各自漂移。
 const (
 	GlassPaneRadius = design.Radius2XL
@@ -30,32 +29,21 @@ func GlassBackdrop(c *ui.Context) ui.Element {
 	return GlassBackdropWith(c, DefaultBackdrop())
 }
 
-// paintAurora 绘制窗口背景：低饱和的对角渐变打底，再叠四团很淡的柔光。
-// 内容区已经接近实底，这层光只负责给侧栏、图标栏和浮层的玻璃提供细节，
-// 不再把整窗染成蓝紫渐变。
+// paintAurora 绘制窗口背景。深色（Graphite v2 主路径）：纯 canvas 实底，
+// 与原型一致——界面层次全部由不透明面板与 1px 描边承担，不再叠光晕。
+// 浅色分支保留但不再是主路径。
 func paintAurora(p *ui.Painter, r ui.Rect, dark bool) {
 	if r.W <= 0 || r.H <= 0 {
 		return
 	}
-	from, to := ui.Hex("#E7EDF6"), ui.Hex("#F1ECF5")
 	if dark {
-		from, to = ui.Hex("#070B13"), ui.Hex("#0B121D")
-	}
-	p.FillGradient(r, ui.LinearGradient{From: from, To: to, Angle: 135, Oklab: true}, 0)
-
-	// 光斑基准尺寸按窗口长边取：大屏铺得开，小屏也不会糊成一团。
-	blob := max(r.W, r.H) * 0.42
-	if dark {
-		auroraBlob(p, r, 0.18, 0.10, blob, ui.RGBA(37, 99, 235, 0.16), ui.RGBA(37, 99, 235, 0.12))
-		auroraBlob(p, r, 0.86, 0.18, blob*0.86, ui.RGBA(124, 58, 237, 0.13), ui.RGBA(124, 58, 237, 0.10))
-		auroraBlob(p, r, 0.74, 0.92, blob, ui.RGBA(6, 182, 212, 0.10), ui.RGBA(6, 182, 212, 0.08))
-		auroraBlob(p, r, 0.08, 0.80, blob*0.76, ui.RGBA(219, 39, 119, 0.06), ui.RGBA(219, 39, 119, 0.05))
-		// 顶部一道很淡的月光，给玻璃上缘一点高光。
-		p.FillGradient(r, ui.LinearGradient{
-			From: ui.RGBA(255, 255, 255, 0.05), To: ui.Transparent, Angle: 180, Start: 0, End: 0.38,
-		}, 0)
+		p.Fill(r, design.GraphiteCanvas(), 0)
 		return
 	}
+	// 光斑基准尺寸按窗口长边取：大屏铺得开，小屏也不会糊成一团。
+	blob := max(r.W, r.H) * 0.42
+	from, to := ui.Hex("#E7EDF6"), ui.Hex("#F1ECF5")
+	p.FillGradient(r, ui.LinearGradient{From: from, To: to, Angle: 135, Oklab: true}, 0)
 	// 浅色只留蓝 / 紫 / 青三团：粉色在浅底上几乎不可见，只多一层绘制成本。
 	auroraBlob(p, r, 0.16, 0.10, blob, ui.RGBA(59, 130, 246, 0.11), ui.RGBA(59, 130, 246, 0.08))
 	auroraBlob(p, r, 0.86, 0.16, blob*0.86, ui.RGBA(139, 92, 246, 0.09), ui.RGBA(139, 92, 246, 0.07))
@@ -74,53 +62,38 @@ func auroraBlob(p *ui.Painter, r ui.Rect, x, y, size float32, core, glow ui.Colo
 	p.Shadow(box, radius, 0, 0, size*0.55, 0, glow)
 }
 
-// nativeGlassMode 记录窗口背景是否为「Liquid Glass」模式。
-// 该模式下结构面板改用系统玻璃材质（NSGlassEffectView）：直接采样窗口的
-// 玻璃材质，而不是采样帧内自绘的背景；其他背景模式仍用着色器版本，
-// 这样自定义壁纸能真正透过面板显示。背景是应用级设置，主窗口与设置窗口
-// 使用同一材质，因此用包级开关而不是逐处透传参数。
+// nativeGlassMode 记录窗口背景是否为「Liquid Glass」模式。Graphite v2 下
+// 结构面板已改为扁平不透明表面，该开关不再影响材质；保留它是为了兼容
+// 背景模式机器（shell 仍按模式调用 SetNativeGlass）与既有导出 API。
 var nativeGlassMode atomic.Bool
 
-// SetNativeGlass 设置结构面板是否使用系统玻璃材质。
+// SetNativeGlass 记录是否处于「Liquid Glass」背景模式。Graphite v2 下
+// 不再改变面板材质（面板恒为扁平表面），仅保留状态供背景模式机器查询。
 //
 // 参数：
-//   - on：为真时面板使用 glass.Glass{Native: true}。
+//   - on：背景模式是否为系统玻璃。
 func SetNativeGlass(on bool) { nativeGlassMode.Store(on) }
 
-// NativeGlass 报告当前是否处于「Liquid Glass」模式。
+// NativeGlass 报告当前是否处于「Liquid Glass」背景模式。
 //
-// 返回：为真时结构面板走系统玻璃材质。
+// 返回：背景模式开关的状态（不再决定面板材质）。
 func NativeGlass() bool { return nativeGlassMode.Load() }
 
-// glassMaterial 返回当前应使用的结构玻璃材质。
-//
-// 参数：
-//   - tint：玻璃染色。
-//
-// 返回：系统玻璃（原生模式）或着色器玻璃。
-func glassMaterial(tint ui.Color) glass.Glass {
-	if nativeGlassMode.Load() {
-		// Clarity 让侧栏这类大面板更通透，仍保留玻璃的磨砂与边缘折射。
-		return glass.Glass{Tint: tint, Native: true, Clarity: 0.5}
-	}
-	return glass.Glass{Tint: tint}
-}
-
-// GlassPane 把元素变成一块结构玻璃：Regular 磨砂，用于图标栏、侧栏与独立设置窗。
-// 内容区用它会让正文直接压在较薄的磨砂上；需要可调浓淡的内容面板见
-// ContentPaneWithOpacity。
+// GlassPane 把元素变成一块石墨结构面板：不透明 base 底 + 1px line 描边，
+// 用于图标栏、侧栏与独立设置窗。需要内容面板见 ContentPaneWithOpacity。
 func GlassPane(e ui.Element, radius float32) ui.Element {
-	return e.Radius(radius).Clip().Material(glassMaterial(ui.RGBA(255, 255, 255, 0.16)))
+	return e.Radius(radius).Clip().Background(design.GraphiteBase()).Border(1, design.GraphiteLine())
 }
 
-// ContentPane 把内容区做成默认浓淡的磨砂玻璃面板（不可调不透明度时使用）。
+// ContentPane 把内容区做成石墨内容面板（不可调不透明度时使用）。
 func ContentPane(e ui.Element, t *ui.Theme) ui.Element {
 	return ContentPaneWithOpacity(e, t, -1)
 }
 
-// GlassPaneTinted 是带一层透明色染的玻璃面板：用于需要强调的区块（如引导页插图区）。
+// GlassPaneTinted 是带一层强调色染的石墨面板：把传入 tint 叠在扁平 base 上
+// 合成不透明底色，用于需要强调的区块（如引导页插图区）。保留签名。
 func GlassPaneTinted(e ui.Element, radius float32, tint ui.Color) ui.Element {
-	return e.Radius(radius).Clip().Material(glassMaterial(tint))
+	return e.Radius(radius).Clip().Background(tint.Over(design.GraphiteBase())).Border(1, design.GraphiteLine())
 }
 
 // Tile 是一块轻卡片底：叠在内容面板上时用中性面 + 描边分层，
@@ -136,7 +109,7 @@ func Card(e ui.Element, t *ui.Theme) ui.Element {
 
 // WithNeutralSelection 在构建列表 / 表格 / 侧栏时临时把「选中」用的 Accent 换成中性选中色。
 // mygo 的 List / Table / Sidebar 把选中行直接画成 Accent 实底，没有单独的选中令牌；
-// 只在这几个控件的构建期间替换，主按钮与链接仍是蓝色。
+// 只在这几个控件的构建期间替换，主按钮与链接仍是青绿强调色。
 func WithNeutralSelection(c *ui.Context, fn func()) {
 	saved := c.Theme()
 	t := *saved
@@ -231,16 +204,16 @@ func toastMarkerColor(t *ui.Theme, typ string) (ui.Color, bool) {
 	}
 }
 
-// GlassBar 把吸顶标题行变成一条磨砂条：滚动内容从下面经过时被磨砂遮住。
-// 玻璃模式下改用系统玻璃，采样窗口材质而不是帧内内容。
+// GlassBar 把吸顶标题行变成一条石墨条：不透明 content 底 + 底部 1px 描边，
+// 滚动内容从下面经过时被实底遮住。
 func GlassBar(e ui.Element, t *ui.Theme) ui.Element {
-	return e.Material(glassMaterial(ui.Transparent)).BorderWidth(0, 0, 1, 0).BorderColor(t.Border)
+	return e.Background(design.GraphiteContent()).BorderWidth(0, 0, 1, 0).BorderColor(t.Border)
 }
 
-// GlassHairline 返回玻璃卡片边缘的细描边：浅色用白色高光，深色用低透明白。
+// GlassHairline 返回石墨面板边缘的细描边：深色用 line #1F272E，浅色保留白色高光。
 func GlassHairline(t *ui.Theme) ui.Color {
 	if t.Dark {
-		return ui.RGBA(255, 255, 255, 0.14)
+		return design.GraphiteLine()
 	}
 	return ui.RGBA(255, 255, 255, 0.55)
 }
