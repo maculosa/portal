@@ -28,47 +28,77 @@ const (
 //   - sections：全部分类；
 //   - form：设置会话状态（选中项直接写回；调用方已保证是有效分类）。
 func Nav(c *ui.Context, h Host, sections []Section, form *settingsstate.FormState) {
-	var sb ui.Element
-	widget.WithNeutralSelection(c, func() {
-		sb = ui.Sidebar(c, &form.SettingsSection, func() {
+	t := c.Theme()
+	box := ui.Box(c).Width(navWidthFor(c)).Shrink(0).FillHeight()
+	box.Children(func() {
+		ui.Column(c).FillWidth().FillHeight().
+			Padding(design.SpaceSM).Gap(2).Children(func() {
 			for i := 0; i < len(sections); {
 				j := i + 1
 				for j < len(sections) && sections[i].Group != "" && sections[j].Group == sections[i].Group {
 					j++
 				}
 				group := sections[i:j]
-				if group[0].Group == "" {
-					navItems(c, group)
-				} else {
-					ui.SidebarSection(c, group[0].Group, nil, func() { navItems(c, group) })
+				if group[0].Group != "" {
+					ui.Text(c, group[0].Group).FontSize(design.SidebarGroupFont).FontWeight(600).
+						TextColor(design.GraphiteText3()).LetterSpacing(0.6).
+						Padding(design.SpaceMD, design.SpaceSM, design.SpaceXS, design.SpaceSM)
 				}
+				navItems(c, t, group, form)
 				i = j
 			}
-			// 首次引导是动作而不是分类：用分隔线和普通按钮与分类区分开，
-			// 尾部的外链图标提示它会打开另一个窗口，点击也不会改变选中项。
+			ui.Spacer(c)
 			ui.Divider(c).Margin(design.SpaceXS, 0)
 			onboardEntry(c, h)
 		})
 	})
-	sb.Width(navWidthFor(c)).Label("设置分类")
-	widget.GlassPane(sb, widget.GlassPaneRadius).Border(1, widget.GlassHairline(c.Theme()))
+	widget.GlassPane(box, widget.GlassPaneRadius).Border(1, widget.GlassHairline(c.Theme()))
 	// 离开「快捷键」分类时结束录制：录制态会抑制全部快捷键，留着会让人莫名其妙。
 	if form.SettingsSection != settingsstate.SectionKeys {
 		h.SettingsStopShortcutRecord()
 	}
 }
 
-// navItems 构建一组分类的列表项。
+// navItems 构建一组分类的列表项：选中项用强调色浅底与左侧竖条。
 //
 // 参数：
 //   - c：绘制上下文；
-//   - sections：要列出的分类。
-func navItems(c *ui.Context, sections []Section) {
+//   - t：主题；
+//   - sections：要列出的分类；
+//   - form：设置会话状态（点击直接写回选中分类）。
+func navItems(c *ui.Context, t *ui.Theme, sections []Section, form *settingsstate.FormState) {
 	for _, sec := range sections {
-		// 文本是分类名；无障碍名加前缀，避免与右侧内容里的同名文字混淆。
-		item := ui.SidebarItem(c, sec.ID, sec.Icon, sec.Label).Label("设置分类：" + sec.Label)
-		item.MinHeight(design.RowComfortable)
+		sec := sec
+		active := form.SettingsSection == sec.ID
+		item := ui.ButtonBase(c).Label("设置分类："+sec.Label).
+			FillWidth().Height(34).Radius(design.RadiusMD).
+			Padding(0, design.SpaceSM).Gap(design.SpaceMD).AlignItems(ui.Center)
+		item.Draw(func(p *ui.Painter, r ui.Rect) {
+			switch {
+			case active:
+				p.Fill(r, design.GraphiteAccentSoft(), design.RadiusMD)
+				barY := r.Y + (r.H-16)/2
+				p.Fill(ui.Rect{X: r.X - 8, Y: barY, W: 2, H: 16},
+					design.GraphiteAccent(), 1)
+			case item.Hovered():
+				p.Fill(r, design.GraphiteRaised(), design.RadiusMD)
+			}
+		})
+		item.Children(func() {
+			color := design.GraphiteText2()
+			if active {
+				color = design.GraphiteText()
+			}
+			ui.Icon(c, sec.Icon).FontSize(15).Shrink(0).TextColor(color)
+			label := ui.Text(c, sec.Label).FontSize(12.5).TextColor(color).SingleLine()
+			if active {
+				label.FontWeight(500)
+			}
+		})
 		widget.FocusRing(item, design.RadiusMD)
+		if item.Clicked() {
+			form.SettingsSection = sec.ID
+		}
 	}
 }
 

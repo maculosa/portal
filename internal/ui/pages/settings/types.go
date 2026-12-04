@@ -97,10 +97,25 @@ func mutedHint(c *ui.Context, text string) ui.Element {
 //   - c：绘制上下文。
 func TitleBarStrip(c *ui.Context) {
 	bar := c.TitleBar()
-	if bar.Height <= 0 {
-		return
+	height := bar.Height
+	if height <= 0 {
+		return // 平台不上报标题栏高度时不占位
 	}
-	ui.Row(c).FillWidth().Height(bar.Height).Shrink(0).DragWindow()
+	t := c.Theme()
+	ui.Row(c).FillWidth().Height(height).Shrink(0).DragWindow().
+		Padding(0, design.SpaceLG).AlignItems(ui.Center).Gap(design.SpaceSM).
+		BorderWidth(0, 0, 1, 0).BorderColor(t.Border).Children(func() {
+		// 红绿灯由系统绘制在左上角，这里留出让位间距。
+		ui.Box(c).Width(70).Height(1).Shrink(0)
+		ui.Text(c, "设置").FontSize(design.FontCaption).FontWeight(600).
+			TextColor(design.GraphiteText2()).Shrink(0)
+		ui.Spacer(c)
+		ui.Text(c, "改动即时保存").FontSize(design.FontMicro).
+			TextColor(design.GraphiteText3())
+		ui.Text(c, "｜").FontSize(design.FontMicro).TextColor(design.GraphiteDisabled())
+		ui.Text(c, "Esc 关闭窗口").FontSize(design.FontMicro).
+			TextColor(design.GraphiteText3())
+	})
 }
 
 // Button 描述设置视图上的一个「图标 + 文字」按钮。
