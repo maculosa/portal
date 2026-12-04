@@ -30,13 +30,15 @@ func (a *App) View(c *ui.Context) {
 	widget.GlassBackdropWith(c, a.backdrop()).Children(func() {
 		// 标题栏
 		a.titleBarStrip(c)
-		// 内容区域
-		ui.Row(c).Grow(1).MinHeight(0).AlignItems(ui.Stretch).Padding(4, 8, 8, 0).Gap(0).Children(func() {
+		// 内容区域：图标栏贴住窗口左缘，与合并卡片之间留 8 DIP 缝。
+		ui.Row(c).Grow(1).MinHeight(0).AlignItems(ui.Stretch).Padding(4, 8, 0, 0).Gap(design.SpaceSM).Children(func() {
 			// 模块图标栏
 			a.moduleRail(c)
 			// 侧栏 + 页面卡片
 			a.shellCard(c)
 		})
+		// 底部状态栏横跨整窗，压在图标栏与卡片之下。
+		a.statusBar(c)
 	})
 	// 提示落在顶部，不压住页面底部的动作条。
 	widget.GlassToastViewport(c)
@@ -73,6 +75,8 @@ func (a *App) contentPage(c *ui.Context) {
 				a.serverPage(c, r, r.Param("id")) // 含 /s/new：id 为 "new" 时是新建；页签状态在 App 内存里
 			case r.Match("/accounts/{id}"):
 				a.accountLibPage(c, r, r.Param("id")) // 含 /accounts/new：id 为 "new" 时是新建
+			case r.Path() == pathHelp:
+				a.helpPage(c, r)
 			default:
 				a.welcome(c, r)
 			}

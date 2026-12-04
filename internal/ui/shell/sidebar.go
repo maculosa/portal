@@ -30,6 +30,10 @@ type group struct {
 func (a *App) sidebar(c *ui.Context) {
 	// ⌘F 的聚焦请求只在本帧有效：侧栏构建完就作废，避免带到下一个页面。
 	defer a.navCtl.ClearSearchFocus()
+	if a.router.Path() == pathHelp {
+		a.helpSidebar(c)
+		return
+	}
 	switch a.currentModule() {
 	case moduleServers:
 		a.serverSidebar(c)

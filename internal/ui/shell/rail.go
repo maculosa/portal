@@ -4,6 +4,8 @@ import (
 	"strings"
 
 	"github.com/egoist/mygo/ui"
+
+	"cc.banmao.portal/portal/internal/ui/design"
 )
 
 // 模块标识：与 modulePaths 的键、navModules 的 id 一致。
@@ -17,16 +19,17 @@ const (
 // navModule 是图标栏里的一个模块项。
 type navModule struct {
 	id     string  // 模块标识
-	label  string  // 图标下的小字标签，同时用于无障碍名（「切换到项目」）
+	label  string  // 模块名，同时用于无障碍名（「切换到项目」）
 	icon   *ui.SVG // 图标（装饰，名称由标签承担）
 	action string  // 对应的快捷键动作 ID，空表示没有快捷键
 }
 
 // navModules 是图标栏的模块表：新增模块在这里加一项，并配一个侧栏构建函数与路由分支。
+// 顺序对齐 Graphite 原型：项目、服务器、账号，之后是搜索入口。
 var navModules = []navModule{
 	{id: moduleProjects, label: "项目", icon: folderIcon},
 	{id: moduleServers, label: "服务器", icon: serverIcon},
-	{id: moduleAccounts, label: "账号", icon: personIcon},
+	{id: moduleAccounts, label: "账号", icon: keyIcon},
 	// {id: moduleSettings, label: "设置", icon: gearIcon, action: actAppSettings},
 }
 
@@ -96,25 +99,50 @@ func (a *App) defaultModulePath(id string) string {
 	return startPath(a.store)
 }
 
-// moduleRail 构建模块图标栏：自上而下排列模块项，点击切换模块。
-// 液态玻璃布局里它是一块独立的悬浮面板，与侧栏、内容区之间留缝。
-// 条目按紧凑尺寸排布：整栏高度只由模块数决定，剩余高度留给拖拽区。
+// moduleRail 构建模块图标栏：自上而下是品牌标记、模块图标、搜索入口，
+// 底部固定使用帮助与设置入口。Graphite 布局里它是一条贴住窗口左缘的实底栏
+// （base + 右侧 1px 分栏线），与合并卡片之间留 8 DIP 缝；条目是 40×40 的图标方块。
 func (a *App) moduleRail(c *ui.Context) {
-	// t := c.Theme()
 	cur := a.currentModule()
 	// 这条栏同时是窗口的拖拽区：隐藏标题栏后只有拖它才能移动窗口（点按仍是切换模块）。
-	ui.Column(c).Width(railWidthFor(c)).Padding(railPanelPadY, railPanelPadX).Gap(railItemGap).
-		AlignItems(ui.Center).
-		// Radius(railPanelRadius).Material(glass.Glass{}).
-		// Border(1, widget.GlassHairline(t)).Shrink(0).
+	ui.Column(c).Width(railWidthFor(c)).Padding(railPanelPadY, 0, railPanelPadBottom, 0).
+		Gap(railItemGap).AlignItems(ui.Center).
+		Background(design.GraphiteBase()).BorderWidth(0, 1, 0, 0).BorderColor(c.Theme().Border).
 		DragWindow().Children(func() {
+		a.railLogo(c)
+		ui.Box(c).Height(railLogoGap).Shrink(0)
 		for _, m := range navModules {
-			selected := m.id == cur
-			if m.id == moduleSettings {
-				selected = a.settingsOpen // 设置是独立窗口：开着时点亮这一项
-			}
-			a.moduleRailItem(c, m, selected)
+			m := m
+			a.railButton(c, m.icon, "切换到"+m.label, a.buttonTip(m.action, "切换到"+m.label),
+				m.id == cur, func() { a.switchModule(m.id) })
 		}
+		a.railButton(c, searchIcon, "打开命令面板", a.buttonTip(actAppPalette, "命令面板"),
+			false, func() { a.paletteCtl.Open() })
+		ui.Spacer(c)
+		help := a.router.Path() == pathHelp
+		a.railButton(c, helpIcon, "使用帮助", "使用帮助", help, func() {
+			a.router.Push(pathHelp)
+		})
+		a.railButton(c, slidersIcon, "打开设置", a.buttonTip(actAppSettings, "打开设置"),
+			a.settingsOpen, func() { a.openSettingsWindow() })
+	})
+}
+
+// railLogo 构建图标栏顶部的品牌标记：40×40 的强调色渐变方块，中间是一枚火箭。
+// 它只是标识，不承担点击行为，因此不参与焦点顺序。
+func (a *App) railLogo(c *ui.Context) {
+	mark := ui.Box(c).Size(railLogoSize, railLogoSize).Shrink(0).Radius(railLogoRadius).
+		Label("Portal")
+	mark.Draw(func(p *ui.Painter, r ui.Rect) {
+		p.FillGradient(r, ui.LinearGradient{
+			Angle: 135,
+			From:  ui.RGBA(53, 214, 168, 0.34),
+			To:    ui.RGBA(53, 214, 168, 0.08),
+		}, railLogoRadius)
+	})
+	mark.Background(ui.Transparent).Border(1, design.GraphiteAccentLine())
+	mark.Justify(ui.Center).AlignItems(ui.Center).Children(func() {
+		ui.Icon(c, logoIcon).FontSize(railLogoSize)
 	})
 }
 
@@ -131,54 +159,54 @@ func railWidthFor(c *ui.Context) float32 {
 	return w
 }
 
-// 图标栏的紧凑尺寸（DIP / px）：栏宽、面板内边距与条目间距。
+// 图标栏尺寸（DIP）：栏宽、上下内边距、条目间距与图标方块。
 const (
-	railWidth        = 46 // 基准栏宽；见 railWidthFor 的例外
-	railPanelPadY    = 9  // 面板上下内边距
-	railPanelPadX    = 4  // 面板左右内边距
-	railItemGap      = 4  // 条目之间的间距
-	railPanelRadius  = 14 // 窄面板用小圆角，与 20 的大玻璃面板区分
-	railIconTile     = 32 // 图标方块（选中高亮块）的边长
-	railIconTileRad  = 9  // 图标方块圆角
-	railIconFontSize = 24 // 图标字号
-	railLabelSize    = 9  // 图标下小字标签的字号
+	railWidth           = 64 // 基准栏宽；见 railWidthFor 的例外
+	railPanelPadY       = 12 // 面板上内边距
+	railPanelPadBottom  = 14 // 面板下内边距
+	railItemGap         = 4  // 条目之间的间距
+	railIconTile        = 40 // 图标方块（点按区域）的边长
+	railIconTileRad     = 10 // 图标方块圆角
+	railIconFontSize    = 18 // 图标字号
+	railAccentBarWidth  = 2  // 选中项左侧强调条宽度
+	railAccentBarInset  = 10 // 强调条距离方块上下边缘的距离
+	railAccentBarOffset = 12 // 强调条相对方块左缘的偏移（贴住栏内左缘）
+	railLogoSize        = 40 // 品牌标记的边长
+	railLogoRadius      = 11 // 品牌标记的圆角
+	railLogoIcon        = 19 // 品牌标记里的火箭图标字号
+	railLogoGap         = 14 // 品牌标记与第一个模块之间的间距
 )
 
-// moduleRailItem 构建一个模块项：小图标方块 + 9px 小字，三态显式着色——
-// 选中是中性选中底 + 强调色图标（不再用整块实心蓝），悬停一档加深，默认只用灰色。
-// 高亮只铺在图标块上（保持正方形），文字不参与高亮。
-func (a *App) moduleRailItem(c *ui.Context, m navModule, selected bool) {
-	t := c.Theme()
-	iconColor, textColor, weight := t.TextMuted, t.TextMuted, 400
-	item := ui.ButtonBase(c).Column().Center().Padding(3, 2).Gap(2).Radius(8).
-		Label("切换到" + m.label).
-		Tooltip(a.buttonTip(m.action, "切换到"+m.label))
-	hovered := item.Hovered()
+// railButton 构建一个图标栏条目：40×40 方块，三态显式着色——
+// 选中是柔和强调底 + 左侧 2px 强调条 + 强调色图标；悬停一档提亮；默认只用弱灰色。
+// 强调条按原型贴在方块左侧外侧（栏内左缘），因此用 Draw 画在方块矩形之外。
+// 图标是装饰，无障碍名由 label 承担；提示文案随快捷键变化，tooltip 每帧可不同。
+func (a *App) railButton(c *ui.Context, icon *ui.SVG, label, tip string, selected bool, run func()) {
+	iconColor := design.GraphiteText3()
+	b := ui.ButtonBase(c).Size(railIconTile, railIconTile).Center().Radius(railIconTileRad).
+		Label(label).Tooltip(tip)
 	switch {
 	case selected:
-		iconColor, textColor, weight = t.Accent, t.Text, 600
-	case hovered:
-		iconColor, textColor = t.Text, t.Text
+		b.Background(design.GraphiteAccentSoft())
+		iconColor = c.Theme().Accent
+	case b.Hovered():
+		b.Background(design.GraphiteRaised())
+		iconColor = design.GraphiteText()
 	}
-	item.Children(func() {
-		tile := ui.Row(c).Size(railIconTile, railIconTile).Center().Radius(railIconTileRad)
-		switch {
-		case selected:
-			// 小方块上的中性选中：底色浅一档，靠描边把边界交代清楚。
-			tile.Background(t.Selection).Border(1, t.Accent.Alpha(0.45))
-		case hovered:
-			tile.Background(t.SurfaceHover)
-		}
-		tile.Children(func() {
-			ui.Icon(c, m.icon).FontSize(railIconFontSize).TextColor(iconColor)
+	if selected {
+		b.Draw(func(p *ui.Painter, r ui.Rect) {
+			p.Fill(ui.Rect{
+				X: r.X - railAccentBarOffset,
+				Y: r.Y + railAccentBarInset,
+				W: railAccentBarWidth,
+				H: r.H - railAccentBarInset*2,
+			}, c.Theme().Accent, railAccentBarWidth/2)
 		})
-		ui.Text(c, m.label).FontSize(railLabelSize).FontWeight(weight).TextColor(textColor).SingleLine()
+	}
+	b.Children(func() {
+		ui.Icon(c, icon).FontSize(railIconFontSize).TextColor(iconColor)
 	})
-	if item.Clicked() {
-		if m.id == moduleSettings {
-			a.openSettingsWindow() // 设置以独立窗口打开，不切模块
-			return
-		}
-		a.switchModule(m.id)
+	if run != nil && b.Clicked() {
+		run()
 	}
 }

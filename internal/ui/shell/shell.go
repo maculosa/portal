@@ -24,6 +24,7 @@ import (
 	accpkg "cc.banmao.portal/portal/internal/ui/accountstate"
 	"cc.banmao.portal/portal/internal/ui/docstate"
 	"cc.banmao.portal/portal/internal/ui/gitstate"
+	"cc.banmao.portal/portal/internal/ui/pages/help"
 	palettestate "cc.banmao.portal/portal/internal/ui/palettestate"
 	remotepkg "cc.banmao.portal/portal/internal/ui/remotestate"
 	serverpkg "cc.banmao.portal/portal/internal/ui/serverstate"
@@ -51,6 +52,9 @@ const pathWelcome = "/"
 
 // pathAccounts 是「账号管理」模块的路由前缀。
 const pathAccounts = "/accounts"
+
+// pathHelp 是「使用帮助」模块的路由路径。
+const pathHelp = "/help"
 
 // accountNewRoute 是新建账号的路由路径（与 /accounts/{id} 共用处理分支）。
 const accountNewRoute = pathAccounts + "/new"
@@ -119,6 +123,7 @@ type App struct {
 	remoteCtl     *remotepkg.Controller    // 项目服务器页的远端执行与部署
 	accountCtl    *accpkg.Controller       // 账号模块的草稿、引用与账号库会话
 	paletteCtl    *palettestate.Controller // 命令面板（⌘K）的会话状态与执行分派
+	helpState     help.State               // 使用帮助页的搜索词与选中主题
 	pending       string                   // 待显示的一次性提示，下一帧作为 toast 显示
 	pendingKind   toastKind                // 提示的类型：决定色标与停留时长
 	pendingAction string                   // 提示里的行动按钮文案；空为纯文本提示
@@ -130,6 +135,7 @@ type App struct {
 	settingsPendingAction string
 	settingsPendingRun    func()
 	windowTitle           string                // 最近一次设置到窗口标题栏的文案（相同值不重复设置）
+	lastSave              time.Time             // 最近一次成功落盘的时间；状态栏「已保存」用
 	ovWindow              int                   // 概览页运行统计的时间窗口（14 或 30 天）
 	backupCtl             *backuppkg.Controller // 坚果云备份 / 恢复的状态与流程
 	formsCtl              *forms.Controller     // 表单草稿与会话开关（标签、归属、导出含密码等）
@@ -316,6 +322,7 @@ func newApp(s *storage.Store, cfg config) *App {
 		a.vaultParams = domain.DefaultKDFParams // 生产参数：64 MiB / 3 次 / 4 线程
 	}
 	a.openVaultAtStartup()  // 有密码库时改用密码库路由（锁定态启动）
+	a.lastSave = time.Now() // 启动时内存与磁盘一致，状态栏先显示一个真实保存时间
 	a.ovWindow = 14         // 概览页默认看近 14 天
 	return a
 }

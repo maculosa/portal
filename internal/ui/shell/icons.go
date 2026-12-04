@@ -15,6 +15,8 @@ import (
 //
 // 除早期手绘的 11 个之外，其余图标取自 Lucide（ISC 许可）并统一规范化：
 // 24×24 viewBox、stroke-width 2、圆角端点。
+//
+// portal 是彩色品牌 Logo（512×512 源文件），不参与功能图标的 24×24 尺寸校验。
 var (
 	folderIcon   = mustIcon("folder")   // 图标栏：项目
 	serverIcon   = mustIcon("server")   // 图标栏：服务器
@@ -71,6 +73,7 @@ var (
 	saveIcon        = mustIcon("save")         // 保存
 	clockIcon       = mustIcon("clock")        // 定时 / 耗时
 	fileTextIcon    = mustIcon("file-text")    // 文档
+	logoIcon        = mustIcon("portal")       // Logo
 )
 
 // allIcons 是图标名到资源的登记表：测试据此校验「资源文件与代码引用一一对应」，
@@ -93,6 +96,7 @@ var allIcons = map[string]*ui.SVG{
 	"list-checks": listChecksIcon, "square-check": squareCheckIcon, "key": keyIcon,
 	"lock-open": lockOpenIcon, "help": helpIcon, "save": saveIcon, "clock": clockIcon,
 	"file-text": fileTextIcon,
+	"portal":    logoIcon,
 }
 
 // mustIcon 读取并解析嵌入的图标资源。

@@ -3,6 +3,7 @@ package shell
 import (
 	"cc.banmao.portal/portal/internal/domain"
 	"errors"
+	"time"
 
 	"github.com/egoist/mygo"
 
@@ -155,6 +156,7 @@ func (a *App) persist() bool {
 		a.notifyError("保存失败：" + err.Error())
 		return false
 	}
+	a.lastSave = time.Now()
 	return true
 }
 
