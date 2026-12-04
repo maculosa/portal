@@ -438,7 +438,7 @@ func (c *Controller) runRestore(auth webdav.NutstoreAuth, name string, meta []by
 	})
 }
 
-// runBackup 执行一次备份：后台构建元数据并上传 →（有密码库时）上传加密库 →
+// runBackup 执行一次备份：主线程构建元数据快照 → 后台上传元数据与加密库 →
 // 清理多余的云端备份 → 回主线程记录结果。
 // auto 为真表示这是自动备份：成功不提示（只更新状态），失败提示在主窗口
 // （用户多半不在看设置窗口）；手动备份的提示都留在设置窗口里。
@@ -463,33 +463,12 @@ func (c *Controller) runBackup(auto bool) {
 	now := time.Now()
 	name := FileName(now)
 	vaultName := VaultBackupName(now)
-	var res storage.BackupResult
+	// 备份元数据必须在主线程序列化：Store 没有并发锁，后台协程直接遍历
+	// 项目 / 服务器 / 账号切片会与界面修改竞争。数据量很小，主线程构建后
+	// 后台只做网络与文件 I/O。
+	res, backupErr := c.host.BackupData()
 	vaultIncluded := false
-	c.host.AsyncRun(func() error {
-		// 构建备份与上传都在后台，避免卡住界面。
-		var err error
-		res, err = c.host.BackupData()
-		if err != nil {
-			return err
-		}
-		if err := c.host.Nutstore().Upload(auth, NutstoreDir, name, res.Data); err != nil {
-			return err
-		}
-		// 密码库文件本身已是密文：原样上传，云端不需要也不能解开。
-		data, ok, err := c.host.VaultBackupBytes()
-		if err != nil {
-			return err
-		}
-		if ok {
-			if err := c.host.Nutstore().Upload(auth, NutstoreDir, vaultName, data); err != nil {
-				return err
-			}
-			vaultIncluded = true
-		}
-		// 清理更早的备份：失败不影响这次备份本身（下次备份还会再清一次）。
-		_ = c.pruneBackups(auth)
-		return nil
-	}, func(err error) {
+	done := func(err error) {
 		c.state.Running = false
 		c.host.MarkBackupAttempt(time.Now(), err == nil)
 		c.host.Persist()
@@ -510,7 +489,30 @@ func (c *Controller) runBackup(auto bool) {
 		if c.state.ListLoaded {
 			c.LoadList() // 列表开着时刷新，让新备份出现
 		}
-	})
+	}
+	if backupErr != nil {
+		done(backupErr)
+		return
+	}
+	c.host.AsyncRun(func() error {
+		if err := c.host.Nutstore().Upload(auth, NutstoreDir, name, res.Data); err != nil {
+			return err
+		}
+		// 密码库文件本身已是密文：原样上传，云端不需要也不能解开。
+		data, ok, err := c.host.VaultBackupBytes()
+		if err != nil {
+			return err
+		}
+		if ok {
+			if err := c.host.Nutstore().Upload(auth, NutstoreDir, vaultName, data); err != nil {
+				return err
+			}
+			vaultIncluded = true
+		}
+		// 清理更早的备份：失败不影响这次备份本身（下次备份还会再清一次）。
+		_ = c.pruneBackups(auth)
+		return nil
+	}, done)
 }
 
 // pruneBackups 删除多余的云端备份：元数据与密码库两类各自按名称倒序保留最近 7 份。

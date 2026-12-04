@@ -18,16 +18,20 @@ import (
 
 // fakeFileSaver 记录「另存为」对话框的调用，并按脚本返回路径（空串模拟取消）。
 type fakeFileSaver struct {
-	path   string // 要返回的保存路径；空表示用户取消
-	err    error  // 非空时模拟对话框失败
-	titles []string
-	names  []string
+	path       string // 要返回的保存路径；空表示用户取消
+	err        error  // 非空时模拟对话框失败
+	titles     []string
+	names      []string
+	beforeSave func() // 可选：模拟对话框期间主线程发生的数据修改
 }
 
 // SaveFile 记录一次调用并返回预置结果。
 func (f *fakeFileSaver) SaveFile(title, defaultName string) (string, error) {
 	f.titles = append(f.titles, title)
 	f.names = append(f.names, defaultName)
+	if f.beforeSave != nil {
+		f.beforeSave()
+	}
 	return f.path, f.err
 }
 
@@ -134,6 +138,39 @@ func TestExportServersWithoutSecrets(t *testing.T) {
 	}
 	if want := "finder:" + filepath.Dir(out); !slices.Contains(opener.calls, want) {
 		t.Errorf("应在文件管理器中打开导出目录：期望 %q，得到 %q", want, opener.calls)
+	}
+}
+
+// TestExportServersUsesSnapshotBeforeSave 验证快照在打开保存对话框前取得：
+// 即使对话框期间服务器被修改，导出仍反映用户点击「导出」时的数据。
+func TestExportServersUsesSnapshotBeforeSave(t *testing.T) {
+	out := filepath.Join(t.TempDir(), "portal-servers.json")
+	saver := &fakeFileSaver{path: out}
+	_, s, tt := exportSettingsApp(t, saver, &fakeSecrets{})
+	s.AddServer(domain.Server{
+		ID: storage.NewID(), Name: "导出时的名称", Host: "prod",
+		Panels: []domain.Panel{{ID: "p1", Label: "旧面板"}}, Tags: []string{"旧标签"},
+	})
+	saver.beforeSave = func() {
+		s.Servers()[0].Name = "对话框后的名称"
+		s.Servers()[0].Panels[0].Label = "新面板"
+		s.Servers()[0].Tags[0] = "新标签"
+	}
+
+	if err := tt.Click("导出服务器"); err != nil {
+		t.Fatalf("点击导出服务器：%v", err)
+	}
+	data, err := os.ReadFile(out)
+	if err != nil {
+		t.Fatalf("读取导出文件：%v", err)
+	}
+	var doc storage.ServersDoc
+	if err := json.Unmarshal(data, &doc); err != nil {
+		t.Fatalf("解析导出 JSON：%v", err)
+	}
+	got := doc.Servers[0]
+	if got.Name != "导出时的名称" || got.Panels[0].Label != "旧面板" || got.Tags[0] != "旧标签" {
+		t.Errorf("导出未使用点击时的快照：%+v", got)
 	}
 }
 
