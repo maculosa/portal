@@ -3,6 +3,7 @@ package storage
 import (
 	"cc.banmao.portal/portal/internal/domain"
 	"encoding/json"
+	"slices"
 	"time"
 )
 
@@ -106,6 +107,31 @@ type CredentialExport struct {
 	Password string `json:"password,omitempty"`
 }
 
+// ServerSnapshot 返回服务器库的深拷贝，供后台导出期间脱离 Store 的可变状态。
+// 调用方可以在主线程取得快照后交给后台协程；后续增删服务器、面板或标签不会影响快照。
+//
+// 返回：与当前库内容独立的服务器切片。
+func (s *Store) ServerSnapshot() []domain.Server {
+	servers := slices.Clone(s.doc.Servers)
+	for i := range servers {
+		servers[i].Panels = slices.Clone(servers[i].Panels)
+		servers[i].Tags = slices.Clone(servers[i].Tags)
+	}
+	return servers
+}
+
+// AccountSnapshot 返回账号库的深拷贝，供后台导出期间脱离 Store 的可变状态。
+// 凭据切片一并复制，后续编辑账号不会改写已取得的快照。
+//
+// 返回：与当前库内容独立的账号切片。
+func (s *Store) AccountSnapshot() []domain.Account {
+	accounts := slices.Clone(s.doc.Accounts)
+	for i := range accounts {
+		accounts[i].Credentials = slices.Clone(accounts[i].Credentials)
+	}
+	return accounts
+}
+
 // ExportServers 构建服务器导出文档。
 //
 // includeSecrets 为真时逐项读取 SSH 与面板密码（引用名见 SSHSecretRef /
@@ -113,15 +139,28 @@ type CredentialExport struct {
 // includeSecrets 为假时不调用 lookup，MissingSecrets 为 0。
 // 只在序列化失败时返回错误（正常结构不会失败）。
 func (s *Store) ExportServers(includeSecrets bool, lookup SecretLookup) (ExportResult, error) {
-	res := ExportResult{Count: len(s.doc.Servers)}
+	return ExportServersFrom(s.doc.Servers, includeSecrets, lookup)
+}
+
+// ExportServersFrom 根据服务器快照构建导出文档。
+// 调用方应通过 ServerSnapshot 取得独立数据，再在后台读取密码与序列化。
+//
+// 参数：
+//   - servers：导出使用的服务器快照；
+//   - includeSecrets：是否读取并写入明文密码；
+//   - lookup：按引用名读取密码的函数，可为 nil（视为全部读不到）。
+//
+// 返回：导出数据与统计；JSON 序列化失败时返回错误。
+func ExportServersFrom(servers []domain.Server, includeSecrets bool, lookup SecretLookup) (ExportResult, error) {
+	res := ExportResult{Count: len(servers)}
 	doc := ServersDoc{
 		Format:         ExportFormatServers,
 		Version:        ExportVersion,
 		ExportedAt:     time.Now(),
 		IncludeSecrets: includeSecrets,
-		Servers:        make([]ServerExport, 0, len(s.doc.Servers)),
+		Servers:        make([]ServerExport, 0, len(servers)),
 	}
-	for _, srv := range s.doc.Servers {
+	for _, srv := range servers {
 		item := ServerExport{Server: srv}
 		if includeSecrets {
 			secrets, missing := readServerSecrets(srv, lookup)
@@ -139,15 +178,28 @@ func (s *Store) ExportServers(includeSecrets bool, lookup SecretLookup) (ExportR
 // 读不到的项留空并计入 MissingSecrets，导出继续。
 // includeSecrets 为假时不调用 lookup，MissingSecrets 为 0。
 func (s *Store) ExportAccounts(includeSecrets bool, lookup SecretLookup) (ExportResult, error) {
-	res := ExportResult{Count: len(s.doc.Accounts)}
+	return ExportAccountsFrom(s.doc.Accounts, includeSecrets, lookup)
+}
+
+// ExportAccountsFrom 根据账号快照构建导出文档。
+// 调用方应通过 AccountSnapshot 取得独立数据，再在后台读取密码与序列化。
+//
+// 参数：
+//   - accounts：导出使用的账号快照；
+//   - includeSecrets：是否读取并写入明文密码；
+//   - lookup：按引用名读取密码的函数，可为 nil（视为全部读不到）。
+//
+// 返回：导出数据与统计；JSON 序列化失败时返回错误。
+func ExportAccountsFrom(accounts []domain.Account, includeSecrets bool, lookup SecretLookup) (ExportResult, error) {
+	res := ExportResult{Count: len(accounts)}
 	doc := AccountsDoc{
 		Format:         ExportFormatAccounts,
 		Version:        ExportVersion,
 		ExportedAt:     time.Now(),
 		IncludeSecrets: includeSecrets,
-		Accounts:       make([]AccountExport, 0, len(s.doc.Accounts)),
+		Accounts:       make([]AccountExport, 0, len(accounts)),
 	}
-	for _, acc := range s.doc.Accounts {
+	for _, acc := range accounts {
 		item := AccountExport{
 			ID:       acc.ID,
 			Name:     acc.Name,

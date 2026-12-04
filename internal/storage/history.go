@@ -150,6 +150,20 @@ func (s *Store) TaskRuns(projectID, taskID string) []domain.RunRecord {
 	return out
 }
 
+// ProjectRuns 返回某项目全部任务的运行记录，按开始时间倒序（最新在前）。
+// 概览页的「最近任务」与运行统计用它汇总整个项目的执行情况。
+// 返回的切片是副本，调用方可自由读取。
+func (s *Store) ProjectRuns(projectID string) []domain.RunRecord {
+	out := make([]domain.RunRecord, 0, 16)
+	for i := len(s.history.Runs) - 1; i >= 0; i-- {
+		r := s.history.Runs[i]
+		if r.ProjectID == projectID {
+			out = append(out, r)
+		}
+	}
+	return out
+}
+
 // RunByID 返回某任务某条运行记录的副本；不存在时返回 false。
 func (s *Store) RunByID(projectID, taskID, runID string) (domain.RunRecord, bool) {
 	for i := range s.history.Runs {
@@ -212,8 +226,28 @@ type HistoryExport struct {
 //
 // 返回：Data 为两空格缩进 + 末尾换行的 JSON；Count 为导出的记录条数。
 func (s *Store) ExportHistory() (ExportResult, error) {
+	return ExportHistoryFrom(s.HistorySnapshot())
+}
+
+// HistorySnapshot 返回任务历史的深拷贝，供后台导出脱离 Store 的可变状态。
+// 每条记录的输出行也一并复制，后续追加或裁剪历史不会影响快照。
+//
+// 返回：与当前历史独立的运行记录切片。
+func (s *Store) HistorySnapshot() []domain.RunRecord {
+	// 空历史也要返回非 nil：导出 JSON 约定为 [] 而不是 null。
 	runs := make([]domain.RunRecord, len(s.history.Runs))
 	copy(runs, s.history.Runs)
+	for i := range runs {
+		runs[i].Lines = slices.Clone(runs[i].Lines)
+	}
+	return runs
+}
+
+// ExportHistoryFrom 根据任务历史快照构建导出文档。
+//
+// 参数：runs 为 HistorySnapshot 返回的独立记录集合。
+// 返回：导出数据与统计；JSON 序列化失败时返回错误。
+func ExportHistoryFrom(runs []domain.RunRecord) (ExportResult, error) {
 	doc := HistoryExport{
 		Format:     ExportFormatHistory,
 		Version:    HistoryVersion,

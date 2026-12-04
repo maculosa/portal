@@ -142,6 +142,19 @@ func (s *Store) DeployRuns(projectID, serverID string) []domain.DeployRecord {
 	return out
 }
 
+// ProjectDeploys 返回某项目在全部服务器上的部署记录，最新在前。
+// 概览页的「部署状态」只展示最近一次真实部署。
+func (s *Store) ProjectDeploys(projectID string) []domain.DeployRecord {
+	out := make([]domain.DeployRecord, 0, 8)
+	for i := len(s.deployHistory.Runs) - 1; i >= 0; i-- {
+		r := s.deployHistory.Runs[i]
+		if r.ProjectID == projectID {
+			out = append(out, r)
+		}
+	}
+	return out
+}
+
 // DeployRunByID 返回某条部署记录；不存在时返回 false。
 func (s *Store) DeployRunByID(projectID, serverID, runID string) (domain.DeployRecord, bool) {
 	for i := range s.deployHistory.Runs {

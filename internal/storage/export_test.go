@@ -35,6 +35,52 @@ func mapLookup(secrets map[string]string) SecretLookup {
 	}
 }
 
+// TestExportSnapshotsAreIndependent 验证服务器与账号快照包含嵌套切片的深拷贝：
+// 取得快照后修改原库，不应改变稍后导出的内容。
+func TestExportSnapshotsAreIndependent(t *testing.T) {
+	s, err := Load(t.TempDir())
+	if err != nil {
+		t.Fatalf("Load: %v", err)
+	}
+	s.AddServer(sampleServer("s1"))
+	s.AddAccount(domain.Account{
+		ID: "a1", Name: "原账号", Credentials: []domain.Credential{{ID: "c1", Account: "old"}},
+	})
+
+	servers := s.ServerSnapshot()
+	accounts := s.AccountSnapshot()
+	s.doc.Servers[0].Name = "修改后的服务器"
+	s.doc.Servers[0].Panels[0].Label = "修改后的面板"
+	s.doc.Servers[0].Tags[0] = "修改后的标签"
+	s.doc.Accounts[0].Name = "修改后的账号"
+	s.doc.Accounts[0].Credentials[0].Account = "new"
+
+	serverRes, err := ExportServersFrom(servers, false, nil)
+	if err != nil {
+		t.Fatalf("ExportServersFrom: %v", err)
+	}
+	var serverDoc ServersDoc
+	if err := json.Unmarshal(serverRes.Data, &serverDoc); err != nil {
+		t.Fatalf("解析服务器导出：%v", err)
+	}
+	if got := serverDoc.Servers[0]; got.Name != "生产 web 1" ||
+		got.Panels[0].Label != "宝塔" || got.Tags[0] != "生产" {
+		t.Errorf("服务器快照被原库修改污染：%+v", got)
+	}
+
+	accountRes, err := ExportAccountsFrom(accounts, false, nil)
+	if err != nil {
+		t.Fatalf("ExportAccountsFrom: %v", err)
+	}
+	var accountDoc AccountsDoc
+	if err := json.Unmarshal(accountRes.Data, &accountDoc); err != nil {
+		t.Fatalf("解析账号导出：%v", err)
+	}
+	if got := accountDoc.Accounts[0]; got.Name != "原账号" || got.Credentials[0].Account != "old" {
+		t.Errorf("账号快照被原库修改污染：%+v", got)
+	}
+}
+
 // TestExportServersWithoutSecrets 验证不含密码的服务器导出：信封字段、全字段投影、
 // 无 secrets 段，且完全不读钥匙串。
 func TestExportServersWithoutSecrets(t *testing.T) {

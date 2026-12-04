@@ -7,6 +7,7 @@ package storage
 
 import (
 	"cc.banmao.portal/portal/internal/domain"
+	"encoding/json"
 
 	"fmt"
 	"os"
@@ -57,6 +58,34 @@ func TestAppendRunTrimsOutput(t *testing.T) {
 	}
 	if len(rec.Lines) != HistoryLineLimit+302 {
 		t.Errorf("调用方的切片不应被修改，得到 %d 行", len(rec.Lines))
+	}
+}
+
+// TestHistorySnapshotCopiesLines 验证历史快照复制每条记录的输出行，
+// 后续裁剪或追加不会改变已交给后台导出的数据。
+func TestHistorySnapshotCopiesLines(t *testing.T) {
+	s, err := Load(t.TempDir())
+	if err != nil {
+		t.Fatalf("加载空库：%v", err)
+	}
+	s.AppendRun(historyRecord("p1", "t1"))
+	runs := s.HistorySnapshot()
+	s.history.Runs[0].Lines[0] = "modified"
+	s.history.Runs[0].TaskName = "modified"
+	if runs[0].Lines[0] != "step 1" || runs[0].TaskName != "构建" {
+		t.Fatalf("历史快照未与原记录独立：%+v", runs[0])
+	}
+
+	res, err := ExportHistoryFrom(runs)
+	if err != nil {
+		t.Fatalf("ExportHistoryFrom: %v", err)
+	}
+	var doc HistoryExport
+	if err := json.Unmarshal(res.Data, &doc); err != nil {
+		t.Fatalf("解析历史导出：%v", err)
+	}
+	if doc.Runs[0].Lines[0] != "step 1" || doc.Runs[0].TaskName != "构建" {
+		t.Errorf("导出内容使用了被修改后的历史：%+v", doc.Runs[0])
 	}
 }
 
