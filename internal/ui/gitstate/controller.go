@@ -67,6 +67,17 @@ func (c *Controller) StateOf(id string) *State {
 	return s
 }
 
+// LoadedState 返回项目已存在的 Git 状态；从未打开过 Git 页时返回 nil。
+// 只读查询（如底部状态栏的分支）用，不新建状态。
+//
+// 参数：
+//   - id：项目 ID。
+//
+// 返回：已存在的状态；没有时为 nil。
+func (c *Controller) LoadedState(id string) *State {
+	return c.states[id]
+}
+
 // Forget 释放项目的 Git 状态与加载代号（项目被移除时调用）。
 //
 // 参数：

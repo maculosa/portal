@@ -17,7 +17,7 @@ import (
 )
 
 // defaultGitBranchWidth 是分支面板的默认宽度（DIP），可拖拽调整并记住。
-const defaultGitBranchWidth = 280
+const defaultGitBranchWidth = 205
 
 // gitPaneWidth 返回设置里保存的分支面板宽度，未设置时用默认值。
 //
