@@ -16,3 +16,13 @@ coverage.html
 .trae/
 .screenshots/
 .DS_Store
+.tmp-gocache/
+.memsearch/
+.tmp-gomod/
+.tmp-gopath/
+.tmp-lintcache/
+
+# 本地截图工具二进制与 Python 缓存（源码仍纳入版本控制）
+/uishot
+__pycache__/
+*.pyc
