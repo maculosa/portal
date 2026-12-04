@@ -6,12 +6,14 @@
 package accounts
 
 import (
+	"fmt"
 	"strings"
 
 	"github.com/egoist/mygo/ui"
 
 	"cc.banmao.portal/portal/internal/domain"
 	"cc.banmao.portal/portal/internal/ui/accountstate"
+	"cc.banmao.portal/portal/internal/ui/design"
 	"cc.banmao.portal/portal/internal/ui/widget"
 )
 
@@ -45,13 +47,34 @@ func LibraryPage(c *ui.Context, h Host, id string) {
 	if d := lib.Draft; d != nil && d.ID != acc.ID {
 		lib.Draft = nil // 切到别的账号：丢弃过期草稿
 	}
-	ui.Scroll(c).Grow(1).Padding(20, 28, 24).Gap(16).Children(func() {
-		header(c, h, *acc)
-		if lib.Draft != nil {
-			libraryForm(c, h, true, id)
-			return
-		}
-		libraryDetail(c, h, *acc)
+	ui.Scroll(c).Grow(1).Padding(0, 28, 24).Gap(design.CardGap).Children(func() {
+		libraryHead(c, h, *acc)
+		statsAccounts(c, h.AccountLibraryStats())
+		ui.Row(c).FillWidth().AlignItems(ui.Start).Gap(design.ColumnGap).Children(func() {
+			panel := ui.Column(c).Grow(1).MinWidth(0)
+			widget.Panel(panel, c.Theme()).Children(func() {
+				ui.Column(c).Padding(design.PanelPadY, design.PanelPadX).Gap(design.SpaceSM).
+					Children(func() {
+						header(c, h, *acc)
+						if lib.Draft != nil {
+							libraryForm(c, h, true, id)
+							return
+						}
+						libraryDetail(c, h, *acc)
+					})
+			})
+			ui.Column(c).Width(design.GitDetailWidth).Shrink(0).Gap(design.CardGap).
+				Children(func() {
+					widget.Panel(ui.Column(c).FillWidth().Padding(design.PanelPadY,
+						design.PanelPadX), c.Theme()).Children(func() {
+						ui.Text(c, "安全说明").FontSize(design.PanelTitleFont).
+							FontWeight(600).TextColor(c.Theme().Text)
+						ui.Text(c, "密码保存在系统钥匙串或密码库里，portal.json 只记录账号与备注；"+
+							"备份只上传加密后的密码库。").
+							FontSize(design.FontMicro).TextColor(design.GraphiteText3())
+					})
+				})
+		})
 	})
 }
 
@@ -167,14 +190,13 @@ func refsBlock(c *ui.Context, h Host, acc domain.Account) {
 				continue
 			}
 			ui.Row(c).Key(v.Project.ID).Gap(8).AlignItems(ui.Center).Children(func() {
-				ui.Text(c, v.Project.Name).FontSize(13).SingleLine().Width(180)
+				ui.Text(c, v.Project.Name).FontSize(13).SingleLine().Grow(1).MinWidth(0)
 				// 绑定引用上的子目录：与项目页的「子目录」是同一份数据，改动即落盘。
 				input := ui.TextInput(c, &ref.Dir).Placeholder("子目录，留空为项目根").
-					Label("关联项目子目录 " + v.Project.Name).Font("monospace").Width(240)
+					Label("关联项目子目录 " + v.Project.Name).Font("monospace").Width(150).Shrink(0)
 				if input.Changed() {
 					h.Persist()
 				}
-				ui.Spacer(c)
 				h.AccountOverflowMenu(c, "更多关联操作 "+v.Project.Name, "更多关联操作", func(m *ui.Menu) {
 					if m.Item("移除关联").Chosen() {
 						ctl.AskRemoveRef(v.Project.ID, acc, v.Ref)
@@ -223,4 +245,109 @@ func refCandidates(c *ui.Context, h Host, acc domain.Account) {
 			}
 		}
 	})
+}
+
+// LibraryStats 汇总账号库顶部的四个指标。
+type LibraryStats struct {
+	Accounts    int  // 账号总数
+	Credentials int  // 凭据条数
+	Projects    int  // 关联项目数
+	AutoFill    bool // 是否开启自动填充
+}
+
+// libraryHead 构建账号管理页的页头：面包屑、标题、芯片与动作。
+func libraryHead(c *ui.Context, h Host, acc domain.Account) {
+	t := c.Theme()
+	ui.Column(c).FillWidth().Padding(design.PageHeadPadTop, 0, design.SpaceSM, 0).
+		Gap(design.SpaceXS).Children(func() {
+		ui.Row(c).Height(20).Gap(design.SpaceXS).AlignItems(ui.Center).Children(func() {
+			for i, part := range []string{"全局", "账号资产库", "本地"} {
+				if i > 0 {
+					ui.Text(c, "/").FontSize(design.FontMicro).
+						TextColor(design.GraphiteDisabled())
+				}
+				ui.Text(c, part).FontSize(design.FontEyebrow).
+					LetterSpacing(0.6).TextColor(design.GraphiteText3())
+			}
+		})
+		ui.Row(c).Height(34).AlignItems(ui.Center).Gap(design.SpaceSM).Children(func() {
+			ui.Text(c, "账号").FontSize(design.FontPageTitle).FontWeight(600).
+				TextColor(t.Text).LetterSpacing(-0.3).Shrink(0)
+			chip(c, fmt.Sprintf("%d 个账号", h.AccountLibraryStats().Accounts), true)
+			chip(c, "密码库 · 钥匙串", false)
+			ui.Spacer(c)
+			if h.AccountButton(c, Button{
+				Icon: plusIcon, Action: accountstate.ActionNew, Text: "新建账号",
+				Primary: true, Meaning: "新建一个账号条目",
+			}).Clicked() {
+				h.AccountShowNew()
+			}
+			h.AccountOverflowMenu(c, "更多账号库操作", "更多账号库操作", func(m *ui.Menu) {
+				if m.Item("导出账号清单").Chosen() {
+					h.ShowLibrary()
+				}
+			})
+		})
+	})
+}
+
+// chip 构建页头芯片：带圆点的版本芯片或中性芯片。
+func chip(c *ui.Context, text string, accent bool) {
+	t := c.Theme()
+	bg, border, fg := design.GraphiteRaised(), t.Border, design.GraphiteText2()
+	el := ui.Row(c).Height(design.ChipHeight).Padding(0, design.SpaceSM).
+		Radius(design.RadiusFull).Border(1, border).Background(bg).
+		Gap(design.SpaceXS).AlignItems(ui.Center).Shrink(0)
+	if accent {
+		bg, border, fg = design.GraphiteAccentSoft(), design.GraphiteAccentLine(),
+			design.GraphiteAccent()
+		el.Background(bg).Border(1, border)
+		el.Children(func() {
+			ui.Box(c).Width(5).Height(5).Radius(3).Background(fg).Shrink(0)
+		})
+	}
+	el.Children(func() {
+		ui.Text(c, text).FontSize(design.FontChip).TextColor(fg)
+	})
+}
+
+// statsAccounts 构建账号库顶部四张指标卡。
+func statsAccounts(c *ui.Context, st LibraryStats) {
+	t := c.Theme()
+	fill := "关闭"
+	if st.AutoFill {
+		fill = "开启"
+	}
+	ui.Row(c).FillWidth().Gap(design.SpaceMD).Children(func() {
+		accountStatCard(c, t, "账号", itoa(st.Accounts), "个")
+		accountStatCard(c, t, "凭据", itoa(st.Credentials), "条")
+		accountStatCard(c, t, "关联项目", itoa(st.Projects), "个")
+		accountStatCard(c, t, "自动填充", fill, "打开并登录")
+	})
+}
+
+// accountStatCard 构建一张指标卡。
+func accountStatCard(c *ui.Context, t *ui.Theme, label, value, sub string) {
+	widget.Panel(ui.Column(c).Grow(1).Padding(design.PanelPadY, design.PanelPadX), t).
+		Children(func() {
+			ui.Text(c, label).FontSize(design.FontMicro).TextColor(design.GraphiteText3())
+			ui.Text(c, value).Font("monospace").FontSize(design.FontDisplay).
+				FontWeight(600).TextColor(t.Text)
+			ui.Text(c, sub).FontSize(design.FontMicro).TextColor(design.GraphiteText3())
+		})
+}
+
+// itoa 把整数转成字符串。
+func itoa(n int) string {
+	if n == 0 {
+		return "0"
+	}
+	var buf [12]byte
+	i := len(buf)
+	for n > 0 {
+		i--
+		buf[i] = byte('0' + n%10)
+		n /= 10
+	}
+	return string(buf[i:])
 }

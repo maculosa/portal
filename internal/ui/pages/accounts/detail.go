@@ -13,6 +13,7 @@ import (
 	"cc.banmao.portal/portal/internal/domain"
 	"cc.banmao.portal/portal/internal/platform/keychain"
 	"cc.banmao.portal/portal/internal/ui/accountstate"
+	"cc.banmao.portal/portal/internal/ui/design"
 	"cc.banmao.portal/portal/internal/ui/serverstate"
 )
 
@@ -55,6 +56,76 @@ func serverRow(c *ui.Context, h Host, acc domain.Account) {
 		return
 	}
 	field(c, "服务器", srv.Name+" · "+serverstate.TargetText(srv), "")
+}
+
+// autoFillBlock 构建「自动填充」说明块：显示当前设置状态与关闭后的行为。
+//
+// 参数：
+//   - c：绘制上下文；
+//   - h：宿主能力。
+func autoFillBlock(c *ui.Context, h Host) {
+	t := c.Theme()
+	ui.Column(c).Gap(6).Children(func() {
+		ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
+			ui.Text(c, "自动填充").FontSize(12).TextColor(t.TextMuted)
+			on := h.AutoFillAllowed()
+			color := t.TextMuted
+			label := "关闭"
+			if on {
+				color = t.Success
+				label = "开启"
+			}
+			ui.Text(c, label).FontSize(11).TextColor(color)
+		})
+		ui.Text(c, "开启后「打开并登录」会在应用内填入账号与密码（不自动提交）；关闭后仍需手动复制。").
+			FontSize(11).TextColor(t.TextMuted)
+	})
+}
+
+// refProjectsBlock 构建「关联项目」行：列出引用了这个账号的项目名。
+//
+// 参数：
+//   - c：绘制上下文；
+//   - h：宿主能力；
+//   - accountID：账号 ID。
+func refProjectsBlock(c *ui.Context, h Host, accountID string) {
+	t := c.Theme()
+	names := make([]string, 0, 4)
+	for _, pr := range h.Projects() {
+		for _, ref := range pr.Accounts {
+			if ref.AccountID == accountID {
+				names = append(names, pr.Name)
+				break
+			}
+		}
+	}
+	ui.Column(c).Gap(6).Children(func() {
+		ui.Text(c, "关联项目").FontSize(12).TextColor(t.TextMuted)
+		if len(names) == 0 {
+			ui.Text(c, "还没有项目引用这个账号").FontSize(11).TextColor(t.TextMuted)
+			return
+		}
+		ui.Row(c).Gap(6).Wrap().Children(func() {
+			for _, name := range names {
+				ui.Text(c, name).FontSize(11).TextColor(t.Text).
+					Padding(2, design.SpaceSM).Radius(design.RadiusSM).
+					Background(design.GraphiteRaised()).Border(1, t.Border)
+			}
+		})
+	})
+}
+
+// securityNote 构建安全说明：密码存放位置与备份口径。
+//
+// 参数：
+//   - c：绘制上下文；
+//   - h：宿主能力。
+func securityNote(c *ui.Context, h Host) {
+	t := c.Theme()
+	message := "密码保存在" + keychain.StoreName() + "，portal.json 只记录账号与备注；备份上传的是加密后的密码库。"
+	ui.Text(c, message).FontSize(11).TextColor(t.TextMuted).
+		Padding(design.SpaceSM, design.SpaceMD).Radius(design.RadiusSM).
+		FillWidth().Background(design.GraphiteInset()).Border(1, t.Border)
 }
 
 // credentialsBlock 构建详情里的凭据清单：每行账号、（可选）灰色备注与

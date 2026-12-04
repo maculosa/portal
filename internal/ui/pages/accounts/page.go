@@ -14,6 +14,7 @@ import (
 
 	"cc.banmao.portal/portal/internal/domain"
 	"cc.banmao.portal/portal/internal/ui/accountstate"
+	"cc.banmao.portal/portal/internal/ui/design"
 	"cc.banmao.portal/portal/internal/ui/icon"
 	"cc.banmao.portal/portal/internal/ui/widget"
 )
@@ -83,6 +84,10 @@ type Host interface {
 	Persist() bool
 	// NotifySuccess 以成功样式提示一条消息。
 	NotifySuccess(msg string)
+	// AccountShowNew 打开账号管理里的新建账号表单。
+	AccountShowNew()
+	// AccountLibraryStats 汇总账号库顶部的四个指标。
+	AccountLibraryStats() LibraryStats
 	// Projects 返回全部项目的只读快照（用于判断是否已有项目）。
 	Projects() []domain.Project
 	// ShowLibrary 跳转到账号管理的落地页。
@@ -112,25 +117,32 @@ func ProjectPage(c *ui.Context, h Host, p *domain.Project) {
 func listPane(c *ui.Context, h Host, p *domain.Project, s *accountstate.State) {
 	t := c.Theme()
 	ctl := h.AccountController()
-	ui.Column(c).Fill().Gap(8).Padding(4, 10).Children(func() {
-		ui.Text(c, "本项目引用的账号").FontSize(12).TextColor(t.TextMuted)
-		refList(c, h, p, s)
-		ui.Row(c).Gap(8).Children(func() {
-			if h.AccountButton(c, Button{
-				Icon: plusIcon, Action: accountstate.ActionNew, Text: "新建账号",
-				Meaning: "新建一个账号条目",
-			}).Clicked() {
-				ctl.BeginCreate(p.ID)
+	panel := ui.Column(c).Fill()
+	widget.Panel(panel, t).Children(func() {
+		ui.Column(c).Fill().MinHeight(0).Clip().Children(func() {
+			widget.PanelHead(c, "账号", "本项目引用的账号", func() {
+				if h.AccountButton(c, Button{
+					Icon: plusIcon, Action: accountstate.ActionNew, Text: "新建账号",
+					Meaning: "新建一个账号条目",
+				}).Clicked() {
+					ctl.BeginCreate(p.ID)
+				}
+			})
+			refList(c, h, p, s)
+			ui.Row(c).FillWidth().Shrink(0).Padding(design.SpaceSM, design.SpaceMD).
+				Gap(design.SpaceSM).Children(func() {
+				if h.AccountButton(c, Button{
+					Icon: personIcon, Text: "引用已有账号", Meaning: "从全局账号库里引用一个账号",
+				}).Clicked() {
+					s.RefCand = !s.RefCand
+				}
+			})
+			if s.RefCand {
+				ui.Row(c).FillWidth().Shrink(0).Padding(0, design.SpaceMD, design.SpaceSM, design.SpaceMD).
+					Children(func() { candidates(c, h, p, s) })
 			}
-			if h.AccountButton(c, Button{
-				Icon: personIcon, Text: "引用已有账号", Meaning: "从全局账号库里引用一个账号",
-			}).Clicked() {
-				s.RefCand = !s.RefCand
-			}
+			widget.PanelFoot(c, "密码保存在钥匙串或密码库，不写入 portal.json", nil)
 		})
-		if s.RefCand {
-			candidates(c, h, p, s)
-		}
 	})
 }
 
@@ -218,37 +230,41 @@ func candidates(c *ui.Context, h Host, p *domain.Project, s *accountstate.State)
 func detailPane(c *ui.Context, h Host, p *domain.Project, s *accountstate.State) {
 	t := c.Theme()
 	ctl := h.AccountController()
-	ui.Column(c).Fill().Gap(10).Padding(4, 10).Children(func() {
-		if s.Edit != nil {
-			editForm(c, h, p, s)
-			return
-		}
-		acc, ref, ok := ctl.ProjectAccount(p, s.Selected)
-		if !ok {
-			if ref, hasRef := accountstate.ProjectAccountRef(p, s.Selected); hasRef {
-				// 账号已被删除（手改文件等）：给出移除失效引用的入口（收在行尾 ⋯ 里）。
-				ui.Text(c, "这个引用指向的账号已不存在").FontSize(13).TextColor(t.Danger)
-				ui.Text(c, "移除引用即可清掉这条失效条目，账号本身在「账号管理」里维护").
-					FontSize(11).TextColor(t.TextMuted)
-				ui.Row(c).Children(func() {
-					h.AccountOverflowMenu(c, "更多失效引用操作", "更多失效引用操作", func(m *ui.Menu) {
-						if m.Item("移除引用").Chosen() {
-							ctl.RemoveRef(p.ID, ref.AccountID, "已移除的账号")
-						}
-					})
-					ui.Spacer(c)
-				})
-				return
-			}
-			if len(p.Accounts) == 0 {
-				// 列表侧已经给了创建入口，这里只交代「引用之后能看到什么」。
-				ui.Text(c, "引用账号后，这里显示服务、域名与凭据").FontSize(12).TextColor(t.TextMuted)
-				return
-			}
-			ui.Text(c, "点左侧选择账号，查看详情").FontSize(12).TextColor(t.TextMuted)
-			return
-		}
-		projectDetail(c, h, p, acc, ref)
+	panel := ui.Column(c).Fill()
+	widget.Panel(panel, t).Children(func() {
+		ui.Column(c).Fill().MinHeight(0).Clip().Padding(design.SpaceMD, design.PanelPadX).
+			Children(func() {
+				if s.Edit != nil {
+					editForm(c, h, p, s)
+					return
+				}
+				acc, ref, ok := ctl.ProjectAccount(p, s.Selected)
+				if !ok {
+					if ref, hasRef := accountstate.ProjectAccountRef(p, s.Selected); hasRef {
+						// 账号已被删除（手改文件等）：给出移除失效引用的入口（收在行尾 ⋯ 里）。
+						ui.Text(c, "这个引用指向的账号已不存在").FontSize(13).TextColor(t.Danger)
+						ui.Text(c, "移除引用即可清掉这条失效条目，账号本身在「账号管理」里维护").
+							FontSize(11).TextColor(t.TextMuted)
+						ui.Row(c).Children(func() {
+							h.AccountOverflowMenu(c, "更多失效引用操作", "更多失效引用操作", func(m *ui.Menu) {
+								if m.Item("移除引用").Chosen() {
+									ctl.RemoveRef(p.ID, ref.AccountID, "已移除的账号")
+								}
+							})
+							ui.Spacer(c)
+						})
+						return
+					}
+					if len(p.Accounts) == 0 {
+						// 列表侧已经给了创建入口，这里只交代「引用之后能看到什么」。
+						ui.Text(c, "引用账号后，这里显示服务、域名与凭据").FontSize(12).TextColor(t.TextMuted)
+						return
+					}
+					ui.Text(c, "点左侧选择账号，查看详情").FontSize(12).TextColor(t.TextMuted)
+					return
+				}
+				projectDetail(c, h, p, acc, ref)
+			})
 	})
 }
 
@@ -265,6 +281,9 @@ func projectDetail(c *ui.Context, h Host, p *domain.Project, acc domain.Account,
 			refDirRow(c, h, p.ID, acc.ID)
 		})
 		credentialsBlock(c, h, acc)
+		autoFillBlock(c, h)
+		refProjectsBlock(c, h, acc.ID)
+		securityNote(c, h)
 		ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
 			if h.AccountButton(c, Button{
 				Icon: externalIcon, Text: "打开域名", Meaning: "打开账号对应的域名",

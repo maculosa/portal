@@ -16,7 +16,7 @@ import (
 )
 
 // DefaultPaneWidth 是账号页列表的默认宽度（DIP），可拖拽调整。
-const DefaultPaneWidth = 240
+const DefaultPaneWidth = 270
 
 // 账号模块的快捷键动作 ID；键位在外壳注册。
 const (

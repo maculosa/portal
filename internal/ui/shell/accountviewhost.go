@@ -222,3 +222,25 @@ func (a *App) OpenAccountLogin(accountID, credentialID string) {
 func (a *App) ShowLibrary() {
 	a.router.Replace(a.defaultModulePath(moduleAccounts))
 }
+
+// AccountLibraryStats 汇总账号库顶部的四个指标：账号、凭据、关联项目与自动填充。
+//
+// 返回：指标快照。
+func (a *App) AccountLibraryStats() accountspage.LibraryStats {
+	var st accountspage.LibraryStats
+	accounts := a.store.Accounts()
+	st.Accounts = len(accounts)
+	for _, acc := range accounts {
+		st.Credentials += len(acc.Credentials)
+		if refs := a.accountCtl.RefViews(acc.ID); len(refs) > 0 {
+			st.Projects += len(refs)
+		}
+	}
+	st.AutoFill = a.AutoFillAllowed()
+	return st
+}
+
+// AccountShowNew 打开账号管理里的新建账号表单。
+func (a *App) AccountShowNew() {
+	a.router.Push(accountNewRoute)
+}
