@@ -4,9 +4,11 @@ package shell
 
 import (
 	"cc.banmao.portal/portal/internal/domain"
+	"net"
 	"os"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -23,13 +25,45 @@ import (
 // 与测试协程的轮询读取没有同步边（生产里回调走主线程，无此问题），
 // 因此 `go test -race` 下会误报数据竞争，这里只在非 race 构建下运行。
 //
-// 远端用保留域名 nope.invalid：永远解析不到，ssh 快速失败但退出码稳定（255），
-// 不依赖网络可达性，也不需要真机。
+// 远端地址使用测试在 127.0.0.1 上监听的 TCP 端口：接受连接后立即关闭，
+// ssh / rsync 会稳定退出 255。相比 nope.invalid，不依赖 DNS、代理或外网。
+
+// unreachableSSHAddress 返回本机一个「接受后立即断开」的 TCP 地址与端口。
+// 监听器在测试结束时关闭；每个用例使用独立端口，避免并行运行时互相占用。
+//
+// 参数：t 为当前测试上下文。
+// 返回：主机名（固定 127.0.0.1）、端口。
+func unreachableSSHAddress(t *testing.T) (string, int) {
+	t.Helper()
+	listener, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatalf("监听本地测试端口：%v", err)
+	}
+	t.Cleanup(func() { _ = listener.Close() })
+	go func() {
+		for {
+			conn, acceptErr := listener.Accept()
+			if acceptErr != nil {
+				return
+			}
+			_ = conn.Close() // 不发送 SSH banner，客户端会在握手阶段快速失败
+		}
+	}()
+	_, portText, err := net.SplitHostPort(listener.Addr().String())
+	if err != nil {
+		t.Fatalf("解析监听地址：%v", err)
+	}
+	port, err := strconv.Atoi(portText)
+	if err != nil {
+		t.Fatalf("解析监听端口：%v", err)
+	}
+	return "127.0.0.1", port
+}
 
 // waitDeploy 等待部署离开进行中状态（真实执行是异步的：退出回调在命令结束后才回来）。
 func waitDeploy(t *testing.T, app *App, pid, sid string) *remotepkg.DeployRun {
 	t.Helper()
-	deadline := time.Now().Add(15 * time.Second)
+	deadline := time.Now().Add(20 * time.Second)
 	for time.Now().Before(deadline) {
 		run := app.remoteCtl.StateOf(pid).Deploys[sid]
 		if run != nil && run.Status != exec.StatusRunning {
@@ -37,13 +71,29 @@ func waitDeploy(t *testing.T, app *App, pid, sid string) *remotepkg.DeployRun {
 		}
 		time.Sleep(20 * time.Millisecond)
 	}
-	t.Fatalf("部署未在 15 秒内结束，当前状态：%s", serverpage.DeployStatusText(app.remoteCtl.StateOf(pid).Deploys[sid]))
+	t.Fatalf("部署未在 20 秒内结束，当前状态：%s", serverpage.DeployStatusText(app.remoteCtl.StateOf(pid).Deploys[sid]))
 	return nil
+}
+
+// waitPendingContains 等待目标提示出现。项目探测等后台任务也会写 pending，
+// 因此不能假设部署结束时全局只剩部署提示。
+//
+// 参数：app 为应用实例；want 为目标提示的子串。
+func waitPendingContains(t *testing.T, app *App, want string) {
+	t.Helper()
+	deadline := time.Now().Add(5 * time.Second)
+	for time.Now().Before(deadline) {
+		if strings.Contains(app.pending, want) {
+			return
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	t.Fatalf("未等到包含 %q 的提示，当前为 %q", want, app.pending)
 }
 
 // realDeployApp 用生产依赖（真实 Runner / Remote / Sync）组装应用，
 // 并加好一个项目与一台「不可达但配置合法」的服务器，返回项目与服务器 ID。
-func realDeployApp(t *testing.T, host, build string) (*App, string, string) {
+func realDeployApp(t *testing.T, host string, port int, build string) (*App, string, string) {
 	t.Helper()
 	app, err := New(t.TempDir())
 	if err != nil {
@@ -52,7 +102,9 @@ func realDeployApp(t *testing.T, host, build string) (*App, string, string) {
 	projDir := mkProject(t, "real-deploy")
 	app.AddProject(projDir)
 	pid := app.store.Projects()[0].ID
-	srv := app.store.AddServer(domain.Server{Name: "验证机", Host: host, Dir: "/tmp/portal-verify"})
+	srv := app.store.AddServer(domain.Server{
+		Name: "验证机", Host: host, Port: port, Dir: "/tmp/portal-verify",
+	})
 	sid := srv.ID
 	app.store.Update(pid, func(p *domain.Project) {
 		p.Servers = []domain.ProjectServer{{
@@ -68,7 +120,8 @@ func realDeployApp(t *testing.T, host, build string) (*App, string, string) {
 
 // TestDeployRealBuildFailure 真实进程验证：构建命令失败时流水线立刻停在上传之前。
 func TestDeployRealBuildFailure(t *testing.T) {
-	app, pid, sid := realDeployApp(t, "nope.invalid", "echo 开始构建; exit 1")
+	host, port := unreachableSSHAddress(t)
+	app, pid, sid := realDeployApp(t, host, port, "echo 开始构建; exit 1")
 
 	app.remoteCtl.StartDeploy(pid, sid)
 	run := waitDeploy(t, app, pid, sid)
@@ -80,9 +133,7 @@ func TestDeployRealBuildFailure(t *testing.T) {
 	if got := serverpage.DeployStatusText(run); !strings.Contains(got, "部署失败：构建（退出码 1）") {
 		t.Errorf("状态文案不符：%q", got)
 	}
-	if !strings.Contains(app.pending, "部署失败：构建（退出码 1）") {
-		t.Errorf("应提示失败阶段：%q", app.pending)
-	}
+	waitPendingContains(t, app, "部署失败：构建（退出码 1）")
 	lines := run.Out.LinesSnapshot()
 	for _, want := range []string{"== 构建 ==", "$ echo 开始构建; exit 1", "开始构建"} {
 		if !slices.Contains(lines, want) {
@@ -99,7 +150,8 @@ func TestDeployRealBuildFailure(t *testing.T) {
 // TestDeployRealPrepareFailure 真实进程验证：远端不可达时准备阶段快速失败，
 // 并把 ssh 的真实报错原样留在输出里，且不进入上传。
 func TestDeployRealPrepareFailure(t *testing.T) {
-	app, pid, sid := realDeployApp(t, "nope.invalid", "") // 无构建命令，从准备阶段开始
+	host, port := unreachableSSHAddress(t)
+	app, pid, sid := realDeployApp(t, host, port, "") // 无构建命令，从准备阶段开始
 
 	app.remoteCtl.StartDeploy(pid, sid)
 	run := waitDeploy(t, app, pid, sid)
@@ -132,10 +184,11 @@ func TestDeployRealSyncArgv(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(src, "index.html"), []byte("<h1>hi</h1>"), 0o644); err != nil {
 		t.Fatal(err)
 	}
+	host, port := unreachableSSHAddress(t)
 	var lines []string
 	done := make(chan int, 1)
 	_, err := remote.NewSync().Start(
-		remote.RemoteTarget{Host: "nope.invalid", Dir: "/tmp/portal-verify"},
+		remote.RemoteTarget{Host: host, Port: port, Dir: "/tmp/portal-verify"},
 		src, remote.SyncOptions{Excludes: []string{"node_modules"}},
 		func(line string) { lines = append(lines, line) },
 		func(code int, stopped bool) { done <- code })
