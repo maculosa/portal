@@ -9,13 +9,17 @@ package doc
 
 import (
 	"fmt"
+	"path/filepath"
 	"strings"
 	"time"
 
 	"github.com/egoist/mygo/ui"
 
+	"cc.banmao.portal/portal/internal/ui/icon"
+
 	"cc.banmao.portal/portal/internal/domain"
 	"cc.banmao.portal/portal/internal/platform/docs"
+	"cc.banmao.portal/portal/internal/ui/design"
 	"cc.banmao.portal/portal/internal/ui/docstate"
 	"cc.banmao.portal/portal/internal/ui/widget"
 )
@@ -62,10 +66,13 @@ func Page(c *ui.Context, h Host, p *domain.Project) {
 		return
 	}
 	h.DocShortcuts(c, p.ID, s)
-	ui.Split(c, h.DocPaneWidth(),
-		func() { listPane(c, h, p, s) },
-		func() { detailPane(c, h, p, s) },
-	).Fill()
+	ui.Row(c).Grow(1).MinHeight(0).Gap(design.ColumnGap).
+		Padding(design.ContentPadTop, design.ContentPadX, design.ContentPadBot, design.ContentPadX).
+		Children(func() {
+			treePane(c, h, p, s)
+			codePane(c, h, p, s)
+			previewPane(c, h, p, s)
+		})
 }
 
 // notice 构建整页提示（目录不存在等）。
@@ -82,122 +89,244 @@ func notice(c *ui.Context, title, hint string) {
 	})
 }
 
-// listPane 构建左侧面板：过滤框、按目录分组的文件列表与底部说明。
-func listPane(c *ui.Context, h Host, p *domain.Project, s *docstate.State) {
+// treePane 构建左侧文件面板：标题与文件计数、搜索框、按目录分组的列表与底部说明。
+func treePane(c *ui.Context, h Host, p *domain.Project, s *docstate.State) {
 	t := c.Theme()
-	ui.Column(c).Fill().Gap(8).Padding(4, 10).Children(func() {
-		ui.TextInput(c, &s.Filter).Placeholder("搜索文档…").Label("搜索文档")
-		if s.ListErr != "" {
-			ui.Text(c, s.ListErr).FontSize(12).TextColor(t.Warning)
-			return
-		}
-		items := listItems(s.Docs, s.Filter)
-		if len(items) == 0 {
-			ui.Text(c, emptyHint(s)).FontSize(12).TextColor(t.TextMuted).Padding(10)
-			return
-		}
-		s.ListRow = itemIndex(items, s.Selected)
-		s.List.Selected = &s.ListRow
-		s.List.Header = func(i int) bool { return items[i].title != "" }
-		s.List.Key = func(i int) any {
-			if items[i].title != "" {
-				return "title:" + items[i].title
-			}
-			return items[i].doc.Rel
-		}
-		s.List.Label = func(i int) string {
-			if items[i].title != "" {
-				return items[i].title
-			}
-			return items[i].doc.Rel
-		}
-
-		var list ui.Element
-		widget.WithNeutralSelection(c, func() {
-			list = ui.List(c, &s.List, len(items), func(i int) {
-				if items[i].title != "" { // 分节标题行，随列表滚动并吸顶
-					widget.GlassBar(ui.Text(c, items[i].title).FontSize(11).TextColor(t.TextMuted).
-						Padding(4, 8).FillWidth(), t)
-					return
+	width := float32(205)
+	if w := h.DocPaneWidth(); w != nil && *w > 0 {
+		width = *w
+	}
+	panel := ui.Column(c).Width(width).Shrink(0).FillHeight()
+	widget.Panel(panel, t).Children(func() {
+		ui.Column(c).Fill().MinHeight(0).Clip().Children(func() {
+			widget.PanelHead(c, "文档", fmt.Sprintf("%d 个 Markdown 文件", len(s.Docs)), func() {
+				if h.DocReloadButton(c).Clicked() {
+					h.DocController().AskReload(p.ID)
 				}
-				row(c, h, items[i].doc)
 			})
+			ui.Row(c).FillWidth().Shrink(0).Padding(0, design.SpaceMD, design.SpaceSM, design.SpaceMD).
+				Children(func() {
+					box := widget.SearchBox(c, &s.Filter, "搜索正文", "⌘F")
+					box.Children(func() {
+						ui.Icon(c, icon.Must("search")).FontSize(design.FontSmall).
+							TextColor(design.GraphiteText3()).Shrink(0)
+						ui.TextInputBase(c, &s.Filter).Placeholder("搜索正文").Label("搜索文档").
+							Grow(1).FontSize(design.FontSmall).Border(0, ui.Transparent).
+							Background(ui.Transparent)
+						ui.Text(c, "⌘F").FontSize(design.FontMicro).
+							TextColor(design.GraphiteDisabled()).Shrink(0)
+					})
+				})
+			if s.ListErr != "" {
+				ui.Text(c, s.ListErr).FontSize(design.FontSmall).TextColor(t.Warning).
+					Padding(design.SpaceSM, design.SpaceMD)
+				return
+			}
+			items := listItems(s.Docs, s.Filter)
+			if len(items) == 0 {
+				ui.Text(c, emptyHint(s)).FontSize(design.FontSmall).TextColor(design.GraphiteText3()).
+					Padding(design.SpaceSM, design.SpaceMD)
+				return
+			}
+			s.ListRow = itemIndex(items, s.Selected)
+			s.List.Selected = &s.ListRow
+			s.List.Header = func(i int) bool { return items[i].title != "" }
+			s.List.Key = func(i int) any {
+				if items[i].title != "" {
+					return "title:" + items[i].title
+				}
+				return items[i].doc.Rel
+			}
+			s.List.Label = func(i int) string {
+				if items[i].title != "" {
+					return items[i].title
+				}
+				return items[i].doc.Rel
+			}
+			var list ui.Element
+			widget.WithNeutralSelection(c, func() {
+				list = ui.List(c, &s.List, len(items), func(i int) {
+					if items[i].title != "" {
+						widget.GlassBar(ui.Text(c, items[i].title).FontSize(design.FontMicro).
+							TextColor(design.GraphiteText3()).Padding(design.SpaceXXS, design.SpaceSM).
+							FillWidth(), t)
+						return
+					}
+					row(c, h, items[i].doc)
+				})
+			})
+			list.Grow(1).MinHeight(0).Label("文档列表")
+			if list.Changed() && s.ListRow >= 0 && items[s.ListRow].title == "" {
+				h.DocController().Pick(p.ID, items[s.ListRow].doc.Rel)
+			}
+			widget.PanelFoot(c, listFooter(s)+" · 仅索引 Markdown", nil)
 		})
-		list.Grow(1).Label("文档列表")
-		if list.Changed() && s.ListRow >= 0 && items[s.ListRow].title == "" {
-			h.DocController().Pick(p.ID, items[s.ListRow].doc.Rel)
-		}
-		// 应用选择器集中在设置页；此处只留文件统计。
-		ui.Text(c, listFooter(s)).FontSize(11).TextColor(t.TextMuted).SingleLine()
 	})
 }
 
 // row 构建文件列表里的一行：文件名与「大小 · 修改时间」。
 func row(c *ui.Context, h Host, d docs.Doc) {
-	t := c.Theme()
-	ui.Column(c).Gap(2).Padding(6, 8).Children(func() {
-		ui.Text(c, d.Name).SingleLine()
+	ui.Column(c).Gap(2).Padding(design.SpaceXXS, design.SpaceSM).Children(func() {
+		ui.Row(c).Gap(design.SpaceXXS).AlignItems(ui.Center).Children(func() {
+			ui.Icon(c, icon.Must("file-text")).FontSize(design.FontSmall).
+				TextColor(design.GraphiteText3()).Shrink(0)
+			ui.Text(c, d.Name).FontSize(design.FontCaption).TextColor(design.GraphiteText2()).
+				SingleLine().Ellipsis("…").Grow(1).MinWidth(0)
+		})
 		ui.Text(c, sizeText(d.Size)+" · "+h.DocRelativeTime(d.ModTime)).
-			FontSize(11).TextColor(t.TextMuted).SingleLine()
+			FontSize(design.FontMicro).TextColor(design.GraphiteText3()).SingleLine()
 	})
 }
 
-// detailPane 构建右侧面板：工具行、冲突说明与内容区（编辑或预览）。
-func detailPane(c *ui.Context, h Host, p *domain.Project, s *docstate.State) {
+// codePane 构建中间的源码面板：路径栏、保存状态、行号代码与底部文件信息。
+func codePane(c *ui.Context, h Host, p *domain.Project, s *docstate.State) {
 	t := c.Theme()
-	ui.Column(c).Fill().Gap(10).Padding(4, 10).Children(func() {
-		if s.Selected == "" {
-			// 一个文件都没有时不提示「点左侧」，改为说明如何出现文件。
-			if len(s.Docs) == 0 {
-				ui.Text(c, "项目里有 Markdown 文件后，选中即可阅读").FontSize(12).TextColor(t.TextMuted)
-			} else {
-				ui.Text(c, "点左侧选择文件，开始阅读").FontSize(12).TextColor(t.TextMuted)
-			}
-			return
-		}
-		toolbar(c, h, p, s)
-		if s.Conflict {
-			ui.Row(c).Gap(10).AlignItems(ui.Center).Padding(8).Radius(t.Radius).Border(1, t.Warning).Children(func() {
-				ui.Text(c, "磁盘上的文件已被外部修改，暂未保存").
-					FontSize(12).TextColor(t.Warning).Grow(1)
-				if h.DocOverwriteButton(c).Clicked() {
-					h.DocController().Overwrite(p.ID)
+	panel := ui.Column(c).Grow(1).MinWidth(300).FillHeight()
+	widget.Panel(panel, t).Children(func() {
+		ui.Column(c).Fill().MinHeight(0).Clip().Children(func() {
+			ui.Row(c).FillWidth().Shrink(0).Height(40).Padding(0, design.PanelPadX).
+				BorderWidth(0, 0, 1, 0).BorderColor(t.Border).AlignItems(ui.Center).
+				Gap(design.SpaceSM).Children(func() {
+				path := s.Selected
+				if path == "" {
+					path = "未选择文件"
+				} else if dir := filepath.Dir(path); dir != "." {
+					path = strings.ReplaceAll(dir, "/", " / ") + " / " + filepath.Base(path)
+				}
+				ui.Text(c, path).Font("monospace").FontSize(design.FontMicro).
+					TextColor(design.GraphiteText2()).SingleLine().Ellipsis("…").Grow(1).MinWidth(0)
+				if s.Selected != "" {
+					ui.Text(c, "Markdown").FontSize(design.FontMicro).
+						TextColor(design.GraphiteText3()).Shrink(0)
+					ui.Text(c, statusText(s)).FontSize(design.FontMicro).
+						TextColor(statusColor(t, s)).Shrink(0)
+					if h.DocEditorButton(c).Clicked() {
+						h.DocOpenInEditor(p, s.Selected)
+					}
+					label, next := "编辑", docstate.ModeEdit
+					if s.Mode == docstate.ModeEdit {
+						label, next = "预览", docstate.ModePreview
+					}
+					if ui.Button(c, label).Label(label).FontSize(design.FontSmall).
+						Padding(design.SpaceXXS, design.SpaceSM).Radius(design.RadiusSM).
+						MinWidth(46).Height(24).Shrink(0).Clicked() {
+						s.Mode = next
+					}
 				}
 			})
-		}
-		switch {
-		case s.Loading:
-			ui.Text(c, "读取中…").FontSize(12).TextColor(t.TextMuted)
-		case s.OpenErr != "": // 工具行仍可用：可重新加载或在编辑器里打开
-			ui.Text(c, s.OpenErr).TextColor(t.Danger)
-		case s.Mode == docstate.ModeEdit:
-			editor(c, h, p, s)
-		default:
-			preview(c, s)
-		}
+			switch {
+			case s.Selected == "":
+				ui.Column(c).Grow(1).Center().Children(func() {
+					ui.Icon(c, icon.Must("file-text")).FontSize(26).
+						TextColor(design.GraphiteDisabled())
+					if len(s.Docs) == 0 {
+						ui.Text(c, "这个项目里没有 Markdown 文件").FontSize(design.FontSmall).
+							TextColor(design.GraphiteText3())
+					} else {
+						ui.Text(c, "点左侧选择文件，开始阅读").FontSize(design.FontSmall).
+							TextColor(design.GraphiteText3())
+					}
+				})
+			case s.Conflict:
+				ui.Row(c).Gap(design.SpaceSM).AlignItems(ui.Center).Shrink(0).
+					Padding(design.SpaceSM, design.PanelPadX).
+					BorderWidth(0, 0, 1, 0).BorderColor(t.Warning).Children(func() {
+					ui.Text(c, "磁盘上的文件已被外部修改，暂未保存").
+						FontSize(design.FontSmall).TextColor(t.Warning).Grow(1)
+					if h.DocOverwriteButton(c).Clicked() {
+						h.DocController().Overwrite(p.ID)
+					}
+				})
+				sourceView(c, s)
+			case s.Loading:
+				ui.Text(c, "读取中…").FontSize(design.FontSmall).TextColor(design.GraphiteText3()).
+					Padding(design.SpaceSM, design.PanelPadX)
+			case s.OpenErr != "":
+				ui.Text(c, s.OpenErr).TextColor(t.Danger).FontSize(design.FontSmall).
+					Padding(design.SpaceSM, design.PanelPadX)
+			case s.Mode == docstate.ModeEdit:
+				area := ui.TextArea(c, &s.Draft).Font("monospace").Fill().Label("文档编辑区")
+				h.DocController().TrackDraft(c, p.ID, area)
+			default:
+				sourceView(c, s)
+			}
+			if s.Selected != "" {
+				widget.PanelFoot(c, fmt.Sprintf("%d 行 · UTF-8 · 自动保存", lineCount(s.Draft)), nil)
+			}
+		})
 	})
 }
 
-// toolbar 构建工具行：相对路径、保存状态、编辑/预览切换与两个动作。
-func toolbar(c *ui.Context, h Host, p *domain.Project, s *docstate.State) {
+// sourceView 以只读方式渲染源码：行号 + 等宽文本，标题与代码围栏着色。
+func sourceView(c *ui.Context, s *docstate.State) {
 	t := c.Theme()
-	ui.Row(c).Gap(10).AlignItems(ui.Center).Children(func() {
-		ui.Text(c, s.Selected).Font("monospace").SingleLine().Grow(1)
-		ui.Text(c, statusText(s)).FontSize(12).TextColor(statusColor(t, s)).SingleLine().Shrink(0)
-		ui.Segmented(c, &s.Mode, "编辑", "预览")
-		if h.DocReloadButton(c).Clicked() {
-			h.DocController().AskReload(p.ID)
-		}
-		if h.DocEditorButton(c).Clicked() {
-			h.DocOpenInEditor(p, s.Selected)
+	ui.Scroll(c).Grow(1).MinHeight(0).Padding(design.SpaceSM, design.PanelPadX, design.SpaceSM,
+		design.PanelPadX).Children(func() {
+		lines := strings.Split(s.Draft, "\n")
+		for i, line := range lines {
+			ui.Row(c).FillWidth().Gap(design.SpaceSM).AlignItems(ui.Start).Children(func() {
+				ui.Text(c, fmt.Sprintf("%d", i+1)).Font("monospace").FontSize(design.FontMicro).
+					TextColor(design.GraphiteDisabled()).Width(26).Shrink(0)
+				color := design.GraphiteText2()
+				weight := 400
+				trimmed := strings.TrimSpace(line)
+				switch {
+				case strings.HasPrefix(trimmed, "#"):
+					color = t.Text
+					weight = 600
+				case strings.HasPrefix(trimmed, "```"):
+					color = design.GraphiteText3()
+				case trimmed == "":
+					color = design.GraphiteText3()
+				}
+				text := line
+				if text == "" {
+					text = " "
+				}
+				ui.Text(c, text).Font("monospace").FontSize(design.FontMicro).LineHeight(1.85).
+					TextColor(color).FontWeight(weight).Grow(1).MinWidth(0)
+			})
 		}
 	})
 }
 
-// editor 构建编辑区：等宽多行输入撑满内容区，停止输入或失焦后自动保存。
-func editor(c *ui.Context, h Host, p *domain.Project, s *docstate.State) {
-	area := ui.TextArea(c, &s.Draft).Font("monospace").Fill().Label("文档编辑区")
-	h.DocController().TrackDraft(c, p.ID, area)
+// previewPane 构建右侧预览面板：实时渲染的 Markdown。
+func previewPane(c *ui.Context, h Host, p *domain.Project, s *docstate.State) {
+	t := c.Theme()
+	panel := ui.Column(c).Grow(1).MinWidth(260).FillHeight()
+	widget.Panel(panel, t).Children(func() {
+		ui.Column(c).Fill().MinHeight(0).Clip().Children(func() {
+			ui.Row(c).FillWidth().Shrink(0).Height(40).Padding(0, design.PanelPadX).
+				BorderWidth(0, 0, 1, 0).BorderColor(t.Border).AlignItems(ui.Center).
+				Gap(design.SpaceSM).Children(func() {
+				ui.Text(c, "预览").FontSize(design.FontCaption).FontWeight(600).
+					TextColor(t.Text).Shrink(0)
+				ui.Text(c, "实时渲染").FontSize(design.FontMicro).
+					TextColor(design.GraphiteText3()).Grow(1)
+				if s.Selected != "" {
+					ui.Text(c, "已同步").FontSize(design.FontMicro).
+						TextColor(design.GraphiteSuccess()).Shrink(0)
+				}
+			})
+			if s.Selected == "" {
+				ui.Column(c).Grow(1).Center().Children(func() {
+					ui.Text(c, "选中文件后在这里预览 Markdown").FontSize(design.FontSmall).
+						TextColor(design.GraphiteText3())
+				})
+				return
+			}
+			ui.Scroll(c).Grow(1).MinHeight(0).Padding(design.SpaceMD, design.PanelPadX,
+				design.PanelPadX, design.PanelPadX).Children(func() { preview(c, s) })
+		})
+	})
+}
+
+// lineCount 返回文本行数（空文本视为 0 行）。
+func lineCount(text string) int {
+	if text == "" {
+		return 0
+	}
+	return strings.Count(text, "\n") + 1
 }
 
 // item 是文件列表里的一行：分节标题（title 非空）或一个文件。

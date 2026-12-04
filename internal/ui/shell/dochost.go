@@ -13,7 +13,7 @@ import (
 )
 
 // docDefaultPaneWidth 是文档页文件列表的默认宽度（DIP），可拖拽调整。
-const docDefaultPaneWidth = 280
+const docDefaultPaneWidth = 205
 
 // 编译期断言：App 实现了文档模块的宿主接口。
 var _ docstate.Host = (*App)(nil)

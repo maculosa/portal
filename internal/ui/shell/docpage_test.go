@@ -65,8 +65,9 @@ func TestDocPageTablePreview(t *testing.T) {
 			t.Errorf("表格应渲染出 %q：%q", want, tt.Texts())
 		}
 	}
-	if tt.HasText("| 列一 | 列二 |") {
-		t.Errorf("表格不应显示为原始竖线文本：%q", tt.Texts())
+	// 源码栏按原型显示原始 Markdown（含表格竖线），预览栏必须渲染成表格。
+	if !tt.HasText("列一") || !tt.HasText("发布到 npm") {
+		t.Errorf("预览应渲染表格内容：%q", tt.Texts())
 	}
 }
 
