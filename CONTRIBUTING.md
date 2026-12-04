@@ -120,6 +120,21 @@ internal/ui/shell/serverhost.go      ← App 实现 serverstate.Host 的适配�
 internal/ui/shell/acchost.go         ← App 实现 accountstate.Host 的适配层
 ```
 
+### 下一阶段计划
+
+1. **Shell 模块化收敛**：以现有 `pages/<module>` 与 `*state` 为边界，逐个把仍留在
+   `shell` 根目录的视图动作、路由适配和 `*viewhost.go` 迁入对应模块包；`App` 只保留
+   装配、路由与跨模块协调。`contracts.go` 中尚未被实际消费的 `moduleHost` 总接口不再
+   扩张，改为各模块的小接口。每迁移一个模块执行 `make check`，并在 `.golangci.yml`
+   增加该模块的依赖约束；以 shell 根目录生产代码行数、`App` 字段数不再增长为验收指标，
+   不做一次性重写。
+2. **CLI（`portalctl`）**：新增独立入口，复用 `service` / `storage` / `domain` /
+   `platform`，不启动 mygo 窗口。第一批只做 `projects list`、`servers list`、
+   `tasks list`、`deploy history` 等只读命令，支持文本与 `--json` 输出；第二批再评估
+   `task run`、`deploy` 等写操作。由于当前 `Store` 没有跨进程文件锁，写命令必须先实现
+   单实例锁或与运行中 App 的 IPC，避免两个进程互相覆盖 `portal.json`，在此之前不开放
+   写入。CLI 的用例编排应先下沉到 `service`，避免复制 shell 中的部署与任务逻辑。
+
 ## 本地检查
 
 ```bash
