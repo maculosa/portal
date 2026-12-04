@@ -52,7 +52,7 @@ func notesCard(c *ui.Context, h Host, p *domain.Project) ui.Element {
 		ui.Row(c).AlignItems(ui.Center).Children(func() {
 			ui.Text(c, "备注").FontSize(design.FontBody).FontWeight(600).TextColor(t.Text)
 			ui.Spacer(c)
-			ui.Text(c, "停止输入后自动保存").FontSize(design.FontCaption).TextColor(t.TextMuted)
+			ui.Text(c, "Markdown · 停止输入后自动保存").FontSize(design.FontCaption).TextColor(t.TextMuted)
 		})
 		area := ui.TextArea(c, text).
 			Placeholder("记录这个项目的维护要点、环境差异、待办（支持 Markdown）").

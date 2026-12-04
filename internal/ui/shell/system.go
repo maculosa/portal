@@ -4,11 +4,26 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"strings"
 
 	"github.com/egoist/mygo"
 
 	"cc.banmao.portal/portal/internal/platform/dock"
 )
+
+// goVersionLabel 把 runtime.Version()（如 go1.27.4）压成「Go 1.27」。
+// 概览技术栈与底部状态栏共用，放在系统适配层避免依赖状态栏文件。
+func goVersionLabel() string {
+	v := strings.TrimPrefix(runtime.Version(), "go")
+	if v == "" || v[0] < '0' || v[0] > '9' {
+		return "Go"
+	}
+	parts := strings.Split(v, ".")
+	if len(parts) >= 2 {
+		return "Go " + parts[0] + "." + parts[1]
+	}
+	return "Go " + v
+}
 
 // confirmFunc 询问用户是否继续；测试注入以避免弹出真实对话框。
 type confirmFunc func(title, message string) bool

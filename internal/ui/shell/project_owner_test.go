@@ -141,9 +141,7 @@ func TestProjectOwnerPick(t *testing.T) {
 	app.AddProject(mkProject(t, "crm"))
 	tt := ui.NewTester(app.View, 1100, 720)
 
-	if err := tt.Click("编辑"); err != nil { // 所属下拉在编辑态才出现
-		t.Fatalf("进入项目信息编辑态：%v", err)
-	}
+	enterMetaEditing(t, tt) // 所属下拉在编辑态才出现
 	if err := tt.Click("项目所属"); err != nil {
 		t.Fatalf("展开所属：%v", err)
 	}
@@ -272,9 +270,8 @@ func TestSettingsOwnerRemoveUsedConfirm(t *testing.T) {
 	}
 }
 
-// TestProjectSidebarDuplicateNames 验证同名项目在侧栏补一行父目录名以便区分，
-// 非重名项目不显示第二行。
-func TestProjectSidebarDuplicateNames(t *testing.T) {
+// TestProjectSidebarShowsPaths 验证侧栏第二行显示项目路径：同名项目也能区分。
+func TestProjectSidebarShowsPaths(t *testing.T) {
 	app, _ := testApp(t, config{})
 	dir := t.TempDir()
 	for _, parent := range []string{"a", "b"} { // a/portal 与 b/portal：同名
@@ -289,13 +286,14 @@ func TestProjectSidebarDuplicateNames(t *testing.T) {
 	app.AddProject(filepath.Join(dir, "c", "solo"))
 	tt := ui.NewTester(app.View, 1100, 720)
 
-	for _, parent := range []string{"a", "b"} {
-		if _, ok := tt.Find(parent); !ok {
-			t.Errorf("同名项目的父目录名 %q 应显示：%q", parent, tt.Texts())
+	for _, want := range []string{
+		filepath.Join(dir, "a", "portal"),
+		filepath.Join(dir, "b", "portal"),
+		filepath.Join(dir, "c", "solo"),
+	} {
+		if !tt.HasText(want) {
+			t.Errorf("侧栏应显示路径 %q：%q", want, tt.Texts())
 		}
-	}
-	if _, ok := tt.Find("c"); ok {
-		t.Errorf("非重名项目不应显示父目录名：%q", tt.Texts())
 	}
 }
 

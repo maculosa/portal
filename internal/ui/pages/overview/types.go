@@ -6,6 +6,8 @@
 package overview
 
 import (
+	"time"
+
 	"github.com/egoist/mygo/ui"
 
 	"cc.banmao.portal/portal/internal/platform/dock"
@@ -57,4 +59,52 @@ var OpenActions = []OpenAction{
 	{OpenFinder, dock.RevealInFileManagerLabel()},
 	{OpenTerminal, "在终端中打开"},
 	{OpenEditor, "用编辑器打开"},
+}
+
+// RunState 是一次运行的结果类别，由外壳把退出码与停止状态归一后传入。
+type RunState string
+
+const (
+	RunSuccess RunState = "success" // 正常退出且退出码为 0
+	RunFailed  RunState = "failed"  // 正常退出但退出码非 0
+	RunStopped RunState = "stopped" // 被用户主动停止
+)
+
+// Run 是概览页「最近任务」与运行统计需要的一条运行快照。
+type Run struct {
+	TaskID    string        // 任务 ID，用于再次运行
+	Name      string        // 运行时的任务名快照
+	Command   string        // 运行时的命令快照
+	State     RunState      // 结果类别
+	StartedAt time.Time     // 开始时刻
+	EndedAt   time.Time     // 结束时刻
+	Duration  time.Duration // 运行时长（结束 - 开始）
+}
+
+// DeployState 是一次部署的结束状态。
+type DeployState string
+
+const (
+	DeploySucceeded DeployState = "succeeded" // 全部阶段成功
+	DeployFailed    DeployState = "failed"    // 某个阶段失败
+	DeployStopped   DeployState = "stopped"   // 被用户主动停止
+)
+
+// Deploy 是概览页「部署状态」需要的一次部署快照。
+type Deploy struct {
+	Found       bool          // 是否有部署记录
+	ServerID    string        // 目标服务器 ID，用于打开服务器页
+	ServerName  string        // 部署时的服务器名快照
+	Host        string        // 服务器地址
+	Env         string        // 环境 / 归属信息，空时界面显示破折号
+	Release     string        // 发布版本号
+	Commit      string        // 部署时的短提交哈希
+	State       DeployState   // 结束状态
+	Stages      []string      // 已执行阶段的标识（build / sync / switch / health 等）
+	FailedStage string        // 失败阶段标识
+	Build       bool          // 是否配置了本地构建
+	Health      string        // 健康检查命令，空表示未配置
+	StartedAt   time.Time     // 开始时刻
+	EndedAt     time.Time     // 结束时刻
+	Duration    time.Duration // 总耗时
 }

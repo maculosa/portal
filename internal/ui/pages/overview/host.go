@@ -15,13 +15,16 @@ import (
 
 // 概览视图用到的图标（随二进制发布的静态资源，包初始化时解析一次）。
 var (
-	refreshIcon    = icon.Must("refresh")     // 重新探测
 	checkIcon      = icon.Must("check")       // 完成编辑
 	editIcon       = icon.Must("edit")        // 编辑项目信息
 	closeIcon      = icon.Must("close")       // 移除标签
-	folderOpenIcon = icon.Must("folder-open") // 在访达中显示
 	terminalIcon   = icon.Must("terminal")    // 在终端中打开
-	externalIcon   = icon.Must("external")    // 外部打开兜底
+	playIcon       = icon.Must("play")        // 运行任务
+	branchIcon     = icon.Must("branch")      // Git 分支
+	serverIcon     = icon.Must("server")      // 部署目标
+	rocketIcon     = icon.Must("rocket")      // 部署状态
+	arrowRightIcon = icon.Must("arrow-right") // 查看全部
+	fileTextIcon   = icon.Must("file-text")   // 文档入口
 )
 
 // Host 是项目概览视图依赖的宿主能力，由应用外壳（*App）实现。
@@ -57,6 +60,39 @@ type Host interface {
 
 	// OverviewOpen 用外部程序打开路径。
 	OverviewOpen(kind OpenKind, path string)
+	// OverviewCopyPath 把项目路径复制到剪贴板并提示。
+	OverviewCopyPath(c *ui.Context, p *domain.Project)
+
+	// OverviewRuns 返回项目的全部运行记录（最新在前）。
+	OverviewRuns(p *domain.Project) []Run
+	// OverviewRunWindow 返回运行统计的时间窗口（14 或 30 天）。
+	OverviewRunWindow(p *domain.Project) int
+	// OverviewSetRunWindow 切换运行统计的时间窗口。
+	OverviewSetRunWindow(p *domain.Project, days int)
+	// OverviewRunTask 运行指定任务并切到任务页。
+	OverviewRunTask(p *domain.Project, taskID string)
+	// OverviewTaskRunning 报告指定任务是否正在运行。
+	OverviewTaskRunning(p *domain.Project, taskID string) bool
+	// OverviewOpenTasks 切到当前项目的任务页。
+	OverviewOpenTasks(p *domain.Project)
+	// OverviewOpenGit 切到当前项目的 Git 页。
+	OverviewOpenGit(p *domain.Project)
+	// OverviewOpenDocs 切到当前项目的文档页。
+	OverviewOpenDocs(p *domain.Project)
+	// OverviewOpenServers 切到当前项目的服务器页。
+	OverviewOpenServers(p *domain.Project)
+	// OverviewOpenServer 打开某台服务器的详情页。
+	OverviewOpenServer(serverID string)
+
+	// OverviewDeploy 返回项目最近一次部署的快照。
+	OverviewDeploy(p *domain.Project) Deploy
+
+	// OverviewOwnerCount 返回归属下的项目数。
+	OverviewOwnerCount(owner string) int
+	// OverviewGoLabel 返回当前运行时版本标签，如「Go 1.27」。
+	OverviewGoLabel() string
+	// OverviewHome 返回用户主目录，用于把路径缩短成 ~/…。
+	OverviewHome() string
 
 	// OverviewNotesText 返回项目备注的当前文本指针（读取前会与项目同步）。
 	OverviewNotesText(p *domain.Project) *string

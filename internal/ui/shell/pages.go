@@ -2,6 +2,7 @@ package shell
 
 import (
 	"sort"
+	"strings"
 
 	"cc.banmao.portal/portal/internal/domain"
 	"github.com/egoist/mygo/ui"
@@ -124,7 +125,8 @@ func (a *App) projectPage(c *ui.Context, r *ui.Route, id, tab string) {
 	case tabNames[accountTabIndex]:
 		accountspage.ProjectPage(c, a, p) // 账号页自己管理滚动：账号列表与详情各自滚动
 	default:
-		ui.Scroll(c).Grow(1).Padding(18, 24, 28).Gap(20).Children(func() { a.overview(c, p) })
+		ui.Scroll(c).Grow(1).Padding(design.ContentPadTop, design.ContentPadX, design.ContentPadBot, design.ContentPadX).
+			Gap(design.CardGap).Children(func() { a.overview(c, p) })
 	}
 }
 
@@ -141,9 +143,8 @@ func (a *App) missingProject(c *ui.Context, r *ui.Route) {
 	})
 }
 
-// pageHeader 构建项目页头部：左侧项目名与页签，右侧本页动作，底部一条细分线。
-// 原来「页签栏 + 页内大标题」两层信息合并成一行工具条高度的头部，项目名只在这里出现一次；
-// 页签右侧原先常驻的快捷键提示改为悬浮查看，把横向空间还给页签。
+// pageHeader 构建项目页头部：项目面包屑、大标题与归属 / 技术栈芯片、
+// 路径与分支行、右侧项目动作，以及底部的页签行。结构对齐 Graphite 原型。
 //
 // 参数：
 //   - c：当前帧上下文；
@@ -151,36 +152,199 @@ func (a *App) missingProject(c *ui.Context, r *ui.Route) {
 //   - tab：当前页签名。
 func (a *App) pageHeader(c *ui.Context, p *domain.Project, tab string) {
 	t := c.Theme()
-	index := tabIndex(tab)
-	hint := a.hint(tab)
-	ui.Row(c).FillWidth().Height(design.RowToolbar).Shrink(0).
-		Gap(design.SpaceLG).AlignItems(ui.Center).Padding(0, design.SpaceMD, 0, design.SpaceSM).Children(func() {
-		// 项目名：过长省略，悬浮看全名；只读，改名在概览页的「项目信息」编辑态里。
-		// 名字先让位：窄窗下先压缩它（最少 140），页签不能被挤掉。
-		ui.Text(c, p.Name).FontSize(design.FontDisplay).FontWeight(600).
-			SingleLine().Ellipsis("…").MaxWidth(240).MinWidth(140).Shrink(1).Tooltip(p.Name)
-		tabs := ui.Tabs(c, &index, tabLabels...).Label("页面")
-		if hint != "" {
-			tabs.Tooltip(hint)
-		}
-		if tabs.Changed() {
-			a.router.Push(projectRoute(p.ID, tabName(index)))
-		}
-		ui.Spacer(c)
-		a.pageActions(c, p)
-	})
-	ui.Box(c).FillWidth().Height(1).Shrink(0).Background(t.Border)
+	probe := a.OverviewProbe(p)
+	owner := strings.TrimSpace(p.Owner)
+
+	ui.Column(c).FillWidth().Shrink(0).Padding(design.SpaceSM, design.SpaceLG, 0, design.SpaceLG).
+		Children(func() {
+			// 面包屑：项目 / 归属 / 本地。
+			ui.Row(c).Height(22).AlignItems(ui.Center).Gap(design.SpaceXS).Children(func() {
+				crumbs := []string{"项目", owner, "本地"}
+				if owner == "" {
+					crumbs[1] = "未归属"
+				}
+				for i, crumb := range crumbs {
+					if i > 0 {
+						ui.Text(c, "/").FontSize(design.FontEyebrow).TextColor(design.GraphiteDisabled())
+					}
+					ui.Text(c, crumb).FontSize(design.FontEyebrow).LetterSpacing(0.6).
+						TextColor(design.GraphiteText3()).SingleLine().Ellipsis("…")
+				}
+			})
+			// 标题行：项目名 + 芯片，右侧是项目级动作。
+			ui.Row(c).FillWidth().AlignItems(ui.Center).Gap(design.SpaceSM).
+				Padding(0, 0, design.SpaceXS, 0).Children(func() {
+				ui.Text(c, p.Name).FontSize(design.FontPageTitle).FontWeight(600).
+					SingleLine().Ellipsis("…").MaxWidth(360).MinWidth(80).Shrink(1).Tooltip(p.Name)
+				if owner != "" {
+					headerChip(c, owner, true)
+				}
+				if probe.Found {
+					for _, stack := range headerStacks(probe.Info, 2) {
+						label := stack
+						if stack == "Go" {
+							label = a.OverviewGoLabel()
+						}
+						headerChip(c, label, false)
+					}
+				}
+				ui.Spacer(c)
+				a.projectActions(c, p, tab)
+			})
+			// 路径与分支行。
+			ui.Row(c).FillWidth().AlignItems(ui.Center).Gap(design.SpaceSM).Children(func() {
+				if pathBtn := a.pathCopyButton(c, p); pathBtn.Clicked() {
+					a.copyProjectPath(c, *p)
+				}
+				if probe.Found && probe.Info.IsGit {
+					ui.Row(c).Gap(design.SpaceXXS).AlignItems(ui.Center).Children(func() {
+						ui.Icon(c, branchIcon).FontSize(design.FontCaption).TextColor(t.TextMuted)
+						ui.Text(c, dashText(probe.Info.Branch)).FontSize(design.FontCaption).TextColor(t.TextMuted)
+						if probe.Info.Dirty {
+							ui.Text(c, "●").FontSize(7).TextColor(t.Warning).Tooltip("有未提交变更")
+						}
+					})
+				}
+				ui.Spacer(c)
+			})
+		})
+	a.pageTabs(c, p, tab)
 }
 
-// pageActions 构建头部右侧的动作区：按「最多 1 个主按钮 + 2 个次按钮 + 1 个⋯溢出菜单」摆放，
-// 没有主操作时整段留空（不放灰按钮）。当前各页的主操作仍在页内工具条上，
-// 这里只承载跨页通用的项目动作，避免同一操作在头部与页内各出现一次。
-//
-// 参数：
-//   - c：当前帧上下文；
-//   - p：当前项目。
-func (a *App) pageActions(c *ui.Context, p *domain.Project) {
+// headerChip 构建标题行上的一枚芯片：归属用强调色，技术栈用中性面。
+func headerChip(c *ui.Context, text string, accent bool) {
+	t := c.Theme()
+	chip := ui.Text(c, text).FontSize(design.FontCaption).Shrink(0).
+		Padding(2, design.SpaceSM).Radius(design.RadiusFull)
+	if accent {
+		chip.Background(design.GraphiteAccentSoft()).Border(1, design.GraphiteAccentLine()).
+			TextColor(t.Accent)
+		return
+	}
+	chip.Background(design.GraphiteRaised()).Border(1, t.Border).TextColor(t.TextMuted)
+}
+
+// headerStacks 返回标题行展示的技术栈（最多 n 个，去重并保留探测顺序）。
+func headerStacks(info overviewpage.Info, n int) []string {
+	seen := map[string]bool{}
+	var out []string
+	for _, stack := range info.Stacks {
+		if stack == "" || seen[stack] {
+			continue
+		}
+		seen[stack] = true
+		out = append(out, stack)
+		if len(out) >= n {
+			break
+		}
+	}
+	return out
+}
+
+// dashText 把空分支等值显示成破折号。
+func dashText(s string) string {
+	if strings.TrimSpace(s) == "" {
+		return "—"
+	}
+	return s
+}
+
+// pathCopyButton 构建路径行左侧的可点击路径：整段可点，复制到剪贴板。
+func (a *App) pathCopyButton(c *ui.Context, p *domain.Project) ui.Element {
+	t := c.Theme()
+	b := ui.ButtonBase(c).Label("复制项目路径").Tooltip("复制项目路径").
+		Justify(ui.Start).AlignItems(ui.Center).Gap(design.SpaceXS).
+		Padding(2, design.SpaceXS).Radius(design.RadiusSM)
+	if b.Hovered() {
+		b.Background(design.GraphiteRaised())
+	}
+	b.Children(func() {
+		ui.Text(c, p.Path).FontSize(design.FontCaption).TextColor(t.TextMuted).
+			SingleLine().Ellipsis("…").Tooltip(p.Path)
+		ui.Icon(c, copyIcon).FontSize(design.FontCaption).TextColor(design.GraphiteText3())
+	})
+	return b
+}
+
+// projectActions 构建标题行右侧的项目动作：终端、打开目录、运行任务与 ⋯ 菜单。
+func (a *App) projectActions(c *ui.Context, p *domain.Project, tab string) {
+	if a.iconOnlyButton(c, terminalIcon, actProjectTerminal, "在终端中打开项目",
+		"在终端中打开 "+p.Path).Clicked() {
+		a.openIn(dock.KindTerminal, p.Path)
+	}
+	if a.iconButton(c, buttonSpec{
+		icon: folderOpenIcon, text: "打开目录", meaning: "在文件管理器中显示 " + p.Path,
+	}).Clicked() {
+		a.openIn(dock.KindFinder, p.Path)
+	}
+	// 页头动作跟随页签：任务页给新建，Git 页给刷新，文档页给重载，账号页给新建账号；
+	// 概览与其它页保持「运行任务」。
+	switch tab {
+	case tabNames[1]:
+		if a.iconButton(c, buttonSpec{
+			icon: plusIcon, text: "新建任务", action: actTaskNew, primary: true,
+			meaning: "为当前项目新建一个任务",
+		}).Clicked() {
+			a.taskCtl.BeginCreate(p.ID)
+		}
+	case tabNames[2]:
+		if a.iconButton(c, buttonSpec{
+			icon: refreshIcon, text: "刷新", action: actGitRefresh,
+			meaning: "重新读取提交记录与分支信息",
+		}).Clicked() {
+			a.gitCtl.Refresh(p.ID)
+		}
+	case tabNames[3]:
+		if a.iconButton(c, buttonSpec{
+			icon: refreshIcon, text: "重新加载", action: actDocReload,
+			meaning: "重新索引这个项目的 Markdown 文档",
+		}).Clicked() {
+			a.docCtl.AskReload(p.ID)
+		}
+	case tabNames[4]:
+		st := a.remoteCtl.StateOf(p.ID)
+		test := a.iconButton(c, buttonSpec{
+			icon: plugIcon, text: "连接测试", action: actServerTest,
+			meaning: "测试选中服务器的 SSH 连接",
+		})
+		test.Disabled(st.Selected == "")
+		if test.Clicked() && st.Selected != "" {
+			a.serverCtl.TestConnection(st.Selected)
+		}
+		deploy := a.iconOnlyButton(c, rocketIcon, actServerDeploy, "一键部署",
+			"对选中服务器执行一键部署")
+		deploy.Disabled(st.Selected == "")
+		if deploy.Clicked() && st.Selected != "" {
+			a.remoteCtl.StartDeploy(p.ID, st.Selected)
+		}
+	case tabNames[5]:
+		if a.iconButton(c, buttonSpec{
+			icon: plusIcon, text: "新建账号", action: actAccountNew, primary: true,
+			meaning: "为当前项目新建一个账号条目",
+		}).Clicked() {
+			a.accountCtl.BeginCreate(p.ID)
+		}
+	default:
+		run := a.iconButton(c, buttonSpec{
+			icon: playIcon, text: "运行任务", meaning: "运行项目里的第一个任务并打开任务页", primary: true,
+		})
+		run.Disabled(len(p.Tasks) == 0)
+		if run.Clicked() && len(p.Tasks) > 0 {
+			a.OverviewRunTask(p, p.Tasks[0].ID)
+		}
+	}
+	a.projectOverflow(c, p)
+}
+
+// projectOverflow 构建标题行右侧的 ⋯ 菜单。
+func (a *App) projectOverflow(c *ui.Context, p *domain.Project) {
 	overflowMenu(c, "更多项目操作", "更多项目操作", func(m *ui.Menu) {
+		if m.Item("编辑项目信息").Chosen() {
+			a.formsCtl.MetaEditing = p.ID
+		}
+		if m.Item("重新探测目录").Chosen() {
+			a.probeCtl.Start(p.ID)
+		}
 		if m.Item("复制项目路径").Chosen() {
 			c.WriteClipboard(p.Path)
 			a.notifySuccess("路径已复制到剪贴板")

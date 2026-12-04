@@ -7,6 +7,9 @@
 package shell
 
 import (
+	"os"
+	"time"
+
 	"github.com/egoist/mygo/ui"
 
 	"cc.banmao.portal/portal/internal/domain"
@@ -204,4 +207,168 @@ func (a *App) OverviewButton(c *ui.Context, b overviewpage.Button) ui.Element {
 // 参数与返回值同 OverviewButton。
 func (a *App) OverviewIconOnlyButton(c *ui.Context, ic *ui.SVG, action, label, meaning string) ui.Element {
 	return a.iconOnlyButton(c, ic, action, label, meaning)
+}
+
+// OverviewCopyPath 把项目路径复制到剪贴板并提示。
+//
+// 参数：
+//   - c：当前帧上下文；
+//   - p：当前项目。
+func (a *App) OverviewCopyPath(c *ui.Context, p *domain.Project) {
+	c.WriteClipboard(p.Path)
+	a.notifySuccess("路径已复制到剪贴板")
+}
+
+// OverviewRuns 返回项目的全部运行记录（最新在前）。
+func (a *App) OverviewRuns(p *domain.Project) []overviewpage.Run {
+	recs := a.store.ProjectRuns(p.ID)
+	out := make([]overviewpage.Run, 0, len(recs))
+	for _, r := range recs {
+		state := overviewpage.RunSuccess
+		switch {
+		case r.Status == domain.RunStatusStopped:
+			state = overviewpage.RunStopped
+		case r.Code != 0:
+			state = overviewpage.RunFailed
+		}
+		dur := r.EndedAt.Sub(r.StartedAt)
+		if dur < 0 {
+			dur = 0
+		}
+		out = append(out, overviewpage.Run{
+			TaskID: r.TaskID, Name: r.TaskName, Command: r.Command,
+			State: state, StartedAt: r.StartedAt, EndedAt: r.EndedAt, Duration: dur,
+		})
+	}
+	return out
+}
+
+// OverviewRunWindow 返回运行统计的时间窗口（14 或 30 天）。
+func (a *App) OverviewRunWindow(*domain.Project) int {
+	if a.ovWindow == 30 {
+		return 30
+	}
+	return 14
+}
+
+// OverviewSetRunWindow 切换运行统计的时间窗口。
+func (a *App) OverviewSetRunWindow(_ *domain.Project, days int) {
+	if days == 30 {
+		a.ovWindow = 30
+		return
+	}
+	a.ovWindow = 14
+}
+
+// OverviewRunTask 运行指定任务并切到任务页。
+func (a *App) OverviewRunTask(p *domain.Project, taskID string) {
+	a.taskCtl.EnsureLoaded(p.ID)
+	if s := a.taskCtl.StateOf(p.ID); s.RunFor(taskID) == nil {
+		a.taskCtl.Start(p.ID, taskID)
+	}
+	a.router.Push(projectRoute(p.ID, tabNames[1]))
+	a.invalidate()
+}
+
+// OverviewTaskRunning 报告指定任务是否正在运行。
+func (a *App) OverviewTaskRunning(p *domain.Project, taskID string) bool {
+	return a.taskCtl.StateOf(p.ID).RunFor(taskID) != nil
+}
+
+// OverviewOpenTasks 切到当前项目的任务页。
+func (a *App) OverviewOpenTasks(p *domain.Project) { a.overviewTab(p, tabNames[1]) }
+
+// OverviewOpenGit 切到当前项目的 Git 页。
+func (a *App) OverviewOpenGit(p *domain.Project) { a.overviewTab(p, tabNames[2]) }
+
+// OverviewOpenDocs 切到当前项目的文档页。
+func (a *App) OverviewOpenDocs(p *domain.Project) { a.overviewTab(p, tabNames[docTabIndex]) }
+
+// OverviewOpenServers 切到当前项目的服务器页。
+func (a *App) OverviewOpenServers(p *domain.Project) { a.overviewTab(p, tabNames[4]) }
+
+// overviewTab 切到当前项目的指定页签。
+func (a *App) overviewTab(p *domain.Project, tab string) {
+	a.router.Push(projectRoute(p.ID, tab))
+	a.invalidate()
+}
+
+// OverviewOpenServer 打开某台服务器的详情页。
+func (a *App) OverviewOpenServer(serverID string) {
+	a.router.Push(serverRoute(serverID))
+	a.invalidate()
+}
+
+// OverviewDeploy 返回项目最近一次部署的快照；没有记录时 Found 为 false。
+func (a *App) OverviewDeploy(p *domain.Project) overviewpage.Deploy {
+	recs := a.store.ProjectDeploys(p.ID)
+	if len(recs) == 0 {
+		return overviewpage.Deploy{}
+	}
+	r := recs[0]
+	out := overviewpage.Deploy{
+		Found:       true,
+		ServerID:    r.ServerID,
+		ServerName:  r.ServerName,
+		Release:     r.Release,
+		Commit:      r.Commit,
+		FailedStage: r.Stage,
+		Build:       r.Config.Build != "",
+		Health:      r.Config.Health,
+		StartedAt:   r.StartedAt,
+		EndedAt:     r.EndedAt,
+		Duration:    r.EndedAt.Sub(r.StartedAt),
+	}
+	switch r.Status {
+	case domain.DeployStatusFailed:
+		out.State = overviewpage.DeployFailed
+	case domain.DeployStatusStopped:
+		out.State = overviewpage.DeployStopped
+	default:
+		out.State = overviewpage.DeploySucceeded
+	}
+	if out.Duration <= 0 {
+		var total time.Duration
+		for _, s := range r.Stages {
+			total += time.Duration(s.DurationMS) * time.Millisecond
+		}
+		out.Duration = total
+	}
+	for _, s := range r.Stages {
+		out.Stages = append(out.Stages, s.Step)
+	}
+	if srv, ok := a.store.ServerByID(r.ServerID); ok {
+		out.Host = srv.Host
+		out.Env = srv.Company
+		if out.Env == "" {
+			out.Env = srv.Region
+		}
+	}
+	return out
+}
+
+// OverviewOwnerCount 返回归属下的项目数。
+func (a *App) OverviewOwnerCount(owner string) int {
+	if owner == "" {
+		return 0
+	}
+	n := 0
+	for _, p := range a.store.Projects() {
+		if p.Owner == owner {
+			n++
+		}
+	}
+	return n
+}
+
+// OverviewGoLabel 返回当前运行时版本标签，如「Go 1.27」。
+func (a *App) OverviewGoLabel() string { return goVersionLabel() }
+
+// OverviewHome 返回用户主目录，用于把路径缩短成 ~/…。
+func (a *App) OverviewHome() string {
+	home, err := os.UserHomeDir()
+	if err != nil {
+		return ""
+	}
+	return home
 }

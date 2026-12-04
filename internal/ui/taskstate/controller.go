@@ -95,6 +95,18 @@ func (c *Controller) Forget(id string) {
 	delete(c.states, id)
 }
 
+// RunningTotal 返回所有项目中正在运行的任务数（底部状态栏用）。
+// 只统计已创建过任务页状态的项目，不会为未打开过任务页的项目新建状态。
+//
+// 返回：运行中的任务数量。
+func (c *Controller) RunningTotal() int {
+	n := 0
+	for _, s := range c.states {
+		n += s.RunningCount()
+	}
+	return n
+}
+
 // Reset 清空全部项目的状态（从云端恢复后调用）。
 func (c *Controller) Reset() {
 	c.states = map[string]*State{}

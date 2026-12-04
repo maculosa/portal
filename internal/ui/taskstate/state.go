@@ -17,7 +17,7 @@ import (
 // 任务页的运行参数与上限（输出相关上限见 exec 包）。
 const (
 	MaxConcurrent    = 4   // 同一项目同时运行的任务数上限
-	DefaultPaneWidth = 280 // 任务列表默认宽度，可拖拽调整
+	DefaultPaneWidth = 360 // 任务列表默认宽度（与 Graphite 原型一致）
 )
 
 // 任务动作 ID：与快捷键注册表（shell/keymap.go）一一对应，按钮气泡据此显示当前键位。
@@ -44,6 +44,7 @@ type State struct {
 	List       ui.ListState         // 任务列表
 	ListRow    int                  // 任务列表的选中行（每帧由 Selected 推出）
 	Collapsed  map[string]bool      // 分组折叠状态（按分组名记，只存在内存里）
+	Query      string               // 任务列表的搜索关键词（匹配名称与命令）
 
 	HistOpen  bool         // 右侧是否显示运行历史（false 时显示实时输出）
 	HistRunID string       // 正在查看的历史记录 ID；空表示停在历史列表

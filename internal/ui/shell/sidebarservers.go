@@ -63,7 +63,7 @@ func (a *App) serverSidebar(c *ui.Context) {
 				}
 			})
 		})
-		if list.Grow(1).Radius(sidebarListRadius).Label("导航").Changed() {
+		if list.Background(design.GraphiteBase()).Grow(1).Radius(sidebarListRadius).Label("导航").Changed() {
 			a.openSidebarPath(selected)
 		}
 
@@ -140,6 +140,7 @@ func (a *App) serverSidebarCard(c *ui.Context, srv domain.Server, chosen bool) {
 	item := ui.SidebarItem(c, serverRoute(srv.ID), nil, srv.Name)
 	item.MinHeight(design.RowLoose) // 两行卡片：按侧栏最宽松的一档行高对齐
 	widget.FocusRing(item, design.RadiusMD)
+	styleSelectedSidebarItem(item, chosen, t)
 	if bg := pinnedCardBackground(t, !srv.PinnedAt.IsZero(), chosen); bg != ui.Transparent {
 		item.Background(bg)
 	}

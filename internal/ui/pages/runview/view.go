@@ -52,6 +52,38 @@ func StatusMarker(t *ui.Theme, run *exec.Run) (string, ui.Color) {
 	}
 }
 
+// StatusBadge 返回运行状态徽标的文案与配色：运行中（accent）、成功（success）、
+// 失败（danger）、已停止（warning）、启动失败（danger）。未运行或空闲时文案为空，
+// 调用方据此不显示徽标。
+//
+// 参数：
+//   - run：运行状态，nil 表示未运行过。
+//
+// 返回：徽标文案、前景色与背景色。
+func StatusBadge(run *exec.Run) (string, ui.Color, ui.Color) {
+	if run == nil || run.Status == exec.StatusIdle {
+		return "", ui.Transparent, ui.Transparent
+	}
+	switch {
+	case run.RetryNote != "":
+		return run.RetryNote, design.GraphiteWarning(), design.GraphiteWarning().Mix(ui.Transparent, 0.12)
+	case run.Status == exec.StatusRunning:
+		return "运行中 · " + ElapsedText(run.Elapsed()), design.GraphiteAccent(), design.GraphiteAccentSoft()
+	case run.Status == exec.StatusExited && run.Code == 0:
+		return "退出 0 · " + ElapsedText(run.Elapsed()), design.GraphiteSuccess(),
+			design.GraphiteSuccess().Mix(ui.Transparent, 0.12)
+	case run.Status == exec.StatusExited:
+		return fmt.Sprintf("退出 %d · %s", run.Code, ElapsedText(run.Elapsed())),
+			design.GraphiteDanger(), design.GraphiteDanger().Mix(ui.Transparent, 0.12)
+	case run.Status == exec.StatusStopped:
+		return "已停止", design.GraphiteWarning(), design.GraphiteWarning().Mix(ui.Transparent, 0.12)
+	case run.Status == exec.StatusFailed:
+		return "启动失败", design.GraphiteDanger(), design.GraphiteDanger().Mix(ui.Transparent, 0.12)
+	default:
+		return "", ui.Transparent, ui.Transparent
+	}
+}
+
 // StatusColor 返回状态文案的颜色，与状态标记一致。
 //
 // 参数：
@@ -139,17 +171,53 @@ func OutputPanel(c *ui.Context, run *exec.Run, label string) {
 		HintPanel(c, OutputHint(run))
 		return
 	}
-	// 每帧取一份切片头副本（缓冲已克隆），行数与会话追加互不干扰。
-	// 用户点过「展开」后，把被折叠的更早输出一起取回。
-	lines := run.Out.LinesSnapshot()
-	if run.ShowHidden {
-		lines = run.Out.FullSnapshot()
-	}
+	lines := outputLines(run)
 	if len(lines) == 0 {
 		HintPanel(c, OutputHint(run))
 		return
 	}
 	OutputTextPanel(c, &run.Out, &run.List, &run.ShowHidden, lines, label)
+}
+
+// OutputPanelFlat 构建无卡片外框的输出区：用于已经处在石墨面板内的终端区域，
+// 避免面板里再套一层卡片描边。空态与折叠提示的文案与 OutputPanel 一致。
+//
+// 参数：
+//   - c：绘制上下文；
+//   - run：运行状态；
+//   - label：输出列表的无障碍标签。
+func OutputPanelFlat(c *ui.Context, run *exec.Run, label string) {
+	if run == nil {
+		HintPanelFlat(c, OutputHint(run))
+		return
+	}
+	lines := outputLines(run)
+	if len(lines) == 0 {
+		HintPanelFlat(c, OutputHint(run))
+		return
+	}
+	outputContent(c, &run.Out, &run.List, &run.ShowHidden, lines, label)
+}
+
+// outputLines 返回本帧要渲染的输出行；展开过折叠时把更早的行一起取回。
+func outputLines(run *exec.Run) []string {
+	lines := run.Out.LinesSnapshot()
+	if run.ShowHidden {
+		lines = run.Out.FullSnapshot()
+	}
+	return lines
+}
+
+// HintPanelFlat 渲染无卡片外框的空态提示。
+//
+// 参数：
+//   - c：绘制上下文；
+//   - hint：提示文案。
+func HintPanelFlat(c *ui.Context, hint string) {
+	t := c.Theme()
+	ui.Column(c).Grow(1).Padding(design.SpaceMD, design.SpaceLG).Children(func() {
+		ui.Text(c, hint).FontSize(design.FontSmall).TextColor(t.TextMuted)
+	})
 }
 
 // HintPanel 渲染输出面板的空态提示。
@@ -180,30 +248,38 @@ func OutputTextPanel(c *ui.Context, out *exec.Buffer, list *ui.ListState, showHi
 
 	t := c.Theme()
 	widget.Card(ui.Column(c).Grow(1).Padding(8), t).Children(func() {
-		if !*showHidden {
-			if hidden := out.HiddenCount(); hidden > 0 {
-				// 这条提示是自绘的可点行，用 ButtonBase 而不是 Row：它能 Tab 到、
-				// 回车 / 空格也能展开，焦点环由框架按统一样式绘制。
-				hint := ui.ButtonBase(c).Label(fmt.Sprintf("展开更早的 %d 行输出", hidden)).
-					FillWidth().Justify(ui.Start).Padding(design.SpaceXS, design.SpaceSM).Radius(design.RadiusSM).
-					Cursor(ui.CursorPointer)
-				hint.Children(func() {
-					ui.Row(c).Gap(design.SpaceXXS).AlignItems(ui.Center).Children(func() {
-						ui.Icon(c, chevronDownIcon).FontSize(design.FontSmall).
-							TextColor(t.TextMuted).Shrink(0)
-						ui.Textf(c, "已隐藏更早 %d 行，点击展开", hidden).
-							FontSize(design.FontSmall).TextColor(t.TextMuted)
-					})
+		outputContent(c, out, list, showHidden, lines, label)
+	})
+}
+
+// outputContent 绘制折叠提示与输出列表，由带卡片与扁平两种外壳共用。
+func outputContent(c *ui.Context, out *exec.Buffer, list *ui.ListState, showHidden *bool,
+	lines []string, label string) {
+
+	t := c.Theme()
+	if !*showHidden {
+		if hidden := out.HiddenCount(); hidden > 0 {
+			// 这条提示是自绘的可点行，用 ButtonBase 而不是 Row：它能 Tab 到、
+			// 回车 / 空格也能展开，焦点环由框架按统一样式绘制。
+			hint := ui.ButtonBase(c).Label(fmt.Sprintf("展开更早的 %d 行输出", hidden)).
+				FillWidth().Justify(ui.Start).Padding(design.SpaceXS, design.SpaceSM).Radius(design.RadiusSM).
+				Cursor(ui.CursorPointer)
+			hint.Children(func() {
+				ui.Row(c).Gap(design.SpaceXXS).AlignItems(ui.Center).Children(func() {
+					ui.Icon(c, chevronDownIcon).FontSize(design.FontSmall).
+						TextColor(t.TextMuted).Shrink(0)
+					ui.Textf(c, "已隐藏更早 %d 行，点击展开", hidden).
+						FontSize(design.FontSmall).TextColor(t.TextMuted)
 				})
-				if hint.Clicked() {
-					*showHidden = true
-				}
+			})
+			if hint.Clicked() {
+				*showHidden = true
 			}
 		}
-		ui.List(c, list, len(lines), func(i int) {
-			outputLine(c, lines[i])
-		}).Grow(1).Label(label)
-	})
+	}
+	ui.List(c, list, len(lines), func(i int) {
+		outputLine(c, lines[i])
+	}).Grow(1).Label(label)
 }
 
 // outputLine 渲染一行输出：行内的 http/https 链接以强调色显示，双击用默认浏览器打开；

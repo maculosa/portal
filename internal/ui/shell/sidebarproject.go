@@ -7,6 +7,8 @@ package shell
 
 import (
 	"cc.banmao.portal/portal/internal/domain"
+	"fmt"
+	"os"
 	"slices"
 	"sort"
 	"strings"
@@ -18,11 +20,20 @@ import (
 	"cc.banmao.portal/portal/internal/ui/widget"
 )
 
-// projectSidebar 构建项目模块侧栏：搜索框、置顶区与标签分组、底部「添加项目」。
+// projectSidebar 构建项目模块侧栏：标题与计数、搜索框、置顶区与标签分组，
+// 底部是项目数与运行中任务数的小结。结构对齐 Graphite 原型。
 func (a *App) projectSidebar(c *ui.Context) {
+	projects := a.store.Projects()
 	sidebarShell(c).Children(func() {
-		search := ui.TextInput(c, &a.navCtl.Project).Placeholder("搜索项目").Label("搜索项目")
-		a.takeSidebarSearchFocus(search)
+		// 标题行：项目 + 两位计数 + 添加按钮。
+		sidebarHeader(c, "项目", len(projects), func() {
+			if a.iconOnlyButton(c, plusIcon, "", "添加项目", "选择一个本地文件夹作为项目").Clicked() {
+				a.AddProjectByPicker()
+			}
+		})
+
+		// 搜索行：内凹槽里是放大镜、输入框与快捷键提示。
+		a.sidebarSearchField(c, &a.navCtl.Project, "搜索项目", "⌘F")
 
 		selected := a.sidebarSelection()
 		var list ui.Element
@@ -48,21 +59,35 @@ func (a *App) projectSidebar(c *ui.Context) {
 					return
 				}
 				duplicated := duplicatedNames(pinned, groups)
-				for _, p := range pinned { // 置顶区：平铺在整个列表最前（不带分组标题）
-					a.sidebarItem(c, p, duplicated[p.Name])
+				if len(pinned) > 0 { // 置顶区：分组标题 + “_”计数，可折叠
+					open := !a.navCtl.Collapsed("置顶")
+					sidebarSectionHeader(c, "置顶", len(pinned), &open)
+					a.navCtl.SetCollapsed("置顶", !open)
+					if open {
+						for _, p := range pinned {
+							a.sidebarItem(c, p, duplicated[p.Name])
+						}
+					}
 				}
 				a.projectGroupList(c, groups, duplicated)
 			})
 		})
-		if list.Grow(1).Radius(sidebarListRadius).Label("导航").Changed() {
+		if list.Background(design.GraphiteBase()).Grow(1).Radius(sidebarListRadius).Label("导航").Changed() {
 			a.openSidebarPath(selected)
 		}
 
-		if a.iconButton(c, buttonSpec{
-			icon: plusIcon, text: "添加项目", meaning: "选择一个本地文件夹作为项目", primary: true,
-		}).Clicked() {
-			a.AddProjectByPicker()
+		// 底部小结：项目总数与正在运行的任务数，右侧标出命令面板快捷键。
+		summary := fmt.Sprintf("%d 个项目", len(projects))
+		if n := a.taskCtl.RunningTotal(); n > 0 {
+			summary += fmt.Sprintf(" · %d 个运行中", n)
 		}
+		ui.Row(c).FillWidth().Height(design.SidebarFootHeight).AlignItems(ui.Center).
+			Padding(0, design.SpaceXS).BorderWidth(1, 0, 0, 0).BorderColor(design.GraphiteLine()).Children(func() {
+			ui.Text(c, summary).FontSize(design.FontCaption).TextColor(design.GraphiteText3()).
+				SingleLine().Ellipsis("…")
+			ui.Spacer(c)
+			ui.Text(c, "⌘K").FontSize(design.FontCaption).TextColor(design.GraphiteDisabled()).Shrink(0)
+		})
 	})
 }
 
@@ -73,24 +98,19 @@ func (a *App) projectSidebar(c *ui.Context) {
 func (a *App) projectGroupList(c *ui.Context, groups []group, duplicated map[string]bool) {
 	if strings.TrimSpace(a.navCtl.Project) != "" {
 		for _, g := range groups { // 搜索时只有「搜索结果」一组
-			ui.SidebarSection(c, g.title, nil, func() {
-				for _, p := range g.projects {
-					a.sidebarItem(c, p, duplicated[p.Name])
-				}
-			})
+			sidebarSectionHeader(c, g.title, len(g.projects), nil)
+			for _, p := range g.projects {
+				a.sidebarItem(c, p, duplicated[p.Name])
+			}
 		}
 		return
 	}
-	var singles []domain.Project
 	for _, g := range groups {
-		if len(g.projects) == 1 && g.title == unowned {
-			singles = append(singles, g.projects[0])
+		if g.title == unowned && len(g.projects) == 1 {
+			a.sidebarItem(c, g.projects[0], duplicated[g.projects[0].Name])
 			continue
 		}
 		a.projectGroupSection(c, g, duplicated)
-	}
-	for _, p := range singles {
-		a.sidebarItem(c, p, duplicated[p.Name])
 	}
 }
 
@@ -118,47 +138,85 @@ func duplicatedNames(pinned []domain.Project, groups []group) map[string]bool {
 // projectGroupSection 渲染一个可折叠的项目分组；折叠状态记在 App 的会话级 map 里，
 // open 指针每帧由 map 推出，点击翻转后在帧末写回。
 func (a *App) projectGroupSection(c *ui.Context, g group, duplicated map[string]bool) {
-	before := !a.navCtl.Collapsed(g.title)
-	open := before
-	ui.SidebarSection(c, g.title, &open, func() {
-		for _, p := range g.projects {
-			a.sidebarItem(c, p, duplicated[p.Name])
-		}
-	})
-	if open != before {
-		a.navCtl.SetCollapsed(g.title, !open)
+	open := !a.navCtl.Collapsed(g.title)
+	sidebarSectionHeader(c, g.title, len(g.projects), &open)
+	a.navCtl.SetCollapsed(g.title, !open)
+	if !open {
+		return
+	}
+	for _, p := range g.projects {
+		a.sidebarItem(c, p, duplicated[p.Name])
 	}
 }
 
-// sidebarItem 构建一个项目项；已探测出目录失效的项目带「!」标记；
-// duplicate 为真（同名项目）时在其下方补一行父目录名，便于区分。
-// 两行做法与服务器侧栏卡片一致：保留行布局 + Wrap()，第二行整宽自然换行。
-// 项目项带右键菜单（打开三件套 / 复制路径 / 置顶 / 移除）与同组拖拽排序；
-// 置顶且未选中的项铺强调色淡底做区隔。
-func (a *App) sidebarItem(c *ui.Context, p domain.Project, duplicate bool) {
+// sidebarItem 构建一个项目项：第一行是状态圆点与项目名，第二行是缩短后的路径
+// 与右侧分支名。路径前的小圆点表示目录是否仍然存在，选中项铺柔和强调底并在左侧
+// 画 2px 强调条。项目项带右键菜单与同组拖拽排序。
+func (a *App) sidebarItem(c *ui.Context, p domain.Project, _ bool) {
 	t := c.Theme()
-	item := ui.SidebarItem(c, projectRoute(p.ID, tabNames[0]), nil, p.Name)
-	item.MinHeight(design.RowComfortable) // 侧栏普通行：与账号项同一档行高
+	route := projectRoute(p.ID, tabNames[0])
+	chosen := a.sidebarSelection() == route
+	item := ui.SidebarItem(c, route, nil, "")
+	item.Label(p.Name).Tooltip(p.Path)
+	item.MinHeight(design.SidebarRowHeight).Wrap().GapY(1).Padding(design.SpaceXS, design.SpaceSM)
 	widget.FocusRing(item, design.RadiusMD)
-	if duplicate {
-		item.Wrap().GapY(4)
-	}
-	chosen := a.sidebarSelection() == projectRoute(p.ID, tabNames[0])
+	styleSelectedSidebarItem(item, chosen, t)
 	if bg := pinnedCardBackground(t, !p.PinnedAt.IsZero(), chosen); bg != ui.Transparent {
 		item.Background(bg)
 	}
-	if info, found, _ := a.probeCtl.State(p.ID); found && !info.PathExists {
-		item.Children(func() { ui.Badge(c, "!") })
+	info, found, _ := a.probeCtl.State(p.ID)
+	nameColor := design.GraphiteText2()
+	if chosen {
+		nameColor = t.Text
 	}
-	if duplicate {
-		item.Children(func() {
-			ui.Row(c).WidthPercent(100).Children(func() {
-				ui.Text(c, parentDirName(p.Path)).FontSize(design.FontCaption).TextColor(t.TextMuted).SingleLine()
+	dotColor := design.GraphiteText3()
+	switch {
+	case found && !info.PathExists:
+		dotColor = t.Danger
+	case found:
+		dotColor = t.Success
+	}
+	item.Children(func() {
+		ui.Column(c).WidthPercent(100).Gap(1).Children(func() {
+			// 第一行：状态点 + 名称，分支贴在最右侧（原型 .p-branch）。
+			ui.Row(c).FillWidth().AlignItems(ui.Center).Gap(design.SpaceSM).Children(func() {
+				ui.Box(c).Size(6, 6).Radius(3).Shrink(0).Background(dotColor)
+				ui.Text(c, p.Name).FontSize(12.5).FontWeight(500).TextColor(nameColor).
+					SingleLine().Ellipsis("…").Grow(1).MinWidth(0)
+				if found && info.IsGit && info.Branch != "" {
+					ui.Text(c, info.Branch).FontSize(design.FontMicro).TextColor(design.GraphiteDisabled()).
+						SingleLine().Shrink(0)
+				}
+			})
+			// 第二行：缩短后的路径（原型 .p-meta）；目录失效时前置感叹号。
+			pathRow := ui.Row(c).FillWidth().Gap(design.SpaceXXS).AlignItems(ui.Center)
+			pathRow.Children(func() {
+				if found && !info.PathExists {
+					ui.Text(c, "!").FontSize(design.FontMicro).FontWeight(600).
+						TextColor(t.Danger).Shrink(0)
+				}
+				ui.Text(c, shortenProjectPath(p.Path)).FontSize(design.FontMicro).
+					TextColor(design.GraphiteText3()).SingleLine().Ellipsis("…").Grow(1).MinWidth(0)
 			})
 		})
-	}
+	})
 	item.ContextMenu(func(m *ui.Menu) { a.projectMenu(c, m, p) })
 	a.projectCardDrag(item, p)
+}
+
+// shortenProjectPath 把项目路径的主目录前缀替换成 ~，避免侧栏被长路径撑开。
+func shortenProjectPath(path string) string {
+	home, err := os.UserHomeDir()
+	if err != nil || home == "" {
+		return path
+	}
+	if path == home {
+		return "~"
+	}
+	if strings.HasPrefix(path, home+string('/')) {
+		return "~" + strings.TrimPrefix(path, home)
+	}
+	return path
 }
 
 // projectMenu 构建项目项的右键菜单：菜单项与项目模块快捷键一一对应

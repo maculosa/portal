@@ -42,7 +42,7 @@ import (
 
 // defaultSidebarWidth 是模块侧栏的默认宽度（DIP）。侧栏与内容区同处一张卡片，
 // 中间的分栏线可按住拖动调整宽度，调整结果写回设置（Settings.SidebarWidth），下次启动沿用。
-const defaultSidebarWidth = 208
+const defaultSidebarWidth = 248
 
 // railWidth（图标栏基准宽度）等紧凑尺寸常量与模块项一起定义在 rail.go。
 
@@ -130,6 +130,7 @@ type App struct {
 	settingsPendingAction string
 	settingsPendingRun    func()
 	windowTitle           string                // 最近一次设置到窗口标题栏的文案（相同值不重复设置）
+	ovWindow              int                   // 概览页运行统计的时间窗口（14 或 30 天）
 	backupCtl             *backuppkg.Controller // 坚果云备份 / 恢复的状态与流程
 	formsCtl              *forms.Controller     // 表单草稿与会话开关（标签、归属、导出含密码等）
 	shortcutCtl           *shortcut.Controller  // 快捷键录制态与生效键位缓存
@@ -314,7 +315,8 @@ func newApp(s *storage.Store, cfg config) *App {
 	if a.vaultParams == (domain.KDFParams{}) {
 		a.vaultParams = domain.DefaultKDFParams // 生产参数：64 MiB / 3 次 / 4 线程
 	}
-	a.openVaultAtStartup() // 有密码库时改用密码库路由（锁定态启动）
+	a.openVaultAtStartup()  // 有密码库时改用密码库路由（锁定态启动）
+	a.ovWindow = 14         // 概览页默认看近 14 天
 	return a
 }
 

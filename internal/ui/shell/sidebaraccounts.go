@@ -53,7 +53,7 @@ func (a *App) accountSidebar(c *ui.Context) {
 				}
 			})
 		})
-		list.Grow(1).Radius(sidebarListRadius).Label("导航")
+		list.Background(design.GraphiteBase()).Grow(1).Radius(sidebarListRadius).Label("导航")
 		// 拖到列表空白（卡片之外）：把账号移到所在段末尾；搜索态不挂（与卡片一致）。
 		if strings.TrimSpace(a.navCtl.Account) == "" {
 			if dragged, ok := ui.Drop[string](list); ok {
@@ -85,6 +85,7 @@ func (a *App) accountSidebarCard(c *ui.Context, acc domain.Account) {
 	widget.FocusRing(item, design.RadiusMD)
 	item.Wrap().GapY(4)
 	chosen := a.sidebarSelection() == accountRoute(acc.ID)
+	styleSelectedSidebarItem(item, chosen, t)
 	if bg := pinnedCardBackground(t, !acc.PinnedAt.IsZero(), chosen); bg != ui.Transparent {
 		item.Background(bg)
 	}

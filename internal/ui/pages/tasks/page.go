@@ -13,6 +13,8 @@ import (
 
 	"github.com/egoist/mygo/ui"
 
+	"strings"
+
 	"cc.banmao.portal/portal/internal/domain"
 	"cc.banmao.portal/portal/internal/platform/text"
 	"cc.banmao.portal/portal/internal/ui/design"
@@ -37,11 +39,8 @@ var (
 	closeIcon       = icon.Must("close")
 	listChecksIcon  = icon.Must("list-checks")
 	squareCheckIcon = icon.Must("square-check")
-	arrowUpIcon     = icon.Must("arrow-up")
-	arrowDownIcon   = icon.Must("arrow-down")
 	arrowLeftIcon   = icon.Must("arrow-left")
-	arrowRightIcon  = icon.Must("arrow-right")
-	chevronDownIcon = icon.Must("chevron-down")
+	searchIcon      = icon.Must("search")
 	eraserIcon      = icon.Must("eraser")
 	historyIcon     = icon.Must("history")
 	clockIcon       = icon.Must("clock")
@@ -107,10 +106,11 @@ func Page(c *ui.Context, h Host, p *domain.Project) {
 	if s.RunningCount() > 0 {
 		c.After(time.Second) // 有任务在运行时每秒重绘一次，让耗时持续走动
 	}
-	ui.Split(c, h.TaskPaneWidth(),
-		func() { listPane(c, h, p, s) },
-		func() { detailPane(c, h, p, s) },
-	).Fill()
+	ui.Row(c).Grow(1).MinHeight(0).Gap(design.ColumnGap).Padding(design.ContentPadTop, design.ContentPadX,
+		design.ContentPadBot, design.ContentPadX).Children(func() {
+		listPane(c, h, p, s)
+		detailPane(c, h, p, s)
+	})
 }
 
 // batchProgressText 返回批量运行时的进度说明，如「批量运行 2/3 · 构建」。
@@ -133,89 +133,125 @@ func batchProgressText(p *domain.Project, s *taskstate.State) string {
 	return ""
 }
 
-// listPane 构建左侧面板：任务列表、新建入口与建议区。
+// listPane 构建左侧面板：标题与计数、搜索框、分组任务列表、建议区与底部说明。
+// 宽度取外壳保存的任务列表宽度；面板自身不滚动，只有任务列表滚动。
 func listPane(c *ui.Context, h Host, p *domain.Project, s *taskstate.State) {
 	t := c.Theme()
 	ctl := h.TaskController()
-	ui.Column(c).Fill().Gap(8).Padding(4, 10).Children(func() {
-		ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
-			ui.Text(c, "任务").FontSize(12).TextColor(t.TextMuted)
-			ui.Spacer(c)
-			switch {
-			case s.BatchRunning:
-				ui.Text(c, batchProgressText(p, s)).FontSize(11).TextColor(t.TextMuted).SingleLine()
-				if h.TaskIconButton(c, stopIcon, "", "停止批量", "停止批量运行").Clicked() {
-					ctl.StopBatch(p.ID)
-				}
-			case s.BatchMode:
-				if h.TaskIconButton(c, squareCheckIcon, "", "全选", "全选任务").Clicked() {
-					if s.BatchSel == nil {
-						s.BatchSel = map[string]bool{}
+	width := *h.TaskPaneWidth()
+	if width <= 0 {
+		width = taskstate.DefaultPaneWidth
+	}
+	panel := ui.Column(c).Width(width).Shrink(0).FillHeight()
+	widget.Panel(panel, t).Children(func() {
+		ui.Column(c).Fill().Children(func() {
+			widget.PanelHead(c, "任务",
+				fmt.Sprintf("%d 个任务 · %d 个运行中", len(p.Tasks), s.RunningCount()), func() {
+					if h.TaskButton(c, Button{
+						Icon: plusIcon, Action: taskstate.ActionNew, Text: "新建任务", Meaning: "新建一个任务",
+					}).Clicked() {
+						ctl.BeginCreate(p.ID)
 					}
-					for _, task := range p.Tasks {
-						s.BatchSel[task.ID] = true
-					}
-				}
-				if h.TaskIconButton(c, closeIcon, "", "全不选", "取消全部勾选").Clicked() {
-					s.BatchSel = map[string]bool{}
-				}
-			default:
-				if h.TaskIconButton(c, listChecksIcon, "", "批量", "进入批量运行模式").Clicked() {
-					s.BatchMode = true
-					s.BatchSel = map[string]bool{}
-				}
-			}
-		})
-		if s.BatchMode && !s.BatchRunning {
-			ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
-				label := fmt.Sprintf("运行选中（%d）", s.BatchSelectedCount())
-				if h.TaskPrimaryIconButton(c, playIcon, "", label, label).
-					Disabled(s.BatchSelectedCount() == 0).Clicked() {
-					ctl.StartBatch(p.ID)
-				}
-				if h.TaskIconButton(c, closeIcon, "", "取消", "退出批量模式").Clicked() {
-					s.BatchMode = false
-					s.BatchSel = map[string]bool{}
-				}
-				ui.Text(c, "点任务行勾选，按列表顺序依次运行").FontSize(11).TextColor(t.TextMuted).
-					Grow(1).SingleLine()
-			})
-		}
-		taskList(c, h, p, s)
-		if !s.BatchMode && len(p.Tasks) > 1 {
-			if task, ok := domain.ByID(p, s.Selected); ok {
-				hasPrev, hasNext := domain.Neighbors(p.Tasks, task.ID)
-				ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
-					if h.TaskIconButton(c, arrowUpIcon, "", "上移", "在本组内上移一位").
-						Disabled(!hasPrev).Clicked() {
-						ctl.Move(p.ID, task.ID, -1)
-					}
-					if h.TaskIconButton(c, arrowDownIcon, "", "下移", "在本组内下移一位").
-						Disabled(!hasNext).Clicked() {
-						ctl.Move(p.ID, task.ID, 1)
-					}
-					ui.Text(c, "调整组内顺序").FontSize(11).TextColor(t.TextMuted).SingleLine()
 				})
+			ui.Row(c).FillWidth().Shrink(0).Padding(0, design.SpaceMD, design.SpaceSM, design.SpaceMD).
+				Children(func() { searchField(c, &s.Query, "搜索任务", "⌘F") })
+			batchBar(c, h, p, s)
+			taskList(c, h, p, s)
+			if len(s.Sugg) > 0 || s.SuggErr != "" {
+				ui.Row(c).Shrink(0).Padding(0, design.SpaceMD, design.SpaceSM, design.SpaceMD).
+					Children(func() { suggestionCard(c, h, p.ID, s) })
 			}
-		}
-		ui.Row(c).Children(func() {
-			if h.TaskButton(c, Button{
-				Icon: plusIcon, Action: taskstate.ActionNew, Text: "新建任务", Meaning: "新建一个任务",
-			}).Clicked() {
-				ctl.BeginCreate(p.ID)
-			}
+			widget.PanelFoot(c, "按分组展示 · 批量运行按当前顺序执行", nil)
 		})
-		if len(s.Sugg) > 0 || s.SuggErr != "" {
-			suggestionCard(c, h, p.ID, s)
+	})
+}
+
+// searchField 构建面板内的搜索框：放大镜、输入框与快捷键提示，inset 底 + 发丝描边。
+//
+// 参数：
+//   - c：绘制上下文；
+//   - value：绑定到输入框的字符串指针；
+//   - placeholder：占位文字，同时作为无障碍标签；
+//   - keyHint：右侧的快捷键提示，空字符串表示不显示。
+func searchField(c *ui.Context, value *string, placeholder, keyHint string) {
+	ui.Row(c).FillWidth().Height(32).Radius(design.RadiusMD).Clip().
+		Background(design.GraphiteInset()).Border(1, design.GraphiteLine()).
+		AlignItems(ui.Center).Gap(design.SpaceSM).Padding(0, design.SpaceSM).Children(func() {
+		ui.Icon(c, searchIcon).FontSize(design.FontSmall).TextColor(design.GraphiteText3()).Shrink(0)
+		ui.TextInputBase(c, value).Placeholder(placeholder).Label(placeholder).Grow(1).
+			FontSize(design.FontSmall).Border(0, ui.Transparent).Background(ui.Transparent)
+		if keyHint != "" {
+			ui.Text(c, keyHint).FontSize(design.FontMicro).TextColor(design.GraphiteDisabled()).Shrink(0)
 		}
 	})
+}
+
+// batchBar 构建批量模式下的操作条：运行选中、退出批量、批量进度与提示。
+// 不在批量模式时什么都不画。
+func batchBar(c *ui.Context, h Host, p *domain.Project, s *taskstate.State) {
+	t := c.Theme()
+	ctl := h.TaskController()
+	if !s.BatchMode && !s.BatchRunning {
+		return
+	}
+	ui.Row(c).FillWidth().Shrink(0).Gap(design.SpaceSM).AlignItems(ui.Center).
+		Padding(0, design.SpaceMD, design.SpaceSM, design.SpaceMD).Children(func() {
+		switch {
+		case s.BatchRunning:
+			ui.Text(c, batchProgressText(p, s)).FontSize(design.FontCaption).TextColor(t.TextMuted).Grow(1).SingleLine()
+			if h.TaskIconButton(c, stopIcon, "", "停止批量", "停止批量运行").Clicked() {
+				ctl.StopBatch(p.ID)
+			}
+		default:
+			label := fmt.Sprintf("运行选中（%d）", s.BatchSelectedCount())
+			if h.TaskButton(c, Button{Icon: playIcon, Text: label, Meaning: label, Primary: true}).
+				Disabled(s.BatchSelectedCount() == 0).Clicked() {
+				ctl.StartBatch(p.ID)
+			}
+			if h.TaskIconButton(c, squareCheckIcon, "", "全选", "全选任务").Clicked() {
+				if s.BatchSel == nil {
+					s.BatchSel = map[string]bool{}
+				}
+				for _, task := range p.Tasks {
+					s.BatchSel[task.ID] = true
+				}
+			}
+			if h.TaskIconButton(c, closeIcon, "", "退出批量", "退出批量模式").Clicked() {
+				s.BatchMode = false
+				s.BatchSel = map[string]bool{}
+			}
+		}
+	})
+}
+
+// filterTasks 按搜索关键词过滤任务：名称、命令与分组任一处包含即保留（忽略大小写）。
+//
+// 参数：
+//   - tasks：全部任务；
+//   - query：搜索关键词，空串表示不过滤。
+//
+// 返回：过滤后的任务切片。
+func filterTasks(tasks []domain.Task, query string) []domain.Task {
+	q := strings.ToLower(strings.TrimSpace(query))
+	if q == "" {
+		return tasks
+	}
+	out := make([]domain.Task, 0, len(tasks))
+	for _, task := range tasks {
+		if strings.Contains(strings.ToLower(task.Name), q) ||
+			strings.Contains(strings.ToLower(task.Command), q) ||
+			strings.Contains(strings.ToLower(task.Group), q) {
+			out = append(out, task)
+		}
+	}
+	return out
 }
 
 // taskList 构建任务列表：按分组分段显示（标题行可折叠），任务行是状态标记 + 任务名，
 // 点选查看，双击即运行。
 func taskList(c *ui.Context, h Host, p *domain.Project, s *taskstate.State) {
-	t := c.Theme()
-	entries := domain.GroupEntries(p.Tasks, s.Collapsed)
+	tasks := filterTasks(p.Tasks, s.Query)
+	entries := domain.GroupEntries(tasks, s.Collapsed)
 	s.ListRow = domain.EntryIndex(entries, s.Selected)
 	s.List.Selected = &s.ListRow
 	s.List.Header = func(i int) bool { return entries[i].Header }
@@ -243,13 +279,22 @@ func taskList(c *ui.Context, h Host, p *domain.Project, s *taskstate.State) {
 			if !ok {
 				return
 			}
-			taskRow(c, task, s.Runs[task.ID], s)
+			var hist *domain.RunRecord
+			if runs := h.TaskRuns(p.ID, task.ID); len(runs) > 0 {
+				hist = &runs[0]
+			}
+			taskRow(c, task, s.Runs[task.ID], hist, s)
 		})
 	})
 	list.Grow(1).Label("任务列表")
 	list.Children(func() {
-		if len(p.Tasks) == 0 {
-			ui.Text(c, "还没有任务，点「新建任务」添加").FontSize(12).TextColor(t.TextMuted).Padding(10)
+		switch {
+		case len(p.Tasks) == 0:
+			ui.Text(c, "还没有任务，点「新建任务」添加").FontSize(design.FontSmall).
+				TextColor(design.GraphiteText3()).Padding(10)
+		case len(tasks) == 0:
+			ui.Text(c, "没有匹配的任务").FontSize(design.FontSmall).
+				TextColor(design.GraphiteText3()).Padding(10)
 		}
 	})
 	if list.Changed() && s.ListRow >= 0 && s.ListRow < len(entries) && !entries[s.ListRow].Header {
@@ -264,62 +309,111 @@ func taskList(c *ui.Context, h Host, p *domain.Project, s *taskstate.State) {
 	}
 }
 
-// taskGroupHeader 构建任务列表的分组标题行：折叠箭头、分组名与任务数，
+// taskGroupHeader 构建任务列表的分组标题行：分组名、任务数与折叠指示，
 // 点击切换折叠状态（状态只存在内存里，不写入 portal.json）。
 func taskGroupHeader(c *ui.Context, s *taskstate.State, entry domain.Entry) {
-	t := c.Theme()
-	arrow := chevronDownIcon
-	if s.Collapsed[entry.Group] {
-		arrow = arrowRightIcon
+	item := ui.ButtonBase(c).FillWidth().Justify(ui.Start).AlignItems(ui.Center).Height(26).
+		Padding(0, design.SpaceSM).Label("折叠或展开" + entry.Title)
+	if item.Hovered() {
+		item.Background(design.GraphiteRaised())
 	}
-	item := ui.ButtonBase(c).FillWidth().Justify(ui.Start).AlignItems(ui.Center).
-		Padding(4, 8).Label("折叠或展开" + entry.Title)
-	widget.GlassBar(item, t)
 	item.Children(func() {
-		ui.Row(c).Gap(6).AlignItems(ui.Center).Children(func() {
-			ui.Icon(c, arrow).FontSize(design.FontMicro).TextColor(t.TextMuted).Shrink(0)
-			ui.Text(c, entry.Title).FontSize(11).TextColor(t.TextMuted).Grow(1)
-			ui.Text(c, fmt.Sprintf("%d", entry.Count)).FontSize(11).TextColor(t.TextMuted)
-		})
+		ui.Text(c, entry.Title).FontSize(design.FontMicro).FontWeight(600).
+			LetterSpacing(0.4).TextColor(design.GraphiteText3()).Grow(1).SingleLine()
+		ui.Text(c, fmt.Sprintf("%02d", entry.Count)).FontSize(design.FontMicro).
+			TextColor(design.GraphiteDisabled()).Shrink(0)
 	})
 	if item.Clicked() {
 		s.ToggleGroup(entry.Group)
 	}
 }
 
-// taskRow 构建任务列表里的一行：状态标记与任务名，第二行是状态说明。
-// 勾选模式下左侧标记换成复选框字形，点行切换是否加入批量队列。
+// taskRow 构建任务列表里的一行：状态圆点、任务名、命令与右侧状态说明。
+// 勾选模式下左侧换成复选框字形，点行切换是否加入批量队列。
 //
 // 参数：
 //   - c：绘制上下文；
 //   - task：任务定义；
 //   - run：该任务的运行状态（未运行过时为 nil）；
 //   - s：任务页状态。
-func taskRow(c *ui.Context, task domain.Task, run *exec.Run, s *taskstate.State) {
+func taskRow(c *ui.Context, task domain.Task, run *exec.Run, hist *domain.RunRecord, s *taskstate.State) {
 	t := c.Theme()
-	marker, color := runview.StatusMarker(t, run)
-	if s.BatchMode {
-		marker, color = "☐", t.TextMuted
-		if s.BatchSel[task.ID] {
-			marker, color = "☑", t.Accent
-		}
+	selected := s.Selected == task.ID
+	nameColor := design.GraphiteText2()
+	if selected {
+		nameColor = t.Text
 	}
-	ui.Column(c).Gap(2).Padding(6, 8).Children(func() {
-		ui.Row(c).Gap(6).AlignItems(ui.Center).Children(func() {
-			ui.Text(c, marker).FontSize(12).TextColor(color).Width(14)
-			ui.Text(c, task.Name).SingleLine().Grow(1)
-		})
-		meta := runview.ListStatusText(run)
-		if sched := domain.ScheduleSummary(task); sched != "" {
-			if meta != "" {
-				meta += " · "
+	ui.Column(c).FillWidth().Gap(1).Padding(5, design.SpaceSM).Children(func() {
+		ui.Row(c).FillWidth().Gap(design.SpaceSM).AlignItems(ui.Center).Children(func() {
+			dot := ui.Box(c).Width(6).Height(6).Radius(design.RadiusFull).Shrink(0)
+			switch {
+			case s.BatchMode:
+				if s.BatchSel[task.ID] {
+					ui.Text(c, "☑").FontSize(design.FontSmall).TextColor(t.Accent).Width(12)
+				} else {
+					ui.Text(c, "☐").FontSize(design.FontSmall).TextColor(design.GraphiteDisabled()).Width(12)
+				}
+			case run != nil && run.Status == exec.StatusRunning:
+				dot.Background(t.Accent)
+			case run != nil && run.Status == exec.StatusExited && run.Code != 0:
+				dot.Background(t.Danger)
+			case run != nil && run.Status == exec.StatusExited:
+				dot.Background(t.Success)
+			case run != nil && run.Status == exec.StatusStopped:
+				dot.Background(t.Warning)
+			default:
+				dot.Background(design.GraphiteDisabled())
 			}
-			meta += sched
-		}
-		if meta != "" {
-			ui.Text(c, meta).FontSize(11).TextColor(t.TextMuted).SingleLine()
-		}
+			ui.Text(c, task.Name).FontSize(design.FontCaption).FontWeight(500).
+				TextColor(nameColor).Grow(1).SingleLine().Ellipsis("…")
+			if meta, color := taskMeta(t, task, run, hist); meta != "" {
+				ui.Text(c, meta).FontSize(design.FontMicro).TextColor(color).Shrink(0).SingleLine()
+			}
+		})
+		ui.Text(c, "$ "+task.Command).Font("monospace").FontSize(design.FontMicro).
+			TextColor(design.GraphiteText3()).SingleLine().Ellipsis("…")
 	})
+}
+
+// taskMeta 返回任务行右侧的状态说明与颜色：运行中显示耗时，结束时显示结果与耗时，
+// 未运行过时退回定时说明（手动任务不占位）。
+//
+// 参数：
+//   - t：当前主题；
+//   - task：任务定义；
+//   - run：运行状态，nil 表示未运行过。
+//
+// 返回：说明文案与文字颜色；没有可显示内容时返回空串。
+func taskMeta(t *ui.Theme, task domain.Task, run *exec.Run, hist *domain.RunRecord) (string, ui.Color) {
+	if run == nil || run.Status == exec.StatusIdle {
+		// 没有实时运行时退回最近一次历史，和原型「成功 · 耗时」的状态说明一致。
+		if hist != nil {
+			dur := exec.ElapsedOf(hist.StartedAt, hist.EndedAt)
+			if hist.Code == 0 {
+				return "成功 · " + runview.ElapsedText(dur), design.GraphiteSuccess()
+			}
+			return "失败 · " + runview.ElapsedText(dur), design.GraphiteDanger()
+		}
+		if sched := domain.ScheduleSummary(task); sched != "" {
+			return sched, design.GraphiteText3()
+		}
+		return "未运行", design.GraphiteText3()
+	}
+	text := runview.ListStatusText(run)
+	switch {
+	case run.Status == exec.StatusRunning:
+		return text, t.Accent
+	case run.Status == exec.StatusExited && run.Code == 0:
+		return "成功 · " + runview.ElapsedText(run.Elapsed()), t.Success
+	case run.Status == exec.StatusExited:
+		return "失败 · " + runview.ElapsedText(run.Elapsed()), t.Danger
+	case run.Status == exec.StatusStopped:
+		return "已停止", t.Warning
+	case run.Status == exec.StatusFailed:
+		return "启动失败", t.Danger
+	default:
+		return text, design.GraphiteText3()
+	}
 }
 
 // suggestionCard 构建建议区：每条建议一个「添加」按钮把它导入为任务；
@@ -327,7 +421,7 @@ func taskRow(c *ui.Context, task domain.Task, run *exec.Run, s *taskstate.State)
 // 探测失败（文件损坏等）时显示一行说明，不影响任务列表。
 func suggestionCard(c *ui.Context, h Host, projectID string, s *taskstate.State) {
 	t := c.Theme()
-	widget.Card(ui.Column(c).Gap(8).Padding(12), t).Children(func() {
+	widget.Card(ui.Column(c).Gap(6).Padding(10), t).Children(func() {
 		ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
 			ui.Text(c, "建议（探测到）").FontSize(12).FontWeight(600).SingleLine()
 			ui.Spacer(c)
@@ -342,7 +436,7 @@ func suggestionCard(c *ui.Context, h Host, projectID string, s *taskstate.State)
 			detail += "，列表可滚动"
 		}
 		ui.Text(c, detail).FontSize(11).TextColor(t.TextMuted)
-		ui.Scroll(c).Height(suggestHeight).Gap(2).Children(func() {
+		ui.Scroll(c).Height(suggestHeight).Gap(1).Children(func() {
 			for _, sg := range s.Sugg {
 				// 整行作为一个可悬停的目标：指针停在命令文字上时也给出反馈，
 				// 让人看出这行和右侧「添加」是同一个操作，而不是两段无关内容。
