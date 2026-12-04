@@ -14,6 +14,8 @@ APP_NAME      := portal
 BUNDLE_ID     := cc.banmao.portal
 # 入口包：进程入口集中在 cmd/portal，internal 只放可复用实现。
 PKG           := ./cmd/portal
+CLI_PKG       := ./cmd/portalctl
+CLI_NAME      := portalctl
 # 专用自签名证书；当前机器尚未创建，缺失时会降级到 Apple Development 或 ad-hoc。
 SIGN_IDENTITY ?= Portal Dev
 
@@ -42,7 +44,7 @@ export CGO_ENABLED := 0
 
 .DEFAULT_GOAL := help
 .PHONY: help doctor fmt fmt-check vet deps test test-race cover cover-check cover-packages cover-html check lint ci hooks \
-        dev run build package release notes bump cross clean
+        dev run build cli package release notes bump cross clean
 
 ## 帮助
 
@@ -160,6 +162,10 @@ run: build ## 构建签名后的二进制并立即运行
 build: ## 构建本地二进制（macOS 自动签名，Linux 直接构建）
 	./scripts/build.sh
 
+cli: ## 构建只读命令行 portalctl 到 bin/portalctl
+	@mkdir -p $(BIN_DIR)
+	go build -o $(BIN_DIR)/$(CLI_NAME) $(CLI_PKG)
+
 package: ## 打包各平台安装包到 release/<版本>（macOS 本机签名，Linux 无需签名）
 	./scripts/package.sh -platform "$(PLATFORMS)" -o "$(RELEASE_DIR)/$(VERSION)" $(RELEASE_ARGS)
 
@@ -191,9 +197,12 @@ cross: ## 生成纯 Go 交叉编译二进制，验证多平台可编译性
 		os=$${target%/*}; arch=$${target#*/}; \
 		suffix=""; [ "$$os" = "windows" ] && suffix=".exe"; \
 		out="$(BIN_DIR)/$$os-$$arch/$(APP_NAME)$$suffix"; \
+		cli_out="$(BIN_DIR)/$$os-$$arch/$(CLI_NAME)$$suffix"; \
 		mkdir -p "$$(dirname $$out)"; \
 		printf "编译 %s/%s -> %s\n" "$$os" "$$arch" "$$out"; \
 		GOOS=$$os GOARCH=$$arch go build -o "$$out" $(PKG); \
+		printf "编译 %s/%s -> %s\n" "$$os" "$$arch" "$$cli_out"; \
+		GOOS=$$os GOARCH=$$arch go build -o "$$cli_out" $(CLI_PKG); \
 	done
 
 ## 清理

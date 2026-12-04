@@ -52,8 +52,9 @@ internal/ui/shell  →  internal/service  →  internal/storage  →  internal/d
 | `internal/platform/*` | `storage`、`service`、`ui` |
 | `internal/storage` | `service`、`ui` |
 | `internal/service` | `ui` |
+| `internal/cli` | `internal/ui`、`internal/platform`（只复用 service/storage/domain，不启动 GUI） |
 | `internal/ui/widget`、`internal/ui/design` | `storage`、`service`、`platform` |
-| `internal/ui/docstate`、`internal/ui/gitstate`、`internal/ui/taskstate`、`internal/ui/remotestate`、`internal/ui/serverstate`、`internal/ui/accountstate`、`internal/ui/vaultstate`、`internal/ui/settingsstate`、`internal/ui/onboardstate`、`internal/ui/palettestate` | `internal/ui/shell`（宿主能力通过接口注入） |
+| `internal/ui/docstate`、`internal/ui/gitstate`、`internal/ui/taskstate`、`internal/ui/remotestate`、`internal/ui/serverstate`、`internal/ui/accountstate`、`internal/ui/vaultstate`、`internal/ui/settingsstate`、`internal/ui/onboardstate`、`internal/ui/palettestate`、`internal/ui/helpstate` | `internal/ui/shell`（宿主能力通过接口注入） |
 | `internal/ui/pages/*`（含 `pages/settings`） | `internal/ui/shell`（宿主能力通过接口注入） |
 
 需要让下层用到上层能力时，不要反向引用：在上层定义一个 `Host` 接口，由 `*App` 实现并通过
@@ -88,6 +89,7 @@ internal/ui/vaultstate/     ← 原 shell/vault 中的 UIState / FormState：解
 internal/ui/settingsstate/  ← 原 shell/settings* 的常量、FormState 与主题映射：设置窗口状态
 internal/ui/onboardstate/   ← 原 shell/onboardpage.go 的常量与步骤推进：引导窗口状态
 internal/ui/palettestate/   ← 原 shell/palette：会话状态、候选模型、排序与执行分派
+internal/ui/helpstate/      ← 帮助页搜索词与选中主题
 internal/ui/exec/           ← 原 shell/exec：运行状态与输出缓冲（多页共用）
 internal/ui/pages/doc/      ← 原 shell/docpage.go、docrender.go：纯视图 + Host 接口
 internal/ui/pages/git/      ← 原 shell/gitpage.go、gitmeta.go：纯视图 + Host 接口
@@ -99,6 +101,8 @@ internal/ui/pages/vault/    ← 原 shell/vaultview.go、vaultsecret.go、vaultm
 internal/ui/pages/settings/ ← 原 shell/settingspage.go、settingsfields.go、settingsowner.go、settingsnutstore.go、shortcutsview.go、update.go 的视图部分：设置窗口
 internal/ui/pages/onboard/  ← 原 shell/onboardpage.go 的视图部分：引导窗口与插图
 internal/ui/pages/palette/  ← 原 shell/paletteview.go：命令面板输入框、结果列表与按键提示
+internal/ui/pages/help/     ← 帮助主体与侧栏纯视图（shell 仅保留宿主适配）
+internal/ui/shell/helpviewhost.go ← App 实现 help.Host / help.SidebarHost 的薄适配层
 internal/ui/pages/overview/ ← 原 shell/overview*.go 的视图部分：项目概览摘要、信息卡与备注
 internal/ui/pages/runview/  ← 原 shell/execview.go：多页共用的运行状态与输出面板
 internal/ui/shell/docviewhost.go     ← App 实现 pages/doc.Host 的适配层
@@ -128,12 +132,13 @@ internal/ui/shell/acchost.go         ← App 实现 accountstate.Host 的适配�
    扩张，改为各模块的小接口。每迁移一个模块执行 `make check`，并在 `.golangci.yml`
    增加该模块的依赖约束；以 shell 根目录生产代码行数、`App` 字段数不再增长为验收指标，
    不做一次性重写。
-2. **CLI（`portalctl`）**：新增独立入口，复用 `service` / `storage` / `domain` /
-   `platform`，不启动 mygo 窗口。第一批只做 `projects list`、`servers list`、
-   `tasks list`、`deploy history` 等只读命令，支持文本与 `--json` 输出；第二批再评估
-   `task run`、`deploy` 等写操作。由于当前 `Store` 没有跨进程文件锁，写命令必须先实现
-   单实例锁或与运行中 App 的 IPC，避免两个进程互相覆盖 `portal.json`，在此之前不开放
-   写入。CLI 的用例编排应先下沉到 `service`，避免复制 shell 中的部署与任务逻辑。
+2. **CLI（`portalctl`）**：第一批只读命令已落地：`projects list`、`servers list`、
+   `tasks list`、`deploy history`，支持文本与 `--json`，并可用 `--data-dir` 指定数据目录。
+   入口为 `cmd/portalctl`，构建命令为 `make cli`；查询 DTO 在 `internal/service/read.go`，
+   参数解析与输出在 `internal/cli`。后续再评估 `task run`、`deploy` 等写操作。由于当前
+   `Store` 没有跨进程文件锁，写命令必须先实现单实例锁或与运行中 App 的 IPC，避免两个进程
+   互相覆盖 `portal.json`，在此之前不开放写入。新的 CLI 用例编排仍应先下沉到 `service`，
+   避免复制 shell 中的部署与任务逻辑。
 
 ## 本地检查
 

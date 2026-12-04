@@ -7,10 +7,10 @@
 ```
 cmd/portal/main.go
   └── internal/ui/shell        应用外壳：App、路由、页面与交互
-        ├── internal/service   跨存储的业务编排（备份、恢复、部署记录、更新）
-        ├── internal/storage   portal.json 读写、导入导出、凭据引用
+        ├── internal/service   跨存储的业务编排（备份、恢复、部署记录、只读列表、更新）
+        ├── internal/storage   portal.json 读写、导入导出、凭据引用、只读加载
         ├── internal/platform 无业务语义的系统能力
-        ├── internal/ui/pages  纯展示结构（doc / git / tasks / server / servers / accounts / vault / settings / onboard / palette / overview / runview，宿主能力通过接口注入）
+        ├── internal/ui/pages  纯展示结构（doc / git / tasks / server / servers / accounts / vault / settings / onboard / palette / help / overview / runview，宿主能力通过接口注入）
         ├── internal/ui/docstate 文档页的状态与读写流程
         ├── internal/ui/gitstate Git 页的状态与加载流程
         ├── internal/ui/taskstate 任务页的状态与运行流程
@@ -21,11 +21,16 @@ cmd/portal/main.go
         ├── internal/ui/settingsstate 设置窗口的常量、会话表单状态与主题映射
         ├── internal/ui/onboardstate 引导窗口的尺寸、步骤数与推进逻辑
         ├── internal/ui/palettestate 命令面板的会话状态、候选模型、排序与执行分派
+        ├── internal/ui/helpstate 帮助页的搜索词与选中主题
         ├── internal/ui/exec   运行状态与输出缓冲（任务页与服务器页共用）
         ├── internal/ui/icon   内嵌图标资源的解析
         ├── internal/ui/widget 自绘控件
         └── internal/ui/design 设计令牌
 internal/domain                纯数据模型，不依赖任何上层
+
+cmd/portalctl/main.go
+  └── internal/cli             参数解析、目录定位与文本/JSON 输出
+        └── internal/service   只读查询 DTO，不经过 mygo 或 shell
 ```
 
 依赖只允许自上而下：
@@ -35,9 +40,10 @@ internal/domain                纯数据模型，不依赖任何上层
 | `internal/domain` | 标准库 | 纯结构体与常量，任何包都可以引用 |
 | `internal/platform/*` | 标准库、少量第三方 | 每个子包只做一件事，不引用 `storage` / `service` / `ui` |
 | `internal/storage` | `domain` | 负责一致性、迁移与落盘，不做界面相关判断 |
-| `internal/service` | `storage`、`domain`、`platform/keychain` | 需要跨多个存储对象或多步副作用的用例 |
-| `internal/ui/pages/*` | `domain`、`platform/*`、`exec`、`docstate`/`gitstate`/`taskstate`/`remotestate`/`serverstate`/`accountstate`/`vaultstate`/`settingsstate`/`onboardstate`/`palettestate` | 只描述「长什么样」，不引用 `shell` |
-| `internal/ui/docstate`、`internal/ui/gitstate`、`internal/ui/taskstate`、`internal/ui/remotestate`、`internal/ui/serverstate`、`internal/ui/accountstate`、`internal/ui/vaultstate`、`internal/ui/settingsstate`、`internal/ui/onboardstate`、`internal/ui/palettestate` | `domain`、`platform/*`、`exec` | 页面状态与读写流程，不引用 `shell` |
+| `internal/service` | `storage`、`domain`、`platform/keychain` | 需要跨多个存储对象或多步副作用的用例；只读 DTO 不包含命令、环境变量或凭据 |
+| `internal/cli` | `service`、`storage`、`domain`、标准库 | `portalctl` 的命令行适配层，不导入 `mygo` / `ui` / `shell`，不执行写操作 |
+| `internal/ui/pages/*` | `domain`、`platform/*`、`exec`、`docstate`/`gitstate`/`taskstate`/`remotestate`/`serverstate`/`accountstate`/`vaultstate`/`settingsstate`/`onboardstate`/`palettestate`/`helpstate` | 只描述「长什么样」，不引用 `shell` |
+| `internal/ui/docstate`、`internal/ui/gitstate`、`internal/ui/taskstate`、`internal/ui/remotestate`、`internal/ui/serverstate`、`internal/ui/accountstate`、`internal/ui/vaultstate`、`internal/ui/settingsstate`、`internal/ui/onboardstate`、`internal/ui/palettestate`、`internal/ui/helpstate` | `domain`、`platform/*`、`exec` | 页面状态与读写流程，不引用 `shell` |
 | `internal/ui/exec` | `domain`、`platform/*`、`ui` | 运行状态与输出缓冲，供视图与外壳共用 |
 | `internal/ui/shell` | 以上全部 | 只在本层做界面与交互 |
 
@@ -56,6 +62,11 @@ app, err := shell.New(dir)                 // dir 是 mygo.PathUserData
 app.SetUpdateCheck(updater.CheckForUpdates) // 设置页「检查更新」
 app.ApplyStoredTheme()                      // 创建窗口前应用上次的外观
 ```
+
+`cmd/portalctl/main.go` 是独立的只读 CLI 入口，通过 `internal/cli` 调用 `service.Core`；
+它使用 `storage.LoadReadOnly`，不会像 GUI 的 `storage.Load` 那样把损坏 JSON 改名备份。
+默认读取系统配置目录下的 `Portal`（不存在时回退 `portal`），也可用全局参数 `--data-dir`
+指向隔离的测试数据。`--json` 输出稳定数组，空结果为 `[]`。
 
 首次启动会先弹引导窗口，引导结束后由 `OnClosed` 回调显示主窗口。`shell.New` 内部把系统实现
 （文件夹选择、打开程序、git、进程执行、ssh / rsync、钥匙串、坚果云）装进 `App` 的接口字段；

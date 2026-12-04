@@ -57,10 +57,84 @@ func Load(dir string) (*Store, error) {
 		s.recoverCorrupt(path, err)
 		return s, nil
 	}
+	s.applyLoadedDocument(data)
+	return s, nil
+}
+
+// LoadReadOnly 从 dir 加载 CLI 等只读调用方所需的数据。
+//
+// 与 Load 不同，本函数不会创建数据目录，也不会把损坏的 JSON 改名备份：
+// 主数据、任务历史或部署历史读取 / 解析失败时直接返回错误，避免只读命令
+// 产生任何文件系统写入。文件不存在视为空库，仍会在内存中补齐默认值与执行迁移。
+//
+// 参数：
+//   - dir：Portal 数据目录。
+//
+// 返回：
+//   - 加载完成的存储；主文件不存在时返回带默认设置的空库；
+//   - 读取或解析失败时返回错误，且不返回可继续使用的 Store。
+func LoadReadOnly(dir string) (*Store, error) {
+	s := &Store{
+		dir:           dir,
+		doc:           newDocument(),
+		history:       historyDocument{Version: HistoryVersion},
+		deployHistory: deployHistoryDocument{Version: DeployHistoryVersion},
+	}
+	if _, _, err := readJSONFileReadOnly(filepath.Join(dir, historyFileName), &s.history); err != nil {
+		return nil, fmt.Errorf("读取任务历史失败：%w", err)
+	} else if s.history.Version <= 0 {
+		s.history.Version = HistoryVersion
+	}
+	if _, _, err := readJSONFileReadOnly(filepath.Join(dir, deployHistoryFileName), &s.deployHistory); err != nil {
+		return nil, fmt.Errorf("读取部署历史失败：%w", err)
+	} else if s.deployHistory.Version <= 0 {
+		s.deployHistory.Version = DeployHistoryVersion
+	}
+
+	path := filepath.Join(dir, fileName)
+	data, missing, err := readJSONFileReadOnly(path, &s.doc)
+	if err != nil {
+		return nil, fmt.Errorf("读取主数据失败：%w", err)
+	}
+	if missing {
+		return s, nil
+	}
+	s.applyLoadedDocument(data)
+	return s, nil
+}
+
+// readJSONFileReadOnly 读取并解析一个 JSON 文件，但不做任何恢复或写盘。
+//
+// 参数：
+//   - path：JSON 文件绝对路径；
+//   - target：反序列化目标指针。
+//
+// 返回：
+//   - data：原始文件内容，供旧版本迁移再次解码；文件不存在时为 nil；
+//   - missing：文件是否不存在；
+//   - err：读取或 JSON 解析错误，文件不存在不算错误。
+func readJSONFileReadOnly(path string, target any) (data []byte, missing bool, err error) {
+	data, err = os.ReadFile(path)
+	if errors.Is(err, fs.ErrNotExist) {
+		return nil, true, nil
+	}
+	if err != nil {
+		return nil, false, err
+	}
+	if err := json.Unmarshal(data, target); err != nil {
+		return nil, false, err
+	}
+	return data, false, nil
+}
+
+// applyLoadedDocument 对已成功反序列化的主文档执行内存迁移与默认值补齐。
+//
+// 参数：
+//   - data：portal.json 原始内容，供需要二次解码的迁移使用。
+func (s *Store) applyLoadedDocument(data []byte) {
 	s.migrateV1(data)
 	s.migrateLinkSettings(data)
 	s.applyDefaults()
-	return s, nil
 }
 
 func (s *Store) migrateLinkSettings(data []byte) {

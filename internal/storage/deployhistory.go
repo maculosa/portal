@@ -155,6 +155,26 @@ func (s *Store) ProjectDeploys(projectID string) []domain.DeployRecord {
 	return out
 }
 
+// DeployHistorySnapshot 返回全库部署历史的独立快照，按开始时间倒序（最新在前）。
+//
+// 与 ProjectDeploys 不同，本方法不限制项目或服务器，供 CLI 等只读调用方使用。
+// 每条记录的输出行也会复制，调用方修改快照不会影响 Store 内存状态。
+//
+// 返回：部署记录切片；没有历史时返回非 nil 空切片。
+func (s *Store) DeployHistorySnapshot() []domain.DeployRecord {
+	runs := make([]domain.DeployRecord, 0, len(s.deployHistory.Runs))
+	for i := len(s.deployHistory.Runs) - 1; i >= 0; i-- {
+		run := s.deployHistory.Runs[i]
+		run.Lines = slices.Clone(run.Lines)
+		runs = append(runs, run)
+	}
+	// 正常记录按开始先后追加；排序也能兼容手工编辑或导入后时间乱序的文件。
+	slices.SortStableFunc(runs, func(a, b domain.DeployRecord) int {
+		return b.StartedAt.Compare(a.StartedAt)
+	})
+	return runs
+}
+
 // DeployRunByID 返回某条部署记录；不存在时返回 false。
 func (s *Store) DeployRunByID(projectID, serverID, runID string) (domain.DeployRecord, bool) {
 	for i := range s.deployHistory.Runs {

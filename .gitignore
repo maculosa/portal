@@ -24,5 +24,6 @@ coverage.html
 
 # 本地截图工具二进制与 Python 缓存（源码仍纳入版本控制）
 /uishot
+/portalctl
 __pycache__/
 *.pyc

@@ -52,6 +52,15 @@ linters:
           deny:
             - pkg: "cc.banmao.portal/portal/internal/ui"
               desc: "service 不能依赖界面层"
+        # 命令行适配层：复用 service/storage/domain，不允许启动 GUI 或执行平台副作用。
+        cli:
+          files:
+            - "**/internal/cli/**"
+          deny:
+            - pkg: "cc.banmao.portal/portal/internal/ui"
+              desc: "CLI 不能依赖界面层或 mygo"
+            - pkg: "cc.banmao.portal/portal/internal/platform"
+              desc: "只读 CLI 不直接调用平台能力"
         # 通用控件与设计令牌：与业务数据无关，只允许设计令牌与静态资源。
         controls:
           files:
@@ -84,6 +93,7 @@ linters:
             - "**/internal/ui/settingsstate/**"
             - "**/internal/ui/onboardstate/**"
             - "**/internal/ui/palettestate/**"
+            - "**/internal/ui/helpstate/**"
           deny:
             - pkg: "cc.banmao.portal/portal/internal/ui/shell"
               desc: "页面状态包不能依赖 shell，宿主能力通过接口注入"
