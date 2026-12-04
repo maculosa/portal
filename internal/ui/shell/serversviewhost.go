@@ -9,7 +9,9 @@ package shell
 
 import (
 	"slices"
+	"sort"
 	"strings"
+	"time"
 
 	"github.com/egoist/mygo/ui"
 
@@ -312,4 +314,67 @@ func (a *App) CopySecret(ref, what string) {
 // ShowNewServer 跳转到新建服务器页。
 func (a *App) ShowNewServer() {
 	a.router.Replace(serverNewRoute)
+}
+
+// LibraryStats 汇总服务器库顶部的四个指标：总数、在线、本月部署与平均耗时。
+//
+// 返回：指标快照。
+// LibraryOpenURL 用系统浏览器打开管理面板地址（只放行 http/https）。
+//
+// 参数：
+//   - url：面板地址。
+func (a *App) LibraryOpenURL(url string) {
+	a.openIn(dock.KindURL, url)
+}
+
+// ServerRecentDeploys 返回某台服务器最近的部署记录（跨项目，最新在前，最多 3 条）。
+//
+// 参数：
+//   - serverID：服务器 ID。
+//
+// 返回：
+//   - 最近的部署记录切片；没有记录时返回 nil。
+func (a *App) ServerRecentDeploys(serverID string) []domain.DeployRecord {
+	var out []domain.DeployRecord
+	for _, p := range a.store.Projects() {
+		for _, ref := range p.Servers {
+			if ref.ServerID != serverID {
+				continue
+			}
+			out = append(out, a.store.DeployRuns(p.ID, serverID)...)
+		}
+	}
+	sort.Slice(out, func(i, j int) bool { return out[i].StartedAt.After(out[j].StartedAt) })
+	if len(out) > 3 {
+		out = out[:3]
+	}
+	return out
+}
+
+func (a *App) LibraryStats() serverspage.LibraryStats {
+	var st serverspage.LibraryStats
+	st.Servers = len(a.store.Servers())
+	for _, srv := range a.store.Servers() {
+		if test := a.serverCtl.TestOf(srv.ID); test != nil && !test.Running && test.Err == "" {
+			st.Online++
+		}
+	}
+	now := time.Now()
+	monthStart := time.Date(now.Year(), now.Month(), 1, 0, 0, 0, 0, now.Location())
+	var total time.Duration
+	for _, p := range a.store.Projects() {
+		for _, ref := range p.Servers {
+			for _, rec := range a.store.DeployRuns(p.ID, ref.ServerID) {
+				if rec.StartedAt.Before(monthStart) || rec.EndedAt.IsZero() {
+					continue
+				}
+				st.Deploys++
+				total += rec.EndedAt.Sub(rec.StartedAt)
+			}
+		}
+	}
+	if st.Deploys > 0 {
+		st.Average = total / time.Duration(st.Deploys)
+	}
+	return st
 }

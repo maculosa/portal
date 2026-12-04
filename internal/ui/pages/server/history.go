@@ -94,8 +94,10 @@ func deployHistoryRecord(c *ui.Context, h Host, rec domain.DeployRecord, s *remo
 				s.DeployHistID = ""
 			}
 			marker, color := deployHistoryMarker(t, rec)
-			ui.Text(c, marker+" "+deployOutcomeText(rec)).FontSize(12).TextColor(color).SingleLine()
-			ui.Spacer(c)
+			ui.Text(c, marker+" "+deployOutcomeText(rec)).FontSize(12).TextColor(color).
+				SingleLine().Ellipsis("…").Grow(1)
+		})
+		ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
 			if h.ServerButton(c, Button{
 				Icon: refreshIcon, Text: "重试本次部署", Meaning: "用同样的参数重新部署一次",
 			}).Clicked() {

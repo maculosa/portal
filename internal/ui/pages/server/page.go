@@ -8,11 +8,13 @@
 package server
 
 import (
+	"fmt"
 	"time"
 
 	"github.com/egoist/mygo/ui"
 
 	"cc.banmao.portal/portal/internal/domain"
+	"cc.banmao.portal/portal/internal/ui/design"
 	"cc.banmao.portal/portal/internal/ui/exec"
 	"cc.banmao.portal/portal/internal/ui/icon"
 	"cc.banmao.portal/portal/internal/ui/pages/runview"
@@ -109,34 +111,55 @@ func Page(c *ui.Context, h Host, p *domain.Project) {
 	if s.RunningCount() > 0 {
 		c.After(time.Second) // 有命令在运行时每秒重绘一次，让耗时持续走动
 	}
-	ui.Split(c, h.RemotePaneWidth(),
-		func() { listPane(c, h, p, s) },
-		func() { detailPane(c, h, p, s) },
-	).Fill()
+	ui.Row(c).Grow(1).MinHeight(0).Gap(design.ColumnGap).
+		Padding(design.ContentPadTop, design.ContentPadX, design.ContentPadBot, design.ContentPadX).
+		Children(func() {
+			listPane(c, h, p, s)
+			detailPane(c, h, p, s)
+			deployPane(c, h, p, s)
+		})
 }
 
-// listPane 构建左侧面板：引用列表与「＋ 引用服务器」入口。
+// listPane 构建左侧引用面板：标题与计数、引用列表、引用入口与底部说明。
 func listPane(c *ui.Context, h Host, p *domain.Project, s *remotestate.State) {
 	t := c.Theme()
 	ctl := h.RemoteController()
-	ui.Column(c).Fill().Gap(8).Padding(4, 10).Children(func() {
-		ui.Text(c, "本项目引用的服务器").FontSize(12).TextColor(t.TextMuted)
-		refList(c, h, p, s)
-		ui.Row(c).Gap(8).Children(func() {
-			if h.ServerButton(c, Button{
-				Icon: plusIcon, Text: "引用服务器", Meaning: "从全局服务器库里引用一台服务器",
-			}).Clicked() {
-				s.Adding = !s.Adding
-			}
-			if ctl.HasDanglingRefs(p) && h.ServerButton(c, Button{
-				Icon: unlinkIcon, Text: "清理已移除的引用", Meaning: "移除指向已删除服务器的引用",
-			}).Clicked() {
-				ctl.CleanDanglingRefs(p.ID)
-			}
-		})
-		if s.Adding {
-			candidates(c, h, p, s)
+	width := float32(220)
+	if w := h.RemotePaneWidth(); w != nil && *w > 0 {
+		width = *w
+	}
+	online := 0
+	for _, ref := range p.Servers {
+		if _, ok := h.ServerByID(ref.ServerID); ok {
+			online++
 		}
+	}
+	panel := ui.Column(c).Width(width).Shrink(1).MinWidth(180).FillHeight()
+	widget.Panel(panel, t).Children(func() {
+		ui.Column(c).Fill().MinHeight(0).Clip().Children(func() {
+			widget.PanelHead(c, "服务器", fmt.Sprintf("%d 台 · %d 台可用", len(p.Servers), online), func() {
+				if h.ServerIconButton(c, plusIcon, "", "引用服务器",
+					"从全局服务器库里引用一台服务器").Clicked() {
+					s.Adding = !s.Adding
+				}
+			})
+			if s.Adding {
+				ui.Row(c).FillWidth().Shrink(0).Padding(0, design.SpaceMD, design.SpaceSM, design.SpaceMD).
+					Children(func() { candidates(c, h, p, s) })
+			}
+			refList(c, h, p, s)
+			if ctl.HasDanglingRefs(p) {
+				ui.Row(c).FillWidth().Shrink(0).Padding(0, design.SpaceMD, design.SpaceSM, design.SpaceMD).
+					Children(func() {
+						if h.ServerButton(c, Button{
+							Icon: unlinkIcon, Text: "清理已移除的引用", Meaning: "移除指向已删除服务器的引用",
+						}).Clicked() {
+							ctl.CleanDanglingRefs(p.ID)
+						}
+					})
+			}
+			widget.PanelFoot(c, "串行批量部署 · 失败即停可配置", nil)
+		})
 	})
 }
 
@@ -182,14 +205,36 @@ func refRow(c *ui.Context, ref domain.ProjectServer, srv *domain.Server, found b
 		marker, color = remoteStatusMarker(t, run)
 		name = srv.Name
 	}
-	ui.Column(c).Gap(2).Padding(6, 8).Children(func() {
-		ui.Row(c).Gap(6).AlignItems(ui.Center).Children(func() {
-			ui.Text(c, marker).FontSize(12).TextColor(color).Width(14)
-			ui.Text(c, name).SingleLine().Grow(1)
+	ui.Column(c).Gap(2).Padding(design.SpaceXXS, design.SpaceSM).Children(func() {
+		ui.Row(c).Gap(design.SpaceSM).AlignItems(ui.Center).Children(func() {
+			ui.Box(c).Width(28).Height(28).Radius(design.RadiusSM).
+				Background(design.GraphiteInset()).Border(1, t.Border).
+				Center().Children(func() {
+				ui.Icon(c, serverIcon).FontSize(design.FontSmall).TextColor(color)
+			})
+			ui.Column(c).Grow(1).MinWidth(0).Gap(1).Children(func() {
+				ui.Row(c).Gap(design.SpaceXS).AlignItems(ui.Center).Children(func() {
+					ui.Text(c, name).FontSize(design.FontCaption).FontWeight(500).
+						TextColor(design.GraphiteText2()).SingleLine().Ellipsis("…").Grow(1)
+					if marker != "●" {
+						ui.Text(c, marker).FontSize(design.FontMicro).TextColor(color).Shrink(0)
+					}
+				})
+				host := "已移除"
+				if found {
+					host = srv.Host
+					if host == "" {
+						host = remoteTargetText(srv)
+					}
+				}
+				meta := host
+				if status := remoteRowStatus(found, run); status != "" {
+					meta += " · " + status
+				}
+				ui.Text(c, meta).Font("monospace").FontSize(design.FontMicro).
+					TextColor(design.GraphiteText3()).SingleLine().Ellipsis("…")
+			})
 		})
-		if meta := remoteRowStatus(found, run); meta != "" {
-			ui.Text(c, meta).FontSize(11).TextColor(t.TextMuted).SingleLine()
-		}
 	})
 }
 
@@ -271,33 +316,222 @@ func candidates(c *ui.Context, h Host, p *domain.Project, s *remotestate.State) 
 	})
 }
 
-// detailPane 构建右侧面板：顶部信息条、远端命令与部署两个小节、输出区；
-// 没有选中引用时给出引导，服务器已删除时提供清理入口。
+// detailPane 构建中间的远端会话面板：信息条、视图切换、命令栏、终端与运行信息。
 func detailPane(c *ui.Context, h Host, p *domain.Project, s *remotestate.State) {
 	t := c.Theme()
-	ui.Column(c).Fill().Gap(10).Padding(4, 10).Children(func() {
-		ref, ok := remotestate.ProjectRefOf(p, s.Selected)
-		if !ok {
-			// 一条引用都没有时，引导指向「引用服务器」入口而不是空列表。
-			if len(p.Servers) == 0 {
-				ui.Text(c, "引用服务器后，这里执行远端命令与部署").FontSize(12).TextColor(t.TextMuted)
-			} else {
-				ui.Text(c, "点左侧选择服务器，查看输出；双击即运行").FontSize(12).TextColor(t.TextMuted)
+	panel := ui.Column(c).Grow(1).MinWidth(340).FillHeight()
+	widget.Panel(panel, t).Children(func() {
+		ui.Column(c).Fill().MinHeight(0).Clip().Children(func() {
+			ref, ok := remotestate.ProjectRefOf(p, s.Selected)
+			if !ok {
+				ui.Column(c).Grow(1).Center().Children(func() {
+					ui.Icon(c, terminalIcon).FontSize(26).TextColor(design.GraphiteDisabled())
+					if len(p.Servers) == 0 {
+						ui.Text(c, "引用服务器后，这里执行远端命令与部署").
+							FontSize(design.FontSmall).TextColor(design.GraphiteText3())
+					} else {
+						ui.Text(c, "点左侧选择服务器，查看输出；双击即运行").
+							FontSize(design.FontSmall).TextColor(design.GraphiteText3())
+					}
+				})
+				return
 			}
-			return
+			srv, found := h.ServerByID(ref.ServerID)
+			if !found {
+				ui.Column(c).Padding(design.PanelPadY, design.PanelPadX).
+					Children(func() { removedRefPane(c, h, p.ID) })
+				return
+			}
+			sessionHead(c, h, p, s, srv)
+			ui.Row(c).FillWidth().Shrink(0).Height(40).Padding(0, design.PanelPadX).
+				BorderWidth(0, 0, 1, 0).BorderColor(t.Border).AlignItems(ui.Center).
+				Gap(design.SpaceMD).Children(func() {
+				ui.Text(c, "输出").FontSize(design.FontCaption).FontWeight(600).
+					TextColor(t.Text).Shrink(0)
+				ui.Segmented(c, &s.OutView, "命令输出", "部署输出", "部署历史").Label("输出内容")
+				ui.Text(c, remoteStatusText(s.Runs[srv.ID])).FontSize(design.FontMicro).
+					TextColor(design.GraphiteText3()).Grow(1)
+			})
+			sessionActions(c, h, p, s, srv)
+			if s.ShowDeploy {
+				ui.Scroll(c).Grow(1).MinHeight(0).Padding(design.PanelPadY, design.PanelPadX).
+					Children(func() {
+						deployParams(c, h, p, s, srv)
+						if s.Batch != nil || len(p.Servers) > 1 {
+							deployBatchRow(c, h, p, s)
+						}
+					})
+				return
+			}
+			switch s.OutView {
+			case remotestate.OutViewDeployHistory:
+				ui.Column(c).Grow(1).MinHeight(0).Clip().Padding(design.PanelPadY, design.PanelPadX).
+					Children(func() { deployHistoryBlock(c, h, p, s, srv) })
+			case remotestate.OutViewDeploy:
+				ui.Column(c).Grow(1).MinHeight(0).Padding(design.PanelPadY, design.PanelPadX).
+					Children(func() { deployOutputPanel(c, s.Deploys[srv.ID]) })
+				runFoot(c, srv, s.Runs[srv.ID], "部署")
+			default:
+				remoteBar(c, h, p, s, srv)
+				ui.Column(c).Grow(1).MinHeight(0).Padding(design.SpaceSM, design.PanelPadX, 0,
+					design.PanelPadX).Children(func() {
+					ui.Column(c).Grow(1).MinHeight(0).Radius(design.RadiusMD).Clip().
+						Background(design.GraphiteInset()).Border(1, t.Border).
+						Children(func() { runview.OutputPanelFlat(c, s.Runs[srv.ID], "命令输出") })
+				})
+				runFoot(c, srv, s.Runs[srv.ID], "远端命令")
+			}
+		})
+	})
+}
+
+// sessionActions 构建会话面板的部署区：标题与状态一行，操作按钮一行。
+func sessionActions(c *ui.Context, h Host, p *domain.Project, s *remotestate.State, srv *domain.Server) {
+	t := c.Theme()
+	ctl := h.RemoteController()
+	run := s.Deploys[srv.ID]
+	running := run != nil && run.Status == exec.StatusRunning
+	ui.Row(c).FillWidth().Shrink(0).Padding(design.SpaceSM, design.PanelPadX, 0,
+		design.PanelPadX).Gap(design.SpaceSM).AlignItems(ui.Center).Children(func() {
+		ui.Text(c, "部署").FontSize(design.FontCaption).FontWeight(600).TextColor(t.Text).
+			Shrink(0)
+		ui.Text(c, DeployStatusText(run)).FontSize(design.FontMicro).
+			TextColor(deployStatusColor(t, run)).SingleLine().Ellipsis("…").Grow(1)
+	})
+	ui.Row(c).FillWidth().Shrink(0).Padding(design.SpaceXS, design.PanelPadX, design.SpaceXS,
+		design.PanelPadX).Gap(design.SpaceSM).AlignItems(ui.Center).Children(func() {
+		if running {
+			if h.ServerButton(c, Button{
+				Icon: stopIcon, Action: remotestate.ActionDeploy, Text: "停止部署",
+				Meaning: "停止正在进行的部署",
+			}).Clicked() {
+				ctl.StopDeploy(p.ID, srv.ID)
+			}
+		} else if h.ServerButton(c, Button{
+			Icon: rocketIcon, Action: remotestate.ActionDeploy, Text: "一键部署", Primary: true,
+			Meaning: "构建、上传、切换、发布并做健康检查",
+		}).Clicked() {
+			ctl.StartDeploy(p.ID, srv.ID)
 		}
-		srv, found := h.ServerByID(ref.ServerID)
-		if !found {
-			removedRefPane(c, h, p.ID)
-			return
+		if !running {
+			if h.ServerIconButton(c, undoIcon, "", "回滚上一版",
+				"把线上版本回滚到上一个版本").Clicked() {
+				ctl.AskRollback(p.ID, srv.ID)
+			}
 		}
-		toolbar(c, h, p, srv)
-		ui.Divider(c)
-		commandBlock(c, h, p, s, srv)
-		ui.Divider(c)
-		deployBlock(c, h, p, s, srv)
-		ui.Divider(c)
-		outputBlock(c, h, p, s, srv)
+		toggle := "展开部署参数"
+		if s.ShowDeploy {
+			toggle = "收起部署参数"
+		}
+		if h.ServerIconButton(c, slidersIcon, "", "部署参数", toggle).
+			Key("deploy-toggle").Clicked() {
+			s.ShowDeploy = !s.ShowDeploy
+		}
+		ui.Spacer(c)
+	})
+}
+
+// sessionHead 构建会话面板顶部：服务器名、目标与目录、连接徽章和操作按钮。
+func sessionHead(c *ui.Context, h Host, p *domain.Project, s *remotestate.State, srv *domain.Server) {
+	t := c.Theme()
+	ui.Row(c).FillWidth().Shrink(0).Padding(design.PanelPadY, design.PanelPadX,
+		design.SpaceSM, design.PanelPadX).Gap(design.SpaceSM).AlignItems(ui.Center).
+		Children(func() {
+			ui.Column(c).Grow(1).MinWidth(0).Gap(1).Children(func() {
+				ui.Text(c, srv.Name).FontSize(design.FontTitle).FontWeight(600).
+					TextColor(t.Text).SingleLine().Ellipsis("…")
+				target := remoteTargetText(srv)
+				if dir := dirOrLogin(srv.Dir); dir != "" {
+					target += " · " + dir
+				}
+				ui.Text(c, target).Font("monospace").FontSize(design.FontMicro).
+					TextColor(design.GraphiteText3()).SingleLine().Ellipsis("…")
+			})
+			h.ServerConnectionBadge(c, srv.ID)
+			if h.ServerIconButton(c, plugIcon, "", "测试连接", "测试与这台服务器的 SSH 连接").Clicked() {
+				h.ServerController().TestConnection(srv.ID)
+			}
+			if h.ServerIconButton(c, terminalIcon, "", "在终端中打开", "为这台服务器打开系统终端").Clicked() {
+				h.ServerController().OpenTerminal(srv.ID)
+			}
+			if s.Deploys[srv.ID] == nil || s.Deploys[srv.ID].Status != exec.StatusRunning {
+				if h.ServerIconButton(c, rocketIcon, remotestate.ActionDeploy, "部署到服务器", "构建、上传、切换并做健康检查").Clicked() {
+					h.RemoteController().StartDeploy(p.ID, srv.ID)
+				}
+			}
+			h.ServerOverflowMenu(c, "更多远端操作", "更多远端操作", func(m *ui.Menu) {
+				if m.Item("移除引用").Chosen() {
+					h.RemoteController().AskRemoveRemoteRef(p, srv)
+				}
+			})
+		})
+}
+
+// remoteBar 构建命令栏：$ 提示、命令输入、运行 / 停止、清空与复制。
+func remoteBar(c *ui.Context, h Host, p *domain.Project, s *remotestate.State, srv *domain.Server) {
+	t := c.Theme()
+	ctl := h.RemoteController()
+	run := s.Runs[srv.ID]
+	running := run != nil && run.Status == exec.StatusRunning
+	ready := s.Cmd != "" && srv.Host != ""
+	ui.Row(c).FillWidth().Shrink(0).Padding(design.PanelPadY, design.PanelPadX, 0,
+		design.PanelPadX).Gap(design.SpaceSM).AlignItems(ui.Center).Children(func() {
+		ui.Text(c, "$").Font("monospace").FontSize(design.FontSmall).
+			TextColor(design.GraphiteAccent()).Shrink(0)
+		input := ui.TextInput(c, &s.Cmd).Placeholder("输入远端命令，回车运行").Label("远端命令").
+			Font("monospace").FontSize(design.FontSmall).Grow(1).MinWidth(0)
+		if input.Submitted() && ready {
+			ctl.RunRemote(p.ID, srv.ID)
+		}
+		if running {
+			if h.ServerIconButton(c, stopIcon, remotestate.ActionRun, "停止", "停止远端命令").Clicked() {
+				ctl.StopRemote(p.ID, srv.ID)
+			}
+		} else if h.ServerIconButton(c, playIcon, remotestate.ActionRun, "运行", "在服务器上运行远端命令").
+			Disabled(!ready).Clicked() {
+			ctl.RunRemote(p.ID, srv.ID)
+		}
+		if h.ServerIconButton(c, eraserIcon, "", "清空", "清空远端命令输出").Clicked() {
+			ctl.ClearRemoteOutput(p.ID, srv.ID)
+		}
+		if h.ServerIconButton(c, copyIcon, "", "复制", "复制远端命令输出到剪贴板").Clicked() {
+			h.CopyRemoteOutput(c, p.ID, srv.ID)
+		}
+	})
+	ui.Column(c).FillWidth().Shrink(0).Padding(design.SpaceSM, design.PanelPadX, 0,
+		design.PanelPadX).Gap(design.SpaceXS).Children(func() {
+		dirInput(c, h, p, srv)
+		historyRow(c, s, srv.ID)
+	})
+	_ = t
+}
+
+// runFoot 构建会话面板底部的四列运行信息：连接、耗时、退出码与视图说明。
+func runFoot(c *ui.Context, srv *domain.Server, run *exec.Run, kind string) {
+	t := c.Theme()
+	elapsed, code := "—", "—"
+	if run != nil {
+		elapsed = runview.ElapsedText(run.Elapsed())
+		if run.Status == exec.StatusExited || run.Status == exec.StatusFailed {
+			code = fmt.Sprintf("%d", run.Code)
+		}
+	}
+	ui.Row(c).FillWidth().Shrink(0).Height(design.SidebarFootHeight).
+		BorderWidth(1, 0, 0, 0).BorderColor(t.Border).
+		Padding(design.SpaceSM, design.PanelPadX).Gap(design.SpaceMD).Children(func() {
+		footCell(c, "连接", remoteTargetText(srv))
+		footCell(c, "耗时", elapsed)
+		footCell(c, "退出码", code)
+		footCell(c, "视图", kind)
+	})
+}
+
+// footCell 构建运行信息里的一列：小标签 + 等宽值。
+func footCell(c *ui.Context, label, value string) {
+	ui.Column(c).Grow(1).MinWidth(0).Gap(1).Children(func() {
+		ui.Text(c, label).FontSize(design.FontMicro).TextColor(design.GraphiteText3())
+		ui.Text(c, value).Font("monospace").FontSize(design.FontMicro).
+			TextColor(design.GraphiteText2()).SingleLine().Ellipsis("…")
 	})
 }
 

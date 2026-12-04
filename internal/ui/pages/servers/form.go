@@ -128,13 +128,6 @@ func spec(c *ui.Context, h Host, d *serverstate.Draft) {
 	)
 }
 
-// notes 构建「备注」分区：Markdown 文本区随「保存」落盘。
-func notes(c *ui.Context, h Host, d *serverstate.Draft) {
-	widget.SectionHead(c, "备注", "", c.Theme().TextMuted)
-	ui.TextArea(c, &d.Notes).Placeholder("面板入口、到期时间、维护要点（支持 Markdown）").
-		Label("服务器备注").Font("monospace").FillWidth().Height(140)
-}
-
 // sshRefFor 返回草稿 SSH 密码的钥匙串引用名；新建服务器尚未落盘时返回空串。
 //
 // 参数：

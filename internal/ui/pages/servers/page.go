@@ -8,16 +8,22 @@
 package servers
 
 import (
+	"fmt"
+	"strings"
+	"time"
+
 	"github.com/egoist/mygo/ui"
 
 	"cc.banmao.portal/portal/internal/domain"
+	"cc.banmao.portal/portal/internal/ui/design"
 	"cc.banmao.portal/portal/internal/ui/icon"
+	"cc.banmao.portal/portal/internal/ui/pages/runview"
 	"cc.banmao.portal/portal/internal/ui/serverstate"
+	"cc.banmao.portal/portal/internal/ui/widget"
 )
 
 // pageWidth 是明细内容列的限宽（滚动区另有左右 28 内边距）：超过它的窗宽只增加页边距。
 // 字段宽度不再用固定像素，改由 widget.FormGrid 的 12 列按比例分配。
-const pageWidth float32 = 880
 
 // 服务器库页用到的图标（随二进制发布的静态资源，包初始化时解析一次）。
 var (
@@ -63,6 +69,12 @@ type Host interface {
 	LibraryOverflowMenu(c *ui.Context, label, tooltip string, build func(m *ui.Menu))
 	// MenuShortcut 返回动作在菜单里展示的快捷键（修饰键 + 按键）。
 	MenuShortcut(action string) (ui.Modifiers, ui.Key)
+	// LibraryStats 汇总服务器库顶部的四个指标。
+	LibraryStats() LibraryStats
+	// ServerRecentDeploys 返回某台服务器最近的部署记录（跨项目，最多 3 条）。
+	ServerRecentDeploys(serverID string) []domain.DeployRecord
+	// LibraryOpenURL 用系统浏览器打开一个管理面板地址。
+	LibraryOpenURL(url string)
 	// ServerTagSuggestions 返回全部服务器已用过的标签（去重）。
 	ServerTagSuggestions() []string
 	// OwnerOptions 返回归属下拉的选项（含空值占位与当前值）。
@@ -113,30 +125,41 @@ func Page(c *ui.Context, h Host, id string) {
 	// 「保存 / 取消」不随内容滚走：长表单改完顶部字段也能直接落盘。
 	// 顶区与滚动区各自限宽居中且同宽（FillWidth + 同一 MaxWidth），页头与表单左缘对齐；
 	// 滚动区铺满窗宽，滚动条贴窗口右缘，宽窗口下留白变成均匀的页边距。
-	ui.Column(c).Grow(1).MinHeight(0).Children(func() {
-		ui.Column(c).FillWidth().Shrink(0).AlignItems(ui.Center).Padding(20, 28, 0).Children(func() {
-			ui.Column(c).FillWidth().MaxWidth(pageWidth).Gap(12).Children(func() {
+	ui.Scroll(c).Grow(1).FillWidth().Children(func() {
+		ui.Column(c).FillWidth().Shrink(0).Children(func() {
+			ui.Row(c).FillWidth().Height(52).Shrink(0).Padding(0, 28).Children(func() {
 				header(c, h, draft, creating)
-				if !creating {
-					badges(c, h, draft)
-				}
+			})
+			if !creating {
+				ui.Row(c).FillWidth().Height(26).Shrink(0).Padding(0, 28).
+					Children(func() { badges(c, h, draft) })
+			}
+			ui.Row(c).FillWidth().Height(40).Shrink(0).Padding(0, 28).Children(func() {
 				tabBar(c, h, id, tab)
 			})
 		})
-		ui.Scroll(c).Grow(1).FillWidth().Padding(16, 28, 20).Children(func() {
-			ui.Column(c).FillWidth().AlignItems(ui.Center).Children(func() {
-				ui.Column(c).FillWidth().MaxWidth(pageWidth).Gap(20).Children(func() {
-					if tab == serverstate.TabPanels {
-						panels(c, h, draft)
-					} else {
-						form(c, h, draft)
-						credential(c, h, draft)
-						asset(c, h, draft)
-						spec(c, h, draft)
-						notes(c, h, draft)
+		ui.Row(c).FillWidth().Gap(design.ColumnGap).AlignItems(ui.Start).
+			Padding(design.ContentPadTop, 28, design.ContentPadBot, 28).Children(func() {
+			ui.Column(c).Grow(1).MinWidth(0).Gap(design.CardGap).Children(func() {
+				if tab == serverstate.TabPanels {
+					panels(c, h, draft)
+				} else {
+					if !creating {
+						assetHead(c, h, draft)
+						statsGrid(c, h.LibraryStats())
+						accessBlock(c, h, draft)
+						recentDeploysBlock(c, h, draft)
 					}
-				})
+					form(c, h, draft)
+					credential(c, h, draft)
+					asset(c, h, draft)
+					spec(c, h, draft)
+				}
 			})
+			if !creating {
+				ui.Column(c).Width(design.GitDetailWidth).Shrink(0).Gap(design.CardGap).
+					Children(func() { sideCards(c, h, draft) })
+			}
 		})
 		actions(c, h, draft, creating)
 	})
@@ -187,11 +210,18 @@ func tabBar(c *ui.Context, h Host, id, tab string) {
 func header(c *ui.Context, h Host, d *serverstate.Draft, creating bool) {
 	title := "新建服务器"
 	if !creating {
-		title = d.Name
+		title = "服务器"
 	}
 	ctl := h.ServerController()
 	ui.Row(c).Gap(10).AlignItems(ui.Center).Children(func() {
-		ui.Text(c, title).FontSize(20).Bold().Grow(1)
+		ui.Text(c, title).FontSize(21).Bold().Grow(1)
+		if !creating {
+			stats := h.LibraryStats()
+			headerChip(c, fmt.Sprintf("%d 台", stats.Servers), true)
+			headerChip(c, fmt.Sprintf("%d 台在线", stats.Online), false)
+			headerChip(c, "SSH 会话复用", false)
+			headerChip(c, "rsync", false)
+		}
 		if creating {
 			return
 		}
@@ -208,6 +238,29 @@ func header(c *ui.Context, h Host, d *serverstate.Draft, creating bool) {
 				ctl.AskRemove(d.ForID)
 			}
 		})
+	})
+}
+
+// headerChip 构建服务器库页头的胶囊徽标。
+//
+// 参数：
+//   - c：绘制上下文；
+//   - text：徽标文字；
+//   - accent：是否使用强调色。
+func headerChip(c *ui.Context, text string, accent bool) {
+	fg := design.GraphiteText2()
+	bg := design.GraphiteRaised()
+	border := design.GraphiteLine()
+	if accent {
+		fg = design.GraphiteAccent()
+		bg = design.GraphiteAccentSoft()
+		border = design.GraphiteAccentLine()
+	}
+	ui.Row(c).Height(design.ChipHeight).Shrink(0).Radius(design.RadiusFull).
+		Background(bg).Border(1, border).Padding(0, design.SpaceSM).
+		AlignItems(ui.Center).Gap(design.SpaceXS).Children(func() {
+		ui.Box(c).Width(5).Height(5).Radius(design.RadiusFull).Background(fg)
+		ui.Text(c, text).FontSize(design.FontChip).TextColor(fg).SingleLine()
 	})
 }
 
@@ -235,5 +288,291 @@ func actions(c *ui.Context, h Host, d *serverstate.Draft, creating bool) {
 			Key("server-cancel").Clicked() {
 			ctl.Cancel(creating)
 		}
+	})
+}
+
+// LibraryStats 汇总服务器库顶部的四个指标。
+type LibraryStats struct {
+	Servers int           // 服务器总数
+	Online  int           // 最近一次连接测试通过的台数
+	Deploys int           // 本月部署次数
+	Average time.Duration // 本月部署的平均耗时
+}
+
+// assetHead 构建资产头：图标方块、服务器名、连接目标与状态胶囊。
+//
+// 参数：
+//   - c：绘制上下文；
+//   - h：宿主能力；
+//   - d：编辑草稿（新建态不显示）。
+func assetHead(c *ui.Context, h Host, d *serverstate.Draft) {
+	srv, ok := h.ServerByID(d.ForID)
+	if !ok {
+		return
+	}
+	t := c.Theme()
+	ui.Row(c).FillWidth().Height(38).AlignItems(ui.Center).Gap(design.SpaceMD).Children(func() {
+		box := ui.Box(c).Size(38, 38).Radius(design.RadiusMD).Shrink(0).Clip().Center()
+		box.Draw(func(p *ui.Painter, r ui.Rect) {
+			p.FillGradient(r, ui.LinearGradient{
+				Angle: 135,
+				From:  design.GraphiteAccent().Alpha(.30),
+				To:    design.GraphiteAccent().Alpha(.08),
+			}, design.RadiusMD)
+			p.Stroke(ui.Rect{X: r.X + 0.5, Y: r.Y + 0.5, W: r.W - 1, H: r.H - 1}, design.GraphiteAccentLine(), 1, design.RadiusMD)
+		})
+		box.Children(func() {
+			ui.Icon(c, folderOpenIcon).FontSize(18).TextColor(design.GraphiteAccent())
+		})
+		ui.Column(c).Gap(2).MinWidth(0).Grow(1).Children(func() {
+			ui.Row(c).AlignItems(ui.Center).Gap(design.SpaceSM).Children(func() {
+				ui.Text(c, srv.Name).FontSize(design.FontHeading).FontWeight(600).
+					TextColor(design.GraphiteText()).SingleLine()
+				statusChip(c, t, serverstate.ServerStatusName(srv.Status))
+			})
+			ui.Row(c).AlignItems(ui.Center).Gap(design.SpaceSM).Children(func() {
+				if target := serverstate.TargetText(srv); target != "" {
+					ui.Text(c, target).Font("monospace").
+						FontSize(design.FontMicro).TextColor(design.GraphiteText3())
+				}
+				if srv.Dir != "" {
+					ui.Text(c, "目录 "+srv.Dir).Font("monospace").
+						FontSize(design.FontMicro).TextColor(design.GraphiteText3())
+				}
+			})
+		})
+	})
+}
+
+// statusChip 构建服务器状态胶囊。
+//
+// 参数：
+//   - c：绘制上下文；
+//   - t：主题；
+//   - label：状态显示名。
+func statusChip(c *ui.Context, t *ui.Theme, label string) {
+	color := design.GraphiteSuccess()
+	if label != "运行中" {
+		color = design.GraphiteWarning()
+	}
+	ui.Row(c).Height(20).Shrink(0).Radius(design.RadiusFull).AlignItems(ui.Center).
+		Gap(design.SpaceXS).Padding(0, design.SpaceSM).
+		Background(design.GraphiteAccentSoft()).Border(1, design.GraphiteAccentLine()).
+		Children(func() {
+			ui.Box(c).Size(5, 5).Radius(design.RadiusFull).Background(color)
+			ui.Text(c, label).FontSize(design.FontMicro).TextColor(color)
+		})
+}
+
+// accessBlock 构建「管理入口」只读区块：面板链接、SSH 目标与健康检查命令。
+//
+// 参数：
+//   - c：绘制上下文；
+//   - h：宿主能力；
+//   - d：服务器编辑会话。
+func accessBlock(c *ui.Context, h Host, d *serverstate.Draft) {
+	srv, ok := h.ServerByID(d.ForID)
+	if !ok {
+		return
+	}
+	ui.Column(c).FillWidth().Background(design.GraphitePanel()).
+		Border(1, c.Theme().Border).Radius(design.RadiusLG).Children(func() {
+		widget.PanelHead(c, "管理入口", "本机打开或复制", nil)
+		ui.Column(c).FillWidth().Gap(2).Padding(design.SpaceSM, design.PanelPadX,
+			design.PanelPadY, design.PanelPadX).Children(func() {
+			for _, item := range srv.Panels {
+				item := item
+				open := item.URL != ""
+				accessRow(c, h, "folder-open", item.Label, item.URL, open, func() {
+					h.LibraryOpenURL(item.URL)
+				})
+			}
+			target := serverstate.TargetText(srv)
+			accessRow(c, h, "terminal", "SSH 终端", target, true, func() {
+				c.WriteClipboard(target)
+				h.NotifySuccess("已复制 SSH 目标：" + target)
+			})
+			dir := strings.TrimSpace(srv.Dir)
+			if dir == "" {
+				dir = "未设置远端目录"
+			}
+			accessRow(c, h, "folder", "远端目录", dir, true, func() {
+				c.WriteClipboard(dir)
+				h.NotifySuccess("已复制远端目录：" + dir)
+			})
+		})
+	})
+}
+
+// accessRow 构建管理入口的一行：图标 + 名称 + 等宽值。
+//
+// 参数：
+//   - c：绘制上下文；
+//   - iconName：行首图标名；
+//   - label：入口名称；
+//   - value：等宽展示的地址或命令。
+func accessRow(c *ui.Context, h Host, iconName, label, value string, actionable bool, run func()) {
+	row := ui.ButtonBase(c).Label("打开"+label).FillWidth().Height(30).
+		Gap(design.SpaceSM).AlignItems(ui.Center).Padding(0, design.SpaceSM)
+	row.Draw(func(p *ui.Painter, r ui.Rect) {
+		if row.Hovered() && actionable {
+			p.Fill(r, design.GraphiteRaised(), design.RadiusSM)
+		}
+	})
+	row.Children(func() {
+		ui.Icon(c, icon.Must(iconName)).FontSize(13).TextColor(design.GraphiteText3()).
+			Shrink(0)
+		ui.Text(c, label).FontSize(12).TextColor(design.GraphiteText2()).
+			Width(96).Shrink(0)
+		ui.Text(c, value).Font("monospace").FontSize(11).
+			TextColor(design.GraphiteText3()).SingleLine().Grow(1)
+		if actionable {
+			ui.Text(c, "↗").FontSize(11).TextColor(design.GraphiteDisabled())
+		}
+	})
+	if actionable && row.Clicked() && run != nil {
+		run()
+	}
+}
+
+// recentDeploysBlock 构建「最近部署」只读区块：最多三条记录，带状态点与时间。
+//
+// 参数：
+//   - c：绘制上下文；
+//   - h：宿主能力；
+//   - d：服务器编辑会话。
+func recentDeploysBlock(c *ui.Context, h Host, d *serverstate.Draft) {
+	records := h.ServerRecentDeploys(d.ForID)
+	ui.Column(c).FillWidth().Background(design.GraphitePanel()).
+		Border(1, c.Theme().Border).Radius(design.RadiusLG).Children(func() {
+		widget.PanelHead(c, "最近部署", "保留最近 20 条", nil)
+		ui.Column(c).FillWidth().Gap(2).Padding(design.SpaceSM, design.PanelPadX,
+			design.PanelPadY, design.PanelPadX).Children(func() {
+			if len(records) == 0 {
+				ui.Text(c, "还没有部署记录，部署一次就会保留在这里").
+					FontSize(11).TextColor(design.GraphiteText3()).
+					Padding(design.SpaceXS, 0)
+				return
+			}
+			for _, rec := range records {
+				color := design.GraphiteText3()
+				state := "进行中"
+				switch rec.Status {
+				case domain.DeployStatusSucceeded:
+					color = design.GraphiteSuccess()
+					state = "成功"
+				case domain.DeployStatusFailed:
+					color = design.GraphiteDanger()
+					state = "失败"
+				}
+				rec := rec
+				ui.Row(c).FillWidth().Height(28).Gap(design.SpaceSM).
+					AlignItems(ui.Center).Padding(0, design.SpaceXS).Children(func() {
+					ui.Box(c).Size(5, 5).Radius(3).Background(color)
+					ui.Text(c, rec.Release).Font("monospace").FontSize(11).
+						TextColor(design.GraphiteText2()).SingleLine().Grow(1)
+					ui.Text(c, state).FontSize(11).TextColor(color)
+					ui.Text(c, rec.StartedAt.Format("01-02 15:04")).
+						Font("monospace").FontSize(10).
+						TextColor(design.GraphiteText3())
+				})
+			}
+		})
+	})
+}
+
+// statsGrid 构建顶部四张指标卡：服务器、在线、本月部署与平均耗时。
+func statsGrid(c *ui.Context, st LibraryStats) {
+	t := c.Theme()
+	ui.Row(c).FillWidth().Gap(design.SpaceMD).Children(func() {
+		statCard(c, t, "服务器", fmt.Sprintf("%d", st.Servers), "台")
+		statCard(c, t, "在线", fmt.Sprintf("%d / %d", st.Online, st.Servers), "台连接正常")
+		statCard(c, t, "本月部署", fmt.Sprintf("%d", st.Deploys), "次")
+		avg := "—"
+		if st.Average > 0 {
+			avg = runview.ElapsedText(st.Average)
+		}
+		statCard(c, t, "平均耗时", avg, "本月部署")
+	})
+}
+
+// statCard 构建一张指标卡：标签、主值与副标题。
+func statCard(c *ui.Context, t *ui.Theme, label, value, sub string) {
+	widget.Panel(ui.Column(c).Grow(1).Padding(design.PanelPadY, design.PanelPadX), t).
+		Children(func() {
+			ui.Text(c, label).FontSize(design.FontMicro).TextColor(design.GraphiteText3())
+			ui.Text(c, value).Font("monospace").FontSize(design.FontDisplay).
+				FontWeight(600).TextColor(t.Text)
+			ui.Text(c, sub).FontSize(design.FontMicro).TextColor(design.GraphiteText3())
+		})
+}
+
+// sideCards 构建服务器详情的右栏：连接健康、关联项目与备注。
+func sideCards(c *ui.Context, h Host, d *serverstate.Draft) {
+	t := c.Theme()
+	ctl := h.ServerController()
+	test := ctl.TestOf(d.ForID)
+	health := "未知"
+	color := design.GraphiteText3()
+	latency, checked := "—", "—"
+	if test != nil {
+		if test.Running {
+			health, color = "测试中", design.GraphiteAccent()
+		} else if test.Err == "" {
+			health, color = "正常", design.GraphiteSuccess()
+		} else {
+			health, color = "连接失败", design.GraphiteDanger()
+		}
+		latency = runview.ElapsedText(test.Elapsed)
+		if !test.At.IsZero() {
+			checked = test.At.Local().Format("15:04:05")
+		}
+	}
+	widget.Panel(ui.Column(c).FillWidth().Padding(design.PanelPadY, design.PanelPadX), t).
+		Children(func() {
+			ui.Row(c).Gap(design.SpaceSM).AlignItems(ui.Center).Children(func() {
+				ui.Text(c, "连接健康").FontSize(design.PanelTitleFont).FontWeight(600).
+					TextColor(t.Text).Grow(1)
+				ui.Text(c, health).FontSize(design.FontMicro).TextColor(color)
+			})
+			kv(c, "SSH 延迟", latency)
+			kv(c, "最近测试", checked)
+		})
+	refs := ctl.Referring(d.ForID)
+	widget.Panel(ui.Column(c).FillWidth().Padding(design.PanelPadY, design.PanelPadX), t).
+		Children(func() {
+			ui.Text(c, "关联项目").FontSize(design.PanelTitleFont).FontWeight(600).
+				TextColor(t.Text)
+			if len(refs) == 0 {
+				ui.Text(c, "还没有项目引用这台服务器").FontSize(design.FontMicro).
+					TextColor(design.GraphiteText3())
+				return
+			}
+			ui.Row(c).Wrap().Gap(design.SpaceXS).Children(func() {
+				for _, p := range refs {
+					ui.Text(c, p.Name).FontSize(design.FontMicro).
+						TextColor(design.GraphiteText2()).Padding(2, 8).
+						Radius(design.RadiusSM).Background(design.GraphiteRaised()).
+						Border(1, t.Border)
+				}
+			})
+		})
+	widget.Panel(ui.Column(c).FillWidth().Padding(design.PanelPadY, design.PanelPadX), t).
+		Children(func() {
+			ui.Text(c, "备注").FontSize(design.PanelTitleFont).FontWeight(600).
+				TextColor(t.Text)
+			ui.Text(c, "Markdown，自动保存").FontSize(design.FontMicro).
+				TextColor(design.GraphiteText3())
+			ui.TextArea(c, &d.Notes).Label("服务器备注").Height(140).
+				FontSize(design.FontSmall).FillWidth()
+		})
+}
+
+// kv 构建右栏的一行：标签与等宽值。
+func kv(c *ui.Context, label, value string) {
+	ui.Row(c).FillWidth().Gap(design.SpaceSM).Children(func() {
+		ui.Text(c, label).FontSize(design.FontMicro).TextColor(design.GraphiteText3()).Grow(1)
+		ui.Text(c, value).Font("monospace").FontSize(design.FontMicro).
+			TextColor(design.GraphiteText2())
 	})
 }
