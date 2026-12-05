@@ -32,10 +32,10 @@ func (a *App) View(c *ui.Context) {
 		// a.titleBarStrip(c)
 
 		// 内容区域：图标栏贴住窗口左缘，与合并卡片之间留 8 DIP 缝。
-		ui.Row(c).Grow(1).MinHeight(0).AlignItems(ui.Stretch).Padding(8).Children(func() {
+		ui.Row(c).Grow(1).MinHeight(0).AlignItems(ui.Stretch).Padding(8, 8, 8, 0).Children(func() {
 			// 模块图标栏
 			a.moduleRail(c)
-			ui.Box(c).Radius(design.RadiusLG).Clip().Children(func() {
+			ui.Box(c).FillWidth().Radius(design.RadiusLG).Clip().Children(func() {
 				// 侧栏 + 页面卡片
 				a.shellCard(c)
 				// 底部状态栏横跨整窗，压在图标栏与卡片之下。

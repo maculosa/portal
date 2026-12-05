@@ -25,7 +25,7 @@ var themeOptions = settingsstate.ThemeOptions()
 //   - st：本帧状态快照。
 func themeSettingBody(c *ui.Context, h Host, st Status) {
 	value := st.ThemeLabel
-	widget.FormGrid(c, widget.FormField{Label: "主题", Span: 6, Input: true, Build: func() {
+	widget.FormGrid(c, widget.FormField{Label: "主题", Span: 4, Input: true, Build: func() {
 		if ui.Select(c, &value, themeOptions).Label("主题").FillWidth().Changed() {
 			h.SettingsSetTheme(value)
 		}
@@ -34,15 +34,17 @@ func themeSettingBody(c *ui.Context, h Host, st Status) {
 	if parsed, ok := design.ParseHexColor(st.AccentColor); ok {
 		color = parsed
 	}
-	colorPopover(c, "主色调", color, &h.SettingsForm().Accent, func(color ui.Color) {
-		h.SettingsSetAccentColor(design.FormatHex(color))
-	})
-	if st.AccentColor != "" {
-		if ui.Button(c, "恢复默认主色调").Clicked() {
-			h.SettingsSetAccentColor("")
-			h.SettingsForm().Accent = settingsstate.ColorDraft{}
+	ui.Row(c).Gap(design.SpaceSM).Children(func() {
+		colorPopover(c, "主色调", color, &h.SettingsForm().Accent, func(color ui.Color) {
+			h.SettingsSetAccentColor(design.FormatHex(color))
+		})
+		if st.AccentColor != "" {
+			if ui.Button(c, "恢复").Clicked() {
+				h.SettingsSetAccentColor("")
+				h.SettingsForm().Accent = settingsstate.ColorDraft{}
+			}
 		}
-	}
+	})
 }
 
 // resetAppearanceAction 构建「外观」底部的恢复入口：

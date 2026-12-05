@@ -193,16 +193,16 @@ func (a *App) railButton(c *ui.Context, icon *ui.SVG, label, tip string, selecte
 		b.Background(design.GraphiteRaised())
 		iconColor = design.GraphiteText()
 	}
-	if selected {
-		b.Draw(func(p *ui.Painter, r ui.Rect) {
-			p.Fill(ui.Rect{
-				X: r.X - railAccentBarOffset,
-				Y: r.Y + railAccentBarInset,
-				W: railAccentBarWidth,
-				H: r.H - railAccentBarInset*2,
-			}, c.Theme().Accent, railAccentBarWidth/2)
-		})
-	}
+	// if selected {
+	// 	b.Draw(func(p *ui.Painter, r ui.Rect) {
+	// 		p.Fill(ui.Rect{
+	// 			X: r.X - railAccentBarOffset,
+	// 			Y: r.Y + railAccentBarInset,
+	// 			W: railAccentBarWidth,
+	// 			H: r.H - railAccentBarInset*2,
+	// 		}, c.Theme().Accent, railAccentBarWidth/2)
+	// 	})
+	// }
 	b.Children(func() {
 		ui.Icon(c, icon).FontSize(railIconFontSize).TextColor(iconColor)
 	})
