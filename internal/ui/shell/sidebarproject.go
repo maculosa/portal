@@ -6,12 +6,13 @@
 package shell
 
 import (
-	"cc.banmao.portal/portal/internal/domain"
 	"fmt"
 	"os"
 	"slices"
 	"sort"
 	"strings"
+
+	"cc.banmao.portal/portal/internal/domain"
 
 	"github.com/egoist/mygo/ui"
 
@@ -158,7 +159,10 @@ func (a *App) sidebarItem(c *ui.Context, p domain.Project, _ bool) {
 	chosen := a.sidebarSelection() == route
 	item := ui.SidebarItem(c, route, nil, "")
 	item.Label(p.Name).Tooltip(p.Path)
-	item.MinHeight(design.SidebarRowHeight).Wrap().GapY(1).Padding(design.SpaceXS, design.SpaceSM)
+	// SidebarItem 自带一个 label 文本；这里传空串，但空文本仍占一行行高。
+	// 不启用 Wrap，空 label 就不会独占第一行、把下面的两行内容顶下去；
+	// Gap 归零避免空 label 与内容之间留下多余的水平间距。
+	item.MinHeight(design.SidebarRowHeight).Gap(0).Padding(design.SpaceXS, design.SpaceSM)
 	widget.FocusRing(item, design.RadiusMD)
 	styleSelectedSidebarItem(item, chosen, t)
 	if bg := pinnedCardBackground(t, !p.PinnedAt.IsZero(), chosen); bg != ui.Transparent {
@@ -177,9 +181,9 @@ func (a *App) sidebarItem(c *ui.Context, p domain.Project, _ bool) {
 		dotColor = t.Success
 	}
 	item.Children(func() {
-		ui.Column(c).WidthPercent(100).Gap(1).Children(func() {
+		ui.Column(c).WidthPercent(100).Padding(8, 0).Gap(4).Children(func() {
 			// 第一行：状态点 + 名称，分支贴在最右侧（原型 .p-branch）。
-			ui.Row(c).FillWidth().AlignItems(ui.Center).Gap(design.SpaceSM).Children(func() {
+			ui.Row(c).FillWidth().Gap(design.SpaceSM).Children(func() {
 				ui.Box(c).Size(6, 6).Radius(3).Shrink(0).Background(dotColor)
 				ui.Text(c, p.Name).FontSize(12.5).FontWeight(500).TextColor(nameColor).
 					SingleLine().Ellipsis("…").Grow(1).MinWidth(0)
