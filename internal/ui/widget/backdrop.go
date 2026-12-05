@@ -66,10 +66,10 @@ func GlassBackdropWith(c *ui.Context, b Backdrop) ui.Element {
 	col.Children(func() {
 		background := ui.Box(c).Absolute().Fill().ZIndex(-1).PassThrough().Opacity(opacity).Draw(func(p *ui.Painter, r ui.Rect) {
 			paintBackdrop(p, r, c, b)
-		})
+		}).Radius(design.RadiusMD)
 		if b.Mode == design.BackdropFrosted {
 			// 模糊仅作用于背景组，避免正文随背景变淡或模糊。
-			background.Clip().Children(func() {
+			background.Clip().Radius(design.RadiusMD).Children(func() {
 				ui.Box(c).Absolute().Fill().PassThrough().Material(glass.Blur{Radius: 18})
 			})
 		}
@@ -206,5 +206,5 @@ func angleOr(angle float32) float32 {
 //
 // 返回：装饰后的元素。
 func ContentPaneWithOpacity(e ui.Element, t *ui.Theme, alpha float32) ui.Element {
-	return e.Radius(GlassPaneRadius).Clip().Background(design.GraphiteContent()).Border(1, t.Border)
+	return e.Clip().Background(design.GraphiteContent()).Border(1, t.Border)
 }

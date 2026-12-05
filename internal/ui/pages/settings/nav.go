@@ -52,7 +52,7 @@ func Nav(c *ui.Context, h Host, sections []Section, form *settingsstate.FormStat
 			onboardEntry(c, h)
 		})
 	})
-	widget.GlassPane(box, widget.GlassPaneRadius).Border(1, widget.GlassHairline(c.Theme()))
+	widget.GlassPane(box, 0).Border(1, widget.GlassHairline(c.Theme()))
 	// 离开「快捷键」分类时结束录制：录制态会抑制全部快捷键，留着会让人莫名其妙。
 	if form.SettingsSection != settingsstate.SectionKeys {
 		h.SettingsStopShortcutRecord()
@@ -84,7 +84,7 @@ func navItems(c *ui.Context, t *ui.Theme, sections []Section, form *settingsstat
 				p.Fill(r, design.GraphiteRaised(), design.RadiusMD)
 			}
 		})
-		item.Children(func() {
+		item.FillWidth().Justify(ui.Start).Children(func() {
 			color := design.GraphiteText2()
 			if active {
 				color = design.GraphiteText()

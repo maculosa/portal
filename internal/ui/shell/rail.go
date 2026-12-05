@@ -107,7 +107,7 @@ func (a *App) moduleRail(c *ui.Context) {
 	// 这条栏同时是窗口的拖拽区：隐藏标题栏后只有拖它才能移动窗口（点按仍是切换模块）。
 	ui.Column(c).Width(railWidthFor(c)).Padding(railPanelPadY, 0, railPanelPadBottom, 0).
 		Gap(railItemGap).AlignItems(ui.Center).
-		Background(design.GraphiteBase()).BorderWidth(0, 1, 0, 0).BorderColor(c.Theme().Border).
+		// BorderWidth(0, 1, 0, 0).BorderColor(c.Theme().Border).
 		DragWindow().Children(func() {
 		a.railLogo(c)
 		ui.Box(c).Height(railLogoGap).Shrink(0)
@@ -161,8 +161,8 @@ func railWidthFor(c *ui.Context) float32 {
 
 // 图标栏尺寸（DIP）：栏宽、上下内边距、条目间距与图标方块。
 const (
-	railWidth           = 64 // 基准栏宽；见 railWidthFor 的例外
-	railPanelPadY       = 12 // 面板上内边距
+	railWidth           = 80 // 基准栏宽；见 railWidthFor 的例外
+	railPanelPadY       = 32 // 面板上内边距
 	railPanelPadBottom  = 14 // 面板下内边距
 	railItemGap         = 4  // 条目之间的间距
 	railIconTile        = 40 // 图标方块（点按区域）的边长

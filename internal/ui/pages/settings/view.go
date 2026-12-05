@@ -41,7 +41,7 @@ func View(c *ui.Context, h Host) {
 	widget.GlassBackdropWith(c, backdrop).Children(func() {
 		ui.Column(c).Grow(1).MinHeight(0).Children(func() {
 			TitleBarStrip(c)
-			ui.Row(c).Grow(1).MinHeight(0).AlignItems(ui.Stretch).Padding(design.SpaceMD).Gap(design.SpaceMD).Children(func() {
+			ui.Row(c).Grow(1).MinHeight(0).AlignItems(ui.Stretch).Padding(design.SpaceMD).Children(func() {
 				Nav(c, h, secs, form)
 				// 本帧在左栏切换了分类：快照只含旧分类的数据，按新分类重取一次。
 				if form.SettingsSection != section {

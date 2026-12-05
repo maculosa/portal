@@ -29,16 +29,19 @@ func (a *App) View(c *ui.Context) {
 	a.appShortcuts(c)
 	widget.GlassBackdropWith(c, a.backdrop()).Children(func() {
 		// 标题栏
-		a.titleBarStrip(c)
+		// a.titleBarStrip(c)
+
 		// 内容区域：图标栏贴住窗口左缘，与合并卡片之间留 8 DIP 缝。
-		ui.Row(c).Grow(1).MinHeight(0).AlignItems(ui.Stretch).Padding(4, 8, 0, 0).Gap(design.SpaceSM).Children(func() {
+		ui.Row(c).Grow(1).MinHeight(0).AlignItems(ui.Stretch).Padding(8).Children(func() {
 			// 模块图标栏
 			a.moduleRail(c)
-			// 侧栏 + 页面卡片
-			a.shellCard(c)
+			ui.Box(c).Radius(design.RadiusLG).Clip().Children(func() {
+				// 侧栏 + 页面卡片
+				a.shellCard(c)
+				// 底部状态栏横跨整窗，压在图标栏与卡片之下。
+				a.statusBar(c)
+			})
 		})
-		// 底部状态栏横跨整窗，压在图标栏与卡片之下。
-		a.statusBar(c)
 	})
 	// 提示落在顶部，不压住页面底部的动作条。
 	widget.GlassToastViewport(c)
