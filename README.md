@@ -53,6 +53,88 @@ Windows 10 / 11（x64）无需额外运行时：
   OpenSSH Client），上传仍需额外安装 `rsync`（Git for Windows、cwRsync 或 WSL 均可），
   缺失时部署会明确提示缺少哪个命令。
 
+## 命令行（portalctl）
+
+`portalctl` 不启动桌面窗口，适合在终端或脚本中查询 Portal 数据、运行任务和预检部署。
+Portal CLI 本身不读取钥匙串；默认使用系统配置目录下的 Portal 数据，也可以通过全局参数
+`--data-dir DIR` 指定其他数据目录。
+
+```bash
+make cli                 # 构建到 bin/portalctl
+bin/portalctl --help
+```
+
+以下示例假设 `bin` 已加入 PATH；未加入时可将 `portalctl` 替换为 `bin/portalctl`。
+
+### 只读查询
+
+```bash
+portalctl projects list
+portalctl servers list
+portalctl tasks list --project <项目ID>
+portalctl deploy history --project <项目ID> --server <服务器ID> --limit 20
+
+# 列表输出 JSON，空结果为 []
+portalctl --json projects list
+portalctl --json tasks list --project <项目ID>
+```
+
+只读查询不会修改、修复或备份数据文件，也不会创建锁文件。
+
+### 运行任务
+
+```bash
+portalctl task run <项目> <任务>
+portalctl task run <项目> <任务> --timeout 30s
+portalctl --json task run <项目> <任务>
+portalctl --data-dir /path/to/portal-data task run demo build
+```
+
+- `<项目>` 支持项目 ID 或唯一名称；`<任务>` 支持任务 ID 或项目内唯一名称。ID 精确匹配优先，
+  名称重复时会提示改用 ID。
+- 命令始终在前台等待结束。`--wait` 仅用于显式表达等待；不支持 `--wait=false` 后台运行。
+- `--timeout` 使用 Go duration（如 `30s`、`5m`），默认 `0` 表示不超时，不能为负数。
+- 任务工作目录、环境变量、重试和历史裁剪规则与桌面端一致；每次尝试写一条 `history.json`，
+  不会无条件重写 `portal.json`。
+- 实时日志写入 stderr。文本模式的最终摘要写入 stdout；JSON 模式的 stdout 只有一个结果对象，
+  包含 `projectId`、`taskId`、`status`、`code`、`attempts`、`startedAt`、`endedAt`、
+  `timedOut`、`canceled` 等字段。
+
+任务运行期间会持有数据锁。**Portal App 运行时会拒绝 CLI 写操作，请先退出 Portal。**
+另一个 `portalctl` 持有写锁时，默认最多等待 10 秒，可用 `--lock-timeout` 调整，例如
+`--lock-timeout 30s` 或 `--lock-timeout 0`（只尝试一次）；等待可被 Ctrl-C / SIGTERM 取消。
+锁由操作系统在进程退出后释放，锁文件存在本身不代表仍有进程持锁。
+
+退出码约定：
+
+| 退出码 | 含义 |
+| --- | --- |
+| `0` | 成功 |
+| 任务原退出码 | 任务非零退出时原样返回；无法映射时返回 `1` |
+| `124` | 任务整体超时 |
+| `130` | Ctrl-C / SIGTERM 取消，包括等待锁或重试期间取消 |
+| `1` | 数据、锁等待、历史保存或输出错误 |
+| `2` | 参数错误，或调用尚未开放的真实部署 |
+
+### 部署预检
+
+```bash
+portalctl deploy <服务器> --project <项目> --dry-run
+portalctl --json deploy <服务器> --project <项目> --dry-run
+```
+
+`--project` 必须显式提供，项目和服务器均支持 ID 或唯一名称。预检会校验项目引用、Host、
+远端目录和本地源目录，并输出与 GUI 一致的 `release` / `current` 路径及构建、准备、上传、
+切换、发布、健康检查和清理阶段；高风险策略只展示项目配置中的真实值，不提供命令行覆盖。
+
+`--dry-run` 完全只读：不执行本地构建，不连接 SSH，不创建远端目录，不上传、不切换版本、
+不执行 post/health/prune，也不写部署历史，因此 Portal App 运行时也可以使用。
+
+**真实部署尚未开放。** 不带 `--dry-run` 的 `deploy` 会以退出码 `2` 拒绝，不会产生远端副作用。
+
+> 锁只约束新版 Portal App 与 `portalctl`。旧版 App 不识别锁文件，新旧版本同时运行仍可能
+> 互相覆盖数据；CLI 写入后也不会通过 IPC 或热重载自动刷新已经运行的 App。
+
 ## 质量检查
 
 ```bash
@@ -104,9 +186,12 @@ make release   # 打包并上传到 GitCode 发行版
 ## 目录结构
 
 ```
-cmd/portal/             进程入口：注册更新插件、创建窗口、装配 shell.App
+cmd/portal/             桌面 App 入口：注册更新插件、创建窗口、装配 shell.App
+cmd/portalctl/          命令行入口：信号处理、参数传递与退出码
+internal/cli            portalctl 参数解析、锁内加载、输出与命令适配
+internal/deploy         GUI/CLI 共享的部署目标、路径与阶段计划
 internal/domain         纯数据模型（项目、任务、服务器、账号、部署、保险库）
-internal/storage        portal.json 读写、备份与恢复、导出、凭据引用
+internal/storage        portal.json 读写、跨进程锁、备份与恢复、导出、凭据引用
 internal/service        跨存储的业务编排（项目、任务、部署、备份、保险库、更新）
 internal/platform       与 UI 无关的系统能力（见下）
 internal/ui/shell       应用外壳：App、路由、页面与交互逻辑
