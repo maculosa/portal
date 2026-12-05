@@ -14,7 +14,7 @@ import (
 // TestOnboardViewSteps 验证引导五屏依次渲染标题、说明与导航按钮。
 func TestOnboardViewSteps(t *testing.T) {
 	app, _ := testApp(t, config{})
-	app.onboardStep = 0
+	app.onboardCtl.Reset()
 	tt := ui.NewTester(app.onboardView, 860, 600)
 	tt.Frame()
 

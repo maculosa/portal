@@ -86,7 +86,7 @@ var actionIcons = map[string]*ui.SVG{
 func (a *App) buttonTip(action, meaning string) string {
 	if meaning == "" {
 		if act, ok := shortcutActionOf(action); ok {
-			meaning = act.label
+			meaning = act.Label
 		}
 	}
 	if action == "" {

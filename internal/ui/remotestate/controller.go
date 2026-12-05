@@ -16,6 +16,7 @@ import (
 	"strings"
 	"time"
 
+	"cc.banmao.portal/portal/internal/deploy"
 	execpkg "cc.banmao.portal/portal/internal/platform/exec"
 	"cc.banmao.portal/portal/internal/platform/gitx"
 	"cc.banmao.portal/portal/internal/platform/remote"
@@ -346,7 +347,7 @@ func (c *Controller) StartDeploy(projectID, serverID string) {
 		c.host.NotifyError(err.Error())
 		return
 	}
-	if plan.delete {
+	if plan.Delete {
 		c.askDeploy(plan) // 删除远端多余文件不可逆，先确认
 		return
 	}
@@ -367,27 +368,13 @@ func (c *Controller) deployPlan(projectID, serverID string) (*Plan, error) {
 	if !ok {
 		return nil, fmt.Errorf("服务器已被删除，先清理引用")
 	}
-	if strings.TrimSpace(srv.Host) == "" {
-		return nil, fmt.Errorf("服务器目标不能为空")
-	}
-	target := TargetOf(srv, ref.Dir)
-	if target.Dir == "" {
-		return nil, fmt.Errorf("先在「远端目录」里设置部署目标目录")
-	}
-	commit, commitMsg := c.deployHeadCommit(p.Path)
 	// 本地内容的检查放在上传之前（见 advanceDeploy）：构建命令常见的作用就是生成它。
-	plan := &Plan{
-		projectID: projectID, serverID: serverID, serverName: srv.Name,
-		projectDir: p.Path, source: strings.TrimSpace(ref.Source),
-		local: filepath.Join(p.Path, strings.TrimSpace(ref.Source)), target: target,
-		build: strings.TrimSpace(ref.Build), excludes: ref.Excludes,
-		delete: ref.DeleteExtraneous, post: strings.TrimSpace(ref.Post),
-		health: strings.TrimSpace(ref.Health), autoRoll: ref.AutoRollback,
-		keep:   ref.KeepReleases,
-		commit: commit, commitMsg: commitMsg,
+	shared, err := deploy.NewPlan(p, srv, ref, time.Now())
+	if err != nil {
+		return nil, err
 	}
-	plan.SetReleaseAt(time.Now()) // 每个版本一个独立目录，current 软链只在切换阶段更新
-	return plan, nil
+	shared.Commit, shared.CommitMsg = c.deployHeadCommit(p.Path)
+	return &Plan{Plan: shared}, nil
 }
 
 // deployHeadCommit 返回项目当前 HEAD 的短哈希与提交标题，供部署历史关联发布内容。
@@ -410,8 +397,8 @@ func (c *Controller) failDeployAt(plan *Plan, run *DeployRun, step Step, reason 
 
 // askDeploy 弹出「删除远端多余文件」的二次确认，确认后开始部署。
 func (c *Controller) askDeploy(plan *Plan) {
-	title := "部署到 " + plan.serverName + "？"
-	message := "远端目录：" + plan.target.Dir + "\n\n已勾选「删除远端多余文件」，远端目录里不在本地内容中的文件会被删除，确认部署吗？"
+	title := "部署到 " + plan.ServerName + "？"
+	message := "远端目录：" + plan.Target.Dir + "\n\n已勾选「删除远端多余文件」，远端目录里不在本地内容中的文件会被删除，确认部署吗？"
 	c.host.AskConfirm(title, message, "部署", func() { c.beginDeploy(plan) })
 }
 
@@ -420,8 +407,8 @@ func (c *Controller) beginDeploy(plan *Plan) { c.beginDeployAt(plan, StepBuild) 
 
 // beginDeployAt 记录一次操作的开始状态并从 step 起执行；回滚从 StepRollback 起。
 func (c *Controller) beginDeployAt(plan *Plan, step Step) {
-	s := c.StateOf(plan.projectID)
-	run := s.DeployRunFor(plan.serverID)
+	s := c.StateOf(plan.ProjectID)
+	run := s.DeployRunFor(plan.ServerID)
 	run.Out.Reset()
 	run.Status, run.Code, run.Err = exec.StatusRunning, 0, ""
 	run.Started, run.Ended = time.Now(), time.Time{}
@@ -437,19 +424,19 @@ func (c *Controller) beginDeployAt(plan *Plan, step Step) {
 func (c *Controller) advanceDeploy(plan *Plan, run *DeployRun, step Step) {
 	for {
 		switch {
-		case step == StepBuild && plan.build == "":
+		case step == StepBuild && plan.Build == "":
 			step = StepPrepare // 没有构建命令，跳过
-		case step == StepPost && plan.post == "":
+		case step == StepPost && plan.Post == "":
 			step = StepHealth // 没有发布后命令，跳过
-		case step == StepHealth && plan.health == "":
+		case step == StepHealth && plan.Health == "":
 			step = StepPrune // 没有健康检查命令，跳过
-		case step == StepPrune && plan.keep <= 0:
+		case step == StepPrune && plan.Keep <= 0:
 			step = StepDone // 未配置保留数，不清理旧版本
 		case step == StepDone:
 			run.Step, run.Status, run.Code, run.Ended = StepDone, exec.StatusExited, 0, time.Now()
 			// 先提示本台结果，再写历史：写历史会推进批量部署的下一台，
 			// 批次结束的汇总提示才能落在最后。
-			c.host.NotifySuccess("部署完成：" + plan.serverName)
+			c.host.NotifySuccess("部署完成：" + plan.ServerName)
 			c.recordDeploy(plan, run)
 			return
 		case step == StepBuild:
@@ -506,66 +493,66 @@ func (c *Controller) StartRollback(projectID, serverID string) {
 	if run := c.StateOf(projectID).Deploys[serverID]; run != nil && run.Status == exec.StatusRunning {
 		return // 部署或回滚进行中
 	}
-	plan.releaseID, plan.releaseDir = "", "" // 回滚不产生新版本
-	plan.commit, plan.commitMsg = "", ""     // 回滚不是一次新的发布
-	plan.autoRoll = false                    // 回滚后健康检查再失败时不自动回滚，避免来回切
+	plan.ReleaseID, plan.ReleaseDir = "", "" // 回滚不产生新版本
+	plan.Commit, plan.CommitMsg = "", ""     // 回滚不是一次新的发布
+	plan.AutoRoll = false                    // 回滚后健康检查再失败时不自动回滚，避免来回切
 	c.beginDeployAt(plan, StepRollback)
 }
 
 // runDeployBuild 执行本地构建阶段（在项目根）。
 func (c *Controller) runDeployBuild(plan *Plan, run *DeployRun) {
-	c.deployStage(plan, run, StepBuild, plan.build, StepPrepare,
+	c.deployStage(plan, run, StepBuild, plan.Build, StepPrepare,
 		func(onLine func(string), onExit func(int, bool)) (execpkg.Session, error) {
-			return c.host.Runner().Start(plan.projectDir, plan.build, nil, onLine, onExit)
+			return c.host.Runner().Start(plan.ProjectDir, plan.Build, nil, onLine, onExit)
 		})
 }
 
 // runDeployPrepare 在远端建好本次发布目录（顺便验证连接与权限，避免依赖 rsync 建目录）。
 func (c *Controller) runDeployPrepare(plan *Plan, run *DeployRun) {
-	command := "mkdir -p " + remote.QuoteRemotePath(plan.releaseDir)
+	command := "mkdir -p " + remote.QuoteRemotePath(plan.ReleaseDir)
 	c.deployStage(plan, run, StepPrepare, command, StepSync,
 		func(onLine func(string), onExit func(int, bool)) (execpkg.Session, error) {
-			return c.host.Remote().Start(plan.target, command, onLine, onExit)
+			return c.host.Remote().Start(plan.Target, command, onLine, onExit)
 		})
 }
 
 // runDeploySync 执行上传阶段：内容先进新版本目录，此时 current 仍指向旧版本。
 func (c *Controller) runDeploySync(plan *Plan, run *DeployRun) {
-	opts := remote.SyncOptions{Excludes: plan.excludes, DeleteExtraneous: plan.delete}
-	target := plan.target
-	target.Dir = plan.releaseDir
+	opts := remote.SyncOptions{Excludes: plan.Excludes, DeleteExtraneous: plan.Delete}
+	target := plan.Target
+	target.Dir = plan.ReleaseDir
 	c.deployStage(plan, run, StepSync, Echo(plan), StepSwitch,
 		func(onLine func(string), onExit func(int, bool)) (execpkg.Session, error) {
-			return c.host.Sync().Start(target, plan.local, opts, onLine, onExit)
+			return c.host.Sync().Start(target, plan.Local, opts, onLine, onExit)
 		})
 }
 
 // runDeploySwitch 把 current 软链切到本次发布目录；上传完整后才切换，失败时线上仍是旧版本。
 func (c *Controller) runDeploySwitch(plan *Plan, run *DeployRun) {
-	command := "ln -sfn " + remote.QuoteRemotePath(plan.releaseDir) + " " + remote.QuoteRemotePath(plan.currentDir)
+	command := "ln -sfn " + remote.QuoteRemotePath(plan.ReleaseDir) + " " + remote.QuoteRemotePath(plan.CurrentDir)
 	c.deployStage(plan, run, StepSwitch, command, StepPost,
 		func(onLine func(string), onExit func(int, bool)) (execpkg.Session, error) {
-			return c.host.Remote().Start(plan.target, command, onLine, onExit)
+			return c.host.Remote().Start(plan.Target, command, onLine, onExit)
 		})
 }
 
 // runDeployPost 执行远端发布后命令（在 current 目录内，即刚切过去的版本）。
 func (c *Controller) runDeployPost(plan *Plan, run *DeployRun) {
-	target := plan.target
-	target.Dir = plan.currentDir
-	c.deployStage(plan, run, StepPost, plan.post, StepHealth,
+	target := plan.Target
+	target.Dir = plan.CurrentDir
+	c.deployStage(plan, run, StepPost, plan.Post, StepHealth,
 		func(onLine func(string), onExit func(int, bool)) (execpkg.Session, error) {
-			return c.host.Remote().Start(target, plan.post, onLine, onExit)
+			return c.host.Remote().Start(target, plan.Post, onLine, onExit)
 		})
 }
 
 // runDeployHealth 在 current 目录执行健康检查；失败时按配置自动回滚到上一版本。
 func (c *Controller) runDeployHealth(plan *Plan, run *DeployRun) {
-	target := plan.target
-	target.Dir = plan.currentDir
-	c.runDeployStage(plan, run, StepHealth, plan.health,
+	target := plan.Target
+	target.Dir = plan.CurrentDir
+	c.runDeployStage(plan, run, StepHealth, plan.Health,
 		func(onLine func(string), onExit func(int, bool)) (execpkg.Session, error) {
-			return c.host.Remote().Start(target, plan.health, onLine, onExit)
+			return c.host.Remote().Start(target, plan.Health, onLine, onExit)
 		},
 		func(code int, stopped bool) {
 			switch {
@@ -574,7 +561,7 @@ func (c *Controller) runDeployHealth(plan *Plan, run *DeployRun) {
 				c.recordDeploy(plan, run)
 			case code == 0:
 				c.advanceDeploy(plan, run, StepPrune)
-			case plan.autoRoll && plan.releaseID != "":
+			case plan.AutoRoll && plan.ReleaseID != "":
 				c.rollbackAfterHealth(plan, run, code)
 			default:
 				run.Status, run.Code, run.Ended = exec.StatusFailed, code, time.Now()
@@ -587,8 +574,8 @@ func (c *Controller) runDeployHealth(plan *Plan, run *DeployRun) {
 // rollbackAfterHealth 在健康检查失败后自动把 current 切回上一版本，
 // 本次部署仍记为失败，原因里说明自动回滚是否成功。
 func (c *Controller) rollbackAfterHealth(plan *Plan, run *DeployRun, code int) {
-	script := RollbackScript(plan.target.Dir)
-	target := plan.target
+	script := RollbackScript(plan.Target.Dir)
+	target := plan.Target
 	target.Dir = "" // 基目录由脚本自己 cd，避免前置 cd 让 set -e 失效
 	reason := fmt.Sprintf("健康检查失败（退出码 %d），已自动回滚到上一版本", code)
 	c.runDeployStage(plan, run, StepRollback, "自动回滚：切换 current 到上一个发布版本",
@@ -609,10 +596,10 @@ func (c *Controller) rollbackAfterHealth(plan *Plan, run *DeployRun, code int) {
 
 // runDeployPrune 清理远端旧版本目录：保留最近 keep 个版本，失败只提示、不影响部署结果。
 func (c *Controller) runDeployPrune(plan *Plan, run *DeployRun) {
-	command := PruneScript(plan.target.Dir, plan.keep)
+	command := PruneScript(plan.Target.Dir, plan.Keep)
 	c.runDeployStage(plan, run, StepPrune, command,
 		func(onLine func(string), onExit func(int, bool)) (execpkg.Session, error) {
-			return c.host.Remote().Start(plan.target, command, onLine, onExit)
+			return c.host.Remote().Start(plan.Target, command, onLine, onExit)
 		},
 		func(code int, stopped bool) {
 			switch {
@@ -631,8 +618,8 @@ func (c *Controller) runDeployPrune(plan *Plan, run *DeployRun) {
 
 // runDeployRollback 在远端基目录执行回滚脚本；输出里的切换结果直接进部署输出面板。
 func (c *Controller) runDeployRollback(plan *Plan, run *DeployRun) {
-	script := RollbackScript(plan.target.Dir)
-	target := plan.target
+	script := RollbackScript(plan.Target.Dir)
+	target := plan.Target
 	target.Dir = "" // 基目录由脚本自己 cd，避免前置 cd 让 set -e 失效
 	c.deployStage(plan, run, StepRollback, "切换 current 到上一个发布版本", StepPost,
 		func(onLine func(string), onExit func(int, bool)) (execpkg.Session, error) {
@@ -736,11 +723,11 @@ func (c *Controller) recordDeploy(plan *Plan, run *DeployRun) {
 	run.Recorded = true
 	defer c.afterBatchRun(plan, run) // 批量部署：本台结束后推进下一台
 	// 项目或引用在部署期间被移除时不再写历史，避免留下无法再从界面进入的孤儿记录。
-	p, ok := c.host.ProjectByID(plan.projectID)
+	p, ok := c.host.ProjectByID(plan.ProjectID)
 	if !ok {
 		return
 	}
-	if _, ok := ProjectRefOf(p, plan.serverID); !ok {
+	if _, ok := ProjectRefOf(p, plan.ServerID); !ok {
 		return
 	}
 	status, stage := domain.DeployStatusSucceeded, ""
@@ -757,17 +744,17 @@ func (c *Controller) recordDeploy(plan *Plan, run *DeployRun) {
 		})
 	}
 	c.host.AppendDeploy(domain.DeployRecord{
-		ID: storage.NewID(), ProjectID: plan.projectID, ServerID: plan.serverID,
-		ServerName: plan.serverName,
+		ID: storage.NewID(), ProjectID: plan.ProjectID, ServerID: plan.ServerID,
+		ServerName: plan.ServerName,
 		StartedAt:  run.Started, EndedAt: run.Ended,
 		Status: status, Stage: stage, Code: run.Code, Message: run.Err,
-		Release: plan.releaseID, Stages: stages,
-		Commit: plan.commit, CommitSubject: plan.commitMsg,
+		Release: plan.ReleaseID, Stages: stages,
+		Commit: plan.Commit, CommitSubject: plan.CommitMsg,
 		Batch: plan.batch, BatchIndex: plan.batchIndex, BatchTotal: plan.batchTotal,
 		Config: domain.DeployConfig{
-			Dir: plan.target.Dir, Source: plan.source, Build: plan.build,
-			Post: plan.post, Excludes: slices.Clone(plan.excludes), Delete: plan.delete,
-			Health: plan.health, AutoRollback: plan.autoRoll, KeepReleases: plan.keep,
+			Dir: plan.Target.Dir, Source: plan.Source, Build: plan.Build,
+			Post: plan.Post, Excludes: slices.Clone(plan.Excludes), Delete: plan.Delete,
+			Health: plan.Health, AutoRollback: plan.AutoRoll, KeepReleases: plan.Keep,
 		},
 		Lines: run.Out.FullSnapshot(),
 	})
@@ -808,18 +795,18 @@ func (c *Controller) RetryDeploy(projectID, serverID, recordID string) {
 		c.host.NotifyError("先在「远端目录」里设置部署目标目录")
 		return
 	}
-	plan := &Plan{
-		projectID: projectID, serverID: serverID, serverName: srv.Name,
-		projectDir: p.Path, source: rec.Config.Source,
-		local: filepath.Join(p.Path, strings.TrimSpace(rec.Config.Source)), target: target,
-		build: rec.Config.Build, excludes: rec.Config.Excludes,
-		delete: rec.Config.Delete, post: rec.Config.Post,
-		health: rec.Config.Health, autoRoll: rec.Config.AutoRollback,
-		keep: rec.Config.KeepReleases,
-	}
-	plan.commit, plan.commitMsg = c.deployHeadCommit(p.Path)
+	plan := &Plan{Plan: &deploy.Plan{
+		ProjectID: projectID, ServerID: serverID, ServerName: srv.Name,
+		ProjectDir: p.Path, Source: rec.Config.Source,
+		Local: filepath.Join(p.Path, strings.TrimSpace(rec.Config.Source)), Target: target,
+		Build: rec.Config.Build, Excludes: rec.Config.Excludes,
+		Delete: rec.Config.Delete, Post: rec.Config.Post,
+		Health: rec.Config.Health, AutoRoll: rec.Config.AutoRollback,
+		Keep: rec.Config.KeepReleases,
+	}}
+	plan.Commit, plan.CommitMsg = c.deployHeadCommit(p.Path)
 	plan.SetReleaseAt(time.Now()) // 重试同样生成新的发布版本目录
-	if plan.delete {
+	if plan.Delete {
 		c.askDeploy(plan) // 删除远端多余文件不可逆，先确认
 		return
 	}
@@ -924,7 +911,7 @@ func (c *Controller) StartDeployBatch(projectID string) {
 // batchNeedsDelete 报告批次里是否有目标勾选了「删除远端多余文件」。
 func batchNeedsDelete(b *Batch) bool {
 	for _, plan := range b.Plans {
-		if plan.delete {
+		if plan.Delete {
 			return true
 		}
 	}
@@ -943,8 +930,8 @@ func (c *Controller) askBatch(b *Batch) {
 func batchTargetLines(b *Batch) string {
 	lines := make([]string, 0, len(b.Plans))
 	for _, plan := range b.Plans {
-		line := plan.serverName + " → " + plan.target.Dir
-		if plan.delete {
+		line := plan.ServerName + " → " + plan.Target.Dir
+		if plan.Delete {
 			line += "（删除远端多余文件）"
 		}
 		lines = append(lines, line)
@@ -987,9 +974,9 @@ func (c *Controller) beginNextBatch(projectID string) {
 	}
 	plan := b.Plans[b.Index]
 	b.Index++
-	b.Current, b.CurrentName = plan.serverID, plan.serverName
+	b.Current, b.CurrentName = plan.ServerID, plan.ServerName
 	if b.Follow {
-		s.Selected = plan.serverID // 批次默认跟随当前服务器
+		s.Selected = plan.ServerID // 批次默认跟随当前服务器
 	}
 	plan.SetReleaseAt(time.Now()) // 每台用自己的发布版本号
 	c.beginDeployAt(plan, StepBuild)
@@ -1005,9 +992,9 @@ func (c *Controller) afterBatchRun(plan *Plan, run *DeployRun) {
 	if plan == nil || plan.batch == "" || run == nil {
 		return
 	}
-	s := c.StateOf(plan.projectID)
+	s := c.StateOf(plan.ProjectID)
 	b := s.Batch
-	if b == nil || b.Done || b.ID != plan.batch || plan.serverID != b.Current {
+	if b == nil || b.Done || b.ID != plan.batch || plan.ServerID != b.Current {
 		return // 不是当前批次里的这一台（如批次外的重试）
 	}
 	switch run.Status {
@@ -1023,13 +1010,13 @@ func (c *Controller) afterBatchRun(plan *Plan, run *DeployRun) {
 	case run.Status == exec.StatusFailed && b.StopOnFail:
 		b.Stopping = true // 失败即停
 	case run.Status == exec.StatusFailed:
-		c.host.NotifyWarn("部署失败：" + plan.serverName + "（继续下一台）")
+		c.host.NotifyWarn("部署失败：" + plan.ServerName + "（继续下一台）")
 	}
 	if b.Stopping {
 		b.Finish()
 		return
 	}
-	c.beginNextBatch(plan.projectID)
+	c.beginNextBatch(plan.ProjectID)
 }
 
 // StopDeployBatch 停止批量部署：停止当前这台并清空剩余队列。

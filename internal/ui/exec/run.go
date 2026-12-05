@@ -6,14 +6,12 @@
 package exec
 
 import (
-	"slices"
-	"sync"
 	"time"
 
 	"github.com/egoist/mygo/ui"
 
 	execpkg "cc.banmao.portal/portal/internal/platform/exec"
-	"cc.banmao.portal/portal/internal/storage"
+	"cc.banmao.portal/portal/internal/service"
 )
 
 // Status 是一次运行的状态。
@@ -82,37 +80,5 @@ type Finish struct {
 	Done   func(code int, stopped bool) // 主线程上的额外收尾（如安排重试）；可为 nil
 }
 
-// HistoryCapture 在运行期间收集要写入历史的输出行，只保留末尾 HistoryLineLimit 行。
-// 读取协程写入、主线程在退出回调里取快照，因此自带互斥保护。
-type HistoryCapture struct {
-	mu      sync.Mutex
-	lines   []string
-	dropped int
-}
-
-// Append 追加一行；超过上限时按批丢弃最早的行，并累加省略行数。
-//
-// 参数：line 是要追加的一行输出。
-// 返回：无。
-func (h *HistoryCapture) Append(line string) {
-	h.mu.Lock()
-	defer h.mu.Unlock()
-	if len(h.lines) >= storage.HistoryLineLimit {
-		drop := storage.HistoryLineLimit / 4
-		if drop < 1 {
-			drop = 1
-		}
-		h.dropped += drop
-		h.lines = append(h.lines[:0], h.lines[drop:]...)
-	}
-	h.lines = append(h.lines, line)
-}
-
-// Snapshot 返回输出行副本与已省略的行数。
-//
-// 返回：输出行副本与已省略的行数。
-func (h *HistoryCapture) Snapshot() ([]string, int) {
-	h.mu.Lock()
-	defer h.mu.Unlock()
-	return slices.Clone(h.lines), h.dropped
-}
+// HistoryCapture 是 service.HistoryCapture 的 UI 兼容别名；实际截断规则由 service 统一维护。
+type HistoryCapture = service.HistoryCapture

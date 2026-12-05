@@ -9,6 +9,7 @@ import (
 
 	"cc.banmao.portal/portal/internal/ui/design"
 	"cc.banmao.portal/portal/internal/ui/settingsstate"
+	"cc.banmao.portal/portal/internal/ui/shell/shortcut"
 )
 
 func TestShortcutDescriptions(t *testing.T) {
@@ -20,74 +21,18 @@ func TestShortcutDescriptions(t *testing.T) {
 			if !ok {
 				t.Fatalf("未知快捷键动作：%s", row.ID)
 			}
-			if strings.TrimSpace(act.description) == "" || act.description == act.label {
-				t.Errorf("快捷键 %s 应有独立的功能描述", act.id)
+			if strings.TrimSpace(act.Description) == "" || act.Description == act.Label {
+				t.Errorf("快捷键 %s 应有独立的功能描述", act.ID)
 			}
-			if row.Description != act.description {
-				t.Errorf("快捷键 %s 的描述未传入设置页：%q", act.id, row.Description)
+			if row.Description != act.Description {
+				t.Errorf("快捷键 %s 的描述未传入设置页：%q", act.ID, row.Description)
 			}
 			seen[row.ID] = true
 		}
 	}
 	for _, act := range shortcutActions() {
-		if !seen[act.id] {
-			t.Errorf("快捷键 %s 未出现在设置页", act.id)
-		}
-	}
-}
-
-// TestBindingCodec 验证键位编解码：持久化文本、界面显示与解析往返。
-func TestBindingCodec(t *testing.T) {
-	cmd := modifierLabel("⌘", "Ctrl+")
-	alt := modifierLabel("⌥", "Alt+")
-	ctrl := modifierLabel("⌃", "Ctrl+")
-	shift := modifierLabel("⇧", "Shift+")
-
-	// 非 macOS 上 ui.Cmd 与 ui.Ctrl 是同一个键，组合键的持久化文本只写 cmd。
-	ctrlAltText, ctrlAltLabel := "alt+ctrl+1", alt+ctrl+"1"
-	if ui.Cmd == ui.Ctrl {
-		ctrlAltText, ctrlAltLabel = "cmd+alt+1", cmd+alt+"1"
-	}
-
-	cases := []struct {
-		mods        ui.Modifiers
-		key         ui.Key
-		text, label string
-	}{
-		{ui.Cmd, ui.KeyN, "cmd+n", cmd + "N"},
-		{ui.Cmd | ui.Shift, ui.KeyC, "cmd+shift+c", cmd + shift + "C"},
-		{ui.Cmd, ui.KeyComma, "cmd+comma", cmd + ","},
-		{ui.Cmd, ui.KeyBackspace, "cmd+backspace", cmd + "⌫"},
-		{ui.Ctrl | ui.Alt, ui.Key1, ctrlAltText, ctrlAltLabel},
-		{ui.Cmd | ui.Shift, ui.KeyF12, "cmd+shift+f12", cmd + shift + "F12"},
-	}
-	for _, c := range cases {
-		if got := formatBinding(c.mods, c.key); got != c.text {
-			t.Errorf("formatBinding(%v, %v) = %q，期望 %q", c.mods, c.key, got, c.text)
-		}
-		if got := bindingLabel(c.mods, c.key); got != c.label {
-			t.Errorf("bindingLabel(%v, %v) = %q，期望 %q", c.mods, c.key, got, c.label)
-		}
-		mods, key, ok := parseBinding(c.text)
-		if !ok || mods != c.mods || key != c.key {
-			t.Errorf("parseBinding(%q) = %v, %v, %v；期望 %v, %v, true", c.text, mods, key, ok, c.mods, c.key)
-		}
-	}
-}
-
-// TestParseBindingRejects 验证非法持久化文本被拒（调用方回落到默认键位）。
-func TestParseBindingRejects(t *testing.T) {
-	for _, s := range []string{
-		"",              // 空
-		"n",             // 没有修饰键
-		"cmd",           // 没有主键
-		"cmd+n+x",       // 主键位置不是键表里的键
-		"cmd+cmd+n",     // 同一个修饰键写了两遍
-		"cmd+unknown+n", // 未知名当修饰键
-		"hyper+n",       // 未知名当修饰键
-	} {
-		if mods, key, ok := parseBinding(s); ok {
-			t.Errorf("parseBinding(%q) 应失败，却得到 %v, %v", s, mods, key)
+		if !seen[act.ID] {
+			t.Errorf("快捷键 %s 未出现在设置页", act.ID)
 		}
 	}
 }
@@ -130,7 +75,7 @@ func TestRecordShortcutRules(t *testing.T) {
 	}
 
 	// 合法但有问题的组合
-	if why := app.recordShortcut(actTaskEdit, ui.Shift, ui.KeyA); why != "请用 "+modifierNamesHint()+" 加一个键" {
+	if why := app.recordShortcut(actTaskEdit, ui.Shift, ui.KeyA); why != "请用 "+shortcut.ModifierNamesHint()+" 加一个键" {
 		t.Errorf("只有 ⇧ 应被拒，得到 %q", why)
 	}
 	if why := app.recordShortcut(actTaskEdit, 0, ui.KeyA); why == "" {
@@ -197,9 +142,9 @@ func TestShortcutDescriptionLayout(t *testing.T) {
 		var previousBottom float32
 		for _, id := range []string{actAppSettings, actAppAccounts, actAppPalette} {
 			act, _ := shortcutActionOf(id)
-			label, labelOK := tt.Find(act.label)
-			desc, descOK := tt.Find(act.description)
-			keys, keysOK := tt.Find("快捷键：" + act.label)
+			label, labelOK := tt.Find(act.Label)
+			desc, descOK := tt.Find(act.Description)
+			keys, keysOK := tt.Find("快捷键：" + act.Label)
 			if !labelOK || !descOK || !keysOK {
 				t.Fatalf("宽度 %d 下应显示 %s 的名称、描述和键位", width, id)
 			}
@@ -289,8 +234,8 @@ func TestShortcutSectionUI(t *testing.T) {
 		}
 	}
 	for _, act := range shortcutActions() {
-		if !tt.HasText(act.label) || !tt.HasText(act.description) {
-			t.Errorf("快捷键 %s 应显示动作名称和描述：%q", act.id, tt.Texts())
+		if !tt.HasText(act.Label) || !tt.HasText(act.Description) {
+			t.Errorf("快捷键 %s 应显示动作名称和描述：%q", act.ID, tt.Texts())
 		}
 	}
 	// 默认没有自定义项：没有重置按钮与「全部恢复默认」
@@ -310,7 +255,7 @@ func TestShortcutSectionUI(t *testing.T) {
 		t.Errorf("录制中应显示输入提示与取消按钮：%q", tt.Texts())
 	}
 	act, _ := shortcutActionOf(actTaskNew)
-	if !tt.HasText(act.description) {
+	if !tt.HasText(act.Description) {
 		t.Error("录制期间应保留快捷键描述")
 	}
 

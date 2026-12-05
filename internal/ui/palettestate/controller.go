@@ -6,8 +6,10 @@
 package palettestate
 
 import (
-	"cc.banmao.portal/portal/internal/domain"
 	"strings"
+
+	"cc.banmao.portal/portal/internal/domain"
+	"cc.banmao.portal/portal/internal/ui/docstate"
 )
 
 // Host 是命令面板对宿主（shell.App）的能力契约：数据读取、导航跳转与跨模块联动。
@@ -19,7 +21,7 @@ type Host interface {
 	ProjectByID(id string) (*domain.Project, bool) // 按 ID 查项目（部署动作用）
 	ServerByID(id string) (*domain.Server, bool)   // 按 ID 查服务器（部署动作用）
 	CurrentProjectID() string                      // 当前项目 ID；空串表示不在项目页
-	DocCandidates(query string) []Candidate        // 文档正文搜索候选拼装（docsearch）
+	DocController() *docstate.Controller           // 文档索引与正文搜索控制器
 
 	// 动作执行
 	AddProjectByPicker()         // 选择本地文件夹新建项目
@@ -156,7 +158,7 @@ func (c *Controller) Candidates() []Candidate {
 		}
 	}
 	if searching {
-		out = append(out, c.host.DocCandidates(c.state.Query)...)
+		out = append(out, docCandidates(c.host.DocController(), c.state.Query)...)
 	}
 	for _, srv := range c.host.Servers() {
 		out = append(out, Candidate{

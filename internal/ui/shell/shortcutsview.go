@@ -1,5 +1,5 @@
 // 文件：shortcutsview.go
-// 功能：快捷键录制与重置动作；设置页的分组行展示在 ui/pages/settings。
+// 功能：快捷键录制与重置的 shell 提示适配；设置页的分组行展示在 ui/pages/settings。
 // 作者：Portal
 // 日期：2026-11-09
 
@@ -9,7 +9,7 @@ import (
 	"github.com/egoist/mygo/ui"
 )
 
-// captureShortcut 处理录制中的一次输入：Esc 取消，其余按键尝试落成新键位。
+// captureShortcut 把录制中的输入交给快捷键控制器，并把结果写入设置窗口提示。
 // 返回是否吃掉了事件（吃掉后不会再传给快捷键与其它处理）。
 //
 // 参数：
@@ -17,49 +17,32 @@ import (
 //
 // 返回：true 表示事件已被录制逻辑消费。
 func (a *App) captureShortcut(ev ui.InputEvent) bool {
-	if a.shortcutCtl.Recording() == "" || ev.Kind != ui.InputKeyDown {
+	result := a.shortcutCtl.Capture(ev)
+	if !result.Handled {
 		return false
 	}
-	id := a.shortcutCtl.Recording()
-	if ev.Key == ui.KeyEscape && ev.Mods&acceptableMods == 0 {
-		a.shortcutCtl.StopRecord()
-		a.notifySettingsSuccess("已取消录制")
-		return true
+	if result.Message != "" {
+		if result.Error {
+			a.notifySettingsError(result.Message)
+		} else {
+			a.notifySettingsSuccess(result.Message)
+		}
 	}
-	if why := a.recordShortcut(id, ev.Mods, ev.Key); why != "" {
-		a.notifySettingsError(why) // 不合法：保持录制，等下一个键
-		return true
-	}
-	act, _ := shortcutActionOf(id)
-	mods, key, _ := a.binding(id)
-	a.shortcutCtl.StopRecord()
-	a.notifySettingsSuccess("「" + act.label + "」已改为 " + bindingLabel(mods, key))
 	return true
 }
 
-// resetShortcut 把单个动作恢复默认键位并提示；若默认键位已被同组其它动作占用则阻止。
+// resetShortcut 请求控制器恢复单个动作默认键位，并显示成功或冲突提示。
 //
 // 参数：
 //   - id：动作 ID。
 func (a *App) resetShortcut(id string) {
-	act, ok := shortcutActionOf(id)
-	if !ok {
+	message, failure, unknown := a.shortcutCtl.ResetAction(id)
+	if unknown {
 		return
 	}
-
-	// 冲突检查：恢复后的默认键位是否和同组其它动作的当前生效键位冲突。
-	for _, other := range shortcutActions() {
-		if other.id == id || other.group != act.group {
-			continue
-		}
-		b := a.shortcutCtl.Keymap()[other.id]
-		if b.Mods == act.mods && b.Key == act.key {
-			a.notifySettingsError("与「" + other.label + "」冲突，请先修改它再恢复默认")
-			return
-		}
+	if failure != "" {
+		a.notifySettingsError(failure)
+		return
 	}
-
-	a.store.SetShortcut(id, "")
-	a.shortcutCtl.Invalidate()
-	a.notifySettingsSuccess("「" + act.label + "」已恢复默认：" + bindingLabel(act.mods, act.key))
+	a.notifySettingsSuccess(message)
 }

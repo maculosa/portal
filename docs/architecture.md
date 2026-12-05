@@ -22,6 +22,7 @@ cmd/portal/main.go
         ├── internal/ui/onboardstate 引导窗口的尺寸、步骤数与推进逻辑
         ├── internal/ui/palettestate 命令面板的会话状态、候选模型、排序与执行分派
         ├── internal/ui/helpstate 帮助页的搜索词与选中主题
+        ├── internal/deploy    与界面无关的部署目标、release/current 路径和阶段计划
         ├── internal/ui/exec   运行状态与输出缓冲（任务页与服务器页共用）
         ├── internal/ui/icon   内嵌图标资源的解析
         ├── internal/ui/widget 自绘控件
@@ -29,8 +30,10 @@ cmd/portal/main.go
 internal/domain                纯数据模型，不依赖任何上层
 
 cmd/portalctl/main.go
-  └── internal/cli             参数解析、目录定位与文本/JSON 输出
-        └── internal/service   只读查询 DTO，不经过 mygo 或 shell
+  └── internal/cli             参数解析、锁内加载、退出码与文本/JSON 输出
+        └── internal/service   查询 DTO、任务执行/历史与部署计划，不经过 mygo 或 shell
+              ├── internal/deploy   共享部署计划纯规则
+              └── internal/platform/exec  仅由 service 装配本地进程 Runner
 ```
 
 依赖只允许自上而下：
@@ -40,11 +43,12 @@ cmd/portalctl/main.go
 | `internal/domain` | 标准库 | 纯结构体与常量，任何包都可以引用 |
 | `internal/platform/*` | 标准库、少量第三方 | 每个子包只做一件事，不引用 `storage` / `service` / `ui` |
 | `internal/storage` | `domain` | 负责一致性、迁移与落盘，不做界面相关判断 |
-| `internal/service` | `storage`、`domain`、`platform/keychain` | 需要跨多个存储对象或多步副作用的用例；只读 DTO 不包含命令、环境变量或凭据 |
-| `internal/cli` | `service`、`storage`、`domain`、标准库 | `portalctl` 的命令行适配层，不导入 `mygo` / `ui` / `shell`，不执行写操作 |
+| `internal/deploy` | `domain`、`platform/remote`、标准库 | 部署引用解析、目标校验、release/current 路径与阶段清单；不执行传输或命令 |
+| `internal/service` | `storage`、`domain`、`platform/*`、`deploy` | 跨存储用例、任务执行与历史、部署计划；只读列表 DTO 不包含命令、环境变量或凭据 |
+| `internal/cli` | `service`、`storage`、`domain`、`deploy`、标准库 | `portalctl` 适配层，不导入 `mygo` / `ui` / `shell` / `platform`；`task run` 经 service 执行，`deploy` 仅开放预检 |
 | `internal/ui/pages/*` | `domain`、`platform/*`、`exec`、`docstate`/`gitstate`/`taskstate`/`remotestate`/`serverstate`/`accountstate`/`vaultstate`/`settingsstate`/`onboardstate`/`palettestate`/`helpstate` | 只描述「长什么样」，不引用 `shell` |
 | `internal/ui/docstate`、`internal/ui/gitstate`、`internal/ui/taskstate`、`internal/ui/remotestate`、`internal/ui/serverstate`、`internal/ui/accountstate`、`internal/ui/vaultstate`、`internal/ui/settingsstate`、`internal/ui/onboardstate`、`internal/ui/palettestate`、`internal/ui/helpstate` | `domain`、`platform/*`、`exec` | 页面状态与读写流程，不引用 `shell` |
-| `internal/ui/exec` | `domain`、`platform/*`、`ui` | 运行状态与输出缓冲，供视图与外壳共用 |
+| `internal/ui/exec` | `domain`、`platform/*`、`service`、`ui` | 运行状态与输出缓冲；`HistoryCapture` 是 service 共用类型的 UI 兼容别名 |
 | `internal/ui/shell` | 以上全部 | 只在本层做界面与交互 |
 
 这张表由 `.golangci.yml` 的 depguard 规则机器校验：`make deps`（CI 的 `make ci` 也会跑）
@@ -63,10 +67,33 @@ app.SetUpdateCheck(updater.CheckForUpdates) // 设置页「检查更新」
 app.ApplyStoredTheme()                      // 创建窗口前应用上次的外观
 ```
 
-`cmd/portalctl/main.go` 是独立的只读 CLI 入口，通过 `internal/cli` 调用 `service.Core`；
-它使用 `storage.LoadReadOnly`，不会像 GUI 的 `storage.Load` 那样把损坏 JSON 改名备份。
+`cmd/portalctl/main.go` 是独立 CLI 入口，通过 `signal.NotifyContext` 响应 Ctrl-C/SIGTERM，
+并由 `internal/cli` 调用 `service.Core`。只读查询与 `deploy --dry-run` 使用
+`storage.LoadReadOnly`，不会创建锁文件、备份损坏 JSON 或保存数据；因此 App 运行时仍可预检。
+`task run` 则先获取写锁并在锁内重新加载，每次尝试结束只追加/保存 `history.json`，
+不无条件重写 `portal.json`。
+
 默认读取系统配置目录下的 `Portal`（不存在时回退 `portal`），也可用全局参数 `--data-dir`
-指向隔离的测试数据。`--json` 输出稳定数组，空结果为 `[]`。
+指向隔离的测试数据。列表 `--json` 输出稳定数组，空结果为 `[]`；`task run --json` 的
+stdout 只有一个结果对象，实时日志写 stderr。任务非零退出返回原退出码，超时为 124、
+取消为 130，参数错误为 2，锁/数据/历史/输出错误为 1。真实 `deploy` 尚未开放；
+未带 `--dry-run` 时在读取数据前以退出码 2 拒绝。
+
+### App 与 CLI 的跨进程锁
+
+`storage.LoadForApp` 在启动时获取 `portal.app.lock` 与 `portal.json.lock`，并由
+`App.Flush` 在最后一次 `Save()` 后释放。锁由操作系统维护，进程崩溃或被强杀后自动释放；
+锁文件本身会保留，**不能以文件是否存在判断是否有进程持锁**。同进程另有目录级令牌，
+规避不同平台对重复文件句柄加锁的行为差异。
+
+CLI 写操作先探测 App 存活锁：新版 App 正在运行时立即返回 `ErrAppRunning`，提示先退出
+Portal，不等待其退出。另一个 `portalctl` 持有数据锁时按 `--lock-timeout` 等待，默认 10s；
+显式 `--lock-timeout=0` 表示只尝试一次。等待可被 context 取消。`Load` / `LoadReadOnly`
+本身不加锁，普通只读命令也不创建锁文件。
+
+**兼容性边界**：锁只约束本版本及之后的 App/CLI。旧版 App 不识别这两个锁文件，
+新旧版本同时运行仍可能用旧内存覆盖新数据；升级后应避免与旧版 App 混跑。
+本批也没有实现 IPC、热重载或第二实例唤醒，CLI 写入后运行中的新版 App 不会自动刷新。
 
 首次启动会先弹引导窗口，引导结束后由 `OnClosed` 回调显示主窗口。`shell.New` 内部把系统实现
 （文件夹选择、打开程序、git、进程执行、ssh / rsync、钥匙串、坚果云）装进 `App` 的接口字段；

@@ -24,6 +24,7 @@ internal/ui/vaultstate/  密码库解锁弹层与设置页表单状态，供 pag
 internal/ui/settingsstate/ 设置窗口的常量、会话表单状态与主题取值映射，供 pages/settings 消费
 internal/ui/onboardstate/  引导窗口的尺寸、步骤数与推进逻辑，供 pages/onboard 消费
 internal/ui/palettestate/  命令面板的会话状态、候选模型、排序与执行分派，供 pages/palette 消费
+internal/deploy/        与界面无关的部署目标、release/current 路径和阶段计划
 internal/ui/exec/       运行状态与输出缓冲，任务页与服务器页共用
 internal/ui/icon/       内嵌图标资源的解析，供外壳与页面视图共用
 internal/ui/shell/      应用外壳：App、路由、页面与交互；页面模块的控制器在各子包
@@ -52,7 +53,7 @@ internal/ui/shell  →  internal/service  →  internal/storage  →  internal/d
 | `internal/platform/*` | `storage`、`service`、`ui` |
 | `internal/storage` | `service`、`ui` |
 | `internal/service` | `ui` |
-| `internal/cli` | `internal/ui`、`internal/platform`（只复用 service/storage/domain，不启动 GUI） |
+| `internal/cli` | `internal/ui`、`internal/platform`（只复用 service/storage/domain/deploy；本地进程由 service 装配，不启动 GUI） |
 | `internal/ui/widget`、`internal/ui/design` | `storage`、`service`、`platform` |
 | `internal/ui/docstate`、`internal/ui/gitstate`、`internal/ui/taskstate`、`internal/ui/remotestate`、`internal/ui/serverstate`、`internal/ui/accountstate`、`internal/ui/vaultstate`、`internal/ui/settingsstate`、`internal/ui/onboardstate`、`internal/ui/palettestate`、`internal/ui/helpstate` | `internal/ui/shell`（宿主能力通过接口注入） |
 | `internal/ui/pages/*`（含 `pages/settings`） | `internal/ui/shell`（宿主能力通过接口注入） |
@@ -132,13 +133,18 @@ internal/ui/shell/acchost.go         ← App 实现 accountstate.Host 的适配�
    扩张，改为各模块的小接口。每迁移一个模块执行 `make check`，并在 `.golangci.yml`
    增加该模块的依赖约束；以 shell 根目录生产代码行数、`App` 字段数不再增长为验收指标，
    不做一次性重写。
-2. **CLI（`portalctl`）**：第一批只读命令已落地：`projects list`、`servers list`、
-   `tasks list`、`deploy history`，支持文本与 `--json`，并可用 `--data-dir` 指定数据目录。
-   入口为 `cmd/portalctl`，构建命令为 `make cli`；查询 DTO 在 `internal/service/read.go`，
-   参数解析与输出在 `internal/cli`。后续再评估 `task run`、`deploy` 等写操作。由于当前
-   `Store` 没有跨进程文件锁，写命令必须先实现单实例锁或与运行中 App 的 IPC，避免两个进程
-   互相覆盖 `portal.json`，在此之前不开放写入。新的 CLI 用例编排仍应先下沉到 `service`，
-   避免复制 shell 中的部署与任务逻辑。
+2. **CLI（`portalctl`）**：只读命令 `projects list`、`servers list`、`tasks list`、
+   `deploy history` 之外，已开放 `task run <项目> <任务>` 和
+   `deploy <服务器> --project <项目> --dry-run`。入口为 `cmd/portalctl`，构建命令为
+   `make cli`；查询、任务执行/历史与部署计划在 `internal/service`，参数和输出在
+   `internal/cli`，共享部署路径规则在 `internal/deploy`。
+
+   App 通过 `LoadForApp` 长期持有 App/data 两把 OS 锁，退出 flush 后释放；CLI 写操作在
+   data 锁内重新加载，App 运行时立即拒绝，其他 CLI 持锁按 `--lock-timeout` 等待。
+   `task run` 只保存 `history.json`，不重写 `portal.json`；`deploy --dry-run` 是只读预检，
+   不执行构建/SSH/rsync、不写历史。真实 `deploy`、回滚、任务停止和数据增删改尚未开放。
+   旧版 App 不识别锁，新旧混跑仍可能覆盖；也没有 IPC/热重载。后续新的 CLI 用例编排仍应先
+   下沉到 `service`，禁止在 `cli` 直接引用 `internal/platform` 或复制 GUI 执行逻辑。
 
 ## 本地检查
 

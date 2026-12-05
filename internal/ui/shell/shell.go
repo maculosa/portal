@@ -25,6 +25,7 @@ import (
 	"cc.banmao.portal/portal/internal/ui/docstate"
 	"cc.banmao.portal/portal/internal/ui/gitstate"
 	"cc.banmao.portal/portal/internal/ui/helpstate"
+	"cc.banmao.portal/portal/internal/ui/onboardstate"
 	palettestate "cc.banmao.portal/portal/internal/ui/palettestate"
 	remotepkg "cc.banmao.portal/portal/internal/ui/remotestate"
 	serverpkg "cc.banmao.portal/portal/internal/ui/serverstate"
@@ -103,7 +104,6 @@ type App struct {
 
 	win         *mygo.Window          // 主窗口引用，创建后由 SetWindow 回填
 	settingsWin *mygo.Window          // 设置窗口引用；nil 表示未打开（关闭后清空）
-	onboardWin  *mygo.Window          // 首次使用引导窗口引用；nil 表示未打开或已完成
 	webviews    map[string]*webWindow // 复用键 → 应用内网页窗口
 
 	openSettings windowOpener // 打开设置窗口：生产创建真实窗口，测试注入替换
@@ -111,7 +111,7 @@ type App struct {
 	themeApply   func(string) // 应用界面外观：生产用 mygo.Theme；nil 表示测试环境不触达原生接口
 
 	settingsOpen  bool                     // 设置窗口是否打开（图标栏「设置」点亮、快捷键打开）
-	onboardStep   int                      // 首次引导窗口当前步骤（0 起始）
+	onboardCtl    *onboardstate.Controller // 首次引导的步骤与窗口引用
 	navCtl        *nav.Controller          // 侧栏与导航的会话状态（过滤词、折叠、模块记忆、⌘F）
 	layoutCtl     *layout.Controller       // 面板宽度（可拖拽，退出时写回设置）
 	probeCtl      *probe.Controller        // 项目探测的结果缓存与进行中标记
@@ -192,10 +192,11 @@ type config struct {
 	vaultParams domain.KDFParams       // 创建密码库的 Argon2id 参数；零值用生产默认
 }
 
-// New 加载 dir 下的数据并组装应用（生产入口）。
-// dir 不存在或不可读时返回错误；数据文件损坏会被降级处理并通过首帧 toast 提示。
+// New 获取数据目录的 App 生命周期锁，再加载数据并组装应用（生产入口）。
+// dir 不可读、已被其他 App/CLI 锁定或加载失败时返回错误；数据文件损坏仍按 Load
+// 的原逻辑降级处理，并通过首帧 toast 提示。锁在 App.Flush 或进程退出时释放。
 func New(dir string) (*App, error) {
-	s, err := storage.Load(dir)
+	s, err := storage.LoadForApp(dir)
 	if err != nil {
 		return nil, err
 	}
@@ -283,6 +284,7 @@ func newApp(s *storage.Store, cfg config) *App {
 		pending:      s.Warning(), // 启动期的非致命问题（如文件损坏已备份），首帧提示
 	}
 	a.formsCtl = forms.NewController(s.Settings().NutstoreAccount)
+	a.onboardCtl = onboardstate.NewController()
 	a.layoutCtl = layout.NewController(layout.Widths{
 		GitBranch: gitPaneWidth(s),
 		Task:      taskPaneWidth(s),

@@ -8,9 +8,7 @@ package shell
 import (
 	"time"
 
-	"cc.banmao.portal/portal/internal/domain"
 	execpkg "cc.banmao.portal/portal/internal/platform/exec"
-	"cc.banmao.portal/portal/internal/storage"
 	"cc.banmao.portal/portal/internal/ui/exec"
 )
 
@@ -64,8 +62,7 @@ func (a *App) startExecRun(run *exec.Run, command string, meta exec.RecordMeta, 
 					run.Status = exec.StatusExited
 				}
 				if capture != nil {
-					lines, dropped := capture.Snapshot()
-					a.recordTaskRun(meta, command, started, run.Ended, code, stopped, lines, dropped)
+					a.recordTaskRun(meta, command, started, run.Ended, code, stopped, capture)
 				}
 				if finish.Notify {
 					a.notifyTaskRun(meta, run)
@@ -87,31 +84,10 @@ func (a *App) startExecRun(run *exec.Run, command string, meta exec.RecordMeta, 
 // 任务或项目已被删除时直接跳过，避免留下无法再从界面进入的孤儿记录；
 // 落盘失败时提示用户，但本次运行的界面状态不受影响。
 func (a *App) recordTaskRun(meta exec.RecordMeta, command string, started, ended time.Time,
-	code int, stopped bool, lines []string, dropped int) {
-	p, ok := a.store.ByID(meta.ProjectID)
-	if !ok {
-		return
+	code int, stopped bool, capture *exec.HistoryCapture) {
+
+	if err := a.svc.RecordTaskRun(meta.ProjectID, meta.TaskID, meta.TaskName, command,
+		meta.Attempt, started, ended, code, stopped, capture); err != nil {
+		a.notifyError("保存运行历史失败：" + err.Error())
 	}
-	if _, ok := domain.ByID(p, meta.TaskID); !ok {
-		return
-	}
-	status := domain.RunStatusExited
-	if stopped {
-		status = domain.RunStatusStopped
-	}
-	a.store.AppendRun(domain.RunRecord{
-		ID:        storage.NewID(),
-		ProjectID: meta.ProjectID,
-		TaskID:    meta.TaskID,
-		TaskName:  meta.TaskName,
-		Command:   command,
-		StartedAt: started,
-		EndedAt:   ended,
-		Status:    status,
-		Code:      code,
-		Attempt:   meta.Attempt,
-		Lines:     lines,
-		Dropped:   dropped,
-	})
-	a.saveHistory()
 }

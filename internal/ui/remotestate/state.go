@@ -9,13 +9,13 @@ package remotestate
 import (
 	"cc.banmao.portal/portal/internal/domain"
 	"fmt"
-	"os"
 	"slices"
 	"strings"
 	"time"
 
 	"github.com/egoist/mygo/ui"
 
+	"cc.banmao.portal/portal/internal/deploy"
 	execpkg "cc.banmao.portal/portal/internal/platform/exec"
 	"cc.banmao.portal/portal/internal/platform/remote"
 	"cc.banmao.portal/portal/internal/storage"
@@ -147,22 +147,14 @@ func PaneWidth(s *storage.Store) float32 {
 	return DefaultPaneWidth
 }
 
-// TargetOf 构造远端执行目标：dir 非空时覆盖服务器默认目录（项目引用优先）。
+// TargetOf 构造远端执行目标；规则已下沉到 deploy.TargetOf。
 func TargetOf(srv *domain.Server, dir string) remote.RemoteTarget {
-	if dir == "" {
-		dir = srv.Dir
-	}
-	return remote.RemoteTarget{Host: srv.Host, Port: srv.Port, User: srv.User, Dir: dir}
+	return deploy.TargetOf(srv, dir)
 }
 
-// ProjectRefOf 返回项目对某台服务器的引用。
+// ProjectRefOf 返回项目对某台服务器的引用；规则已下沉到 deploy.ProjectRefOf。
 func ProjectRefOf(p *domain.Project, serverID string) (domain.ProjectServer, bool) {
-	for _, ref := range p.Servers {
-		if ref.ServerID == serverID {
-			return ref, true
-		}
-	}
-	return domain.ProjectServer{}, false
+	return deploy.ProjectRefOf(p, serverID)
 }
 
 // RefIndex 返回项目里对某台服务器的引用下标；未引用时返回 -1。
@@ -254,42 +246,10 @@ func (r *DeployRun) Elapsed() time.Duration { return exec.ElapsedOf(r.Started, r
 
 // Plan 是一次部署的执行计划：校验通过后组装，流水线各阶段只读它。
 type Plan struct {
-	projectID  string
-	serverID   string
-	serverName string
-	projectDir string              // 本地项目根（构建的工作目录）
-	source     string              // 上传内容在项目内的相对目录（历史快照用）
-	local      string              // 上传内容的本地绝对目录
-	target     remote.RemoteTarget // 远端目标（Dir 为基目录）
-	build      string              // 本地构建命令（可空）
-	excludes   []string            // 上传排除规则
-	delete     bool                // 上传时删除远端多余文件
-	post       string              // 远端发布后命令（可空）
-	health     string              // 远端健康检查命令（可空）
-	autoRoll   bool                // 健康检查失败时是否自动回滚
-	keep       int                 // 远端保留的发布版本数；0 表示不清理
-	commit     string              // 部署时本地 HEAD 的短哈希（非 git 仓库为空）
-	commitMsg  string              // 部署时 HEAD 提交的标题
-	releaseID  string              // 本次发布的版本号（releases 下的目录名；回滚为空）
-	releaseDir string              // 远端发布目录：<基目录>/releases/<版本号>
-	currentDir string              // 远端 current 软链：<基目录>/current
-	batch      string              // 批量部署的批次号；单独部署为空
-	batchIndex int                 // 本台在批次里的台号（1 起始）；0 表示不在批次里
-	batchTotal int                 // 批次的目标服务器数；0 表示不在批次里
-}
-
-// SetReleaseAt 按给定时刻生成本次发布的版本号与相关远端目录。
-//
-// 参数：at 是发布时刻，格式化成精确到秒的版本号。
-// 返回：无。就地更新 releaseID、releaseDir 与 currentDir。
-//
-// 每个版本一个独立目录，current 软链只在切换阶段更新：上传失败时线上仍是旧版本，
-// 回滚只需把软链切回去。批量部署在每台开始时重新调用，让每台用自己的发布时刻。
-func (p *Plan) SetReleaseAt(at time.Time) {
-	base := strings.TrimRight(p.target.Dir, "/")
-	p.releaseID = at.Format("20060102-150405")
-	p.releaseDir = base + "/releases/" + p.releaseID
-	p.currentDir = base + "/current"
+	*deploy.Plan        // 与 CLI 预检共享的路径、目标和部署配置
+	batch        string // 批量部署的批次号；单独部署为空
+	batchIndex   int    // 本台在批次里的台号（1 起始）；0 表示不在批次里
+	batchTotal   int    // 批次的目标服务器数；0 表示不在批次里
 }
 
 // Batch 是一次批量部署的批次状态（一个项目同一时刻只允许一个批次）。
@@ -327,13 +287,7 @@ func DeployBusy(s *State) bool {
 }
 
 // CheckSource 在上传前检查本地内容目录（构建阶段可能才把它生成出来）。
-func CheckSource(plan *Plan) error {
-	fi, err := os.Stat(plan.local)
-	if err != nil || !fi.IsDir() {
-		return fmt.Errorf("本地内容必须是存在的目录：%s", plan.local)
-	}
-	return nil
-}
+func CheckSource(plan *Plan) error { return plan.CheckLocalSource() }
 
 // BatchStatusText 返回批次状态条的文案：进行中给出进度与策略，结束后给出汇总。
 //
@@ -405,15 +359,15 @@ func PruneScript(base string, keep int) string {
 
 // Echo 返回上传阶段回显用的命令摘要（真正执行的 argv 在 core 里构造）。
 func Echo(plan *Plan) string {
-	dest := plan.target.Host
-	if plan.target.User != "" {
-		dest = plan.target.User + "@" + dest
+	dest := plan.Target.Host
+	if plan.Target.User != "" {
+		dest = plan.Target.User + "@" + dest
 	}
-	echo := fmt.Sprintf("rsync -avz %s/ → %s:%s/", plan.local, dest, plan.releaseDir)
-	if plan.delete {
+	echo := fmt.Sprintf("rsync -avz %s/ → %s:%s/", plan.Local, dest, plan.ReleaseDir)
+	if plan.Delete {
 		echo += "（--delete）"
 	}
-	if n := len(plan.excludes); n > 0 {
+	if n := len(plan.Excludes); n > 0 {
 		echo += fmt.Sprintf("，排除 %d 条", n)
 	}
 	return echo

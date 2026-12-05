@@ -51,6 +51,8 @@ func (a *App) Flush() {
 		a.nutstorePersistTimer = nil
 	}
 	_ = a.store.Save()
+	// 保存完成后才释放排他锁，避免 CLI 在最后一次写盘前重新加载。
+	_ = a.store.ReleaseLock()
 }
 
 // resetSession 清空会话状态：从云端恢复后，内存里的草稿与缓存可能指向已不存在的数据。
@@ -88,9 +90,7 @@ func (a *App) invalidate() {
 	if a.settingsWin != nil {
 		a.settingsWin.Invalidate()
 	}
-	if a.onboardWin != nil {
-		a.onboardWin.Invalidate()
-	}
+	a.onboardCtl.Invalidate()
 }
 
 // dialogParent 返回系统对话框应挂的窗口：设置窗口打开时挂它，否则挂主窗口。

@@ -68,61 +68,14 @@ func (a *App) hint(tab string) string {
 	return ""
 }
 
-// recordShortcut 把一次录制的按键落到某动作：校验通过时写入并返回空串，
-// 否则返回不能采用的原因（调用方保持录制态并提示）。
-//
-// 校验：主键在键表里、修饰键含主修饰键之一、不与系统键位冲突、同组内不与其它的冲突。
-// 与默认键位一致时视为恢复默认（清掉自定义项）。
+// recordShortcut 把一次录制的按键交给控制器校验并保存；失败时返回可读原因。
 func (a *App) recordShortcut(id string, mods ui.Modifiers, key ui.Key) string {
-	act, ok := shortcutActionOf(id)
-	if !ok {
-		return "未知的快捷键动作"
-	}
-	if _, ok := keyNames[key]; !ok {
-		return "这个键不能作为快捷键"
-	}
-	mods &= acceptableMods
-	if mods&(ui.Cmd|ui.Alt|ui.Ctrl) == 0 {
-		return "请用 " + modifierNamesHint() + " 加一个键"
-	}
-	if why, reserved := reservedBindings[formatBinding(mods, key)]; reserved {
-		return "与系统快捷键冲突：" + why
-	}
-	for _, other := range shortcutActions() {
-		if other.id == id || other.group != act.group {
-			continue
-		}
-		b := a.shortcutCtl.Keymap()[other.id]
-		if b.Mods == mods && b.Key == key {
-			return "与「" + other.label + "」冲突"
-		}
-	}
-	if mods == act.mods && key == act.key {
-		a.store.SetShortcut(id, "") // 与默认一致：不留覆盖项
-	} else {
-		a.store.SetShortcut(id, formatBinding(mods, key))
-	}
-	a.shortcutCtl.Invalidate()
-	return ""
+	_, why := a.shortcutCtl.Record(id, mods, key)
+	return why
 }
-
-// customShortcut 返回该动作是否被自定义过（用于显示「重置」按钮与顶部「全部恢复默认」）。
-func (a *App) customShortcut(id string) bool { return a.store.ShortcutOf(id) != "" }
 
 // hasCustomShortcuts 返回是否存在任何自定义键位。
-func (a *App) hasCustomShortcuts() bool {
-	for _, act := range shortcutActions() {
-		if a.store.ShortcutOf(act.id) != "" {
-			return true
-		}
-	}
-	return false
-}
+func (a *App) hasCustomShortcuts() bool { return a.shortcutCtl.HasCustom() }
 
 // resetAllShortcuts 清空全部自定义键位（恢复默认）。
-func (a *App) resetAllShortcuts() {
-	for _, act := range shortcutActions() {
-		a.store.SetShortcut(act.id, "")
-	}
-	a.shortcutCtl.Invalidate()
-}
+func (a *App) resetAllShortcuts() { a.shortcutCtl.ResetAll() }

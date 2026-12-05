@@ -12,9 +12,9 @@ func TestActionIconCoverage(t *testing.T) {
 	acts := shortcutActions()
 	registered := make(map[string]bool, len(acts))
 	for _, act := range acts {
-		registered[act.id] = true
-		if actionIcons[act.id] == nil {
-			t.Errorf("动作 %q（%s）缺少图标", act.id, act.label)
+		registered[act.ID] = true
+		if actionIcons[act.ID] == nil {
+			t.Errorf("动作 %q（%s）缺少图标", act.ID, act.Label)
 		}
 	}
 	for id := range actionIcons {

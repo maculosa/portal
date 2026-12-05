@@ -24,7 +24,7 @@ func (a *App) onboardView(c *ui.Context) { onboardpage.View(c, a) }
 // OnboardStep 返回当前引导步骤。
 //
 // 返回：步骤序号（0 起始）。
-func (a *App) OnboardStep() int { return a.onboardStep }
+func (a *App) OnboardStep() int { return a.onboardCtl.Step() }
 
 // OnboardNext 前进一步。
 func (a *App) OnboardNext() { a.onboardNext() }

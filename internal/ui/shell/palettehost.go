@@ -18,37 +18,6 @@ var _ palettestate.Host = (*App)(nil)
 // 返回：路由里的项目 ID。
 func (a *App) CurrentProjectID() string { return a.currentProjectID() }
 
-// 文档搜索的降噪参数：避免一个项目的大量文件淹没其他结果。
-const (
-	docSearchPerProject = 3  // 单个项目最多返回的文档命中条数
-	docSearchLimit      = 20 // 全局最多返回的文档候选条数
-)
-
-// DocCandidates 把命中的文档包装成命令面板候选。
-// 标题是「项目名 · 相对路径」，说明直接放命中片段，既展示来源也参与排序匹配。
-//
-// 参数：
-//   - query：用户输入。
-//
-// 返回：文档候选；索引尚未构建时返回 nil（构建完成后会重绘补上）。
-func (a *App) DocCandidates(query string) []palettestate.Candidate {
-	a.docCtl.EnsureSearchIndex()
-	hits := a.docCtl.Search(query, docSearchPerProject, docSearchLimit)
-	if len(hits) == 0 {
-		return nil
-	}
-	out := make([]palettestate.Candidate, 0, len(hits))
-	for _, hit := range hits {
-		out = append(out, palettestate.Candidate{
-			ID:       "doc:" + hit.ProjectID + ":" + hit.Rel,
-			Category: palettestate.GroupProject,
-			Title:    hit.ProjectName + " · " + hit.Rel,
-			Detail:   hit.Snippet,
-		})
-	}
-	return out
-}
-
 // OpenSettingsWindow 打开设置窗口（以独立窗口打开，不切模块）。
 func (a *App) OpenSettingsWindow() { a.openSettingsWindow() }
 

@@ -80,7 +80,8 @@ M4 强依赖 M3 完成，**在 M3 验收前不开放任何写入命令**。
 共享宿主归位（随批次穿插，迁入既有 shell 子目录）：
 
 - [ ] backuphost.go → `shell/backup/`；noteshost.go → `shell/notes/`；probehost.go → `shell/probe/`
-- [ ] shortcuthost.go、shortcuts.go、shortcutsview.go → `shell/shortcut/`
+- [x] shortcuthost.go、shortcuts.go、shortcutsview.go 的可独立逻辑 → `shell/shortcut/`
+      （2026-12-05：动作、键位编解码、冲突校验与设置快照已迁入；shell 保留路由和跨模块动作）
 - [ ] webview.go、clipboard.go 等跨模块设施留在 shell 根（属「跨模块协调」），但收敛为小接口注入
 
 ### 3.3 每个模块的标准步骤（模板）
@@ -166,12 +167,15 @@ CONTRIBUTING 已明确——**在此之前不开放 CLI 写入**。本阶段交�
       - 路线 A：`flock`/`O_EXCL` 锁文件（`portal.json.lock`），写者持锁期间读者等待或读旧快照；
       - 路线 B：单实例检测 + 与运行中 App 的 IPC（mygo 是否提供单实例原语需先核实）。
       决策依据：CLI 只读命令已可并发安全（M2 保证），写命令频率低，倾向路线 A 起步。
-- [ ] 实施：`storage` 增加 `Lock`/`TryLock` 能力；`Save()` 在持锁下原子写（现有 CreateTemp+Rename
-      保留）；锁的获取/超时/释放语义写入中文注释与 `docs/architecture.md`。
-- [ ] App 侧：启动时若检测到锁被长期持有（App 异常退出残留）给出可读提示而非静默损坏。
-- [ ] 测试：并发写竞态测试（两进程交替 Save，断言无丢失更新）；锁残留恢复测试；`-race` 下通过。
-- [ ] 兼容性：旧版本 App 不识别锁文件——规格中明确「新旧混跑」窗口的风险与缓解（如锁文件命名
-      带版本、旧版忽略未知文件即天然兼容）。
+- [~] 实施（本批完成 App/CLI 生命周期锁，未把每次 `Save()` 改为独立加锁）：`storage` 增加
+      DataLock/AppLock；App 启动持有到 flush，CLI 写操作在锁内重新加载；原子 Save 保持原样。
+      获取/超时/释放语义见 `docs/architecture.md`。
+- [x] App 侧：新版 App 启动检测到已有 App 或 CLI 持锁时返回可读错误；锁文件残留本身不阻止启动，
+      OS 会在进程退出后释放。
+- [x] 测试：同进程/子进程竞争、等待/取消、强杀恢复、锁内重新加载避免丢失更新均有自动化覆盖；
+      最终 race 证据以本批 tasks.md 记录为准。
+- [x] 兼容性：已在 `docs/architecture.md` 明确旧版本 App 不识别锁文件，新旧混跑仍可能覆盖；
+      锁文件保留不代表持锁，进程退出由 OS 自动释放。
 
 ### 5.2 M3 验收
 
@@ -182,16 +186,20 @@ CONTRIBUTING 已明确——**在此之前不开放 CLI 写入**。本阶段交�
 
 ### 6.1 任务清单
 
-- [ ] 规格：`docs/specs/<日期>-portalctl-write/spec.md`，逐个命令定义语义、幂等性、冲突行为
-      （App 正在运行时写入的提示策略）、审计（写入是否进 history）。
-- [ ] 命令一：`task run <name> [--wait] [--timeout]`——复用 `service` 的任务编排与 `platform/exec`；
-      输出实时日志；退出码反映任务退出码。
-- [ ] 命令二：`deploy <server> [--project] [--dry-run]`——复用 `service` 部署编排（releases+current、
-      健康检查、回滚语义与 GUI 完全一致）；`--dry-run` 只预检不执行。
-- [ ] 写路径统一走 M3 的锁；与运行中 App 并发时按规格提示（等待 / 拒绝 / 警告后写入，三选一，
-      规格定死）。
-- [ ] 测试：fake ssh/rsync 脚本（沿用现有注入模式）；锁竞争下的行为测试；`--json` 结果输出。
-- [ ] 文档：README、`docs/build-and-release.md` 旁增加 CLI 写操作安全说明；CHANGELOG 记录。
+- [x] 规格：`.trae/specs/2026-12-05-shell-cli-write/spec.md` 已冻结本批范围，定义语义、
+      冲突行为和历史审计；真实 deploy/回滚/任务停止/数据增删改明确不在本批。
+- [x] 命令一（2026-12-05 本批）：`task run <项目> <任务> [--wait] [--timeout] [--json]`——
+      复用 `service` 的目录、env、重试与历史规则；实时日志写 stderr；退出码反映任务退出码，
+      超时 124、取消 130。
+- [~] 命令二（部分完成）：`deploy <server> --project <project> --dry-run` 已开放，复用
+      `internal/deploy` 的 releases+current 路径与阶段定义；真实部署、健康检查执行和回滚
+      仍未开放，未带 `--dry-run` 以退出码 2 拒绝，避免复制一套未经验证的部署流水线。
+- [x] 写路径统一走本批 OS 锁；新版 App 运行时立即拒绝 CLI 写，其他 CLI 按 `--lock-timeout`
+      等待；`task run` 锁内重载且只写 history。旧版 App 不识别锁，新旧混跑仍有覆盖风险。
+- [~] 测试：本批已覆盖假 Runner、真实 shell 任务、跨进程锁竞争/恢复、CLI 退出码与 JSON；
+      真实 deploy 的 fake ssh/rsync 仍随真实部署能力留待后续。
+- [~] 文档：`CONTRIBUTING.md` 与 `docs/architecture.md` 已更新 CLI 写操作安全说明；
+      CHANGELOG 与 README 的面向用户用法留待发版整理，本批未改版本或发布说明。
 
 ### 6.2 M4 验收
 

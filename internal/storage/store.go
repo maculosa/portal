@@ -32,6 +32,8 @@ type Store struct {
 	history       historyDocument       // 任务运行历史（独立文件，见 history.go）
 	deployHistory deployHistoryDocument // 部署历史（独立文件，见 deployhistory.go）
 	warning       string                // Load 时的非致命问题描述，供界面提示
+	dataLock      *DataLock             // App 生命周期持有的数据锁；普通加载或只读加载为空
+	appLock       *AppLock              // App 存活锁，供 CLI 区分运行中的桌面程序
 }
 
 // Load 从 dir 读取 portal.json 构建 Store。

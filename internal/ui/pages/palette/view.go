@@ -48,7 +48,8 @@ var (
 //   - c：当前构建上下文；
 //   - h：宿主能力。
 func View(c *ui.Context, h Host) {
-	st := h.PaletteState()
+	ctl := h.PaletteController()
+	st := ctl.State()
 	if !st.Open {
 		return
 	}
@@ -59,7 +60,7 @@ func View(c *ui.Context, h Host) {
 	left := (float32(winW) - panelW) / 2
 	top := float32(winH) * TopRatio
 
-	groups := palettestate.Rank(st.Query, h.PaletteCandidates(), palettestate.Limit)
+	groups := palettestate.Rank(st.Query, h.PaletteController().Candidates(), palettestate.Limit)
 	flat := palettestate.Flatten(groups)
 	empty := len(flat) == 0
 	if empty {
@@ -96,7 +97,7 @@ func View(c *ui.Context, h Host) {
 //   - h：宿主能力；
 //   - count：当前可选结果条数。
 func searchRow(c *ui.Context, h Host, count int) {
-	st := h.PaletteState()
+	st := h.PaletteController().State()
 	t := c.Theme()
 	input := ui.TextInput(c, &st.Query).Label("命令面板").
 		Placeholder("搜索项目、服务器、账号或动作…").
@@ -112,16 +113,16 @@ func searchRow(c *ui.Context, h Host, count int) {
 		}
 		switch ev.Key {
 		case ui.KeyDown:
-			h.PaletteMoveCursor(1, count)
+			h.PaletteController().MoveCursor(1, count)
 			return true
 		case ui.KeyUp:
-			h.PaletteMoveCursor(-1, count)
+			h.PaletteController().MoveCursor(-1, count)
 			return true
 		case ui.KeyEnter:
-			h.PaletteSelect(count, ev.Mods&ui.Cmd != 0)
+			h.PaletteController().Select(count, ev.Mods&ui.Cmd != 0)
 			return true
 		case ui.KeyEscape:
-			h.PaletteClose()
+			h.PaletteController().Close()
 			return true
 		}
 		return false
@@ -140,7 +141,7 @@ func searchRow(c *ui.Context, h Host, count int) {
 //   - h：宿主能力；
 //   - groups：palettestate.Rank 的输出。
 func groupRows(c *ui.Context, h Host, groups []palettestate.Group) {
-	st := h.PaletteState()
+	st := h.PaletteController().State()
 	t := c.Theme()
 	ui.Column(c).Gap(paletteGroupGap).Children(func() {
 		index := 0
@@ -169,7 +170,7 @@ func groupRows(c *ui.Context, h Host, groups []palettestate.Group) {
 //   - h：宿主能力；
 //   - hits：palettestate.CreateHits 的输出。
 func createRows(c *ui.Context, h Host, hits []palettestate.Hit) {
-	st := h.PaletteState()
+	st := h.PaletteController().State()
 	t := c.Theme()
 	ui.Column(c).Gap(design.SpaceXXS).Children(func() {
 		ui.Text(c, "没有匹配的结果").
@@ -223,7 +224,7 @@ func row(c *ui.Context, h Host, st *palettestate.State, hit palettestate.Hit, in
 	}
 	if el.Clicked() {
 		st.Cursor = index
-		h.PaletteRun(hit, false)
+		h.PaletteController().RunHit(hit, false)
 	}
 }
 

@@ -178,30 +178,23 @@ func (a *App) settingsNutstore() settingspage.Nutstore {
 	return nutstore
 }
 
-// settingsShortcutGroups 按分组顺序生成快捷键的只读行。
+// settingsShortcutGroups 把控制器生成的快捷键快照转换成设置视图模型。
 func (a *App) settingsShortcutGroups() []settingspage.ShortcutGroup {
-	recording := a.shortcutCtl.Recording()
-	groups := shortcutGroupOrder()
+	groups := a.shortcutCtl.SettingsGroups()
 	out := make([]settingspage.ShortcutGroup, 0, len(groups))
-	byGroup := make(map[string]int, len(groups))
 	for _, group := range groups {
-		byGroup[group] = len(out)
-		out = append(out, settingspage.ShortcutGroup{Title: group})
-	}
-	for _, act := range shortcutActions() {
-		i, ok := byGroup[act.group]
-		if !ok {
-			continue
+		viewGroup := settingspage.ShortcutGroup{Title: group.Title}
+		for _, row := range group.Rows {
+			viewGroup.Rows = append(viewGroup.Rows, settingspage.ShortcutRow{
+				ID:          row.ID,
+				Label:       row.Label,
+				Description: row.Description,
+				Keys:        row.Keys,
+				Custom:      row.Custom,
+				Recording:   row.Recording,
+			})
 		}
-		mods, key, _ := a.binding(act.id)
-		out[i].Rows = append(out[i].Rows, settingspage.ShortcutRow{
-			ID:          act.id,
-			Label:       act.label,
-			Description: act.description,
-			Keys:        bindingLabel(mods, key),
-			Custom:      a.customShortcut(act.id),
-			Recording:   recording == act.id,
-		})
+		out = append(out, viewGroup)
 	}
 	return out
 }
