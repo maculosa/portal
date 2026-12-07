@@ -237,6 +237,72 @@ func TestAccountPinRoundTrip(t *testing.T) {
 	}
 }
 
+// TestAccountGroupMutationsRoundTrip 验证移动、重命名、解散分组及持久化；
+// 解散只清分组名，不删除账号，置顶状态也保留。
+func TestAccountGroupMutationsRoundTrip(t *testing.T) {
+	dir := t.TempDir()
+	s, err := Load(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	a := s.AddAccount(domain.Account{ID: "a", Name: "甲", Group: "客户"})
+	b := s.AddAccount(domain.Account{ID: "b", Name: "乙", Group: "客户"})
+	c := s.AddAccount(domain.Account{ID: "c", Name: "丙"})
+	if !s.SetAccountGroup(c.ID, " 个人 ") {
+		t.Fatal("移动到新分组应成功")
+	}
+	if got, _ := s.AccountByID(c.ID); got.Group != "个人" {
+		t.Errorf("分组名应去除首尾空白：%+v", got)
+	}
+	if s.RenameAccountGroup("客户", "个人") {
+		t.Error("重名分组应拒绝")
+	}
+	if !s.RenameAccountGroup("客户", " 重点客户 ") {
+		t.Fatal("重命名应成功")
+	}
+	for _, id := range []string{a.ID, b.ID} {
+		if got, _ := s.AccountByID(id); got.Group != "重点客户" {
+			t.Errorf("%s 应使用新分组名：%+v", id, got)
+		}
+	}
+	if n := s.DissolveAccountGroup("重点客户"); n != 2 {
+		t.Errorf("应解散 2 个账号，得到 %d", n)
+	}
+	if len(s.Accounts()) != 3 {
+		t.Error("解散分组不应删除账号")
+	}
+	if got, _ := s.AccountByID(a.ID); got.Group != "" {
+		t.Errorf("解散后应为未分组：%+v", got)
+	}
+	if n := s.DissolveAccountGroup("不存在"); n != 0 {
+		t.Errorf("不存在的分组不应有账号被清空：%d", n)
+	}
+	if err := s.Save(); err != nil {
+		t.Fatal(err)
+	}
+
+	again, err := Load(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got, _ := again.AccountByID(c.ID); got.Group != "个人" {
+		t.Errorf("分组应随文件恢复：%+v", got)
+	}
+	if !again.SetAccountGroup(a.ID, "新分组") {
+		t.Fatal("再次移动应成功")
+	}
+	if err := again.Save(); err != nil {
+		t.Fatal(err)
+	}
+	third, err := Load(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got, _ := third.AccountByID(a.ID); got.Group != "新分组" {
+		t.Errorf("移动结果应落盘：%+v", got)
+	}
+}
+
 // accountOrder 取出账号库的 ID 顺序（顺序类用例共用）。
 func accountOrder(s *Store) []string {
 	ids := make([]string, 0, len(s.Accounts()))

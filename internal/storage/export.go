@@ -91,6 +91,8 @@ type AccountExport struct {
 	Credentials []CredentialExport `json:"credentials,omitempty"`
 	// ServerID 是关联服务器的稳定标识，可为空。
 	ServerID string `json:"serverId,omitempty"`
+	// Group 是账号管理侧栏的分组名，未分组时省略。
+	Group string `json:"group,omitempty"`
 	// PinnedAt 是置顶时间，未置顶时省略。
 	PinnedAt time.Time `json:"pinnedAt,omitzero"`
 }
@@ -205,6 +207,7 @@ func ExportAccountsFrom(accounts []domain.Account, includeSecrets bool, lookup S
 			Name:     acc.Name,
 			URL:      acc.URL,
 			ServerID: acc.ServerID,
+			Group:    acc.Group,
 			PinnedAt: acc.PinnedAt,
 		}
 		for _, cred := range acc.Credentials {

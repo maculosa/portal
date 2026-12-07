@@ -29,16 +29,16 @@ func (a *App) applyAccountOrder(ids []string) {
 }
 
 // accountMoveOrder 计算把 draggedID 移到 targetID 位置后的显示顺序。
-// 两个账号必须同段（都置顶或都未置顶），跨段、找不到或落到自己身上返回 nil；
-// 返回完整的显示顺序，可直接交给 Store.SetAccountOrder 回写。
+// 两个账号必须同属置顶区或同一个普通分组；跨区 / 跨组、找不到或落到自己身上返回 nil。
+// 返回完整的扁平显示顺序，可直接交给 Store.SetAccountOrder 回写。
 func accountMoveOrder(accounts []domain.Account, draggedID, targetID string) []string {
 	display := accountsInListOrder(accounts)
 	from, to := accountIndex(display, draggedID), accountIndex(display, targetID)
 	if from < 0 || to < 0 || from == to {
 		return nil
 	}
-	if display[from].PinnedAt.IsZero() != display[to].PinnedAt.IsZero() {
-		return nil // 跨段拖拽无效：置顶与否仍由菜单 / 快捷键决定
+	if !accountSameDragSection(display[from], display[to]) {
+		return nil // 跨置顶区 / 跨分组拖拽无效：分组由右键菜单维护
 	}
 	return accountIDs(moveInDisplay(display, from, to))
 }
@@ -51,17 +51,30 @@ func accountMoveToSectionEnd(accounts []domain.Account, draggedID string) []stri
 	if from < 0 {
 		return nil
 	}
-	end := len(display) - 1
-	if !display[from].PinnedAt.IsZero() {
-		// 置顶段的末尾 = 最后一个置顶项（普通段开始前的那一个）。
-		for end > 0 && display[end].PinnedAt.IsZero() {
-			end--
+	end := from
+	for i := from + 1; i < len(display); i++ {
+		if !accountSameDragSection(display[from], display[i]) {
+			break
 		}
+		end = i
 	}
 	if from == end {
 		return nil
 	}
 	return accountIDs(moveInDisplay(display, from, end))
+}
+
+// accountSameDragSection 报告两个账号是否允许直接拖拽换位：
+// 必须同时处于置顶区，或同属一个普通分组（含都未分组）。
+func accountSameDragSection(a, b domain.Account) bool {
+	aPinned, bPinned := !a.PinnedAt.IsZero(), !b.PinnedAt.IsZero()
+	if aPinned != bPinned {
+		return false
+	}
+	if aPinned {
+		return true
+	}
+	return domain.NormalizeAccountGroup(a.Group) == domain.NormalizeAccountGroup(b.Group)
 }
 
 // moveInDisplay 返回把下标 from 的元素移动到下标 to 后的新顺序

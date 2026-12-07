@@ -630,6 +630,76 @@ func (s *Store) UnpinAccount(id string) bool {
 	})
 }
 
+// SetAccountGroup 设置账号的分组名；空串表示移出分组。
+// 分组名会去掉首尾空白，账号不存在时返回 false；是否同时取消置顶由调用方决定。
+//
+// 参数：
+//   - id：账号 ID；
+//   - group：新分组名，空串表示未分组。
+//
+// 返回：账号存在并完成更新时为 true。
+func (s *Store) SetAccountGroup(id, group string) bool {
+	group = domain.NormalizeAccountGroup(group)
+	return s.UpdateAccount(id, func(acc *domain.Account) { acc.Group = group })
+}
+
+// RenameAccountGroup 重命名一个正在使用的分组，并同步更新组内全部账号。
+// 旧名或新名为空、新旧名相同，或新名已被其他分组使用时拒绝操作。
+//
+// 参数：
+//   - oldName：原分组名；
+//   - newName：新分组名。
+//
+// 返回：存在旧分组且名称可用、更新完成时为 true。
+func (s *Store) RenameAccountGroup(oldName, newName string) bool {
+	oldName = domain.NormalizeAccountGroup(oldName)
+	newName = domain.NormalizeAccountGroup(newName)
+	if oldName == "" || newName == "" || oldName == newName || s.accountGroupExists(newName) {
+		return false
+	}
+	changed := false
+	for i := range s.doc.Accounts {
+		if domain.NormalizeAccountGroup(s.doc.Accounts[i].Group) == oldName {
+			s.doc.Accounts[i].Group = newName
+			changed = true
+		}
+	}
+	return changed
+}
+
+// DissolveAccountGroup 解散分组：清空组内账号的分组名，但不删除账号。
+// 置顶账号保留置顶状态，取消置顶后会出现在未分组末尾。
+//
+// 参数：
+//   - name：要解散的分组名。
+//
+// 返回：被移出该分组的账号数量；分组不存在或名称为空时为 0。
+func (s *Store) DissolveAccountGroup(name string) int {
+	name = domain.NormalizeAccountGroup(name)
+	if name == "" {
+		return 0
+	}
+	count := 0
+	for i := range s.doc.Accounts {
+		if domain.NormalizeAccountGroup(s.doc.Accounts[i].Group) == name {
+			s.doc.Accounts[i].Group = ""
+			count++
+		}
+	}
+	return count
+}
+
+// accountGroupExists 报告分组名是否已被任一账号使用（包括暂时置顶的账号）。
+func (s *Store) accountGroupExists(name string) bool {
+	name = domain.NormalizeAccountGroup(name)
+	for _, acc := range s.doc.Accounts {
+		if domain.NormalizeAccountGroup(acc.Group) == name {
+			return true
+		}
+	}
+	return false
+}
+
 // SetAccountOrder 按给定 ID 序列重排账号库（界面拖拽排序后回写）。
 // 序列必须与库内账号一一对应（数量一致、无未知或重复 ID），否则拒绝并返回 false、
 // 不改动任何数据。

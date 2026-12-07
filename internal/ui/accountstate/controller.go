@@ -39,6 +39,12 @@ type Host interface {
 	PinAccount(id string) bool
 	// UnpinAccount 取消置顶。
 	UnpinAccount(id string) bool
+	// SetAccountGroup 移动账号到分组；空分组名表示移出分组。
+	SetAccountGroup(id, group string) bool
+	// RenameAccountGroup 重命名正在使用的分组。
+	RenameAccountGroup(oldName, newName string) bool
+	// DissolveAccountGroup 解散分组，返回被移出的账号数。
+	DissolveAccountGroup(name string) int
 	// Projects 返回全部项目。
 	Projects() []domain.Project
 	// Servers 返回全部服务器。
@@ -160,7 +166,7 @@ func (c *Controller) ServerOptions() (labels, ids []string) {
 //
 // 返回：编辑草稿。
 func (c *Controller) DraftOf(acc domain.Account) *Draft {
-	d := &Draft{ID: acc.ID, Name: acc.Name, URL: acc.URL}
+	d := &Draft{ID: acc.ID, Name: acc.Name, URL: acc.URL, Group: acc.Group}
 	d.ServerID, d.ServerLabel, d.ServerMissing = c.resolveServer(acc.ServerID)
 	for _, cred := range acc.Credentials {
 		d.Credentials = append(d.Credentials, CredentialDraft{
@@ -237,6 +243,7 @@ func (c *Controller) DraftDirty(d *Draft) bool {
 		return true
 	}
 	if strings.TrimSpace(d.Name) != acc.Name || strings.TrimSpace(d.URL) != acc.URL ||
+		domain.NormalizeAccountGroup(d.Group) != domain.NormalizeAccountGroup(acc.Group) ||
 		d.ServerID != acc.ServerID {
 		return true
 	}
@@ -265,6 +272,7 @@ func (c *Controller) SaveDraft(d Draft, ensureRefProject string) (domain.Account
 	existed := false
 	if cur, ok := c.host.AccountByID(acc.ID); ok {
 		old, existed = *cur, true // 先留一份旧值，供清理被移除凭据的钥匙串项
+		acc.PinnedAt = old.PinnedAt
 		c.host.UpdateAccount(acc.ID, func(x *domain.Account) { *x = acc })
 	} else {
 		c.host.AddAccount(acc)
@@ -485,7 +493,7 @@ func (c *Controller) TakeDuplicateDraft() *Draft {
 //
 // 返回：预填草稿。
 func (c *Controller) duplicateDraft(acc domain.Account) *Draft {
-	d := &Draft{ID: storage.NewID(), Name: acc.Name, URL: acc.URL}
+	d := &Draft{ID: storage.NewID(), Name: acc.Name, URL: acc.URL, Group: acc.Group}
 	d.ServerID, d.ServerLabel, d.ServerMissing = c.resolveServer(acc.ServerID)
 	for _, cred := range acc.Credentials {
 		d.Credentials = append(d.Credentials, CredentialDraft{
@@ -518,6 +526,128 @@ func (c *Controller) TogglePin(id string) {
 		c.host.Persist()
 		c.host.NotifySuccess("已取消置顶：" + name)
 	}
+}
+
+// MoveToGroup 把账号移入指定分组，并取消置顶使其立即进入普通分组。
+// group 为空时表示移到未分组；名称会去除首尾空白。账号或分组名无效时返回 false。
+//
+// 参数：
+//   - accountID：账号 ID；
+//   - group：目标分组名，空串表示未分组。
+//
+// 返回：账号存在且更新成功时为 true。
+func (c *Controller) MoveToGroup(accountID, group string) bool {
+	group = domain.NormalizeAccountGroup(group)
+	if group == domain.AccountUngroupedTitle {
+		group = ""
+	}
+	if _, ok := c.host.AccountByID(accountID); !ok {
+		return false
+	}
+	if !c.host.SetAccountGroup(accountID, group) {
+		return false
+	}
+	c.host.UnpinAccount(accountID)
+	c.host.Persist()
+	label := group
+	if label == "" {
+		label = domain.AccountUngroupedTitle
+	}
+	c.host.NotifySuccess("已移动到分组：" + label)
+	return true
+}
+
+// BeginNewGroup 打开「新建分组」弹层；提交后把 accountID 移入新分组。
+//
+// 参数：
+//   - accountID：待移动的账号 ID。
+func (c *Controller) BeginNewGroup(accountID string) {
+	c.lib.GroupPrompt = GroupPrompt{Open: true, AccountID: accountID}
+}
+
+// BeginRenameGroup 打开分组重命名弹层，并填入当前名称。
+//
+// 参数：
+//   - name：原分组名，不能为空。
+func (c *Controller) BeginRenameGroup(name string) {
+	name = domain.NormalizeAccountGroup(name)
+	if name == "" || name == domain.AccountUngroupedTitle {
+		return
+	}
+	c.lib.GroupPrompt = GroupPrompt{Open: true, Renaming: true, Source: name, Name: name}
+}
+
+// CloseGroupPrompt 关闭分组命名弹层并清空草稿与错误。
+func (c *Controller) CloseGroupPrompt() {
+	c.lib.GroupPrompt = GroupPrompt{}
+}
+
+// SubmitGroupPrompt 校验并提交分组命名弹层。
+// 新建模式在成功后移动登记的账号；重命名模式同步更新组内全部账号。
+// 名称为空、使用保留名或与已有分组重名时，只在弹层内显示错误，不关闭弹层。
+func (c *Controller) SubmitGroupPrompt() {
+	prompt := &c.lib.GroupPrompt
+	trimmed := strings.TrimSpace(prompt.Name)
+	if trimmed == "" {
+		prompt.Err = "分组名不能为空"
+		return
+	}
+	if trimmed == domain.AccountUngroupedTitle {
+		prompt.Err = "「" + domain.AccountUngroupedTitle + "」是内置分组名，请换一个"
+		return
+	}
+	name := domain.NormalizeAccountGroup(trimmed)
+	if prompt.Renaming && name == domain.NormalizeAccountGroup(prompt.Source) {
+		c.CloseGroupPrompt()
+		return
+	}
+	if slices.Contains(domain.AccountGroupNames(c.host.Accounts()), name) {
+		prompt.Err = "分组名已存在：" + name
+		return
+	}
+	if prompt.Renaming {
+		if !c.host.RenameAccountGroup(prompt.Source, name) {
+			prompt.Err = "分组不存在或名称不可用"
+			return
+		}
+		c.host.Persist()
+		c.host.NotifySuccess("分组已重命名为：" + name)
+		c.CloseGroupPrompt()
+		return
+	}
+	accountID := prompt.AccountID
+	c.CloseGroupPrompt()
+	c.MoveToGroup(accountID, name)
+}
+
+// AskDissolveGroup 二次确认后解散分组；账号、项目引用与密码均保留。
+//
+// 参数：
+//   - name：要解散的分组名。
+func (c *Controller) AskDissolveGroup(name string) {
+	name = domain.NormalizeAccountGroup(name)
+	if name == "" || name == domain.AccountUngroupedTitle {
+		return
+	}
+	count := 0
+	for _, acc := range c.host.Accounts() {
+		if domain.NormalizeAccountGroup(acc.Group) == name {
+			count++
+		}
+	}
+	if count == 0 {
+		return
+	}
+	c.host.AskConfirm("解散分组", "确定解散分组「"+name+"」吗？"+
+		fmt.Sprintf("组内 %d 个账号会移到未分组，账号、项目引用和密码都不会删除。", count),
+		"解散", func() {
+			n := c.host.DissolveAccountGroup(name)
+			if n == 0 {
+				return
+			}
+			c.host.Persist()
+			c.host.NotifySuccess("已解散分组：" + name)
+		})
 }
 
 // BeginLibEdit 进入全局页的编辑态（草稿是副本，取消即丢弃）。

@@ -119,6 +119,36 @@ func TestAccountLibDragToSectionEnd(t *testing.T) {
 	}
 }
 
+// TestAccountMoveOrderWithinGroups 验证拖拽只允许同组换位；跨组与跨置顶区无效，
+// 拖到空白处只移动到本组末尾。
+func TestAccountMoveOrderWithinGroups(t *testing.T) {
+	accounts := []domain.Account{
+		{ID: "a1", Group: "A"},
+		{ID: "b1", Group: "B"},
+		{ID: "a2", Group: "A"},
+		{ID: "u1"},
+		{ID: "u2"},
+	}
+	if got := accountMoveOrder(accounts, "a1", "a2"); !slices.Equal(got,
+		[]string{"a2", "a1", "b1", "u1", "u2"}) {
+		t.Errorf("同组应可换位：%v", got)
+	}
+	if got := accountMoveOrder(accounts, "a1", "b1"); got != nil {
+		t.Errorf("跨分组拖拽应无效：%v", got)
+	}
+	if got := accountMoveOrder(accounts, "u1", "a1"); got != nil {
+		t.Errorf("未分组与命名分组之间拖拽应无效：%v", got)
+	}
+	if got := accountMoveToSectionEnd(accounts, "a1"); !slices.Equal(got,
+		[]string{"a2", "a1", "b1", "u1", "u2"}) {
+		t.Errorf("拖到空白只应移到 A 组末尾：%v", got)
+	}
+	if got := accountMoveToSectionEnd(accounts, "u1"); !slices.Equal(got,
+		[]string{"a1", "a2", "b1", "u2", "u1"}) {
+		t.Errorf("未分组应移到未分组末尾：%v", got)
+	}
+}
+
 // TestAccountLibDragDisabledWhileSearching 验证搜索过滤时禁用拖拽（顺序不变）。
 func TestAccountLibDragDisabledWhileSearching(t *testing.T) {
 	app, s := testApp(t, config{})

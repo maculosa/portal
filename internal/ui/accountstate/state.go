@@ -58,6 +58,8 @@ type Draft struct {
 	Credentials []CredentialDraft
 	ServerID    string
 	ServerLabel string
+	// Group 是账号在全局管理侧栏中的分组名；空串表示未分组。
+	Group string
 	// ServerMissing 记录进入编辑时指向的服务器已被移除（只用于提示，不落盘）；
 	// 此时 ServerID 已回落为空，保存即清掉这条悬空引用。
 	ServerMissing bool
@@ -84,6 +86,20 @@ type LibState struct {
 	Draft         *Draft
 	RefAdding     bool
 	DuplicateFrom string
+	// GroupPrompt 是新建 / 重命名分组的应用内弹层状态；Open 为真时显示。
+	GroupPrompt GroupPrompt
+}
+
+// GroupPrompt 描述分组命名弹层。
+// 成员：Open 是否打开；Renaming 是否为重命名；AccountID 为新建分组后要移动的账号；
+// Source 为重命名前的分组名；Name 为输入框草稿；Err 为本次校验错误。
+type GroupPrompt struct {
+	Open      bool
+	Renaming  bool
+	AccountID string
+	Source    string
+	Name      string
+	Err       string
 }
 
 // RefView 是「关联项目」块里的一行：项目与它的引用（含子目录）。
@@ -165,7 +181,10 @@ func SameCredentials(a, b []domain.Credential) bool {
 //
 // 返回：待落盘的账号。
 func BuildFromDraft(d Draft) domain.Account {
-	acc := domain.Account{ID: d.ID, Name: d.Name, URL: d.URL, ServerID: d.ServerID}
+	acc := domain.Account{
+		ID: d.ID, Name: d.Name, URL: d.URL, ServerID: d.ServerID,
+		Group: domain.NormalizeAccountGroup(d.Group),
+	}
 	for _, cred := range d.Credentials {
 		account, notes := strings.TrimSpace(cred.Account), strings.TrimSpace(cred.Notes)
 		if account == "" && cred.Password == "" {

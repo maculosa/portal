@@ -63,7 +63,9 @@ func SidebarHeader(c *ui.Context, title string, count int, actions func()) {
 //   - title：分组标题；
 //   - count：组内条目数；
 //   - open：分组展开状态指针；nil 表示标题不可点击折叠。
-func SidebarSectionHeader(c *ui.Context, title string, count int, open *bool) {
+//
+// 返回：标题按钮元素，调用方可继续挂右键菜单或拖拽目标。
+func SidebarSectionHeader(c *ui.Context, title string, count int, open *bool) ui.Element {
 	head := ui.ButtonBase(c).FillWidth().Height(design.SidebarGroupHeight).
 		AlignItems(ui.Center).Gap(design.SpaceSM).Padding(0, design.SpaceSM).
 		Radius(design.RadiusMD).Label(title)
@@ -80,4 +82,5 @@ func SidebarSectionHeader(c *ui.Context, title string, count int, open *bool) {
 	if open != nil && head.Clicked() {
 		*open = !*open
 	}
+	return head
 }

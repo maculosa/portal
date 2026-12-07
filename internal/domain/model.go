@@ -150,6 +150,9 @@ type Account struct {
 	Credentials []Credential `json:"credentials,omitempty"`
 	// ServerID 指向全局服务器库（Server.ID），可为空（未指定）。
 	ServerID string `json:"serverId,omitempty"`
+	// Group 是账号在管理侧栏中的分组名；空串表示未分组。首尾空白在写入时清理，
+	// 分组随账号聚合，不单独保存空分组。
+	Group string `json:"group,omitempty"`
 	// PinnedAt 是最近一次置顶的时间，零值表示未置顶；账号管理列表把置顶的排在前面。
 	PinnedAt time.Time `json:"pinnedAt,omitzero"`
 }

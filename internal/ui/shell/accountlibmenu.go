@@ -57,6 +57,10 @@ func (a *App) libShortcuts(c *ui.Context, id string) {
 
 	d := a.accountCtl.Lib().Draft
 	selected := a.currentAccountID() != ""
+	// 分组命名弹层打开时，底层列表的快捷键只注册、不执行，避免 Esc 同时取消账号编辑。
+	if a.accountCtl.Lib().GroupPrompt.Open {
+		return
+	}
 	switch {
 	case d == nil && newAcc && id != "new":
 		a.router.Push(accountNewRoute)
@@ -95,6 +99,9 @@ func (a *App) accountMenu(c *ui.Context, m *ui.Menu, acc domain.Account) {
 	if m.Item("复制为新账号").Shortcut(a.menuShortcut(actAccountDuplicate)).Chosen() {
 		a.accountCtl.Duplicate(acc.ID)
 	}
+	m.Submenu("移动到分组", func(m *ui.Menu) {
+		a.accountGroupMenu(m, acc)
+	})
 	m.Separator()
 	pinLabel := "置顶"
 	if !acc.PinnedAt.IsZero() {
@@ -106,6 +113,40 @@ func (a *App) accountMenu(c *ui.Context, m *ui.Menu, acc domain.Account) {
 	m.Separator()
 	if m.Item("删除账号").Shortcut(a.menuShortcut(actAccountRemove)).Chosen() {
 		a.accountCtl.AskDeleteLib(acc.ID)
+	}
+}
+
+// accountGroupMenu 构建账号右键的「移动到分组」子菜单。
+// 已有分组按名称列出，当前分组禁用；另提供新建分组与移出分组入口。
+// 置顶账号移动后会取消置顶，以便立即在目标分组中看到。
+//
+// 参数：
+//   - m：子菜单构建器；
+//   - acc：被操作的账号。
+func (a *App) accountGroupMenu(m *ui.Menu, acc domain.Account) {
+	current := domain.NormalizeAccountGroup(acc.Group)
+	if current != "" {
+		m.Item("当前：" + current).Disabled(true)
+	}
+	names := domain.AccountGroupNames(a.store.Accounts())
+	for _, name := range names {
+		if name == current {
+			continue
+		}
+		if m.Item(name).Chosen() {
+			a.accountCtl.MoveToGroup(acc.ID, name)
+		}
+	}
+	if len(names) > 0 {
+		m.Separator()
+	}
+	if m.Item("新建分组…").Chosen() {
+		a.accountCtl.BeginNewGroup(acc.ID)
+	}
+	if current != "" || !acc.PinnedAt.IsZero() {
+		if m.Item(domain.AccountUngroupedTitle).Chosen() {
+			a.accountCtl.MoveToGroup(acc.ID, "")
+		}
 	}
 }
 

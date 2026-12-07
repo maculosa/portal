@@ -16,7 +16,7 @@ type Filters struct {
 // Controller 持有侧栏与导航的会话状态。
 type Controller struct {
 	Filters
-	collapsed   map[string]bool   // 项目侧栏分组的折叠状态（按分组标题记）
+	collapsed   map[string]bool   // 各模块侧栏分组的折叠状态（按「模块:分组名」记）
 	module      string            // 粘性模块：路由不属于任何模块（如欢迎页）时沿用
 	paths       map[string]string // 模块 → 上次停留的路由，供切换模块时回到原处
 	searchFocus bool              // 下一帧把焦点交给侧栏过滤框（⌘F）
@@ -29,20 +29,20 @@ func NewController() *Controller {
 	return &Controller{collapsed: map[string]bool{}, paths: map[string]string{}}
 }
 
-// Collapsed 返回项目分组是否处于折叠状态。
+// Collapsed 返回指定模块分组是否处于折叠状态。
 //
 // 参数：
-//   - title：分组标题。
+//   - title：分组键；项目模块直接使用标题，其他模块使用「模块:分组名」。
 //
 // 返回：是否折叠。
 func (c *Controller) Collapsed(title string) bool {
 	return c.collapsed[title]
 }
 
-// SetCollapsed 记录项目分组的折叠状态。
+// SetCollapsed 记录指定模块分组的折叠状态。
 //
 // 参数：
-//   - title：分组标题；
+//   - title：分组键；项目模块直接使用标题，其他模块使用「模块:分组名」；
 //   - collapsed：是否折叠。
 func (c *Controller) SetCollapsed(title string, collapsed bool) {
 	if collapsed {

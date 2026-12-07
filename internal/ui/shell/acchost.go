@@ -57,6 +57,21 @@ func (a *App) PinAccount(id string) bool { return a.store.PinAccount(id) }
 // UnpinAccount 取消账号置顶。
 func (a *App) UnpinAccount(id string) bool { return a.store.UnpinAccount(id) }
 
+// SetAccountGroup 移动账号到指定分组。
+func (a *App) SetAccountGroup(id, group string) bool {
+	return a.store.SetAccountGroup(id, group)
+}
+
+// RenameAccountGroup 重命名分组并同步组内账号。
+func (a *App) RenameAccountGroup(oldName, newName string) bool {
+	return a.store.RenameAccountGroup(oldName, newName)
+}
+
+// DissolveAccountGroup 解散分组但保留组内账号。
+func (a *App) DissolveAccountGroup(name string) int {
+	return a.store.DissolveAccountGroup(name)
+}
+
 // WritePasswords 在后台把本次保存的凭据密码写入钥匙串；账号草稿已随保存丢弃，
 // 这里一律不带清空回调（clear 为 nil），语义与原 saveAccountDraft 一致。
 func (a *App) WritePasswords(writes []accpkg.PasswordWrite, okMsg, failHint string) {

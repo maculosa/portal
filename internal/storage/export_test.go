@@ -201,7 +201,7 @@ func TestExportAccountsWithoutSecrets(t *testing.T) {
 	pinned := time.Now().Truncate(time.Second)
 	s.AddAccount(domain.Account{
 		ID: "a1", Name: "前台", URL: "https://admin.example.com", ServerID: "s1",
-		PinnedAt: pinned,
+		Group: "客户", PinnedAt: pinned,
 		Credentials: []domain.Credential{
 			{ID: "c1", Account: "admin", Notes: "仅后台使用"},
 			{ID: "c2", Account: "ops", SecretRef: "project:p1:account:c2"},
@@ -232,7 +232,8 @@ func TestExportAccountsWithoutSecrets(t *testing.T) {
 		t.Errorf("信封字段不符：%+v", doc)
 	}
 	got := doc.Accounts[0]
-	if got.ID != "a1" || got.Name != "前台" || got.URL != "https://admin.example.com" || got.ServerID != "s1" {
+	if got.ID != "a1" || got.Name != "前台" || got.URL != "https://admin.example.com" ||
+		got.ServerID != "s1" || got.Group != "客户" {
 		t.Errorf("账号字段投影不符：%+v", got)
 	}
 	if !got.PinnedAt.Equal(pinned) {

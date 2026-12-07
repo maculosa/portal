@@ -322,7 +322,7 @@ func TestAccountLibMenu(t *testing.T) {
 	if err := tt.RightClick("前台"); err != nil {
 		t.Fatalf("右键账号项：%v", err)
 	}
-	want := []string{"打开域名", "复制域名", "编辑", "复制为新账号", "-", "置顶", "-", "删除账号"}
+	want := []string{"打开域名", "复制域名", "编辑", "复制为新账号", "移动到分组", "-", "置顶", "-", "删除账号"}
 	if got := tt.Menu(); !slices.Equal(got, want) {
 		t.Fatalf("菜单条目为 %q，期望 %q", got, want)
 	}
