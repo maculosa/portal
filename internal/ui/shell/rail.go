@@ -147,9 +147,8 @@ func (a *App) railLogo(c *ui.Context) {
 }
 
 // railWidthFor 返回模块图标栏的宽度（DIP）。
-// 隐藏标题栏的窗口里，红绿灯由顶部窗口条（见 titleBarStrip）让出整条高度，
-// 图标栏从窗口条下方开始，不需要为红绿灯加宽；只有窗口条不占位时（平台上报高度为零）
-// 图标栏才顶到窗口上沿，此时按控件宽度加宽，把红绿灯包在栏内。
+// 隐藏标题栏的窗口里，平台上报标题栏高度时图标栏保持基准宽度；
+// 只有上报高度为零且控件超出基准宽度时，图标栏才加宽把红绿灯包在栏内。
 func railWidthFor(c *ui.Context) float32 {
 	bar := c.TitleBar()
 	w := float32(railWidth)

@@ -102,7 +102,9 @@ func PaintBackdropPreview(p *ui.Painter, r ui.Rect, b Backdrop, t *ui.Theme) {
 	paintBackdropScene(p, r, b, t, false)
 	if b.Mode == design.BackdropFrosted && r.W > 0 && r.H > 0 {
 		p.Clip(r, 0, func() {
-			glass.Blur{Radius: 18}.PaintMaterial(p, r, [4]float32{})
+			// 与窗口 GlassBackdropWith 的 Radius(design.RadiusMD) 对齐，避免预览与窗口像素不一致。
+			radii := [4]float32{design.RadiusMD, design.RadiusMD, design.RadiusMD, design.RadiusMD}
+			glass.Blur{Radius: 18}.PaintMaterial(p, r, radii)
 		})
 	}
 }

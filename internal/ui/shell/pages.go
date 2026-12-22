@@ -18,7 +18,7 @@ import (
 	"cc.banmao.portal/portal/internal/ui/widget"
 )
 
-// View 构建窗口界面：可拖拽的顶部窗口条（隐藏标题栏时） + 模块图标栏 + 「侧栏 + 页面」合并卡片。
+// View 构建窗口界面：不设独立标题栏，由模块图标栏与「侧栏 + 页面」合并卡片构成。
 // 液态玻璃布局：极光背景上浮着图标栏这一块玻璃，侧栏与内容区同处一张卡片，
 // 中间的分栏线可拖动；卡片与图标栏之间留缝，让背景的光透上来。
 func (a *App) View(c *ui.Context) {
@@ -28,9 +28,6 @@ func (a *App) View(c *ui.Context) {
 	a.rememberModulePath()
 	a.appShortcuts(c)
 	widget.GlassBackdropWith(c, a.backdrop()).Children(func() {
-		// 标题栏
-		// a.titleBarStrip(c)
-
 		// 内容区域：图标栏贴住窗口左缘，与合并卡片之间留 8 DIP 缝。
 		ui.Row(c).Grow(1).MinHeight(0).AlignItems(ui.Stretch).Padding(8, 8, 8, 0).Children(func() {
 			// 模块图标栏
@@ -86,28 +83,6 @@ func (a *App) contentPage(c *ui.Context) {
 				a.welcome(c, r)
 			}
 		})
-	})
-}
-
-// titleBarActionsWidth 是窗口条右侧留给后续控件（搜索入口等）的宽度。
-const titleBarActionsWidth float32 = 88
-
-// titleBarStrip 在隐藏标题栏的窗口（TitleBarStyle: TitleBarHidden）顶部留一条与窗口控件
-// 同高的透明窗口条。macOS 的窗口控件（红绿灯）在左上，Windows 在右上：
-// 对应一侧不设拖拽，让系统按钮保持可点；中间整段可以拖动窗口。
-// 全屏或平台不上报标题栏高度（c.TitleBar() 为零）时不占位。
-func (a *App) titleBarStrip(c *ui.Context) {
-	bar := c.TitleBar()
-	if bar.Height <= 0 {
-		return
-	}
-	ui.Row(c).FillWidth().Height(bar.Height).Shrink(0).Children(func() {
-		// 左侧窗口控件区：macOS 的红绿灯不设 DragWindow，让系统按钮保持可点。
-		ui.Box(c).Width(bar.Left).Height(bar.Height).Shrink(0)
-		// 中间空白：整段可拖动，双击可最大化。
-		ui.Box(c).Grow(1).Height(bar.Height).DragWindow()
-		// 右侧：Windows 的窗口按钮在右上，预留宽度要覆盖系统按钮，避免压住拖拽区。
-		ui.Box(c).Width(max(titleBarActionsWidth, bar.Right)).Height(bar.Height).Shrink(0)
 	})
 }
 

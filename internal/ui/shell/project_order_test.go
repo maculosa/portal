@@ -288,59 +288,6 @@ func TestProjectMoveOrder(t *testing.T) {
 	}
 }
 
-// TestHiddenTitleBarStrip 验证隐藏标题栏后的顶部窗口条：
-// 系统上报标题栏高度时内容整体下移、让出窗口条，红绿灯落在窗口条里而不是图标栏里，
-// 所以图标栏保持紧凑的基准宽度；只有窗口条不占位（全屏上报为零）而控件又超出基准宽度时，
-// 图标栏才加宽把红绿灯包在栏内。
-func TestHiddenTitleBarStrip(t *testing.T) {
-	app, _ := testApp(t, config{})
-	tt := ui.NewTester(app.View, 1100, 720)
-
-	before, ok := tt.Find("搜索项目")
-	if !ok {
-		t.Fatalf("找不到搜索框：%q", tt.Texts())
-	}
-	railBefore, ok := tt.Find("切换到项目")
-	if !ok {
-		t.Fatalf("找不到图标栏入口：%q", tt.Texts())
-	}
-	tt.SetTitleBar(ui.TitleBar{Height: 28, Left: 72})
-	tt.Frame()
-	after, ok := tt.Find("搜索项目")
-	if !ok {
-		t.Fatalf("找不到搜索框：%q", tt.Texts())
-	}
-	if got := after.Y - before.Y; got < 27.5 || got > 28.5 {
-		t.Errorf("内容应整体下移 28（让出窗口条），实际 %v", got)
-	}
-	railAfter, ok := tt.Find("切换到项目")
-	if !ok {
-		t.Fatalf("找不到图标栏入口：%q", tt.Texts())
-	}
-	if railAfter.X != railBefore.X {
-		t.Errorf("窗口条已让出红绿灯时，图标栏不应为它加宽：%v vs %v", railAfter.X, railBefore.X)
-	}
-
-	tt.SetTitleBar(ui.TitleBar{}) // 全屏：上报为零
-	tt.Frame()
-	flat, _ := tt.Find("搜索项目")
-	if flat.Y != before.Y {
-		t.Errorf("全屏时窗口条不应占位：%v vs %v", flat.Y, before.Y)
-	}
-	railFlat, _ := tt.Find("切换到项目")
-	if railFlat.X != railBefore.X {
-		t.Errorf("全屏时图标栏应回到基准宽度：%v vs %v", railFlat.X, railBefore.X)
-	}
-
-	// 窗口条不占位、但控件超出基准宽度：图标栏加宽到 Left+12，条目右移加宽量的一半。
-	tt.SetTitleBar(ui.TitleBar{Left: 72})
-	tt.Frame()
-	wide, _ := tt.Find("切换到项目")
-	if want := float32(72+12-railWidth) / 2; wide.X-railFlat.X != want {
-		t.Errorf("窗口条不占位时图标栏应加宽包住红绿灯（条目右移 %v），实际 %v", want, wide.X-railFlat.X)
-	}
-}
-
 // TestWindowTitleFollowsPage 验证窗口标题缓存跟随当前页面（测试无窗口时只更新缓存）。
 func TestWindowTitleFollowsPage(t *testing.T) {
 	app, s := testApp(t, config{})

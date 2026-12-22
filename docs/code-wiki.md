@@ -1168,7 +1168,6 @@ View(c)
  ├─ rememberModulePath()            记住当前模块，供下次进入
  ├─ appShortcuts(c)                 注册全局快捷键
  ├─ GlassBackdropWith(backdrop)     极光/图片背景
- │   ├─ titleBarStrip(c)            隐藏标题栏时的可拖拽窗口条
  │   └─ Row
  │       ├─ moduleRail(c)           模块图标栏（项目/服务器/账号/设置）
  │       └─ shellCard(c)            侧栏 + 内容区同一张卡片

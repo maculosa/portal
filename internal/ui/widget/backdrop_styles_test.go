@@ -148,7 +148,7 @@ func TestFrostedBackdropReallySamplesSource(t *testing.T) {
 		reference := ui.NewTester(func(c *ui.Context) {
 			ui.Box(c).Fill().Draw(func(p *ui.Painter, r ui.Rect) {
 				paintFrostedSource(p, r, c.Theme().Dark)
-			}).Children(func() {
+			}).Radius(design.RadiusMD).Clip().Children(func() {
 				ui.Box(c).Absolute().Fill().Material(glass.Blur{Radius: 18})
 			})
 		}, 240, 160)

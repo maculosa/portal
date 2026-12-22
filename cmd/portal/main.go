@@ -55,8 +55,8 @@ func main() {
 			MinHeight: 640,
 			// 记住窗口上次的位置与大小。
 			StateKey: "main",
-			// 去掉系统标题栏：红绿灯浮在内容之上，顶部由界面自绘一条可拖拽的窗口条
-			// （见 shell.App.View 的 titleBarStrip）。
+			// 去掉系统标题栏：不设独立标题条，红绿灯并入图标栏，内容不再为其下移；
+			// 图标栏整条可拖拽（见 shell.App.moduleRail）。
 			TitleBarStyle: mygo.TitleBarHidden,
 			// 透明窗口：背景不透明度调低时让桌面透出，而不是只显示主题底色。
 			Transparent: true,
