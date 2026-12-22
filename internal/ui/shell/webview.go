@@ -1,7 +1,8 @@
 // 文件：webview.go
 // 功能：通用应用内网页窗口：按业务键复用窗口，并在用户显式点击「登录」时
 //       把账号与密码填入页面（只填不提交，域名不一致时跳过）。
-//       账号域名与服务器面板共用这套窗口管理。
+//       账号域名与服务器面板共用这套窗口管理；窗口在所有构建下都启用
+//       平台 WebView 自带的 DevTools，并按焦点窗口路由「开发者工具」入口。
 // 作者：Portal
 // 日期：2026-11-15
 
@@ -12,6 +13,7 @@ import (
 	"fmt"
 	"html"
 	"net/url"
+	"runtime"
 	"strings"
 
 	"github.com/egoist/mygo"
@@ -85,6 +87,69 @@ func (a *App) webviewOf(key string) *mygo.Window {
 	return v.win
 }
 
+// webDevToolsPage 是操作 DevTools 所需的最小页面能力。
+// *mygo.Page 满足该接口；测试注入 fake 以便在任意平台断言分支行为。
+type webDevToolsPage interface {
+	OpenDevTools()
+	ToggleDevTools()
+}
+
+// applyWebDevTools 按平台对页面执行 DevTools 动作。
+//
+// 参数：
+//   - goos：运行平台，取 runtime.GOOS 或测试传入值；
+//   - page：目标页面；nil 时直接返回。
+//
+// Windows 上 WebView2 的 CloseDevTools 是空实现、IsDevToolsOpened 粘滞，
+// 只能打开或前置检查器；macOS 与 Linux 可开可关，用切换。
+func applyWebDevTools(goos string, page webDevToolsPage) {
+	if page == nil {
+		return
+	}
+	if webDevToolsOpensOnly(goos) {
+		page.OpenDevTools()
+		return
+	}
+	page.ToggleDevTools()
+}
+
+// webWindowKeyOf 返回 win 对应的内置浏览器复用键。
+//
+// 参数：
+//   - win：触发菜单项的窗口，macOS 为聚焦窗口（可能为 nil），
+//     Windows / Linux 为菜单栏所属窗口。
+//
+// 返回：命中内置浏览器窗口时返回复用键与 true；win 为 nil、已销毁或不属于
+// 任何内置浏览器窗口时返回空串与 false。
+func (a *App) webWindowKeyOf(win *mygo.Window) (string, bool) {
+	if win == nil {
+		return "", false
+	}
+	for key, v := range a.webviews {
+		if v != nil && v.win == win && !v.win.IsDestroyed() {
+			return key, true
+		}
+	}
+	return "", false
+}
+
+// toggleWebDevTools 按焦点窗口路由「开发者工具」菜单项与加速键：
+// 只有 win 是内置浏览器窗口时才操作它的 DevTools，其它情况静默忽略，
+// 既不碰主窗口的原生界面检查器，也不弹提示。
+//
+// 参数：
+//   - win：触发菜单项的窗口。
+func (a *App) toggleWebDevTools(win *mygo.Window) {
+	if _, ok := a.webWindowKeyOf(win); !ok {
+		return
+	}
+	page := win.Page()
+	if page == nil {
+		return
+	}
+	applyWebDevTools(runtime.GOOS, page)
+}
+
 // newWebWindow 在主线程创建网页窗口，并挂好关闭清理与首个 DOMReady 填充。
 // 先建隐藏窗口、注册回调，再加载 URL 并显示，避免首个 DOMReady 早于回调注册。
 //
@@ -106,6 +171,10 @@ func (a *App) newWebWindow(key, title, rawURL string, fill *webFill) *mygo.Windo
 		Height:    accountWebHeight,
 		MinWidth:  accountWebMinWidth,
 		MinHeight: accountWebMinHeight,
+		// 发布构建也启用平台 WebView 自带的检查器：内置浏览器加载的是第三方
+		// 面板，排查登录页、证书与网络问题只能靠它。只开 DevTools，不放开
+		// 其他网页能力（信任来源、预注入脚本与 Go 方法绑定都保持为空）。
+		Page: mygo.PageOptions{DevTools: mygo.DevToolsEnabled},
 	})
 	if a.webviews == nil {
 		a.webviews = map[string]*webWindow{}

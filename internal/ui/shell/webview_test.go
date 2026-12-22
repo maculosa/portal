@@ -121,6 +121,95 @@ func TestAccountFillScript(t *testing.T) {
 	}
 }
 
+// fakeDevToolsPage 记录 DevTools 调用，替代真实页面断言平台分支。
+type fakeDevToolsPage struct {
+	opens   int // OpenDevTools 调用次数
+	toggles int // ToggleDevTools 调用次数
+}
+
+// OpenDevTools 记录一次打开。
+func (f *fakeDevToolsPage) OpenDevTools() { f.opens++ }
+
+// ToggleDevTools 记录一次切换。
+func (f *fakeDevToolsPage) ToggleDevTools() { f.toggles++ }
+
+// TestApplyWebDevTools 验证平台分支：Windows 只调 OpenDevTools 且从不调
+// ToggleDevTools；macOS 与 Linux 调 ToggleDevTools；nil 页面不 panic。
+func TestApplyWebDevTools(t *testing.T) {
+	win := &fakeDevToolsPage{}
+	applyWebDevTools("windows", win)
+	if win.opens != 1 || win.toggles != 0 {
+		t.Errorf("Windows 应只调用 OpenDevTools 一次，实际 opens=%d toggles=%d", win.opens, win.toggles)
+	}
+	for _, goos := range []string{"darwin", "linux"} {
+		fake := &fakeDevToolsPage{}
+		applyWebDevTools(goos, fake)
+		if fake.toggles != 1 || fake.opens != 0 {
+			t.Errorf("%s 应调用 ToggleDevTools 一次，实际 opens=%d toggles=%d", goos, fake.opens, fake.toggles)
+		}
+	}
+	applyWebDevTools("windows", nil)
+	applyWebDevTools("darwin", nil)
+}
+
+// TestWebWindowKeyOf 验证窗口到内置浏览器复用键的反查：nil、未登记窗口、
+// 空映射返回 false；登记后可各自命中，多窗口时只返回对应键。
+func TestWebWindowKeyOf(t *testing.T) {
+	app := &App{}
+	if key, ok := app.webWindowKeyOf(nil); ok || key != "" {
+		t.Errorf("nil 窗口应返回 (\"\", false)，实际 (%q, %v)", key, ok)
+	}
+	// 映射为 nil 时不 panic。
+	if key, ok := app.webWindowKeyOf(&mygo.Window{}); ok || key != "" {
+		t.Errorf("未登记窗口应返回 (\"\", false)，实际 (%q, %v)", key, ok)
+	}
+
+	accountWin := &mygo.Window{}
+	panelWin := &mygo.Window{}
+	app.webviews = map[string]*webWindow{
+		"account:1":     {win: accountWin},
+		"panel:1:2":     {win: panelWin},
+		"account:empty": nil, // 空条目不得影响匹配
+	}
+	for _, tc := range []struct {
+		name string
+		win  *mygo.Window
+		want string
+	}{
+		{"账号窗口", accountWin, "account:1"},
+		{"面板窗口", panelWin, "panel:1:2"},
+	} {
+		key, ok := app.webWindowKeyOf(tc.win)
+		if !ok || key != tc.want {
+			t.Errorf("%s 应返回 (%q, true)，实际 (%q, %v)", tc.name, tc.want, key, ok)
+		}
+	}
+	if key, ok := app.webWindowKeyOf(&mygo.Window{}); ok || key != "" {
+		t.Errorf("未知窗口应返回 (\"\", false)，实际 (%q, %v)", key, ok)
+	}
+}
+
+// TestToggleWebDevToolsNoop 验证非内置浏览器窗口触发时静默无操作且不 panic：
+// nil 窗口、未登记窗口、菜单项以 nil 参数回调都安全。
+func TestToggleWebDevToolsNoop(t *testing.T) {
+	app := &App{}
+	app.toggleWebDevTools(nil)
+	app.toggleWebDevTools(&mygo.Window{})
+
+	// 登记过的窗口若拿不到页面也直接返回（零值窗口的 Page() 为 nil）。
+	registered := &mygo.Window{}
+	app.webviews = map[string]*webWindow{"account:1": {win: registered}}
+	app.toggleWebDevTools(registered)
+
+	menu := app.Menu()
+	item := menu.ItemByID("view.devtools")
+	if item == nil || item.Click == nil {
+		t.Fatal("菜单中找不到带 Click 的「开发者工具」")
+	}
+	item.Click(nil, nil)
+	item.Click(nil, &mygo.Window{})
+}
+
 // TestOpenAccountURLHonorsSetting 验证「打开域名」按设置分流：默认应用内不调用系统浏览器，
 // 切换后交给系统浏览器。
 func TestOpenAccountURLHonorsSetting(t *testing.T) {
