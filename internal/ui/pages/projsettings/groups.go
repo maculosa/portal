@@ -82,12 +82,15 @@ func groupSection(c *ui.Context, h Host, st *projsettingsstate.Controller, p *do
 // createGroupBar 构建顶部的「新建分组」输入框、添加按钮与错误提示。
 func createGroupBar(c *ui.Context, h Host, st *projsettingsstate.Controller, p *domain.Project, meta groupKindMeta) {
 	t := c.Theme()
+	draft := st.GroupDraft(meta.kind)
+	errp := st.GroupErrPtr(meta.kind)
 	widget.Card(ui.Column(c).FillWidth().Gap(design.SpaceSM).Padding(design.SpaceMD), t).Children(func() {
 		ui.Row(c).FillWidth().Gap(design.SpaceSM).AlignItems(ui.Center).Children(func() {
-			input := ui.TextInput(c, &st.NewGroup).Placeholder("输入新分组名称，回车或点「添加」").
+			// 三类分组同屏各绑各的独立草稿地址，避免打字或报错串到另外两组。
+			input := ui.TextInput(c, draft).Placeholder("输入新分组名称，回车或点「添加」").
 				Label(meta.addLabel).Grow(1)
 			if input.Changed() {
-				st.GroupErr = ""
+				*errp = ""
 			}
 			add := h.ProjSettingsButton(c, Button{
 				Icon: plusIcon, Text: "添加", Label: "添加" + meta.title, Meaning: "新建一个分组",
@@ -96,8 +99,8 @@ func createGroupBar(c *ui.Context, h Host, st *projsettingsstate.Controller, p *
 				st.AddGroup(h, p.ID, meta.kind)
 			}
 		})
-		if st.GroupErr != "" {
-			ui.Text(c, st.GroupErr).FontSize(design.FontSmall).TextColor(t.Danger)
+		if *errp != "" {
+			ui.Text(c, *errp).FontSize(design.FontSmall).TextColor(t.Danger)
 		}
 	})
 }

@@ -11,6 +11,7 @@ import (
 	"github.com/egoist/mygo/ui"
 
 	"cc.banmao.portal/portal/internal/domain"
+	"cc.banmao.portal/portal/internal/ui/projsettingsstate"
 )
 
 func TestQASelectMemberMoveAcrossGroupsAndOptionReorder(t *testing.T) {
@@ -28,9 +29,7 @@ func TestQASelectMemberMoveAcrossGroupsAndOptionReorder(t *testing.T) {
 		}
 	})
 	tt := openProjSettings(t, app, p.ID, 1280, 960)
-	if err := tt.Click("设置分类：任务分组"); err != nil {
-		t.Fatal(err)
-	}
+	jumpToSettingsSection(t, tt, app.ProjSettingsController(), projsettingsstate.SectionTasks, "任务分组")
 
 	// 1. 把组 A 的任务乙改到组 B：只改 t2，不能因下标/重排改到 t1 或组 B 原有的 t3。
 	if err := tt.Click("任务分组：任务乙"); err != nil {

@@ -153,22 +153,37 @@ func TestGroupControllerActions(t *testing.T) {
 	c := NewController()
 	c.EnsureProject(p)
 
-	// 新建失败保留输入并给出错误，成功清空输入。
-	c.NewGroup = "  "
-	if c.AddGroup(h, "p1", GroupKindTask) || c.GroupErr == "" || c.NewGroup != "  " {
+	// 新建失败只保留本组输入并写本组错误，成功只清空本组输入与错误。
+	c.NewGroupTask = "  "
+	if c.AddGroup(h, "p1", GroupKindTask) || c.GroupErrTask == "" || c.NewGroupTask != "  " {
 		t.Errorf("空分组名应报错并保留输入：%+v", c)
 	}
-	c.NewGroup = "开发"
-	if c.AddGroup(h, "p1", GroupKindTask) || c.GroupErr == "" {
+	c.NewGroupTask = "开发"
+	if c.AddGroup(h, "p1", GroupKindTask) || c.GroupErrTask == "" {
 		t.Error("重名分组应报错")
 	}
-	c.NewGroup = "未分组"
+	c.NewGroupTask = "未分组"
 	if c.AddGroup(h, "p1", GroupKindTask) {
 		t.Error("保留名未分组不应允许新建")
 	}
-	c.NewGroup = " 测试 "
-	if !c.AddGroup(h, "p1", GroupKindTask) || c.NewGroup != "" || c.GroupErr != "" {
-		t.Fatalf("新建分组应成功并清空输入：%+v", c)
+	// 任务组报错期间预置服务器与账号组草稿：互不清空、不串错误。
+	c.NewGroupServer = "服务器草稿"
+	c.NewGroupAccount = "账号草稿"
+	c.GroupErrServer = "服务器已有错误"
+	c.NewGroupTask = " 测试 "
+	if !c.AddGroup(h, "p1", GroupKindTask) || c.NewGroupTask != "" || c.GroupErrTask != "" {
+		t.Fatalf("新建分组应成功并清空本组输入与错误：%+v", c)
+	}
+	if c.NewGroupServer != "服务器草稿" || c.NewGroupAccount != "账号草稿" || c.GroupErrServer != "服务器已有错误" {
+		t.Fatalf("任务组新建成功不得影响其他组草稿与错误：server=%q account=%q serverErr=%q",
+			c.NewGroupServer, c.NewGroupAccount, c.GroupErrServer)
+	}
+	if c.GroupDraft(GroupKindServer) != &c.NewGroupServer || c.GroupErrPtr(GroupKindAccount) != &c.GroupErrAccount ||
+		c.GroupDraft("bogus") != nil || c.GroupErrPtr("bogus") != nil {
+		t.Fatal("GroupDraft / GroupErrPtr 应返回对应字段地址且未知种类返回 nil")
+	}
+	if c.AddGroup(h, "p1", "bogus") {
+		t.Fatal("未知分组种类新建应直接返回 false")
 	}
 	if got := h.project.TaskGroupNames(); !reflect.DeepEqual(got, []string{"开发", "测试"}) {
 		t.Fatalf("分组名列表：%v", got)
@@ -222,7 +237,7 @@ func TestGroupControllerActions(t *testing.T) {
 	h.project.Servers = []domain.ProjectServer{{ServerID: "s1"}}
 	h.project.Accounts = []domain.ProjectAccount{{AccountID: "a1"}}
 
-	c.NewGroup = "生产"
+	*c.GroupDraft(GroupKindServer) = "生产"
 	if !c.AddGroup(h, "p1", GroupKindServer) {
 		t.Error("服务器分组新建失败")
 	}
@@ -245,7 +260,7 @@ func TestGroupControllerActions(t *testing.T) {
 	h.confirmOK = true
 	c.AskDissolveGroup(h, "missing", GroupKindServer, "x", 0) // confirmOK 触发项目不存在错误分支
 
-	c.NewGroup = "客户"
+	*c.GroupDraft(GroupKindAccount) = "客户"
 	if !c.AddGroup(h, "p1", GroupKindAccount) {
 		t.Error("账号分组新建失败")
 	}
@@ -287,17 +302,22 @@ func TestSectionAndGroupOptions(t *testing.T) {
 	if c.Section != SectionBasic {
 		t.Error("非法子分类应被忽略")
 	}
+	c.EnsureProject(domain.Project{ID: "p1"})
 	c.SelectSection(SectionServers)
-	if c.Section != SectionServers {
-		t.Error("合法切换子分类应生效")
+	if c.Section != SectionServers || c.PendingAnchor() != SectionServers {
+		t.Error("合法点击子分类应更新高亮并登记锚点请求")
 	}
-	c.SelectSection(SectionServers) // 重复选中当前子分类直接返回
-	if c.NewGroup != "" {
-		t.Error("初始化 NewGroup 应为空")
+	c.SelectSection(SectionServers) // 重复点击同一项也重新登记锚点跳转
+	if c.PendingAnchor() != SectionServers || c.NewGroupTask != "" {
+		t.Errorf("重复点击同项应保持锚点跳转请求：pending=%q NewGroupTask=%q", c.PendingAnchor(), c.NewGroupTask)
+	}
+	c.SyncActiveSection(SectionTasks) // spy 路径只改高亮，不动 pending
+	if c.Section != SectionTasks || c.PendingAnchor() != SectionServers {
+		t.Errorf("spy 高亮与 pending 应分离：Section=%q pending=%q", c.Section, c.PendingAnchor())
 	}
 	c.EnsureProject(domain.Project{ID: "p1"})
-	if c.Section != SectionServers {
-		t.Errorf("同项目 EnsureProject 不应重置子分类：%s", c.Section)
+	if c.Section != SectionTasks || c.PendingAnchor() != SectionServers {
+		t.Errorf("同项目 EnsureProject 不应重置子分类或 pending：%s %q", c.Section, c.PendingAnchor())
 	}
 	c.Section = ""
 	c.EnsureProject(domain.Project{ID: "p1"})

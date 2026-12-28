@@ -67,7 +67,7 @@ func TestQADissolveAsyncCallbackCrossProjectAndKindIsolation(t *testing.T) {
 
 	// 弹窗期间用户切换到项目 B，并切换子分类、输入草稿。
 	c.SelectSection(SectionTasks)
-	c.NewGroup = "B项目草稿"
+	c.NewGroupTask = "B项目草稿"
 	c.EnsureProject(*h.projects["pb"])
 
 	// 以乱序触发回调：B 任务 -> A 任务 -> A 服务器。
@@ -117,15 +117,19 @@ func TestQADraftSectionSwitchRedrawAndProjectSwitch(t *testing.T) {
 	}
 
 	// 切到项目 B：草稿、排除输入、重命名弹层全部重置为 B 的值，绝不串项目。
-	c.NewGroup = "A的新建分组草稿"
+	c.NewGroupTask = "A的任务组草稿"
+	c.NewGroupServer = "A的服务器组草稿"
+	c.NewGroupAccount = "A的账号组草稿"
+	c.GroupErrServer = "A的服务器组错误"
 	c.OpenRename(GroupKindTask, "A旧组名")
 	c.EnsureProject(pb)
 	if c.Basic.Name != "乙项目" || c.Basic.Owner != "乙归属" || c.DirtyBasic(pb) {
 		t.Fatalf("切项目后基本信息草稿应来自 B：%+v", c.Basic)
 	}
-	if c.NewGroup != "" || c.DocRuleDraft != "" || c.RenameOpen {
-		t.Fatalf("切项目后应清空跨项目临时输入与弹层：NewGroup=%q DocRule=%q RenameOpen=%v",
-			c.NewGroup, c.DocRuleDraft, c.RenameOpen)
+	if c.NewGroupTask != "" || c.NewGroupServer != "" || c.NewGroupAccount != "" ||
+		c.GroupErrTask != "" || c.GroupErrServer != "" || c.GroupErrAccount != "" ||
+		c.DocRuleDraft != "" || c.RenameOpen {
+		t.Fatalf("切项目后应清空三类分组草稿、错误与临时弹层：%+v", c)
 	}
 
 	// 项目 B 中输入的草稿也不能污染项目 A；切回 A 恢复 A 的已保存值。

@@ -13,6 +13,8 @@ import (
 	"strings"
 	"unicode"
 
+	"github.com/egoist/mygo/ui"
+
 	"cc.banmao.portal/portal/internal/domain"
 	"cc.banmao.portal/portal/internal/platform/docs"
 )
@@ -95,20 +97,33 @@ type Host interface {
 
 // Controller 保存项目设置面板的会话状态（草稿、子分类与错误提示）。
 type Controller struct {
-	Section      string // 当前子分类（默认基本信息）
-	Basic        BasicForm
-	BasicErr     string
-	NewGroup     string // 新建分组输入草稿
-	GroupErr     string // 新建分组错误提示
-	RenameOpen   bool   // 重命名弹层是否打开
-	RenameKind   string // 正在重命名的分组种类（GroupKind*）
-	RenameOld    string // 原分组名
-	RenameName   string // 重命名输入草稿
-	RenameErr    string // 重命名错误提示
-	DocRuleDraft string // 文档排除规则输入草稿
-	DocRuleErr   string // 文档排除规则错误或重复提示
+	Section         string // 当前高亮的子分类（点击导航或 spy 同步，默认基本信息）
+	Basic           BasicForm
+	BasicErr        string
+	NewGroupTask    string         // 任务分组新建输入草稿（三组同屏互不共享）
+	NewGroupServer  string         // 服务器分组新建输入草稿
+	NewGroupAccount string         // 账号分组新建输入草稿
+	GroupErrTask    string         // 任务分组新建错误提示
+	GroupErrServer  string         // 服务器分组新建错误提示
+	GroupErrAccount string         // 账号分组新建错误提示
+	RenameOpen      bool           // 重命名弹层是否打开
+	RenameKind      string         // 正在重命名的分组种类（GroupKind*）
+	RenameOld       string         // 原分组名
+	RenameName      string         // 重命名输入草稿
+	RenameErr       string         // 重命名错误提示
+	DocRuleDraft    string         // 文档排除规则输入草稿
+	DocRuleErr      string         // 文档排除规则错误或重复提示
+	Scroll          ui.ScrollState // 连续分块内容区的纵向滚动状态（TrackScroll 绑定）
 
-	projectID string // 当前草稿所属项目，切换项目时强制重建草稿防止串项目
+	projectID        string       // 当前草稿所属项目，切换项目时强制重建草稿防止串项目
+	pendingAnchor    string       // 待执行的锚点跳转目标分块 ID（仅点击导航登记）
+	anchorTries      int          // pendingAnchor 因首帧几何未就绪已等待的帧数
+	lastBuildScrollY float32      // 上一帧 Bounds() 矩形布局时对应的滚动偏移（Page 末尾记录）
+	clickHold        bool         // 点击导航落地后保持点击高亮，直到用户手动滚离落点
+	holdTargetY      float32      // 点击跳转夹紧后的目标落点偏移
+	anchorHandles    [5]ui.Handle // 5 个分块外层容器的跨帧句柄（顺序与 Sections() 一致）
+	layoutHandle     ui.Handle    // 页面根容器跨帧句柄（量内容区可用宽度作响应式断点）
+	chipRevealID     string       // 窄屏横向导航已请求自动居中的激活项，避免每帧重复触发
 }
 
 // NewController 创建一个默认选中「基本信息」的控制器。
@@ -118,8 +133,8 @@ func NewController() *Controller {
 	return &Controller{Section: SectionBasic}
 }
 
-// EnsureProject 在项目切换或首次进入时初始化草稿；同一项目内重复调用不会覆盖正在输入的内容。
-// 首次调用且 Section 为空时默认选中基本信息。
+// EnsureProject 在项目切换或首次进入时初始化草稿与滚动位置；同一项目内重复调用不会覆盖正在输入的内容。
+// 首次调用且 Section 为空时默认选中基本信息；切到不同项目时高亮回基本信息、清空待执行锚点并立即滚回顶部。
 //
 // 参数：
 //   - p：当前项目快照。
@@ -132,24 +147,35 @@ func (c *Controller) EnsureProject(p domain.Project) {
 	}
 	c.projectID = p.ID
 	c.ResetBasic(p)
-	c.NewGroup, c.GroupErr = "", ""
+	c.NewGroupTask, c.NewGroupServer, c.NewGroupAccount = "", "", ""
+	c.GroupErrTask, c.GroupErrServer, c.GroupErrAccount = "", "", ""
 	c.DocRuleDraft, c.DocRuleErr = "", ""
 	c.CloseRename()
+	c.Section = SectionBasic
+	c.pendingAnchor = ""
+	c.anchorTries = 0
+	c.lastBuildScrollY = 0
+	c.clickHold = false
+	c.holdTargetY = 0
+	c.chipRevealID = ""
+	c.Scroll.X, c.Scroll.Y = 0, 0
 }
 
-// SelectSection 切换左子导航选中项，并清理跨子分类的临时输入与弹层状态。
+// SelectSection 响应用户点击锚点导航：立即把高亮切到目标项，并登记平滑滚动跳转请求与落点保持标记。
+// 连续分块同屏展示后，点击导航不再清空 Basic、各分组新建草稿或 DocRuleDraft 草稿与错误提示，也不关闭重命名弹层；
+// 重复点击同一项也会重新登记锚点跳转（用于从远处滚回该项）。落地后的高亮保持到用户手动滚离落点（clickHold）。
 //
 // 参数：
 //   - id：目标子分类 ID；非法值忽略。
 func (c *Controller) SelectSection(id string) {
-	if !ValidSection(id) || c.Section == id {
+	if !ValidSection(id) {
 		return
 	}
 	c.Section = id
-	c.BasicErr = ""
-	c.NewGroup, c.GroupErr = "", ""
-	c.DocRuleErr = ""
-	c.CloseRename()
+	c.pendingAnchor = id
+	c.anchorTries = 0
+	c.clickHold = true
+	c.chipRevealID = ""
 }
 
 // BasicFromProject 从项目持久化字段构造基本信息草稿。
@@ -286,16 +312,59 @@ func GroupSelectLabel(group string) string {
 	return domain.UngroupedTitle
 }
 
-// AddGroup 用 c.NewGroup 新建指定种类的分组；失败时保留输入并在 GroupErr 写入原因。
+// GroupDraft 返回指定分组种类对应的新建输入草稿 string 指针（供该组 TextInput 独立绑定）。
+//
+// 参数：
+//   - kind：分组种类（GroupKindTask / GroupKindServer / GroupKindAccount）。
+//
+// 返回：对应种类的草稿字段地址；未知种类返回 nil。
+func (c *Controller) GroupDraft(kind string) *string {
+	switch kind {
+	case GroupKindTask:
+		return &c.NewGroupTask
+	case GroupKindServer:
+		return &c.NewGroupServer
+	case GroupKindAccount:
+		return &c.NewGroupAccount
+	default:
+		return nil
+	}
+}
+
+// GroupErrPtr 返回指定分组种类对应的新建错误提示 string 指针。
+//
+// 参数：
+//   - kind：分组种类（GroupKindTask / GroupKindServer / GroupKindAccount）。
+//
+// 返回：对应种类的错误字段地址；未知种类返回 nil。
+func (c *Controller) GroupErrPtr(kind string) *string {
+	switch kind {
+	case GroupKindTask:
+		return &c.GroupErrTask
+	case GroupKindServer:
+		return &c.GroupErrServer
+	case GroupKindAccount:
+		return &c.GroupErrAccount
+	default:
+		return nil
+	}
+}
+
+// AddGroup 用 kind 对应种类的独立草稿新建分组；失败只保留该组输入并在该组错误字段写入原因，
+// 成功只清空该组草稿与错误，绝不读写另外两个分组的新建输入框状态。
 //
 // 参数：
 //   - h：宿主能力；
 //   - projectID：项目 ID；
 //   - kind：分组种类（GroupKindTask / GroupKindServer / GroupKindAccount）。
 //
-// 返回：新建并落盘成功返回 true；非法名称、重名或落盘失败返回 false。
+// 返回：新建并落盘成功返回 true；非法名称、重名、未知种类或落盘失败返回 false。
 func (c *Controller) AddGroup(h Host, projectID, kind string) bool {
-	raw := c.NewGroup
+	draft, errp := c.GroupDraft(kind), c.GroupErrPtr(kind)
+	if draft == nil || errp == nil {
+		return false
+	}
+	raw := *draft
 	var opErr error
 	ok := h.UpdateProject(projectID, func(p *domain.Project) {
 		switch kind {
@@ -310,18 +379,18 @@ func (c *Controller) AddGroup(h Host, projectID, kind string) bool {
 		}
 	})
 	if !ok {
-		c.GroupErr = "项目不存在，无法新建分组"
+		*errp = "项目不存在，无法新建分组"
 		return false
 	}
 	if opErr != nil {
-		c.GroupErr = opErr.Error()
+		*errp = opErr.Error()
 		return false
 	}
 	if !h.Persist() {
-		c.GroupErr = "保存失败：无法写入 portal.json"
+		*errp = "保存失败：无法写入 portal.json"
 		return false
 	}
-	c.NewGroup, c.GroupErr = "", ""
+	*draft, *errp = "", ""
 	return true
 }
 

@@ -10,12 +10,14 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/egoist/mygo/ui"
 
 	"cc.banmao.portal/portal/internal/domain"
 	"cc.banmao.portal/portal/internal/platform/docs"
 	"cc.banmao.portal/portal/internal/storage"
+	"cc.banmao.portal/portal/internal/ui/projsettingsstate"
 )
 
 // openProjSettings 跳转到项目的设置页签并返回测试器。
@@ -27,6 +29,28 @@ func openProjSettings(t *testing.T, app *App, pid string, w, h int) *ui.Tester {
 		t.Fatalf("设置页路由应为 /p/%s/settings，实际 %s", pid, app.router.Path())
 	}
 	return tt
+}
+
+// jumpToSettingsSection 点击子分类锚点导航，并推进测试时钟直到平滑滚动完成、scroll-spy 稳定。
+func jumpToSettingsSection(t *testing.T, tt *ui.Tester, st *projsettingsstate.Controller, id, label string) {
+	t.Helper()
+	if err := tt.Click("设置分类：" + label); err != nil {
+		t.Fatalf("点击设置分类导航 %q：%v", label, err)
+	}
+	settleSettingsScroll(tt, st)
+	_ = id // 非末块被 MaxY 夹紧到底时高亮按底部规则落末项；这里只保证目标分块已滚入视口可交互。
+}
+
+// settleSettingsScroll 以小步推进时钟驱动 ui.Smooth 弹簧动画到结束（不依赖固定睡死时长）。
+func settleSettingsScroll(tt *ui.Tester, st *projsettingsstate.Controller) {
+	for i := 0; i < 80; i++ {
+		if st.PendingAnchor() == "" && !st.Scroll.Scrolling() {
+			break
+		}
+		tt.Advance(50 * time.Millisecond)
+	}
+	tt.Frame()
+	tt.Frame()
 }
 
 // replaceInput 聚焦指定无障碍名的输入框，清空已有内容后输入新文本。
@@ -193,9 +217,7 @@ func TestProjectSettingsTaskGroups(t *testing.T) {
 		}
 	})
 	tt := openProjSettings(t, app, p.ID, 1280, 960)
-	if err := tt.Click("设置分类：任务分组"); err != nil {
-		t.Fatalf("切到任务分组：%v", err)
-	}
+	jumpToSettingsSection(t, tt, app.ProjSettingsController(), projsettingsstate.SectionTasks, "任务分组")
 
 	// 新建空组 -> 显示 0 个任务；空名/保留名/重名报错且不清空输入。
 	replaceInput(t, tt, "新建任务分组名称", "发布")
@@ -208,7 +230,7 @@ func TestProjectSettingsTaskGroups(t *testing.T) {
 	if !tt.HasText("分组名不能为空") {
 		t.Errorf("保留名应报错：%q", tt.Texts())
 	}
-	if got := app.ProjSettingsController().NewGroup; got != "未分组" {
+	if got := app.ProjSettingsController().NewGroupTask; got != "未分组" {
 		t.Errorf("报错后不应清空输入：%q", got)
 	}
 	replaceInput(t, tt, "新建任务分组名称", "开发")
@@ -274,10 +296,9 @@ func TestProjectSettingsServerAndAccountGroups(t *testing.T) {
 	})
 
 	// 服务器分组：新建、指派、服务器列表页标记、重命名、解散。
+	st := app.ProjSettingsController()
 	tt := openProjSettings(t, app, p.ID, 1280, 960)
-	if err := tt.Click("设置分类：服务器分组"); err != nil {
-		t.Fatal(err)
-	}
+	jumpToSettingsSection(t, tt, st, projsettingsstate.SectionServers, "服务器分组")
 	replaceInput(t, tt, "新建服务器分组名称", "生产")
 	tt.Key(0, ui.KeyEnter)
 	if err := tt.Click("服务器分组：生产机A"); err != nil {
@@ -302,8 +323,7 @@ func TestProjectSettingsServerAndAccountGroups(t *testing.T) {
 
 	// 重命名服务器分组并解散。
 	tt = openProjSettings(t, app, p.ID, 1280, 960)
-	app.ProjSettingsController().SelectSection("servers")
-	tt.Frame()
+	jumpToSettingsSection(t, tt, st, projsettingsstate.SectionServers, "服务器分组")
 	if err := tt.Click("重命名分组：生产"); err != nil {
 		t.Fatal(err)
 	}
@@ -323,8 +343,7 @@ func TestProjectSettingsServerAndAccountGroups(t *testing.T) {
 
 	// 账号分组：新建、指派、列表页标记、重命名、解散；全局 Account.Group 绝不变。
 	tt = openProjSettings(t, app, p.ID, 1280, 960)
-	app.ProjSettingsController().SelectSection("accounts")
-	tt.Frame()
+	jumpToSettingsSection(t, tt, st, projsettingsstate.SectionAccounts, "账号分组")
 	if !tt.HasText("项目内分组，不影响全局账号库的分组") {
 		t.Errorf("账号分组页应有说明文案：%q", tt.Texts())
 	}
@@ -350,8 +369,7 @@ func TestProjectSettingsServerAndAccountGroups(t *testing.T) {
 	}
 
 	tt = openProjSettings(t, app, p.ID, 1280, 960)
-	app.ProjSettingsController().SelectSection("accounts")
-	tt.Frame()
+	jumpToSettingsSection(t, tt, st, projsettingsstate.SectionAccounts, "账号分组")
 	if err := tt.Click("重命名分组：工作"); err != nil {
 		t.Fatal(err)
 	}
@@ -392,9 +410,7 @@ func TestProjectSettingsDocExcludeFlow(t *testing.T) {
 		t.Fatal(err)
 	}
 	tt := openProjSettings(t, app, p.ID, 1280, 900)
-	if err := tt.Click("设置分类：文档排除"); err != nil {
-		t.Fatal(err)
-	}
+	jumpToSettingsSection(t, tt, app.ProjSettingsController(), projsettingsstate.SectionDocs, "文档排除")
 
 	replaceInput(t, tt, "文档排除目录", "draft")
 	if err := tt.Click("添加文档排除目录"); err != nil {
