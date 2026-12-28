@@ -94,6 +94,7 @@ linters:
             - "**/internal/ui/onboardstate/**"
             - "**/internal/ui/palettestate/**"
             - "**/internal/ui/helpstate/**"
+            - "**/internal/ui/projsettingsstate/**"
           deny:
             - pkg: "cc.banmao.portal/portal/internal/ui/shell"
               desc: "页面状态包不能依赖 shell，宿主能力通过接口注入"

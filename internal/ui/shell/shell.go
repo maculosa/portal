@@ -27,6 +27,7 @@ import (
 	"cc.banmao.portal/portal/internal/ui/helpstate"
 	"cc.banmao.portal/portal/internal/ui/onboardstate"
 	palettestate "cc.banmao.portal/portal/internal/ui/palettestate"
+	"cc.banmao.portal/portal/internal/ui/projsettingsstate"
 	remotepkg "cc.banmao.portal/portal/internal/ui/remotestate"
 	serverpkg "cc.banmao.portal/portal/internal/ui/serverstate"
 	"cc.banmao.portal/portal/internal/ui/settingsstate"
@@ -62,8 +63,8 @@ const accountNewRoute = pathAccounts + "/new"
 
 // tabNames 与 tabLabels 一一对应：项目页的页签路由名与显示名。
 var (
-	tabNames  = []string{"overview", "tasks", "git", "docs", "servers", "accounts"}
-	tabLabels = []string{"概览", "任务", "Git", "文档", "服务器", "账号"}
+	tabNames  = []string{"overview", "tasks", "git", "docs", "servers", "accounts", "settings"}
+	tabLabels = []string{"概览", "任务", "Git", "文档", "服务器", "账号", "设置"}
 )
 
 // docTabIndex 是文档页在页签里的下标（供路由与测试引用）。
@@ -71,6 +72,9 @@ const docTabIndex = 3
 
 // accountTabIndex 是账号页在页签里的下标（供路由与测试引用）。
 const accountTabIndex = 5
+
+// projectSettingsTabIndex 是项目「设置」页签在页签表里的下标。
+const projectSettingsTabIndex = 6
 
 // App 是应用的全部状态与外部依赖。
 type App struct {
@@ -110,24 +114,25 @@ type App struct {
 	notifySystem notifyFunc   // 系统通知：生产用系统命令（osascript / notify-send），测试注入记录器
 	themeApply   func(string) // 应用界面外观：生产用 mygo.Theme；nil 表示测试环境不触达原生接口
 
-	settingsOpen  bool                     // 设置窗口是否打开（图标栏「设置」点亮、快捷键打开）
-	onboardCtl    *onboardstate.Controller // 首次引导的步骤与窗口引用
-	navCtl        *nav.Controller          // 侧栏与导航的会话状态（过滤词、折叠、模块记忆、⌘F）
-	layoutCtl     *layout.Controller       // 面板宽度（可拖拽，退出时写回设置）
-	probeCtl      *probe.Controller        // 项目探测的结果缓存与进行中标记
-	appsCtl       *apps.Controller         // 终端 / 编辑器候选表（启动时探测）
-	gitCtl        *gitstate.Controller     // Git 页状态与加载流程
-	taskCtl       *taskpkg.Controller      // 任务页状态与运行流程
-	docCtl        *docstate.Controller     // 文档页状态与读写流程
-	serverCtl     *serverpkg.Controller    // 服务器模块的草稿、页签与连接测试
-	remoteCtl     *remotepkg.Controller    // 项目服务器页的远端执行与部署
-	accountCtl    *accpkg.Controller       // 账号模块的草稿、引用与账号库会话
-	paletteCtl    *palettestate.Controller // 命令面板（⌘K）的会话状态与执行分派
-	helpCtl       *helpstate.Controller    // 使用帮助页的搜索词与选中主题
-	pending       string                   // 待显示的一次性提示，下一帧作为 toast 显示
-	pendingKind   toastKind                // 提示的类型：决定色标与停留时长
-	pendingAction string                   // 提示里的行动按钮文案；空为纯文本提示
-	pendingRun    func()                   // 按钮动作（主线程执行）
+	settingsOpen    bool                          // 设置窗口是否打开（图标栏「设置」点亮、快捷键打开）
+	onboardCtl      *onboardstate.Controller      // 首次引导的步骤与窗口引用
+	navCtl          *nav.Controller               // 侧栏与导航的会话状态（过滤词、折叠、模块记忆、⌘F）
+	layoutCtl       *layout.Controller            // 面板宽度（可拖拽，退出时写回设置）
+	probeCtl        *probe.Controller             // 项目探测的结果缓存与进行中标记
+	appsCtl         *apps.Controller              // 终端 / 编辑器候选表（启动时探测）
+	gitCtl          *gitstate.Controller          // Git 页状态与加载流程
+	taskCtl         *taskpkg.Controller           // 任务页状态与运行流程
+	docCtl          *docstate.Controller          // 文档页状态与读写流程
+	serverCtl       *serverpkg.Controller         // 服务器模块的草稿、页签与连接测试
+	remoteCtl       *remotepkg.Controller         // 项目服务器页的远端执行与部署
+	accountCtl      *accpkg.Controller            // 账号模块的草稿、引用与账号库会话
+	paletteCtl      *palettestate.Controller      // 命令面板（⌘K）的会话状态与执行分派
+	helpCtl         *helpstate.Controller         // 使用帮助页的搜索词与选中主题
+	projSettingsCtl *projsettingsstate.Controller // 项目「设置」页签的会话状态与草稿
+	pending         string                        // 待显示的一次性提示，下一帧作为 toast 显示
+	pendingKind     toastKind                     // 提示的类型：决定色标与停留时长
+	pendingAction   string                        // 提示里的行动按钮文案；空为纯文本提示
+	pendingRun      func()                        // 按钮动作（主线程执行）
 	// 设置窗口里的提示单独一套：两个窗口同时渲染，共用一条会被先渲染的那个抢走，
 	// 导致另一个窗口看不到自己操作的反馈。
 	settingsPending       string

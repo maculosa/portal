@@ -25,6 +25,7 @@ const (
 	actNavTab4 = shortcut.ActNavTab4
 	actNavTab5 = shortcut.ActNavTab5
 	actNavTab6 = shortcut.ActNavTab6
+	actNavTab7 = shortcut.ActNavTab7
 
 	actProjectPin      = shortcut.ActProjectPin
 	actProjectCopyPath = shortcut.ActProjectCopyPath

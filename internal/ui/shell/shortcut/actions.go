@@ -28,6 +28,7 @@ const (
 	ActNavTab4 = "nav.tab4" // 切换到文档页签
 	ActNavTab5 = "nav.tab5" // 切换到服务器页签
 	ActNavTab6 = "nav.tab6" // 切换到账号页签
+	ActNavTab7 = "nav.tab7" // 切换到设置页签
 
 	ActProjectPin      = "project.pin"      // 置顶或取消置顶
 	ActProjectCopyPath = "project.copyPath" // 复制项目路径
@@ -89,13 +90,13 @@ type Action struct {
 }
 
 // NavActionIDs 是页签切换动作 ID，顺序与主导航页签一致。
-var NavActionIDs = []string{ActNavTab1, ActNavTab2, ActNavTab3, ActNavTab4, ActNavTab5, ActNavTab6}
+var NavActionIDs = []string{ActNavTab1, ActNavTab2, ActNavTab3, ActNavTab4, ActNavTab5, ActNavTab6, ActNavTab7}
 
 // tabLabels 是生成导航动作名称时使用的页签名称。
-var tabLabels = []string{"概览", "任务", "Git", "文档", "服务器", "账号"}
+var tabLabels = []string{"概览", "任务", "Git", "文档", "服务器", "账号", "设置"}
 
-// tabShortcutKeys 是页签切换的默认键 ⌘1–⌘6；显式列出，不依赖枚举算术。
-var tabShortcutKeys = []ui.Key{ui.Key1, ui.Key2, ui.Key3, ui.Key4, ui.Key5, ui.Key6}
+// tabShortcutKeys 是页签切换的默认键 ⌘1–⌘7；显式列出，不依赖枚举算术。
+var tabShortcutKeys = []ui.Key{ui.Key1, ui.Key2, ui.Key3, ui.Key4, ui.Key5, ui.Key6, ui.Key7}
 
 // Actions 返回全部可自定义动作，顺序即设置页展示顺序。
 //

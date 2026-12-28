@@ -10,6 +10,7 @@ package docstate
 import (
 	"strings"
 
+	"cc.banmao.portal/portal/internal/platform/docs"
 	"cc.banmao.portal/portal/internal/platform/text"
 )
 
@@ -48,17 +49,18 @@ func (c *Controller) EnsureSearchIndex() {
 		return
 	}
 	c.search.Building = true
+	gen := c.searchGen
 	projects := c.host.Projects()
 	var entries []SearchEntry
 	c.host.AsyncRun(func() error {
-		docs := c.host.DocReader()
+		reader := c.host.DocReader()
 		for _, p := range projects {
-			list, err := docs.List(p.Path)
+			list, err := docs.ListWithExcludes(reader, p.Path, p.DocExcludeDirs)
 			if err != nil {
 				continue // 目录不存在或不可读：跳过这个项目，不影响其余项目
 			}
 			for _, d := range list {
-				file, err := docs.Read(p.Path, d.Rel)
+				file, err := reader.Read(p.Path, d.Rel)
 				if err != nil {
 					continue // 读取失败或超过大小上限：跳过这一份
 				}
@@ -72,6 +74,9 @@ func (c *Controller) EnsureSearchIndex() {
 		}
 		return nil
 	}, func(error) {
+		if c.searchGen != gen {
+			return // 索引已被作废：丢弃过期结果，避免覆盖新的排除规则
+		}
 		c.search.Entries = entries
 		c.search.Building = false
 		c.search.Built = true
@@ -80,8 +85,9 @@ func (c *Controller) EnsureSearchIndex() {
 }
 
 // InvalidateSearch 丢弃已构建的索引，下次搜索时重建。
-// 文档保存后调用，避免搜索到修改前的正文。
+// 文档保存后调用，避免搜索到修改前的正文。代号自增使在途的旧构建结果不会回写。
 func (c *Controller) InvalidateSearch() {
+	c.searchGen++
 	c.search = SearchState{}
 }
 

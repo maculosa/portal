@@ -44,9 +44,10 @@ type Host interface {
 
 // Controller 管理各项目的文档页状态与读写流程。
 type Controller struct {
-	host   Host              // 宿主能力
-	states map[string]*State // 项目 ID → 文档页状态
-	search SearchState       // 全局正文索引（命令面板按内容检索）
+	host      Host              // 宿主能力
+	states    map[string]*State // 项目 ID → 文档页状态
+	search    SearchState       // 全局正文索引（命令面板按内容检索）
+	searchGen uint64            // 索引代号：失效后自增，用于丢弃仍在后台的旧索引结果
 }
 
 // NewController 创建控制器。
@@ -112,12 +113,19 @@ func (c *Controller) Scan(id string) {
 	if !ok {
 		return
 	}
+	var excludes []string
+	for _, p := range c.host.Projects() {
+		if p.ID == id {
+			excludes = p.DocExcludeDirs
+			break
+		}
+	}
 	s := c.StateOf(id)
 	s.Loaded = true
-	var docs []docs.Doc
+	var found []docs.Doc
 	var err error
 	c.host.AsyncRun(func() error {
-		docs, err = c.host.DocReader().List(path)
+		found, err = docs.ListWithExcludes(c.host.DocReader(), path, excludes)
 		return nil
 	}, func(error) {
 		if err != nil {
@@ -127,8 +135,21 @@ func (c *Controller) Scan(id string) {
 		}
 		s.Missing = false
 		s.ListErr = ""
-		s.Docs = docs
+		s.Docs = found
 	})
+}
+
+// RefreshExclusions 在项目文档排除目录规则变更后刷新文档页与正文索引：
+// 失效正文搜索索引并立即重新扫描该项目的文件列表（被排除文件的当前选中态保留，列表自然不含它）。
+//
+// 参数：
+//   - projectID：项目 ID。
+func (c *Controller) RefreshExclusions(projectID string) {
+	c.InvalidateSearch()
+	s := c.StateOf(projectID)
+	s.Loaded = false
+	c.Scan(projectID)
+	c.host.Invalidate()
 }
 
 // AskReload 重新读取当前文档：有未保存改动时先确认（放弃草稿不可逆）；

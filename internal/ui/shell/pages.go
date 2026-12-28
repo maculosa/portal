@@ -13,6 +13,7 @@ import (
 	docpage "cc.banmao.portal/portal/internal/ui/pages/doc"
 	gitpage "cc.banmao.portal/portal/internal/ui/pages/git"
 	overviewpage "cc.banmao.portal/portal/internal/ui/pages/overview"
+	projsettingspage "cc.banmao.portal/portal/internal/ui/pages/projsettings"
 	serverpage "cc.banmao.portal/portal/internal/ui/pages/server"
 	taskspage "cc.banmao.portal/portal/internal/ui/pages/tasks"
 	"cc.banmao.portal/portal/internal/ui/widget"
@@ -108,6 +109,8 @@ func (a *App) projectPage(c *ui.Context, r *ui.Route, id, tab string) {
 		serverpage.Page(c, a, p) // 服务器页自己管理滚动：引用列表与输出面板各自滚动
 	case tabNames[accountTabIndex]:
 		accountspage.ProjectPage(c, a, p) // 账号页自己管理滚动：账号列表与详情各自滚动
+	case tabNames[projectSettingsTabIndex]:
+		projsettingspage.Page(c, a, p) // 设置页自己管理右侧滚动：左子导航 + 右内容
 	default:
 		ui.Scroll(c).Grow(1).Padding(design.ContentPadTop, design.ContentPadX, design.ContentPadBot, design.ContentPadX).
 			Gap(design.CardGap).Children(func() { a.overview(c, p) })
@@ -308,6 +311,8 @@ func (a *App) projectActions(c *ui.Context, p *domain.Project, tab string) {
 		}).Clicked() {
 			a.accountCtl.BeginCreate(p.ID)
 		}
+	case tabNames[projectSettingsTabIndex]:
+		// 设置页不追加页签专属主按钮，保留终端/打开目录图标按钮与 ⋯ 菜单。
 	default:
 		run := a.iconButton(c, buttonSpec{
 			icon: playIcon, text: "运行任务", meaning: "运行项目里的第一个任务并打开任务页", primary: true,

@@ -39,6 +39,14 @@ type Project struct {
 	// Accounts 是这个项目引用的全局账号库条目（引用上带项目级子目录），
 	// 按用户维护的顺序保存。
 	Accounts []ProjectAccount `json:"accounts,omitempty"`
+	// TaskGroups 是项目任务分组注册表，可包含尚未分配任务的空分组；不含保留名「未分组」。
+	TaskGroups []string `json:"taskGroups,omitempty"`
+	// ServerGroups 是项目服务器引用的分组注册表（仅项目内生效），可包含空分组。
+	ServerGroups []string `json:"serverGroups,omitempty"`
+	// AccountGroups 是项目账号引用的分组注册表（仅项目内生效，不影响全局 Account.Group），可包含空分组。
+	AccountGroups []string `json:"accountGroups,omitempty"`
+	// DocExcludeDirs 是项目文档扫描的额外排除目录规则：不含 / 为任意层级目录名，含 / 为相对根目录路径。
+	DocExcludeDirs []string `json:"docExcludeDirs,omitempty"`
 }
 
 // ProjectServer 是项目对某台服务器的引用。
@@ -48,6 +56,8 @@ type ProjectServer struct {
 	// Dir 是本项目在这台服务器上的远端目录，覆盖 Server.Dir；可空。
 	// 它既是远端命令的工作目录，也是部署上传的目标目录。
 	Dir string `json:"dir,omitempty"`
+	// Group 是服务器引用在本项目内的分组名，仅本项目内生效，与全局服务器库无关；空表示未分组。
+	Group string `json:"group,omitempty"`
 	// 以下为部署参数（Phase 5b）：四个阶段各自可空，留空即跳过该阶段。
 
 	// Build 是本地构建命令（在项目根执行），空表示跳过构建。
@@ -77,4 +87,6 @@ type ProjectAccount struct {
 	AccountID string `json:"accountId"`
 	// Dir 是服务代码的相对目录（monorepo 子目录，相对项目根）；空表示项目根。
 	Dir string `json:"dir,omitempty"`
+	// Group 是账号引用在本项目内的分组名，仅本项目内生效，与全局账号库的 Account.Group 无关；空表示未分组。
+	Group string `json:"group,omitempty"`
 }

@@ -199,6 +199,10 @@ func refRow(c *ui.Context, h Host, ref domain.ProjectAccount) {
 		if missing {
 			text.TextColor(t.TextMuted)
 		}
+		if group := domain.NormalizeProjectGroup(ref.Group); group != "" {
+			ui.Text(c, "分组："+group).FontSize(design.FontMicro).
+				TextColor(design.GraphiteText3()).SingleLine().Ellipsis("…")
+		}
 	})
 }
 

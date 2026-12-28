@@ -279,6 +279,22 @@ func editForm(c *ui.Context, h Host, p *domain.Project, s *taskstate.State) {
 				ui.TextInput(c, &draft.Group).Placeholder("如：开发，留空为未分组").Width(360)
 				ui.Text(c, "列表按分组名排序，组内顺序用右侧「上移 / 下移」调整").
 					FontSize(12).TextColor(t.TextMuted)
+				if names := p.TaskGroupNames(); len(names) > 0 {
+					ui.Row(c).Wrap().GapX(6).GapY(6).Children(func() {
+						for _, name := range names {
+							name := name
+							chip := ui.ButtonBase(c).Label("使用分组："+name).
+								Padding(2, 10).Radius(999).Background(design.GraphiteRaised()).
+								Border(1, t.Border).AlignItems(ui.Center)
+							chip.Children(func() {
+								ui.Text(c, name).FontSize(12).TextColor(t.Text).SingleLine()
+							})
+							if chip.Clicked() {
+								draft.Group = name
+							}
+						}
+					})
+				}
 			})
 			ui.Field(c, "命令", func() {
 				ui.TextInput(c, &draft.Command).Placeholder("如 npm run dev").Font("monospace").Width(420)

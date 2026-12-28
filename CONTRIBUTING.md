@@ -13,7 +13,7 @@ internal/service/       跨存储的业务编排（备份、恢复、部署记�
 internal/platform/      与界面无关的系统能力，每个子包只做一件事
 internal/ui/design/     设计令牌与配色
 internal/ui/widget/     自绘通用控件（按钮、空态、玻璃底等）
-internal/ui/pages/      纯展示结构：只描述「长什么样」，不持有会话状态（已迁入 doc、git、tasks、server、servers、accounts、vault、settings、runview）
+internal/ui/pages/      纯展示结构：只描述「长什么样」，不持有会话状态（已迁入 doc、git、tasks、server、servers、accounts、vault、settings、runview、projsettings）
 internal/ui/docstate/   文档页的状态与读写流程，供 pages/doc 只读消费
 internal/ui/gitstate/   Git 页的状态与加载流程，供 pages/git 只读消费
 internal/ui/taskstate/  任务页的状态与运行流程，供 pages/tasks 只读消费
@@ -22,6 +22,7 @@ internal/ui/serverstate/ 服务器库页的草稿、页签与连接测试状态�
 internal/ui/accountstate/ 账号页签与账号管理页的草稿、引用与凭据状态，供 pages/accounts 只读消费
 internal/ui/vaultstate/  密码库解锁弹层与设置页表单状态，供 pages/vault 只读消费
 internal/ui/settingsstate/ 设置窗口的常量、会话表单状态与主题取值映射，供 pages/settings 消费
+internal/ui/projsettingsstate/ 项目「设置」页签的子分类、基本信息草稿与分组/文档排除状态
 internal/ui/onboardstate/  引导窗口的尺寸、步骤数与推进逻辑，供 pages/onboard 消费
 internal/ui/palettestate/  命令面板的会话状态、候选模型、排序与执行分派，供 pages/palette 消费
 internal/deploy/        与界面无关的部署目标、release/current 路径和阶段计划
@@ -55,7 +56,7 @@ internal/ui/shell  →  internal/service  →  internal/storage  →  internal/d
 | `internal/service` | `ui` |
 | `internal/cli` | `internal/ui`、`internal/platform`（只复用 service/storage/domain/deploy；本地进程由 service 装配，不启动 GUI） |
 | `internal/ui/widget`、`internal/ui/design` | `storage`、`service`、`platform` |
-| `internal/ui/docstate`、`internal/ui/gitstate`、`internal/ui/taskstate`、`internal/ui/remotestate`、`internal/ui/serverstate`、`internal/ui/accountstate`、`internal/ui/vaultstate`、`internal/ui/settingsstate`、`internal/ui/onboardstate`、`internal/ui/palettestate`、`internal/ui/helpstate` | `internal/ui/shell`（宿主能力通过接口注入） |
+| `internal/ui/docstate`、`internal/ui/gitstate`、`internal/ui/taskstate`、`internal/ui/remotestate`、`internal/ui/serverstate`、`internal/ui/accountstate`、`internal/ui/vaultstate`、`internal/ui/settingsstate`、`internal/ui/onboardstate`、`internal/ui/palettestate`、`internal/ui/helpstate`、`internal/ui/projsettingsstate` | `internal/ui/shell`（宿主能力通过接口注入） |
 | `internal/ui/pages/*`（含 `pages/settings`） | `internal/ui/shell`（宿主能力通过接口注入） |
 
 需要让下层用到上层能力时，不要反向引用：在上层定义一个 `Host` 接口，由 `*App` 实现并通过
@@ -100,6 +101,7 @@ internal/ui/pages/servers/  ← 原 shell/serverpage.go、serverform.go、server
 internal/ui/pages/accounts/ ← 原 shell/accountpage.go、accountdetail.go、accountform.go、accountlib*.go：项目账号页签与账号管理页
 internal/ui/pages/vault/    ← 原 shell/vaultview.go、vaultsecret.go、vaultmodal.go 的视图部分：设置页小节与解锁弹层
 internal/ui/pages/settings/ ← 原 shell/settingspage.go、settingsfields.go、settingsowner.go、settingsnutstore.go、shortcutsview.go、update.go 的视图部分：设置窗口
+internal/ui/pages/projsettings/ ← 项目「设置」页签纯视图（基本信息、三类分组与文档排除）
 internal/ui/pages/onboard/  ← 原 shell/onboardpage.go 的视图部分：引导窗口与插图
 internal/ui/pages/palette/  ← 原 shell/paletteview.go：命令面板输入框、结果列表与按键提示
 internal/ui/pages/help/     ← 帮助主体与侧栏纯视图（shell 仅保留宿主适配）
@@ -117,6 +119,7 @@ internal/ui/shell/settingsviewhost.go ← App 实现 pages/settings.Host 的适�
 internal/ui/shell/onboardviewhost.go  ← App 实现 pages/onboard.Host 的适配层
 internal/ui/shell/paletteviewhost.go  ← App 实现 pages/palette.Host 的适配层
 internal/ui/shell/overviewviewhost.go ← App 实现 pages/overview.Host 的适配层
+internal/ui/shell/projsettingsviewhost.go ← App 实现 pages/projsettings.Host 与 projsettingsstate.Host 的适配层
 internal/ui/shell/dochost.go         ← App 实现 docstate.Host 的适配层
 internal/ui/shell/githost.go         ← App 实现 gitstate.Host 的适配层
 internal/ui/shell/taskhost.go        ← App 实现 taskstate.Host 的适配层

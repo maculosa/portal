@@ -39,7 +39,7 @@ func (a *App) appShortcuts(c *ui.Context) {
 	}
 }
 
-// pageShortcuts 注册项目页共有的快捷键：切换页签（默认 ⌘1–⌘6，可自定义）。
+// pageShortcuts 注册项目页共有的快捷键：切换页签（默认 ⌘1–⌘7，可自定义）。
 // 每帧无条件注册、只对动作设条件：注册发生在上一次构建、按键在下一次投递，
 // 把注册放进条件会吞掉状态刚变化后的第一次按键（既有教训）。
 func (a *App) pageShortcuts(c *ui.Context, p *domain.Project, tab string) {

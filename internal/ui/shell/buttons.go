@@ -38,6 +38,7 @@ var actionIcons = map[string]*ui.SVG{
 	actNavTab4: fileTextIcon,
 	actNavTab5: serverIcon,
 	actNavTab6: personIcon,
+	actNavTab7: slidersIcon,
 
 	actProjectPin:      pinIcon,
 	actProjectCopyPath: copyIcon,

@@ -233,6 +233,10 @@ func refRow(c *ui.Context, ref domain.ProjectServer, srv *domain.Server, found b
 				}
 				ui.Text(c, meta).Font("monospace").FontSize(design.FontMicro).
 					TextColor(design.GraphiteText3()).SingleLine().Ellipsis("…")
+				if group := domain.NormalizeProjectGroup(ref.Group); group != "" {
+					ui.Text(c, "分组："+group).FontSize(design.FontMicro).
+						TextColor(design.GraphiteText3()).SingleLine().Ellipsis("…")
+				}
 			})
 		})
 	})

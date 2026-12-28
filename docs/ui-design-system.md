@@ -419,7 +419,7 @@ v1 的极光玻璃保留为**品牌记忆点**，但收敛到图标栏与弹层�
 
 主窗口原型为**单文件多屏**：[portal-main-graphite.html](prototypes/portal-main-graphite.html)
 
-- 点击页签或按 `⌘1`–`⌘6` 切换项目页面
+- 点击页签或按 `⌘1`–`⌘7` 切换项目页面
 - 点击图标栏切换全局模块：项目、服务器管理、账号管理、使用帮助
 - 点击状态栏 `⌘K` 或按 `⌘K` 打开命令面板，`Esc` 关闭
 - 支持 `#tasks`、`#git`、`#docs`、`#servers`、`#accounts`、`#serverlib`、`#accountlib`、`#help`、`#palette` 直接定位

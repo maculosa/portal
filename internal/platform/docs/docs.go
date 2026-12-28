@@ -94,8 +94,20 @@ type docReader struct{}
 // NewDocs 返回读写真实文件的 DocReader。
 func NewDocs() DocReader { return docReader{} }
 
-// List 实现 DocReader。
-func (docReader) List(root string) ([]Doc, error) {
+// List 实现 DocReader，等价于 ListExcluding(root, nil)。
+func (d docReader) List(root string) ([]Doc, error) {
+	return d.ListExcluding(root, nil)
+}
+
+// ListExcluding 在 List 的基础上叠加额外排除目录规则：被排除目录直接以 fs.SkipDir 跳过，
+// 不占用 DocScanLimit 配额；内置忽略目录与以 . 开头的目录始终跳过。
+//
+// 参数：
+//   - root：项目根目录路径；
+//   - excludes：额外排除目录规则（目录名或相对根目录路径）。
+//
+// 返回：按相对路径升序排列的 Markdown 文件列表；root 不可读时返回错误。
+func (docReader) ListExcluding(root string, excludes []string) ([]Doc, error) {
 	var out []Doc
 	err := filepath.WalkDir(root, func(path string, d fs.DirEntry, err error) error {
 		if err != nil {
@@ -111,6 +123,12 @@ func (docReader) List(root string) ([]Doc, error) {
 			name := d.Name()
 			if strings.HasPrefix(name, ".") || docIgnoreDirs[name] {
 				return fs.SkipDir
+			}
+			if len(excludes) > 0 {
+				if rel, relErr := filepath.Rel(root, path); relErr == nil &&
+					ExcludedRel(filepath.ToSlash(rel), excludes) {
+					return fs.SkipDir
+				}
 			}
 			return nil
 		}
