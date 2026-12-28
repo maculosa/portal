@@ -180,24 +180,27 @@ func seed(dir, projectPath string) error {
 }
 
 func main() {
+	// 临时数据目录必须在 main 作用域内持有，defer 才会覆盖整个 App 生命周期
+	// （若在 WhenReady 闭包里 defer，闭包一返回目录就被删掉，后续 Persist 全部失败）。
+	dir, err := os.MkdirTemp("", "uishot-data-")
+	if err != nil {
+		log.Fatal(err)
+	}
+	if os.Getenv("UISHOT_KEEP_DATA") != "1" {
+		defer func() {
+			if err := os.RemoveAll(dir); err != nil {
+				log.Printf("清理临时数据目录失败：%v", err)
+			}
+		}()
+	}
 	mygo.App.WhenReady(func() {
-		dir, err := os.MkdirTemp("", "uishot-data-")
-		if err != nil {
-			log.Fatal(err)
-		}
-		if os.Getenv("UISHOT_KEEP_DATA") != "1" {
-			defer func() {
-				if err := os.RemoveAll(dir); err != nil {
-					log.Printf("清理临时数据目录失败：%v", err)
-				}
-			}()
-		}
 		projectPath := os.Getenv("UISHOT_PROJECT")
 		if projectPath == "" {
-			projectPath, err = os.Getwd()
+			wd, err := os.Getwd()
 			if err != nil {
 				log.Fatal(err)
 			}
+			projectPath = wd
 		}
 		if err := seed(dir, projectPath); err != nil {
 			log.Fatal(err)
