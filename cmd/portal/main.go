@@ -27,11 +27,11 @@ func liquidGlassVibrancy() mygo.Vibrancy {
 }
 
 func main() {
-	// mygo 内置更新：更新窗口用原生 UI（本项目不显示网页，用 native 版而非网页版）。
-	// 它负责后台自动检查、发布说明、下载进度、安装与重启；构建须按 mygo「自动更新」
-	// 配置（mygo keygen 生成密钥、mygo.json 配 updates、CHANGELOG.md 提供发布说明、
-	// 用私钥构建），未配置的构建会提示无法自更新。
-	mygo.Use(native.Plugin)
+	// mygo 内置更新：更新窗口用原生 UI（本项目不显示网页，用 native 版而非网页版），
+	// 固定使用简体中文。更新源配置在 mygo.json 的 updates（GitHub Releases 公开仓
+	// maculosa/portal）：发布构建会用私钥签出签名更新包；开发构建或未签名的构建
+	// 会提示无法自更新（开发构建点击检查更新时提示「开发版本不会自行更新。」）。
+	mygo.Use(native.New(updater.Options{Language: "zh-Hans"}))
 	mygo.App.WhenReady(func() {
 		dir, err := mygo.App.Path(mygo.PathUserData)
 		if err != nil {

@@ -5,6 +5,11 @@
   "version": "1.8.0",
   "copyright": "© 2026 Banmao Studio",
   "out": "build",
+  "updates": {
+    "publicKey": "KVaGyk+gDSFQwAGjeJsssAzzAs7lTvkZE21/kkjY5LE=",
+    "github": "maculosa/portal",
+    "privateKey": "~/Library/Application Support/mygo/update-keys/mygo-update.key"
+  },
   "macos": {
     "infoPlist": {
       "NSAppTransportSecurity": {

@@ -22,6 +22,7 @@ cmd/portal/main.go
         ├── internal/ui/onboardstate 引导窗口的尺寸、步骤数与推进逻辑
         ├── internal/ui/palettestate 命令面板的会话状态、候选模型、排序与执行分派
         ├── internal/ui/helpstate 帮助页的搜索词与选中主题
+        ├── internal/ui/projsettingsstate 项目「设置」页签的子分类、基本信息草稿与分组/文档排除状态
         ├── internal/deploy    与界面无关的部署目标、release/current 路径和阶段计划
         ├── internal/ui/exec   运行状态与输出缓冲（任务页与服务器页共用）
         ├── internal/ui/icon   内嵌图标资源的解析
@@ -46,8 +47,8 @@ cmd/portalctl/main.go
 | `internal/deploy` | `domain`、`platform/remote`、标准库 | 部署引用解析、目标校验、release/current 路径与阶段清单；不执行传输或命令 |
 | `internal/service` | `storage`、`domain`、`platform/*`、`deploy` | 跨存储用例、任务执行与历史、部署计划；只读列表 DTO 不包含命令、环境变量或凭据 |
 | `internal/cli` | `service`、`storage`、`domain`、`deploy`、标准库 | `portalctl` 适配层，不导入 `mygo` / `ui` / `shell` / `platform`；`task run` 经 service 执行，`deploy` 仅开放预检 |
-| `internal/ui/pages/*` | `domain`、`platform/*`、`exec`、`docstate`/`gitstate`/`taskstate`/`remotestate`/`serverstate`/`accountstate`/`vaultstate`/`settingsstate`/`onboardstate`/`palettestate`/`helpstate` | 只描述「长什么样」，不引用 `shell` |
-| `internal/ui/docstate`、`internal/ui/gitstate`、`internal/ui/taskstate`、`internal/ui/remotestate`、`internal/ui/serverstate`、`internal/ui/accountstate`、`internal/ui/vaultstate`、`internal/ui/settingsstate`、`internal/ui/onboardstate`、`internal/ui/palettestate`、`internal/ui/helpstate` | `domain`、`platform/*`、`exec` | 页面状态与读写流程，不引用 `shell` |
+| `internal/ui/pages/*` | `domain`、`platform/*`、`exec`、`docstate`/`gitstate`/`taskstate`/`remotestate`/`serverstate`/`accountstate`/`vaultstate`/`settingsstate`/`onboardstate`/`palettestate`/`helpstate`/`projsettingsstate` | 只描述「长什么样」，不引用 `shell` |
+| `internal/ui/docstate`、`internal/ui/gitstate`、`internal/ui/taskstate`、`internal/ui/remotestate`、`internal/ui/serverstate`、`internal/ui/accountstate`、`internal/ui/vaultstate`、`internal/ui/settingsstate`、`internal/ui/onboardstate`、`internal/ui/palettestate`、`internal/ui/helpstate`、`internal/ui/projsettingsstate` | `domain`、`platform/*`、`exec` | 页面状态与读写流程，不引用 `shell` |
 | `internal/ui/exec` | `domain`、`platform/*`、`service`、`ui` | 运行状态与输出缓冲；`HistoryCapture` 是 service 共用类型的 UI 兼容别名 |
 | `internal/ui/shell` | 以上全部 | 只在本层做界面与交互 |
 
@@ -106,7 +107,7 @@ Portal，不等待其退出。另一个 `portalctl` 持有数据锁时按 `--loc
 1. **持久化数据**：`App.store`（`*storage.Store`）持有项目、服务器、账号、任务历史、部署记录与设置，
    任何修改后调用 `persist()` 写回 `portal.json`。数据结构带 `Version`，读取时按版本迁移。
 2. **页面会话状态**：每个页面模块一个 `Controller`（`nav`、`layout`、`probe`、`apps`、`gitstate`、`taskstate`、
-   `docstate`、`serverstate`、`remotestate`、`accountstate`、`vaultstate`、`settingsstate`、`onboardstate`、`palettestate`），负责草稿、页签、搜索词、进行中标记等易失状态，
+   `docstate`、`serverstate`、`remotestate`、`accountstate`、`vaultstate`、`settingsstate`、`onboardstate`、`palettestate`、`projsettingsstate`），负责草稿、页签、搜索词、进行中标记等易失状态，
    关闭页面即丢弃。视图包（如 `ui/pages/doc`、`ui/pages/git`、`ui/pages/tasks`、`ui/pages/server`、
    `ui/pages/servers`、`ui/pages/accounts`、`ui/pages/vault`、`ui/pages/settings`、`ui/pages/onboard`、`ui/pages/palette`、`ui/pages/overview`）只读取这些状态，通过 `Host`
    接口把按钮、快捷键与外部打开等能力回调给外壳。
@@ -114,8 +115,8 @@ Portal，不等待其退出。另一个 `portalctl` 持有数据锁时按 `--loc
    两个窗口渲染时互相抢走提示。
 
 **路由即状态**：`ui.Router` 的路径决定当前页面，例如 `/p/<id>/overview`、`/s/<id>`（服务器库）、
-`/accounts/<id>`（账号库）。项目页的六个页签定义在 `shell.go` 的 `tabNames` 与 `tabLabels`：
-概览、任务、Git、文档、服务器、账号；`/s/new`、`/accounts/new` 复用同一页面表示新建。
+`/accounts/<id>`（账号库）。项目页的七个页签定义在 `shell.go` 的 `tabNames` 与 `tabLabels`：
+概览、任务、Git、文档、服务器、账号、设置；`/s/new`、`/accounts/new` 复用同一页面表示新建。
 
 ## 4. 关键子系统
 
@@ -146,8 +147,11 @@ Portal，不等待其退出。另一个 `portalctl` 持有数据锁时按 `--loc
 
 ### 自动更新
 
-基于 mygo 的 updater 插件。发布说明取自 `CHANGELOG.md` 中与 `mygo.json` 版本号对应的小节，
-因此发版时必须同时更新两处，流程见 [构建与发布](build-and-release.md)。
+基于 mygo 的 updater 插件，原生更新窗口用 `native.New(updater.Options{Language: "zh-Hans"})` 固定简体中文。
+更新源托管在 GitHub Releases `maculosa/portal`（`mygo.json` 的 `updates.github`，Ed25519 签名更新包），
+安装包镜像发布到 GitCode `maculosa/portal-mygo`。发布说明取自 `CHANGELOG.md` 中与 `mygo.json` 版本号对应的小节，
+因此发版时必须同时更新两处；`make release` 按「GitHub 草稿 → GitCode 安装包 → GitHub 发布 latest」顺序执行，
+详见 [构建与发布](build-and-release.md)。
 
 ## 5. 测试策略
 

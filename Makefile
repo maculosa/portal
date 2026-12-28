@@ -179,7 +179,7 @@ bump: ## 升级版本并更新 CHANGELOG（只改文件，不提交、不打 tag
 
 ## 发布
 
-release: ## 打包并上传到 GitCode 发行版（要求 tag 与 GitCode 访问令牌）
+release: ## 打包并发布到 GitCode（安装包）与 GitHub Releases（应用内自动更新源）
 	@if ! git rev-parse -q --verify "refs/tags/v$(VERSION)" >/dev/null; then \
 		printf "错误：v%s 尚未打 tag，请先执行 make bump 并提交、打 tag\n" "$(VERSION)"; exit 1; \
 	fi
@@ -188,8 +188,28 @@ release: ## 打包并上传到 GitCode 发行版（要求 tag 与 GitCode 访问
 		printf "错误：缺少 GitCode 访问令牌，无法创建发行版并上传安装包。\n"; \
 		printf "      请导出 GITCODE_TOKEN，或把令牌写入 ~/.config/gitcode/token。\n"; exit 1; \
 	fi
-	./scripts/package.sh -platform "$(PLATFORMS)" -o "$(RELEASE_DIR)/$(VERSION)" $(RELEASE_ARGS)
-	./scripts/publish-gitcode.sh -o "$(RELEASE_DIR)/$(VERSION)"
+	@command -v gh >/dev/null 2>&1 || { \
+		printf "错误：未找到 GitHub CLI（gh），无法上传应用内自动更新产物。\n"; \
+		printf "      请先安装 gh（macOS 可执行 brew install gh）后重试。\n"; exit 1; \
+	}
+	@gh auth status >/dev/null 2>&1 || { \
+		printf "错误：gh 尚未登录 GitHub，无法上传应用内自动更新产物。\n"; \
+		printf "      请先执行 gh auth login 完成登录后重试。\n"; exit 1; \
+	}
+	@if [ -z "$${MYGO_UPDATER_PRIVATE_KEY:-}" ]; then \
+		key_path=$$(python3 -c 'import json, os; print(os.path.expanduser(json.load(open("$(VERSION_FILE)"))["updates"].get("privateKey", "")))'); \
+		if [ -z "$$key_path" ] || [ ! -s "$$key_path" ]; then \
+			printf "错误：找不到更新签名私钥，无法签名更新包。\n"; \
+			printf "      请设置 MYGO_UPDATER_PRIVATE_KEY（私钥内容），或确认 mygo.json 的 updates.privateKey 指向可读取的非空文件。\n"; exit 1; \
+		fi; \
+	fi
+	@set -e; \
+	UPDATE_GH_REPO=$$(python3 -c 'import json; print(json.load(open("$(VERSION_FILE)"))["updates"]["github"])'); \
+	TAG_PREFIX=$$(python3 -c 'import json; print(json.load(open("$(VERSION_FILE)"))["updates"].get("tagPrefix") or "v")'); \
+	./scripts/package.sh -platform "$(PLATFORMS)" -o "$(RELEASE_DIR)/$(VERSION)" -upload $(RELEASE_ARGS); \
+	./scripts/publish-gitcode.sh -o "$(RELEASE_DIR)/$(VERSION)"; \
+	gh release edit "$${TAG_PREFIX}$(VERSION)" --repo "$$UPDATE_GH_REPO" --draft=false --latest; \
+	printf "\n发布成功！\n  GitCode 安装包：https://gitcode.com/maculosa/portal-mygo/releases/tag/v$(VERSION)\n  自动更新源：https://github.com/%s/releases/latest\n" "$$UPDATE_GH_REPO"
 
 cross: ## 生成纯 Go 交叉编译二进制，验证多平台可编译性
 	@set -e; \

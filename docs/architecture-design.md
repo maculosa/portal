@@ -222,7 +222,7 @@ internal/ui/pages/doc/page.go:12:2: import 'cc.banmao.portal/portal/internal/ui/
 | 部署 | `platform/remote` + `service/deploy.go` | 上传到时间戳版本目录 → 全部成功才切 `current` 软链 → 失败保持旧版本；支持健康检查失败自动回滚、旧版本保留策略 |
 | 凭据与保险库 | `platform/keychain` | 未建库走系统钥匙串；建库后 `SecretRouter` 切到本地密文，钥匙串只留解锁材料；Argon2id 派生密钥；复制密码后 30 秒清剪贴板 |
 | 备份恢复 | `storage/backup.go` + `service/backup.go` | 只上传密文；坚果云保留最近 7 份；恢复先校验再确认，恢复前自动生成本机预恢复备份 |
-| 自动更新 | `service/update.go` | 基于 mygo updater 插件，发布说明取自 CHANGELOG 对应版本小节；当前因附件地址不稳定未启用 |
+| 自动更新 | `service/update.go` | 基于 mygo updater 插件（原生窗口固定 `zh-Hans`），发布说明取自 CHANGELOG 对应版本小节；更新源托管在 GitHub Releases `maculosa/portal`（`updates.github`），安装包镜像发布到 GitCode `maculosa/portal-mygo` |
 
 ---
 
@@ -310,10 +310,14 @@ macOS 打包后逐个执行 `codesign --verify --strict`，任一 `.app` 校验�
 
 任一缺失时 `make release` 直接报出缺什么并退出，不静默跳过上传。
 
-### 9.6 当前限制
+### 9.6 自动更新渠道与限制
 
-GitCode 附件地址按 tag 区分，没有稳定的 latest 地址，因此 `mygo.json` 未配置 `updates`，
-应用内自动更新暂未启用。后续有固定 HTTPS 目录托管更新清单与签名私钥后，补回 `updates.url` 即可恢复。
+应用内自动更新已启用：更新源托管在 GitHub Releases 公开仓 `maculosa/portal`（`mygo.json` 配置 `updates.github`），
+利用 GitHub 稳定的 `releases/latest/download/update-<target>.json` 地址与版本化归档地址；安装包手动下载仍走
+GitCode `maculosa/portal-mygo` 发行版（附件地址按 tag 区分，仅作安装包镜像）。
+
+限制：1.8.0 及更早不带 `updates` 编译的旧包没有烧入更新源，需手动覆盖安装一次首个带更新的版本；macOS 的
+`.app` 需放在用户可写目录（如 `/Applications`）才能自更新替换。
 
 ---
 
@@ -335,6 +339,6 @@ GitCode 附件地址按 tag 区分，没有稳定的 latest 地址，因此 `myg
 | 数据写入 | 全量原子写入，无冲突检测与合并 | 多机同时开启自动备份可能静默覆盖，恢复前必须比对本地与云端差异 |
 | 定时任务 | 仅应用运行期生效 | 应用退出后不触发，不做后台常驻 |
 | 部署上传 | 依赖系统 `rsync` | Windows 不自带，缺失时给出的中文安装指引；内置 SFTP 上传未实现 |
-| 自动更新 | 未启用 | 需固定 HTTPS 托管目录后可恢复 |
+| 旧版自动升级 | 1.8.0 及更早包无更新源 | 旧包未烧入 feed/公钥，需手动下载覆盖安装一次 |
 | macOS 签名 | 默认自签 | 首次打开需按 dmg 内说明放行，非公证分发 |
 | CI 环境 | GitCode 无 macOS 托管资源池 | 必须注册自建 Runner（`self-hosted, macOS, arm64`），未注册时任务一直排队 |

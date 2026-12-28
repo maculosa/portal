@@ -1,9 +1,10 @@
 #!/usr/bin/env bash
 # 文件：scripts/publish-gitcode.sh
-# 功能：把当前版本的安装包发布到 GitCode 仓库发行版（Release）。
-# 说明：GitCode 的附件地址按 tag 区分，没有稳定的 latest 地址，因此当前只分发安装包，
-#       应用内自动更新暂不启用（mygo.json 不再配置 updates）。脚本可重复执行：发行版
-#       已存在时复用，同名附件已存在时跳过，不会重复上传。
+# 功能：把当前版本的安装包发布到 GitCode 仓库发行版（Release），面向用户手动下载分发。
+# 说明：GitCode 分发安装包（dmg / exe / zip / deb / linux tar.gz / linux install.sh）；
+#       应用内自动更新源走 GitHub Releases（mygo.json 的 updates.github），因此 macOS 的
+#       更新专用 .tar.gz 与 install.sh 不会上传到 GitCode。脚本可重复执行：发行版已存在
+#       时复用，同名附件已存在时跳过，不会重复上传。
 # 用法：./scripts/publish-gitcode.sh [-o 产物目录] [-f 附加文件]...
 # 环境变量：
 #   GITCODE_TOKEN       个人访问令牌（优先使用）
@@ -220,7 +221,7 @@ for key, value in (json.load(sys.stdin).get("headers") or {}).items():
 # 返回：无。
 printUsage() {
     printf "用法：%s [-o 产物目录] [-f 附加文件]...\n" "$0"
-    printf "  默认上传产物目录下的各平台安装包（dmg/exe/deb/tar.gz/zip 与 install.sh）。\n"
+    printf "  默认上传各平台安装包（darwin dmg；windows exe/zip；linux deb/tar.gz 与一份 install.sh）。\n"
 }
 
 # 函数：parseArgs
@@ -259,6 +260,56 @@ parseArgs() {
     done
 }
 
+# 函数：collectFiles
+# 功能：按平台收集要上传到 GitCode 的安装包文件；兼容 bash 3.2。
+# 参数：$1 产物目录
+# 返回：通过全局数组 COLLECTED_FILES 返回文件列表；无匹配文件时为空数组。
+collectFiles() {
+    local dir="$1"
+    COLLECTED_FILES=()
+
+    # darwin-* 只收 dmg（更新归档 tar.gz 与 macOS install.sh 属于应用内更新链路）；
+    # windows-* 收 exe 与 zip；linux-* 收 deb 与 tar.gz。
+    local platform_dir base path
+    for platform_dir in "$dir"/*/; do
+        [ -d "$platform_dir" ] || continue
+        base="$(basename "$platform_dir")"
+        case "$base" in
+            darwin-*)
+                while IFS= read -r path; do
+                    [ -n "$path" ] && COLLECTED_FILES+=("$path")
+                done < <(find "$platform_dir" -maxdepth 1 -type f -name "*.dmg" | sort)
+                ;;
+            windows-*)
+                while IFS= read -r path; do
+                    [ -n "$path" ] && COLLECTED_FILES+=("$path")
+                done < <(find "$platform_dir" -maxdepth 1 -type f \( -name "*.exe" -o -name "*.zip" \) | sort)
+                ;;
+            linux-*)
+                while IFS= read -r path; do
+                    [ -n "$path" ] && COLLECTED_FILES+=("$path")
+                done < <(find "$platform_dir" -maxdepth 1 -type f \( -name "*.deb" -o -name "*.tar.gz" \) | sort)
+                ;;
+        esac
+    done
+
+    # install.sh 只收一份：优先 linux-amd64，缺失时取首个 linux-* 目录的同名脚本。
+    local install_script=""
+    if [ -f "$dir/linux-amd64/install.sh" ]; then
+        install_script="$dir/linux-amd64/install.sh"
+    else
+        for platform_dir in "$dir"/linux-*/; do
+            if [ -f "${platform_dir}install.sh" ]; then
+                install_script="${platform_dir}install.sh"
+                break
+            fi
+        done
+    fi
+    if [ -n "$install_script" ]; then
+        COLLECTED_FILES+=("$install_script")
+    fi
+}
+
 # 函数：main
 # 功能：串联校验、创建发行版与上传附件。
 # 参数：$@ 命令行参数
@@ -284,11 +335,10 @@ main() {
     if [ ${#EXTRA_FILES[@]} -gt 0 ]; then
         files=("${EXTRA_FILES[@]}")
     else
-        while IFS= read -r path; do
-            [ -n "$path" ] && files+=("$path")
-        done < <(find "$OUT_DIR" -maxdepth 3 -type f \
-            \( -name "*.dmg" -o -name "*.zip" -o -name "*.exe" -o -name "*.deb" \
-            -o -name "*.tar.gz" -o -name "install.sh" \) | sort)
+        collectFiles "$OUT_DIR"
+        if [ ${#COLLECTED_FILES[@]} -gt 0 ]; then
+            files=("${COLLECTED_FILES[@]}")
+        fi
     fi
     if [ ${#files[@]} -eq 0 ]; then
         printf "没有可上传的安装包，请先在 %s 下生成各平台产物。\n" "$OUT_DIR" >&2
@@ -306,6 +356,7 @@ main() {
             continue
         fi
         uploadAsset "$token" "$tag" "$file" "$name"
+        existing="${existing}"$'\n'"${name}"
     done
 
     printf "\n发布完成：https://gitcode.com/%s/%s/releases/tag/%s\n" "$OWNER" "$REPO" "$tag"

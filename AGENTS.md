@@ -71,9 +71,12 @@ toolchain. Entrypoint: `cmd/portal/main.go`.
 - Version comes only from `mygo.json`; `make bump` edits `mygo.json` + `CHANGELOG.md` without
   committing and requires a clean tree. Keep the CHANGELOG section matching the version, since
   update notes are read from it.
-- `make release` requires tag `v<version>`, `GITCODE_TOKEN` (or `~/.config/gitcode/token`), and
-  macOS codesigning in an **interactive** terminal (background sessions fail with
-  `errSecInternalComponent`). Missing `makensis` downgrades Windows output to a portable `.exe`.
+- `make release` requires tag `v<version>`, `GITCODE_TOKEN` (or `~/.config/gitcode/token`), `gh`
+  installed and logged in (`gh auth login`), the updater signing private key (`MYGO_UPDATER_PRIVATE_KEY`
+  or `updates.privateKey`), and macOS codesigning in an **interactive** terminal (background sessions
+  fail with `errSecInternalComponent`). Missing `makensis` downgrades Windows output to a portable `.exe`.
+- Auto-update feed is GitHub Releases `maculosa/portal` (`mygo.json` `updates.github`); GitCode
+  `maculosa/portal-mygo` hosts downloadable installers only. Keep the updater private key out of the repo.
 - CI is GitCode-first (`.gitcode/workflows/ci.yml`, self-hosted macOS arm64 runner);
   `.github/workflows/ci.yml` is the mirror. GitHub's Windows job only compiles and vets.
 

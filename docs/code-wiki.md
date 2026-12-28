@@ -149,7 +149,7 @@ sudo dnf install gtk3 webkit2gtk4.1 libnotify libsecret xdg-utils
 | `make hooks` | 启用 `.githooks`（提交前 fmt + vet，推送前 test + deps） |
 | `make package` | 打包各平台安装包到 `release/<版本>` |
 | `make bump` | 升级版本号并更新 `CHANGELOG.md`（只改文件） |
-| `make release` | 打包并上传到 GitCode 发行版 |
+| `make release` | 打包并发布到 GitCode（安装包）与 GitHub Releases（应用内自动更新源） |
 | `make notes` | 输出上次 tag 以来的变更草稿 |
 | `make cross` | 纯 Go 交叉编译验证多平台可编译性 |
 | `make clean` | 清理构建产物与覆盖率报告 |
@@ -162,7 +162,7 @@ sudo dnf install gtk3 webkit2gtk4.1 libnotify libsecret xdg-utils
 
 ```text
 main()
- ├─ mygo.Use(native.Plugin)               注册内置更新插件（原生 UI）
+ ├─ mygo.Use(native.New(... zh-Hans))     注册内置更新插件（原生 UI，简体中文）
  └─ mygo.App.WhenReady(func())
      ├─ mygo.App.Path(PathUserData)       取用户数据目录
      ├─ shell.New(dir)                    加载 storage.Store 并装配 App
@@ -210,7 +210,7 @@ main()
 ```bash
 make bump                    # 改 mygo.json 版本 + 写 CHANGELOG
 make package                 # 产物到 release/<版本>
-make release                 # 打包并上传 GitCode 发行版
+make release                 # 打包并发布：GitHub 更新草稿 → GitCode 安装包 → GitHub 发布 latest
 ```
 
 脚本职责：
@@ -220,7 +220,7 @@ make release                 # 打包并上传 GitCode 发行版
 | `scripts/build.sh` | 构建并签名本机可执行文件，产物放 `bin/` |
 | `scripts/package.sh` | 调 `go tool mygo build` 生成各平台安装包，macOS 校验签名并在 dmg 内附首次打开说明 |
 | `scripts/release.sh` | 组织发布流程、校验 tag 与凭据 |
-| `scripts/publish-gitcode.sh` | 上传产物到 GitCode 发行版 |
+| `scripts/publish-gitcode.sh` | 上传安装包到 GitCode 发行版（排除 macOS 更新归档与脚本，同名只传一份） |
 
 注意：
 
@@ -1312,7 +1312,7 @@ func Page(c *ui.Context, h Host, p *domain.Project)
 | 打开账号管理 | ⌘⇧A |
 | 命令面板 | ⌘K |
 | 搜索当前列表 | ⌘F |
-| 切换页签 | ⌘1–⌘6 |
+| 切换页签 | ⌘1–⌘7 |
 | 项目置顶 / 复制路径 / 访达 / 终端 / 编辑器 | ⌘P / ⌘⇧C / ⌘⇧F / ⌘⇧T / ⌘⇧E |
 | 任务新建 / 编辑 / 运行 / 清空 | ⌘N / ⌘E / ⌘R / ⌘⇧K |
 | 部署 | ⌘D |
@@ -1576,11 +1576,14 @@ LoadList() 拉取云端备份
 
 ### 10.10 自动更新
 
-1. `main` 注册 `mygo.Use(native.Plugin)`
+1. `main` 注册 `mygo.Use(native.New(updater.Options{Language: "zh-Hans"}))`（原生窗口固定简体中文）
 2. `app.SetUpdateCheck(updater.CheckForUpdates)` 注入设置页「检查更新」
 3. `service.CheckForUpdate()` 委托 mygo updater
-4. 发布说明取自 `CHANGELOG.md` 中与 `mygo.json` 版本对应的小节
-5. 发版时必须同时更新 `mygo.json` 与 `CHANGELOG.md`
+4. 更新源走 GitHub Releases `maculosa/portal`（`mygo.json` 的 `updates.github` + `updates.publicKey`），
+   构建时用 Ed25519 私钥（`MYGO_UPDATER_PRIVATE_KEY` 或 `updates.privateKey`）签出更新归档
+5. 安装包手动下载仍发 GitCode `maculosa/portal-mygo` 发行版；`make release` 先把更新产物传到 GitHub
+   草稿 release，再传 GitCode 安装包，最后 `gh release edit ... --draft=false --latest` 发布
+6. 发布说明取自 `CHANGELOG.md` 中与 `mygo.json` 版本对应的小节，发版时必须同时更新 `mygo.json` 与 `CHANGELOG.md`
 
 ---
 
@@ -1819,7 +1822,7 @@ make cover-check
   从网页下载的 dmg 会被 Gatekeeper 拦截；dmg 内附首次打开说明
 - macOS 签名必须在交互式前台终端执行，后台会丢失钥匙串会话上下文
 - 未安装 `makensis` 时 Windows 产物退化为免安装 `Portal.exe`
-- 发布流程不依赖 GitHub / `gh`；国内网络环境下使用 GitCode 发行版或 R2 存储源
+- 安装包发布到 GitCode 发行版（不依赖 `gh`）；应用内自动更新源走 GitHub Releases `maculosa/portal`，`make release` 需要 `gh` 已登录
 - 发布说明来自 `CHANGELOG.md`，发版必须同时更新 `mygo.json` 与 `CHANGELOG.md`
 
 ### 15.5 界面约定（改代码前必读）
