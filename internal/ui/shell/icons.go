@@ -22,6 +22,10 @@ var (
 	serverIcon   = mustIcon("server")   // 图标栏：服务器
 	personIcon   = mustIcon("person")   // 图标栏：账号
 	gearIcon     = mustIcon("gear")     // 图标栏：设置
+	sunIcon      = mustIcon("sun")      // 图标栏：今日
+	inboxIcon    = mustIcon("inbox")    // 图标栏：收件箱
+	notebookIcon = mustIcon("notebook") // 图标栏：笔记
+	chartIcon    = mustIcon("chart")    // 图标栏：回顾
 	prefsIcon    = mustIcon("prefs")    // 设置分类：个人偏好（带旋钮的滑杆）
 	ownersIcon   = mustIcon("owners")   // 设置分类：资产归属（楼宇）
 	lockIcon     = mustIcon("lock")     // 设置分类：密码库（挂锁）
@@ -73,6 +77,11 @@ var (
 	saveIcon        = mustIcon("save")         // 保存
 	clockIcon       = mustIcon("clock")        // 定时 / 耗时
 	fileTextIcon    = mustIcon("file-text")    // 文档
+	bookmarkIcon    = mustIcon("bookmark")     // 图标栏：书签
+	starIcon        = mustIcon("star")         // 收藏
+	shareIcon       = mustIcon("share")        // 限时分享
+	imageIcon       = mustIcon("image")        // 海报卡片
+	flameIcon       = mustIcon("flame")        // 常用
 	logoIcon        = mustIcon("portal")       // Logo
 )
 
@@ -80,6 +89,7 @@ var (
 // 新增图标时只改这一处与上面的具名变量。
 var allIcons = map[string]*ui.SVG{
 	"folder": folderIcon, "server": serverIcon, "person": personIcon, "gear": gearIcon,
+	"sun": sunIcon, "inbox": inboxIcon, "notebook": notebookIcon, "chart": chartIcon,
 	"prefs": prefsIcon, "owners": ownersIcon, "lock": lockIcon, "backup": backupIcon,
 	"keyboard": keyboardIcon, "about": aboutIcon, "reset": resetIcon,
 
@@ -96,7 +106,9 @@ var allIcons = map[string]*ui.SVG{
 	"list-checks": listChecksIcon, "square-check": squareCheckIcon, "key": keyIcon,
 	"lock-open": lockOpenIcon, "help": helpIcon, "save": saveIcon, "clock": clockIcon,
 	"file-text": fileTextIcon,
-	"portal":    logoIcon,
+	"bookmark":  bookmarkIcon, "star": starIcon, "share": shareIcon,
+	"image": imageIcon, "flame": flameIcon,
+	"portal": logoIcon,
 }
 
 // mustIcon 读取并解析嵌入的图标资源。

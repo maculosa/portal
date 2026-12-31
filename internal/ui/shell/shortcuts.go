@@ -56,6 +56,13 @@ func (a *App) pageShortcuts(c *ui.Context, p *domain.Project, tab string) {
 // 此时按 ⌘⌫ 多半是想删列表里的条目，不该弹出删项目的确认框。
 // 与项目项的右键菜单一一对应；每帧无条件注册（既有教训）。
 func (a *App) projectShortcuts(c *ui.Context, p *domain.Project, tab string) {
+	// ⌘E 在概览页签切换备注卡片的编辑 / 预览（与笔记页同一个动作，两页不在一帧共存）。
+	// 其它页签各有自己的 ⌘E（任务编辑 / 账号编辑 / 文档预览 / 编辑器打开），不注册。
+	if tab == tabNames[0] && a.shortcut(c, actWbNoteToggle) {
+		a.notesCtl.Sync(p)
+		a.notesCtl.SetPreview(!a.notesCtl.Preview())
+		a.invalidate()
+	}
 	pin := a.shortcut(c, actProjectPin)
 	copyPath := a.shortcut(c, actProjectCopyPath)
 	finder := a.shortcut(c, actProjectFinder)

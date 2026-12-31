@@ -27,6 +27,8 @@ var (
 	backupIcon     = icon.Must("backup")      // 备份与导出
 	keyboardIcon   = icon.Must("keyboard")    // 快捷键
 	aboutIcon      = icon.Must("about")       // 关于 Portal
+	bookmarkIcon   = icon.Must("bookmark")    // 书签推荐
+	shareIcon      = icon.Must("share")       // 书签与分享
 	onboardIcon    = icon.Must("play")        // 首次引导
 	externalIcon   = icon.Must("external")    // 首次引导：在新窗口打开
 	folderOpenIcon = icon.Must("folder-open") // 在访达中显示 / 选择文件
@@ -77,8 +79,20 @@ type Host interface {
 	// SettingsSetTheme 应用并保存主题下拉的选择（显示名）。
 	SettingsSetTheme(label string)
 	SettingsSetAccentColor(value string)
-	// SettingsResetAppearance 恢复默认外观：主题跟随系统，窗口背景回到内置极光。
+	// SettingsResetAppearance 恢复默认外观：主题跟随系统，窗口背景回到内置极光，Markdown 预览恢复默认风格。
 	SettingsResetAppearance()
+	// SettingsSetMarkdownPreset 应用并保存 Markdown 预览风格预设（显示名）。
+	SettingsSetMarkdownPreset(label string)
+	// SettingsSetMarkdownLinkColor 应用并保存 Markdown 预览链接色（#RRGGBB；空串恢复预设默认）。
+	SettingsSetMarkdownLinkColor(value string)
+	// SettingsSetMarkdownFontSize 应用并保存 Markdown 预览正文字号（DIP）。
+	SettingsSetMarkdownFontSize(size float32)
+	// SettingsSetMarkdownLineHeight 应用并保存 Markdown 预览正文行高倍数。
+	SettingsSetMarkdownLineHeight(lineHeight float32)
+	// SettingsSetMarkdownCodeTheme 应用并保存代码块语法高亮配色（显示名）。
+	SettingsSetMarkdownCodeTheme(label string)
+	// SettingsResetMarkdown 恢复 Markdown 预览的默认风格与全部覆盖项。
+	SettingsResetMarkdown()
 	// SettingsApplyBackground 应用窗口背景设置；落盘由外壳防抖处理。
 	SettingsApplyBackground(bg domain.Background)
 	// SettingsPickBackgroundImage 弹出系统对话框选择背景图片。
@@ -131,6 +145,17 @@ type Host interface {
 	SettingsResetShortcut(id string)
 	// SettingsResetAllShortcuts 把所有自定义快捷键恢复默认。
 	SettingsResetAllShortcuts()
+
+	// SettingsSetLLMEnabled 开关「启用大模型生成每日推荐」。
+	SettingsSetLLMEnabled(on bool)
+	// SettingsSaveLLMSettings 保存大模型地址与模型名草稿。
+	SettingsSaveLLMSettings()
+	// SettingsSaveLLMKey 把 API Key 草稿写入密码存储（锁定态先弹解锁层）。
+	SettingsSaveLLMKey()
+	// SettingsClearLLMKey 清除已保存的大模型 API Key（先二次确认）。
+	SettingsClearLLMKey()
+	// SettingsSaveBookmarkSettings 保存书签与分享的默认配置草稿。
+	SettingsSaveBookmarkSettings()
 
 	// SettingsOpenDataDir 在访达中显示数据目录。
 	SettingsOpenDataDir()

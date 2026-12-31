@@ -16,7 +16,8 @@ import (
 // Button 描述概览页上的一个「图标 + 文字」按钮。
 type Button struct {
 	Icon    *ui.SVG // 左侧图标，必填
-	Text    string  // 可见文字
+	Action  string  // 快捷键动作 ID，空字符串表示没有快捷键
+	Text    string  // 可见文字（不含快捷键）
 	Label   string  // 无障碍名，空时用 Text
 	Meaning string  // 气泡里的含义说明，空时用 Text
 	Primary bool    // 是否主色按钮

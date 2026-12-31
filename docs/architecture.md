@@ -23,6 +23,8 @@ cmd/portal/main.go
         ├── internal/ui/palettestate 命令面板的会话状态、候选模型、排序与执行分派
         ├── internal/ui/helpstate 帮助页的搜索词与选中主题
         ├── internal/ui/projsettingsstate 项目「设置」页签的子分类、基本信息草稿与分组/文档排除状态
+        ├── internal/ui/workstate 个人工作台四页（今日 / 收件箱 / 笔记 / 回顾）的会话状态与纯派生函数
+        ├── internal/ui/bookmarkstate 书签模块的会话状态（列表筛选、编辑 / 分享 / 海报弹层、隐藏门禁与推荐生成标记）
         ├── internal/deploy    与界面无关的部署目标、release/current 路径和阶段计划
         ├── internal/ui/exec   运行状态与输出缓冲（任务页与服务器页共用）
         ├── internal/ui/icon   内嵌图标资源的解析
@@ -47,8 +49,8 @@ cmd/portalctl/main.go
 | `internal/deploy` | `domain`、`platform/remote`、标准库 | 部署引用解析、目标校验、release/current 路径与阶段清单；不执行传输或命令 |
 | `internal/service` | `storage`、`domain`、`platform/*`、`deploy` | 跨存储用例、任务执行与历史、部署计划；只读列表 DTO 不包含命令、环境变量或凭据 |
 | `internal/cli` | `service`、`storage`、`domain`、`deploy`、标准库 | `portalctl` 适配层，不导入 `mygo` / `ui` / `shell` / `platform`；`task run` 经 service 执行，`deploy` 仅开放预检 |
-| `internal/ui/pages/*` | `domain`、`platform/*`、`exec`、`docstate`/`gitstate`/`taskstate`/`remotestate`/`serverstate`/`accountstate`/`vaultstate`/`settingsstate`/`onboardstate`/`palettestate`/`helpstate`/`projsettingsstate` | 只描述「长什么样」，不引用 `shell` |
-| `internal/ui/docstate`、`internal/ui/gitstate`、`internal/ui/taskstate`、`internal/ui/remotestate`、`internal/ui/serverstate`、`internal/ui/accountstate`、`internal/ui/vaultstate`、`internal/ui/settingsstate`、`internal/ui/onboardstate`、`internal/ui/palettestate`、`internal/ui/helpstate`、`internal/ui/projsettingsstate` | `domain`、`platform/*`、`exec` | 页面状态与读写流程，不引用 `shell` |
+| `internal/ui/pages/*` | `domain`、`platform/*`、`exec`、`docstate`/`gitstate`/`taskstate`/`remotestate`/`serverstate`/`accountstate`/`vaultstate`/`settingsstate`/`onboardstate`/`palettestate`/`helpstate`/`projsettingsstate`/`bookmarkstate` | 只描述「长什么样」，不引用 `shell` |
+| `internal/ui/docstate`、`internal/ui/gitstate`、`internal/ui/taskstate`、`internal/ui/remotestate`、`internal/ui/serverstate`、`internal/ui/accountstate`、`internal/ui/vaultstate`、`internal/ui/settingsstate`、`internal/ui/onboardstate`、`internal/ui/palettestate`、`internal/ui/helpstate`、`internal/ui/projsettingsstate`、`internal/ui/workstate`、`internal/ui/bookmarkstate` | `domain`、`platform/*`、`exec` | 页面状态与读写流程，不引用 `shell` |
 | `internal/ui/exec` | `domain`、`platform/*`、`service`、`ui` | 运行状态与输出缓冲；`HistoryCapture` 是 service 共用类型的 UI 兼容别名 |
 | `internal/ui/shell` | 以上全部 | 只在本层做界面与交互 |
 
@@ -107,7 +109,7 @@ Portal，不等待其退出。另一个 `portalctl` 持有数据锁时按 `--loc
 1. **持久化数据**：`App.store`（`*storage.Store`）持有项目、服务器、账号、任务历史、部署记录与设置，
    任何修改后调用 `persist()` 写回 `portal.json`。数据结构带 `Version`，读取时按版本迁移。
 2. **页面会话状态**：每个页面模块一个 `Controller`（`nav`、`layout`、`probe`、`apps`、`gitstate`、`taskstate`、
-   `docstate`、`serverstate`、`remotestate`、`accountstate`、`vaultstate`、`settingsstate`、`onboardstate`、`palettestate`、`projsettingsstate`），负责草稿、页签、搜索词、进行中标记等易失状态，
+   `docstate`、`serverstate`、`remotestate`、`accountstate`、`vaultstate`、`settingsstate`、`onboardstate`、`palettestate`、`projsettingsstate`、`workstate`、`bookmarkstate`），负责草稿、页签、搜索词、进行中标记等易失状态，
    关闭页面即丢弃。视图包（如 `ui/pages/doc`、`ui/pages/git`、`ui/pages/tasks`、`ui/pages/server`、
    `ui/pages/servers`、`ui/pages/accounts`、`ui/pages/vault`、`ui/pages/settings`、`ui/pages/onboard`、`ui/pages/palette`、`ui/pages/overview`）只读取这些状态，通过 `Host`
    接口把按钮、快捷键与外部打开等能力回调给外壳。
@@ -144,6 +146,24 @@ Portal，不等待其退出。另一个 `portalctl` 持有数据锁时按 `--loc
 - 备份由元数据（`portal.json` 的导出）与保险库密文两部分组成；只上传密文，明文密码永不落盘到远端。
 - 坚果云按目录保留最近 7 份，超出部分在下次上传时清理。
 - 恢复先校验备份可解析再弹确认；旧版（V1 明文）备份走单独的提示文案，恢复后同样重建凭据引用。
+
+### 书签管理（`service/bookmark` + `platform/share` + `platform/poster` + `platform/llm`）
+
+- **数据与密文**：普通书签按 `Category` 分类，`Frequent` / `Favorite` 为两个独立标记视图；隐藏书签在
+  `portal.json` 里只留 `Hidden=true` 的占位，地址 / 标题 / 摘要经 `storage.EncodeBookmarkSecret` 序列化后
+  以引用名 `bookmark:<id>` 写入密码存储（真实实现由 `SecretRouter` 落到 `vault.portalvault`），
+  页面上的隐藏视图用 `systemauth` 校验电脑登录密码（门禁状态机在 `bookmarkstate.Controller.Gate`，
+  闲置 5 分钟自动上锁，`Flush` 与 `resetSession` 也会上锁并封存内存明文）。
+- **每日推荐**：今日页顶部卡片由 `bookmark.Recommender` 生成并缓存到当天的 `DailyRecommend`。
+  配置齐全（启用 + Endpoint + Model + 密码库里的 `llm:apikey`）时调用 OpenAI 兼容
+  `/chat/completions`，任何失败（非 2xx、超时、非法 JSON、新书签地址重复）都降级到本地的
+  `Offline` 规则并标注「离线推荐」；离线候选与文案模板固定，同一天结果稳定可复现。
+- **限时分享**：`platform/share` 在当前进程内起一个 HTTP 服务（默认 `127.0.0.1:0` 随机端口，
+  可在设置里固定端口），`/s/<token>` 经 `shareResolver` 校验撤销 / 过期 / 次数，访问成功记一次
+  书签访问；链接只在 Portal 运行期间有效，删除书签或撤销令牌立即失效。
+- **海报卡片**：纯 Go 由 `platform/poster` 用 `golang.org/x/image` 画 PNG（中文内嵌 Fusion Pixel
+  字体，位图资源在 `assets/fonts/`），三平台渲染一致；导出走 `fileSaver` 另存为 PNG 并提供
+  「打开所在文件夹」的 toast 动作。
 
 ### 自动更新
 

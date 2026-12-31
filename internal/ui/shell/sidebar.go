@@ -34,6 +34,12 @@ func (a *App) sidebar(c *ui.Context) {
 		return
 	}
 	switch a.currentModule() {
+	case moduleWorkbench:
+		a.workbenchSidebar(c)
+		return
+	case moduleBookmarks:
+		a.bookmarkSidebar(c)
+		return
 	case moduleServers:
 		a.serverSidebar(c)
 		return
@@ -128,17 +134,28 @@ func (a *App) sidebarSelection() string {
 	if id := a.currentAccountID(); id != "" {
 		return accountRoute(id)
 	}
+	if id := a.currentBookmarkID(); id != "" {
+		return bookmarkRoute(id)
+	}
+	if a.currentModule() == moduleBookmarks {
+		return bookmarkViewRoute(a.bookmarkCtl.List.View)
+	}
 	return ""
 }
 
 // openSidebarPath 处理侧边栏选择：项目路径交给导航，服务器与账号路径直接入栈。
+// 书签分类（bookmarkCategoryPrefix 前缀）在本机切换筛选，其余书签视图直接入栈。
 func (a *App) openSidebarPath(path string) {
 	if strings.HasPrefix(path, "/p/") {
 		id, _, _ := strings.Cut(strings.TrimPrefix(path, "/p/"), "/")
 		a.openProject(id)
 		return
 	}
-	if strings.HasPrefix(path, "/s/") || strings.HasPrefix(path, pathAccounts) {
+	if strings.HasPrefix(path, bookmarkCategoryPrefix) {
+		a.selectBookmarkCategory(strings.TrimPrefix(path, bookmarkCategoryPrefix))
+		return
+	}
+	if strings.HasPrefix(path, "/s/") || strings.HasPrefix(path, pathAccounts) || strings.HasPrefix(path, "/b/") {
 		a.router.Push(path)
 		a.invalidate()
 	}

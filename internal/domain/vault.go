@@ -59,6 +59,13 @@ func PanelSecretRef(serverID, panelID string) string {
 // 它是全局唯一的一条（不像服务器 / 账号那样按 ID 分条），因此用固定名。
 const NutstoreSecretRef = "nutstore:password"
 
+// LLMSecretRef 是每日推荐所用大模型 API Key 的密码库引用名（全局唯一）。
+const LLMSecretRef = "llm:apikey"
+
+// BookmarkSecretRef 返回隐藏书签密文的密码库引用名。
+// bookmarkID 为书签的稳定 ID（Bookmark.ID）。
+func BookmarkSecretRef(bookmarkID string) string { return "bookmark:" + bookmarkID }
+
 // SecretRefName 返回这条凭据密码的钥匙串引用名。
 // v1 迁移数据沿用 SecretRef 里记录的旧引用名（project:<项目ID>:account:<凭据ID>），
 // 新凭据按 account:<凭据ID> 推出；凭据 ID 一经生成不再变化，引用名随之稳定。

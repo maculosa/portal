@@ -16,7 +16,8 @@ import (
 // 概览视图用到的图标（随二进制发布的静态资源，包初始化时解析一次）。
 var (
 	checkIcon      = icon.Must("check")       // 完成编辑
-	editIcon       = icon.Must("edit")        // 编辑项目信息
+	editIcon       = icon.Must("edit")        // 编辑项目信息 / 返回备注编辑
+	eyeIcon        = icon.Must("eye")         // 预览备注
 	closeIcon      = icon.Must("close")       // 移除标签
 	terminalIcon   = icon.Must("terminal")    // 在终端中打开
 	playIcon       = icon.Must("play")        // 运行任务
@@ -98,6 +99,12 @@ type Host interface {
 	OverviewNotesText(p *domain.Project) *string
 	// OverviewTrackNotes 接管备注编辑区（失焦或停止输入后自动保存）。
 	OverviewTrackNotes(c *ui.Context, p *domain.Project, area ui.Element)
+	// OverviewNotesPreview 报告备注卡片是否处于 Markdown 只读预览态。
+	OverviewNotesPreview(p *domain.Project) bool
+	// OverviewSetNotesPreview 切换备注卡片的编辑 / 预览态。
+	OverviewSetNotesPreview(p *domain.Project, on bool)
+	// OverviewNotesMarkdown 以只读方式渲染备注的 Markdown 预览（空备注显示占位提示）。
+	OverviewNotesMarkdown(c *ui.Context, text string)
 
 	// OverviewButton 构建「图标 + 文字」按钮。
 	OverviewButton(c *ui.Context, b Button) ui.Element

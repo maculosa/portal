@@ -27,7 +27,11 @@ func (a *App) View(c *ui.Context) {
 	a.mainSize[0], a.mainSize[1] = c.Size()
 	a.flushPending(c)
 	a.rememberModulePath()
+	// 书签：每帧同步路由里的视图 / 选中项，并检查隐藏门禁是否闲置超时。
+	a.syncBookmarkView()
+	a.checkBookmarkGate()
 	a.appShortcuts(c)
+	a.workbenchShortcuts(c)
 	widget.GlassBackdropWith(c, a.backdrop()).Children(func() {
 		// 内容区域：图标栏贴住窗口左缘，与合并卡片之间留 8 DIP 缝。
 		ui.Row(c).Grow(1).MinHeight(0).AlignItems(ui.Stretch).Padding(8, 8, 8, 0).Children(func() {
@@ -47,11 +51,17 @@ func (a *App) View(c *ui.Context) {
 	a.commandPalette(c)
 	// 账号分组的新建 / 重命名输入弹层。
 	a.accountGroupPrompt(c)
+	// 书签的编辑 / 限时分享 / 海报预览弹层盖在页面之上、解锁弹层之下。
+	a.bookmarkEditorModal(c)
+	a.bookmarkShareModal(c)
+	a.bookmarkPosterModal(c)
 	// 敏感操作（复制 / 保存 / 清除）在锁定态触发的解锁弹层挂在主窗口最上层。
 	a.vaultUnlockModal(c, vaultOriginMain)
 	// 设置是独立窗口（图标栏「设置」与快捷键打开），主窗口只显示入口高亮。
 	// 概览页已不在前台时，立刻把备注草稿落盘。
 	a.notesCtl.FlushIfHidden()
+	// 工作台笔记编辑器不在前台（离开笔记页或整个模块）时立刻把草稿落盘。
+	a.flushNotesIfHidden()
 }
 
 // shellCard 把模块侧栏与内容区合进同一张卡片：外框只有一次圆角、底色与描边，
@@ -78,8 +88,12 @@ func (a *App) contentPage(c *ui.Context) {
 				a.serverPage(c, r, r.Param("id")) // 含 /s/new：id 为 "new" 时是新建；页签状态在 App 内存里
 			case r.Match("/accounts/{id}"):
 				a.accountLibPage(c, r, r.Param("id")) // 含 /accounts/new：id 为 "new" 时是新建
+			case r.Path() == pathToday, r.Path() == pathInbox, r.Path() == pathNotes, r.Path() == pathReview:
+				a.workbenchPage(c, r)
 			case r.Path() == pathHelp:
 				a.helpPage(c, r)
+			case strings.HasPrefix(r.Path(), "/b/"):
+				a.bookmarkPage(c, r) // 书签模块：/b/{view} 列表与 /b/item/<id> 详情都落在这里
 			default:
 				a.welcome(c, r)
 			}
@@ -406,8 +420,13 @@ func (a *App) welcomeEmpty(c *ui.Context, t *ui.Theme) {
 		// 底部：主 CTA + 次要提示。
 		ui.Column(c).Gap(8).Center().Children(func() {
 			if a.iconButton(c, buttonSpec{
-				icon: folderOpenIcon, text: "添加项目", meaning: "选择一个本地文件夹作为项目",
+				icon: sunIcon, text: "进入工作台", meaning: "打开个人工作台的今日页",
 				primary: true,
+			}).Clicked() {
+				a.openWorkbench(pathToday)
+			}
+			if a.iconButton(c, buttonSpec{
+				icon: folderOpenIcon, text: "添加项目", meaning: "选择一个本地文件夹作为项目",
 			}).Clicked() {
 				a.AddProjectByPicker()
 			}
@@ -432,6 +451,11 @@ func (a *App) welcomeWithProjects(c *ui.Context, t *ui.Theme, n int) {
 			ui.Text(c, "Portal").FontSize(24).Bold()
 			ui.Textf(c, "共 %d 个项目，从左侧选择一个查看", n).FontSize(13).TextColor(t.TextMuted)
 		})
+		if a.iconButton(c, buttonSpec{
+			icon: sunIcon, text: "进入工作台", meaning: "打开个人工作台的今日页", primary: true,
+		}).Clicked() {
+			a.openWorkbench(pathToday)
+		}
 		a.recentProjects(c, t)
 	})
 }

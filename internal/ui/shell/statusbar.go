@@ -14,6 +14,7 @@ import (
 
 	"cc.banmao.portal/portal/internal/domain"
 	"cc.banmao.portal/portal/internal/ui/design"
+	"cc.banmao.portal/portal/internal/ui/workstate"
 )
 
 // statusBarHeight 是底部状态栏的高度（DIP），含顶部 1px 分界线。
@@ -31,6 +32,15 @@ func (a *App) statusBar(c *ui.Context) {
 		statusDot(c)
 		statusText(c, a.savedLabel())
 		statusSeparator(c, t)
+		// 工作台两项：收件箱待整理数（仅 N>0 时占位）与今日进度（仅工作台模块）。
+		if n := len(workstate.InboxItems(a.store.Items(), false)); n > 0 {
+			a.statusInbox(c, n)
+			statusSeparator(c, t)
+		}
+		if moduleOf(a.router.Path()) == moduleWorkbench {
+			a.statusTodayProgress(c)
+			statusSeparator(c, t)
+		}
 		if branch := a.statusBranch(); branch != "" {
 			statusIcon(c, branchIcon, "当前分支")
 			statusText(c, branch)
@@ -210,4 +220,60 @@ func statusDot(c *ui.Context) {
 // statusSeparator 构建状态栏条目之间的 1px 竖线。
 func statusSeparator(c *ui.Context, t *ui.Theme) {
 	ui.Box(c).Width(1).Height(10).Shrink(0).Background(t.Border)
+}
+
+// statusInbox 构建「收件箱 N」指示：只有存在待整理条目时才占位，点击跳到收件箱。
+//
+// 参数：
+//   - c：当前帧上下文；
+//   - n：待整理条数（>0）。
+func (a *App) statusInbox(c *ui.Context, n int) {
+	tip := "收件箱待整理 · " + strconv.Itoa(n)
+	b := ui.ButtonBase(c).Height(22).Radius(design.RadiusXS).Padding(0, 6).Gap(4).
+		Label("收件箱待整理 · " + strconv.Itoa(n)).Tooltip(tip)
+	if b.Hovered() {
+		b.Background(design.GraphiteRaised())
+	}
+	b.Children(func() {
+		ui.Icon(c, inboxIcon).FontSize(12).TextColor(design.GraphiteText3())
+		statusText(c, "收件箱 "+strconv.Itoa(n))
+	})
+	if b.Clicked() {
+		a.openWorkbench(pathInbox)
+	}
+}
+
+// statusTodayProgress 构建今日进度指示（「今日 x / y」）：只在工作台模块渲染，点击跳到今日页。
+//
+// 参数：
+//   - c：当前帧上下文。
+func (a *App) statusTodayProgress(c *ui.Context) {
+	today := workstate.TodayStr()
+	a.workCtl.Ensure(today)
+	date := a.workCtl.Today.Date
+	if date == "" {
+		date = today
+	}
+	done, total := 0, 0
+	for _, e := range workstate.TodayEntries(a.store.Items(), date, today) {
+		if e.Header || e.Section != workstate.SectionToday {
+			continue
+		}
+		total++
+		if e.Item.Status == domain.ItemDone {
+			done++
+		}
+	}
+	tip := "今日进度 · 已完成 " + strconv.Itoa(done) + " 共 " + strconv.Itoa(total)
+	b := ui.ButtonBase(c).Height(22).Radius(design.RadiusXS).Padding(0, 6).
+		Label("今日进度 · 已完成 " + strconv.Itoa(done) + " 共 " + strconv.Itoa(total)).Tooltip(tip)
+	if b.Hovered() {
+		b.Background(design.GraphiteRaised())
+	}
+	b.Children(func() {
+		statusText(c, "今日 "+strconv.Itoa(done)+" / "+strconv.Itoa(total))
+	})
+	if b.Clicked() {
+		a.openWorkbench(pathToday)
+	}
 }

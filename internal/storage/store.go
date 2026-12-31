@@ -136,7 +136,22 @@ func readJSONFileReadOnly(path string, target any) (data []byte, missing bool, e
 func (s *Store) applyLoadedDocument(data []byte) {
 	s.migrateV1(data)
 	s.migrateLinkSettings(data)
+	s.migrateV2(data)
 	s.applyDefaults()
+}
+
+// migrateV2 把 v2 文档升级为 v3：v3 只新增可空的 workbench 对象，没有需要搬运的
+// 数据，这里只把版本号写实。守卫只看「是否已经到 v3」，因此 v1（经 migrateV1 已落到 2）
+// 与 v2 文件都会走到这里。
+//
+// 参数：
+//   - data：portal.json 原始内容（本轮不需要二次解码，保留参数以便后续迁移扩展）。
+func (s *Store) migrateV2(data []byte) {
+	_ = data
+	if s.doc.Version >= 3 {
+		return
+	}
+	s.doc.Version = 3
 }
 
 func (s *Store) migrateLinkSettings(data []byte) {
@@ -199,8 +214,11 @@ type legacyAccountV1 struct {
 // migrateV1 把 v1 文档升级为当前结构：项目下的账号整体提升进全局账号库，
 // 项目侧改建引用（各自保留子目录）；每条凭据记下旧的钥匙串引用名（SecretRef），
 // 旧密码不做任何搬运即可继续使用。v1 文件里被新结构解出的空引用整表替换，不叠加。
+//
+// 守卫与落版本号都写死字面量 2：文档版本已升到 3，若继续用 domain.Version 做守卫，
+// v2 文件会被当成 v1 再迁移一次，把项目里的账号引用当成 v1 账号解析并整表覆盖。
 func (s *Store) migrateV1(data []byte) {
-	if s.doc.Version >= domain.Version {
+	if s.doc.Version >= 2 {
 		return
 	}
 	// 双解码：新结构已经读不出旧账号，这里再按 v1 形状读一遍同一份数据。
@@ -218,7 +236,7 @@ func (s *Store) migrateV1(data []byte) {
 	for i := range s.doc.Projects {
 		s.doc.Projects[i].Accounts = refs[s.doc.Projects[i].ID]
 	}
-	s.doc.Version = domain.Version
+	s.doc.Version = 2
 }
 
 // upgrade 把一条 v1 账号升级为全局账号：旧的单账号字段迁移成凭据
@@ -307,6 +325,11 @@ func (s *Store) SetBackground(bg domain.Background) {
 // SetBackgroundHistory 记录最近使用的背景列表，最新的在最前。
 func (s *Store) SetBackgroundHistory(history []domain.Background) {
 	s.doc.Settings.BackgroundHistory = history
+}
+
+// SetMarkdownStyle 记录 Markdown 预览的显示设置；零值表示默认 Graphite 风格。
+func (s *Store) SetMarkdownStyle(style domain.MarkdownStyle) {
+	s.doc.Settings.Markdown = style
 }
 
 // SetNutstoreAccount 记录坚果云备份的账号（注册邮箱）；空串表示未配置。
@@ -442,6 +465,16 @@ func (s *Store) SetVaultAutoLockMinutes(minutes int) {
 // SetVaultKeychainCustody 记录是否把主密码交给系统钥匙串保管。
 func (s *Store) SetVaultKeychainCustody(on bool) {
 	s.doc.Settings.VaultKeychainCustody = on
+}
+
+// SetLLMSettings 记录首页每日推荐使用的大模型配置（API Key 不在此处，存密码库 llm:apikey）。
+func (s *Store) SetLLMSettings(settings domain.LLMSettings) {
+	s.doc.Settings.LLM = settings.Normalize()
+}
+
+// SetBookmarkSettings 记录书签与限时分享的默认配置。
+func (s *Store) SetBookmarkSettings(settings domain.BookmarkSettings) {
+	s.doc.Settings.Bookmarks = settings
 }
 
 // SetOnboarded 标记用户已完成首次使用引导；引导窗口关闭时调用。
@@ -841,6 +874,8 @@ func (s *Store) Remove(id string) bool {
 	for i := range s.doc.Projects {
 		if s.doc.Projects[i].ID == id {
 			s.doc.Projects = slices.Delete(s.doc.Projects, i, i+1)
+			// 工作项与笔记上的悬空引用一并清空（条目保留）。
+			s.clearWorkbenchProjectRefs(id)
 			return true
 		}
 	}

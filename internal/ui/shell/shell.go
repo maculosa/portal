@@ -6,10 +6,12 @@
 package shell
 
 import (
+	"net/http"
 	"time"
 
 	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/ui"
+	"github.com/egoist/mygo/ui/markdown"
 
 	"cc.banmao.portal/portal/internal/domain"
 	"cc.banmao.portal/portal/internal/platform/dock"
@@ -18,10 +20,13 @@ import (
 	"cc.banmao.portal/portal/internal/platform/gitx"
 	"cc.banmao.portal/portal/internal/platform/keychain"
 	"cc.banmao.portal/portal/internal/platform/remote"
+	"cc.banmao.portal/portal/internal/platform/share"
+	"cc.banmao.portal/portal/internal/platform/systemauth"
 	"cc.banmao.portal/portal/internal/platform/webdav"
 	"cc.banmao.portal/portal/internal/service"
 	"cc.banmao.portal/portal/internal/storage"
 	accpkg "cc.banmao.portal/portal/internal/ui/accountstate"
+	"cc.banmao.portal/portal/internal/ui/bookmarkstate"
 	"cc.banmao.portal/portal/internal/ui/docstate"
 	"cc.banmao.portal/portal/internal/ui/gitstate"
 	"cc.banmao.portal/portal/internal/ui/helpstate"
@@ -41,6 +46,7 @@ import (
 	"cc.banmao.portal/portal/internal/ui/shell/shortcut"
 	taskpkg "cc.banmao.portal/portal/internal/ui/taskstate"
 	"cc.banmao.portal/portal/internal/ui/vaultstate"
+	"cc.banmao.portal/portal/internal/ui/workstate"
 )
 
 // defaultSidebarWidth 是模块侧栏的默认宽度（DIP）。侧栏与内容区同处一张卡片，
@@ -139,33 +145,42 @@ type App struct {
 	settingsPendingKind   toastKind
 	settingsPendingAction string
 	settingsPendingRun    func()
-	windowTitle           string                // 最近一次设置到窗口标题栏的文案（相同值不重复设置）
-	lastSave              time.Time             // 最近一次成功落盘的时间；状态栏「已保存」用
-	ovWindow              int                   // 概览页运行统计的时间窗口（14 或 30 天）
-	backupCtl             *backuppkg.Controller // 坚果云备份 / 恢复的状态与流程
-	formsCtl              *forms.Controller     // 表单草稿与会话开关（标签、归属、导出含密码等）
-	shortcutCtl           *shortcut.Controller  // 快捷键录制态与生效键位缓存
-	notesCtl              *notes.Controller     // 备注草稿：装载、防抖保存与落盘
-	confirm               confirmFunc           // 二次确认（测试注入以避免弹出真实对话框）
-	fileSaver             fileSaver             // 导出文件的保存位置选择（测试注入以避免弹出真实对话框）
-	imagePicker           imagePicker           // 背景图片的选择对话框（测试注入以避免弹出真实对话框）
-	appPicker             appPicker             // 终端 / 编辑器的应用选择对话框（测试注入以避免弹出真实对话框）
-	bgImage               *ui.Bitmap            // 已解码的当前背景图片缓存；nil 表示未加载或已清除
-	bgImageName           string                // 当前缓存对应的图片文件名
-	bgImageLoaded         bool                  // 是否已尝试加载当前设置里的背景图片
-	bgMissing             bool                  // 图片模式但文件缺失或解码失败
-	bgMissingNotified     bool                  // 图片缺失提示是否已发过，避免每帧重复
-	cropData              []byte                // 待剪裁图片的原始字节；nil 表示没有剪裁会话
-	cropImage             *ui.Bitmap            // 待剪裁图片的解码结果
-	cropID                int                   // 剪裁会话编号，用于页面识别新会话
-	mainSize              [2]float32            // 主窗口最近一帧的尺寸（DIP），剪裁按它的比例取景
-	bgHistoryImages       map[string]*ui.Bitmap // 历史背景缩略图缓存（已缩小），键为图片文件名
-	bgHistoryMissing      map[string]bool       // 历史图片缺失标记，避免每帧重复读盘
-	bgHistoryLoading      map[string]bool       // 正在后台生成缩略图的图片，避免重复派发
-	winOpacity            float64               // 最近一次设到主窗口的不透明度；0 表示还没设过
-	bgPersistTimer        *time.Timer           // 背景设置落盘的防抖计时器；nil 表示没有待落盘改动
-	bgColorStreak         domain.Background     // 本次调色加入历史的那条颜色；Mode 为空表示不在调色中
-	nutstorePersistTimer  *time.Timer           // 坚果云账号落盘的防抖计时器；nil 表示没有待落盘改动
+	windowTitle           string                    // 最近一次设置到窗口标题栏的文案（相同值不重复设置）
+	lastSave              time.Time                 // 最近一次成功落盘的时间；状态栏「已保存」用
+	ovWindow              int                       // 概览页运行统计的时间窗口（14 或 30 天）
+	backupCtl             *backuppkg.Controller     // 坚果云备份 / 恢复的状态与流程
+	formsCtl              *forms.Controller         // 表单草稿与会话开关（标签、归属、导出含密码等）
+	shortcutCtl           *shortcut.Controller      // 快捷键录制态与生效键位缓存
+	notesCtl              *notes.Controller         // 备注草稿：装载、防抖保存与落盘
+	workCtl               *workstate.Controller     // 个人工作台的会话状态（四页共用一个控制器）
+	bookmarkCtl           *bookmarkstate.Controller // 书签模块的会话状态（筛选、门禁、分享、海报、推荐）
+	systemAuth            systemauth.Verifier       // 隐藏书签门禁：校验电脑密码
+	llmHTTP               *http.Client              // 大模型请求的 HTTP 客户端（测试注入）
+	shareSrv              *share.Server             // 内置的限时分享 HTTP 服务（惰性启动）
+	noteMD                *markdown.Options         // 预览（笔记页 / 概览备注）的 Markdown 选项（按主题与显示设置缓存）
+	noteMDTheme           ui.Theme                  // noteMD 对应的主题（变化时重建）
+	noteMDStyle           domain.MarkdownStyle      // noteMD 对应的 Markdown 显示设置（变化时重建）
+	noteLinkAnchor        string                    // 预览里刚点下的页内 #锚点，下一帧消费（重滚一次）
+	confirm               confirmFunc               // 二次确认（测试注入以避免弹出真实对话框）
+	fileSaver             fileSaver                 // 导出文件的保存位置选择（测试注入以避免弹出真实对话框）
+	imagePicker           imagePicker               // 背景图片的选择对话框（测试注入以避免弹出真实对话框）
+	appPicker             appPicker                 // 终端 / 编辑器的应用选择对话框（测试注入以避免弹出真实对话框）
+	bgImage               *ui.Bitmap                // 已解码的当前背景图片缓存；nil 表示未加载或已清除
+	bgImageName           string                    // 当前缓存对应的图片文件名
+	bgImageLoaded         bool                      // 是否已尝试加载当前设置里的背景图片
+	bgMissing             bool                      // 图片模式但文件缺失或解码失败
+	bgMissingNotified     bool                      // 图片缺失提示是否已发过，避免每帧重复
+	cropData              []byte                    // 待剪裁图片的原始字节；nil 表示没有剪裁会话
+	cropImage             *ui.Bitmap                // 待剪裁图片的解码结果
+	cropID                int                       // 剪裁会话编号，用于页面识别新会话
+	mainSize              [2]float32                // 主窗口最近一帧的尺寸（DIP），剪裁按它的比例取景
+	bgHistoryImages       map[string]*ui.Bitmap     // 历史背景缩略图缓存（已缩小），键为图片文件名
+	bgHistoryMissing      map[string]bool           // 历史图片缺失标记，避免每帧重复读盘
+	bgHistoryLoading      map[string]bool           // 正在后台生成缩略图的图片，避免重复派发
+	winOpacity            float64                   // 最近一次设到主窗口的不透明度；0 表示还没设过
+	bgPersistTimer        *time.Timer               // 背景设置落盘的防抖计时器；nil 表示没有待落盘改动
+	bgColorStreak         domain.Background         // 本次调色加入历史的那条颜色；Mode 为空表示不在调色中
+	nutstorePersistTimer  *time.Timer               // 坚果云账号落盘的防抖计时器；nil 表示没有待落盘改动
 }
 
 // windowOpener 打开设置窗口；生产实现创建真实窗口（创建窗口要求应用已就绪），
@@ -195,6 +210,8 @@ type config struct {
 	clipboard   clipboardAPI           // 剪贴板；缺省用系统实现，测试注入内存实现
 	notify      notifyFunc             // 系统通知；缺省用系统命令，测试注入记录器
 	vaultParams domain.KDFParams       // 创建密码库的 Argon2id 参数；零值用生产默认
+	systemAuth  systemauth.Verifier    // 电脑密码校验器；缺省用系统实现
+	llmHTTP     *http.Client           // 大模型请求的 HTTP 客户端；缺省用标准客户端
 }
 
 // New 获取数据目录的 App 生命周期锁，再加载数据并组装应用（生产入口）。
@@ -287,8 +304,14 @@ func newApp(s *storage.Store, cfg config) *App {
 		appPicker:    cfg.appPicker,
 		openSettings: cfg.settingsWin,
 		pending:      s.Warning(), // 启动期的非致命问题（如文件损坏已备份），首帧提示
+		systemAuth:   cfg.systemAuth,
+		llmHTTP:      cfg.llmHTTP,
+	}
+	if a.systemAuth == nil {
+		a.systemAuth = systemauth.NewVerifier()
 	}
 	a.formsCtl = forms.NewController(s.Settings().NutstoreAccount)
+	a.syncSettingsDrafts() // 大模型 / 书签分享默认设置的草稿初值
 	a.onboardCtl = onboardstate.NewController()
 	a.layoutCtl = layout.NewController(layout.Widths{
 		GitBranch: gitPaneWidth(s),
@@ -312,6 +335,13 @@ func newApp(s *storage.Store, cfg config) *App {
 	a.shortcutCtl = shortcut.NewController(a)
 	a.navCtl = nav.NewController()
 	a.helpCtl = helpstate.NewController()
+	a.workCtl = workstate.NewController()
+	a.workCtl.Ensure(workstate.TodayStr())
+	a.bookmarkCtl = bookmarkstate.NewController()
+	// 启动就落在工作台时，第一帧把焦点交给今日页的捕捉框，打开即可打字。
+	if startPath(s) == pathToday {
+		a.workCtl.Today.CaptureFocus = true
+	}
 	if a.openSettings == nil {
 		a.openSettings = a.showSettingsWindow // 生产：创建真实的设置窗口
 	}

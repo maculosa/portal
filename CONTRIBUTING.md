@@ -25,6 +25,8 @@ internal/ui/settingsstate/ 设置窗口的常量、会话表单状态与主题�
 internal/ui/projsettingsstate/ 项目「设置」页签的子分类、基本信息草稿与分组/文档排除状态
 internal/ui/onboardstate/  引导窗口的尺寸、步骤数与推进逻辑，供 pages/onboard 消费
 internal/ui/palettestate/  命令面板的会话状态、候选模型、排序与执行分派，供 pages/palette 消费
+internal/ui/workstate/  个人工作台的会话状态与纯派生（今日三段、收件箱排序、笔记列表、回顾统计）
+internal/ui/bookmarkstate/ 书签模块的会话状态（列表筛选、编辑 / 分享 / 海报弹层、隐藏门禁与推荐生成标记）
 internal/deploy/        与界面无关的部署目标、release/current 路径和阶段计划
 internal/ui/exec/       运行状态与输出缓冲，任务页与服务器页共用
 internal/ui/icon/       内嵌图标资源的解析，供外壳与页面视图共用
@@ -56,7 +58,7 @@ internal/ui/shell  →  internal/service  →  internal/storage  →  internal/d
 | `internal/service` | `ui` |
 | `internal/cli` | `internal/ui`、`internal/platform`（只复用 service/storage/domain/deploy；本地进程由 service 装配，不启动 GUI） |
 | `internal/ui/widget`、`internal/ui/design` | `storage`、`service`、`platform` |
-| `internal/ui/docstate`、`internal/ui/gitstate`、`internal/ui/taskstate`、`internal/ui/remotestate`、`internal/ui/serverstate`、`internal/ui/accountstate`、`internal/ui/vaultstate`、`internal/ui/settingsstate`、`internal/ui/onboardstate`、`internal/ui/palettestate`、`internal/ui/helpstate`、`internal/ui/projsettingsstate` | `internal/ui/shell`（宿主能力通过接口注入） |
+| `internal/ui/docstate`、`internal/ui/gitstate`、`internal/ui/taskstate`、`internal/ui/remotestate`、`internal/ui/serverstate`、`internal/ui/accountstate`、`internal/ui/vaultstate`、`internal/ui/settingsstate`、`internal/ui/onboardstate`、`internal/ui/palettestate`、`internal/ui/helpstate`、`internal/ui/projsettingsstate`、`internal/ui/workstate`、`internal/ui/bookmarkstate` | `internal/ui/shell`（宿主能力通过接口注入） |
 | `internal/ui/pages/*`（含 `pages/settings`） | `internal/ui/shell`（宿主能力通过接口注入） |
 
 需要让下层用到上层能力时，不要反向引用：在上层定义一个 `Host` 接口，由 `*App` 实现并通过

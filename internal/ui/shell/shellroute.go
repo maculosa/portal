@@ -17,8 +17,20 @@ import (
 // accountRoute 返回账号管理页里某个账号的路由路径。
 func accountRoute(id string) string { return pathAccounts + "/" + id }
 
-// startPath 返回启动时的路由：有项目时进入最近打开的一个，否则显示欢迎页。
+// startPath 返回启动时的路由：完成过首次引导的用户直接进工作台今日页；
+// 未完成引导时保持原行为（最近项目页或欢迎页），首帧由引导窗口接管。
 func startPath(s *storage.Store) string {
+	if s.Settings().Onboarded {
+		return pathToday
+	}
+	return projectsLanding(s)
+}
+
+// projectsLanding 返回项目模块的落地页：最近打开的项目概览，没有项目时回欢迎页。
+//
+// 参数：
+//   - s：数据存储。
+func projectsLanding(s *storage.Store) string {
 	projects := s.Projects()
 	var best *domain.Project
 	for i := range projects {

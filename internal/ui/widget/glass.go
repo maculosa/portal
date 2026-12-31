@@ -30,7 +30,8 @@ func GlassBackdrop(c *ui.Context) ui.Element {
 }
 
 // paintAurora 绘制窗口背景。深色（Graphite v2 主路径）：纯 canvas 实底，
-// 与原型一致——界面层次全部由不透明面板与 1px 描边承担，不再叠光晕。
+// 与原型一致——界面层次全部由不透明面板与 1px 描边承担；工作台引入后，
+// 只在贴左缘画一团极弱的环境光，给图标栏的玻璃一个可采样的光源。
 // 浅色分支保留但不再是主路径。
 func paintAurora(p *ui.Painter, r ui.Rect, dark bool) {
 	if r.W <= 0 || r.H <= 0 {
@@ -38,6 +39,7 @@ func paintAurora(p *ui.Painter, r ui.Rect, dark bool) {
 	}
 	if dark {
 		p.Fill(r, design.GraphiteCanvas(), 0)
+		drawRailAmbient(p, r)
 		return
 	}
 	// 光斑基准尺寸按窗口长边取：大屏铺得开，小屏也不会糊成一团。
@@ -60,6 +62,22 @@ func auroraBlob(p *ui.Painter, r ui.Rect, x, y, size float32, core, glow ui.Colo
 	radius := size / 2
 	p.Fill(box, core, radius)
 	p.Shadow(box, radius, 0, 0, size*0.55, 0, glow)
+}
+
+// drawRailAmbient 在窗口左缘画一团极弱的光斑，给图标栏的玻璃一个可采样的光源。
+// 中心 x = 窗口宽 2%、y = 高 34%、直径 = 长边 ×0.40；只能透过图标栏与 8 DIP 的缝看见。
+// 系统要求「减弱透明」时玻璃已退化为实底，这团光只剩噪点，因此不画。
+//
+// 参数：
+//   - p：绘制器（读主题与系统偏好）；
+//   - r：窗口矩形。
+func drawRailAmbient(p *ui.Painter, r ui.Rect) {
+	if p.Preferences().ReduceTransparency {
+		return
+	}
+	t := p.Theme()
+	blob := max(r.W, r.H) * 0.40
+	auroraBlob(p, r, 0.02, 0.34, blob, design.WBRailAmbientCore(t), design.WBRailAmbientGlow(t))
 }
 
 // nativeGlassMode 记录窗口背景是否为「Liquid Glass」模式。Graphite v2 下
@@ -125,7 +143,7 @@ func WithNeutralSelection(c *ui.Context, fn func()) {
 // 布局与配色沿用 MyGo 默认提示，只是换了位置。
 func GlassToastViewport(c *ui.Context) {
 	t := c.Theme()
-	fill, text := t.Inverse, t.InverseText
+	text := t.Text
 	top := c.TitleBar().Height + t.Space(3)
 	ui.ToastViewportBase(c, func(viewport ui.Element, toasts []ui.Toast) {
 		// ToastViewportBase 默认 Justify(End)（底部）；改成 Start 才让 top 内边距生效。
@@ -136,9 +154,12 @@ func GlassToastViewport(c *ui.Context) {
 			// 提示是浮在最上层的通知，不该抢走下方页面的点击（页签、动作条）。
 			// 透明的提示让指针穿到下面，只有提示里的动作按钮仍可点击。
 			p.Root.PassThrough()
+			// 工作台第三处玻璃：Toast 卡片浮在内容之上，玻璃下是实底页面，
+			// 文字改用主文字色（玻璃在深色下压暗、浅色下提亮，不再反色）。
 			box := p.Root.Row().AlignItems(ui.Center).Gap(t.Space(4)).
-				Padding(t.Space(2.5), t.Space(4)).Radius(t.Space(2)).MaxWidth(420).
-				Background(fill).TextColor(text)
+				Padding(t.Space(2.5), t.Space(4)).MaxWidth(420)
+			box = WBToastGlass(c, box)
+			box.TextColor(text)
 			// 卡片本身也不吃指针：多条提示叠在右上角时会盖住页头的动作按钮，
 			// 让指针穿过去；卡片里真正的动作按钮是独立子元素，仍可点击。
 			box.PassThrough()
@@ -157,14 +178,14 @@ func GlassToastViewport(c *ui.Context) {
 				} else {
 					ui.Column(c).Shrink(1).Gap(t.Space(0.5)).PassThrough().Children(func() {
 						ui.Text(c, ts.Title).FontWeight(600).PassThrough()
-						ui.Text(c, ts.Description).TextColor(text.Alpha(0.75)).PassThrough()
+						ui.Text(c, ts.Description).TextColor(t.TextMuted).PassThrough()
 					})
 				}
 				if ts.Action == "" {
 					return
 				}
 				b := p.ActionButton().Padding(t.Space(1), t.Space(2.5)).Radius(t.Radius).
-					TextColor(t.Accent.Mix(text, 0.35)).FontWeight(600)
+					TextColor(t.Accent).FontWeight(600)
 				b.Children(func() { ui.Text(c, ts.Action) })
 			})
 		}

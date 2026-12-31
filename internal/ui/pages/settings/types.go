@@ -227,6 +227,28 @@ type BackgroundHistoryItem struct {
 	Missing    bool              // 图片文件是否已丢失
 }
 
+// LLMStatus 是「每日推荐的大模型」小节的只读快照与草稿引用。
+type LLMStatus struct {
+	Enabled         bool    // 是否启用大模型生成每日推荐
+	Endpoint        string  // 大模型服务地址
+	Model           string  // 模型名
+	KeyDraft        *string // API Key 输入框的实时草稿
+	HasKey          bool    // 密码存储里已有 API Key
+	SecretAvailable bool    // 密码存储是否可用
+	VaultLocked     bool    // 密码库是否处于锁定态
+	EndpointValid   bool    // 地址格式是否合法（为空时也视为合法）
+}
+
+// BookmarkStatus 是「书签与分享」小节的只读快照。
+type BookmarkStatus struct {
+	ShareTTL       string // 新建分享的默认有效期草稿（分钟）
+	ShareMaxVisits string // 新建分享的默认次数上限草稿（0 表示不限）
+	SharePort      string // 本地分享服务的固定端口草稿（0 表示自动）
+	ShareRunning   bool   // 内置分享服务是否正在运行
+	ShareAddr      string // 分享服务当前监听的地址；未运行为空
+	ShareLinks     int    // 当前有效（未过期、未失效、未用完）的分享链接数
+}
+
 // Status 是设置窗口的只读状态快照。
 // 列表类字段（应用候选、背景历史、导出、坚果云、快捷键、关于页统计）只在对应分类
 // 显示时才填，其余分类下为零值，避免每帧为看不见的分类组装数据。
@@ -239,6 +261,8 @@ type Status struct {
 	ThemeLabel          string // 主题下拉的当前显示值
 	AccentColor         string
 	Background          domain.Background       // 窗口背景设置（已归一化）
+	Markdown            domain.MarkdownStyle    // Markdown 预览显示设置（已归一化）
+	MarkdownCustom      bool                    // Markdown 预览是否有自定义项
 	BackgroundPresets   []PresetSwatch          // 内置预设色块
 	BackgroundMissing   bool                    // 图片模式但本地图片缺失
 	BackgroundHistory   []BackgroundHistoryItem // 最近使用的背景
@@ -255,4 +279,6 @@ type Status struct {
 	ServerCount         int                     // 服务器数
 	AccountCount        int                     // 账号数
 	UpdateCheckable     bool                    // 是否接入了更新插件
+	LLM                 LLMStatus               // 大模型小节
+	Bookmark            BookmarkStatus          // 书签与分享小节
 }

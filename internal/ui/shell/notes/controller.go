@@ -29,14 +29,15 @@ type Host interface {
 	NotesVisible(id string) bool
 }
 
-// Controller 持有当前项目的备注草稿。
+// Controller 持有当前项目的备注草稿与编辑 / 预览模式。
 type Controller struct {
-	host   Host      // 宿主能力
-	id     string    // 草稿所属的项目 ID
-	text   string    // 草稿文本
-	seen   string    // 上一帧的草稿文本，用于判断输入何时停下
-	edited bool      // 备注区是否曾获得焦点（用于识别失焦）
-	at     time.Time // 草稿最近一次变化的时间（防抖基准）
+	host    Host      // 宿主能力
+	id      string    // 草稿所属的项目 ID
+	text    string    // 草稿文本
+	seen    string    // 上一帧的草稿文本，用于判断输入何时停下
+	edited  bool      // 备注区是否曾获得焦点（用于识别失焦）
+	at      time.Time // 草稿最近一次变化的时间（防抖基准）
+	preview bool      // 备注卡片是否处于 Markdown 只读预览态
 }
 
 // NewController 创建控制器。
@@ -56,7 +57,7 @@ func (c *Controller) Text() *string {
 	return &c.text
 }
 
-// Sync 在切换到另一个项目时落盘旧草稿并装载新项目的备注。
+// Sync 在切换到另一个项目时落盘旧草稿并装载新项目的备注；切换项目后回到编辑态。
 //
 // 参数：
 //   - p：当前显示的项目。
@@ -66,6 +67,23 @@ func (c *Controller) Sync(p *domain.Project) {
 	}
 	c.Flush()
 	c.id, c.text, c.seen, c.edited, c.at = p.ID, p.Notes, p.Notes, false, time.Time{}
+	c.preview = false
+}
+
+// Preview 报告备注卡片是否处于 Markdown 只读预览态。
+//
+// 返回：预览态为 true，编辑态为 false。
+func (c *Controller) Preview() bool { return c.preview }
+
+// SetPreview 切换备注卡片的编辑 / 预览态；进入预览前先落盘草稿，退出预览只改模式。
+//
+// 参数：
+//   - on：true 进入 Markdown 预览，false 回到编辑。
+func (c *Controller) SetPreview(on bool) {
+	if on {
+		c.Flush()
+	}
+	c.preview = on
 }
 
 // Track 维护备注草稿：记录输入停止时间，失焦或静置 Debounce 后落盘。
@@ -110,12 +128,13 @@ func (c *Controller) Flush() {
 	c.save(p)
 }
 
-// FlushIfHidden 在备注区不在前台时落盘草稿（切页签、切项目、回欢迎页）。
+// FlushIfHidden 在备注区不在前台时落盘草稿并回到编辑态（切页签、切项目、回欢迎页）。
 func (c *Controller) FlushIfHidden() {
 	if c.id == "" || c.host.NotesVisible(c.id) {
 		return
 	}
 	c.Flush()
+	c.preview = false
 }
 
 // Drop 丢弃指定项目的草稿（项目被移除时调用）。
@@ -145,7 +164,8 @@ func (c *Controller) save(p *domain.Project) {
 	c.host.PersistNotes()
 }
 
-// clear 清空草稿状态。
+// clear 清空草稿状态并回到编辑态。
 func (c *Controller) clear() {
 	c.id, c.text, c.seen, c.edited, c.at = "", "", "", false, time.Time{}
+	c.preview = false
 }

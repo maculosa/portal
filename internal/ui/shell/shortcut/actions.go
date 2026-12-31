@@ -65,18 +65,32 @@ const (
 	ActAccountOpenURL   = accountstate.ActionOpenURL   // 打开账号域名
 	ActAccountCopyURL   = accountstate.ActionCopyURL   // 复制账号域名
 	ActAccountRemove    = accountstate.ActionRemove    // 删除账号
+
+	// 工作台（个人工作台四页与条目操作）。
+	ActWbToday   = "wb.today"   // 打开今日
+	ActWbInbox   = "wb.inbox"   // 打开收件箱
+	ActWbNotes   = "wb.notes"   // 打开笔记
+	ActWbReview  = "wb.review"  // 打开回顾
+	ActWbCapture = "wb.capture" // 捕捉到收件箱
+	ActWbDone    = "wb.done"    // 完成 / 取消完成选中项
+	ActWbArchive = "wb.archive" // 归档选中项
+	ActWbToNote  = "wb.toNote"  // 转为笔记
+	// ActWbNoteToggle 切换笔记编辑 / Markdown 预览：与文档页同一按键 ⌘E，
+	// 两组不在同一页面共存，各自只在本页生效。
+	ActWbNoteToggle = "wb.noteToggle"
 )
 
 // 分组：设置页按分组列小节，冲突检测也只在同组内进行。
 const (
-	GroupGlobal  = "全局"
-	GroupNav     = "导航"
-	GroupProject = "项目"
-	GroupTask    = "任务页"
-	GroupGit     = "Git 页"
-	GroupDoc     = "文档页"
-	GroupServer  = "服务器页"
-	GroupAccount = "账号"
+	GroupGlobal    = "全局"
+	GroupWorkbench = "工作台"
+	GroupNav       = "导航"
+	GroupProject   = "项目"
+	GroupTask      = "任务页"
+	GroupGit       = "Git 页"
+	GroupDoc       = "文档页"
+	GroupServer    = "服务器页"
+	GroupAccount   = "账号"
 )
 
 // Action 是一个可自定义的快捷键动作。
@@ -150,6 +164,16 @@ func Actions() []Action {
 		Action{ActAccountOpenURL, GroupAccount, "打开域名", "打开当前账号的域名，打开方式由设置中的浏览器选项决定。", ui.Cmd | ui.Shift, ui.KeyO},
 		Action{ActAccountCopyURL, GroupAccount, "复制域名", "把当前账号的域名地址复制到剪贴板。", ui.Cmd | ui.Shift, ui.KeyC},
 		Action{ActAccountRemove, GroupAccount, "删除账号", "发起删除当前账号的确认，确认后移除账号记录。", ui.Cmd, ui.KeyBackspace},
+
+		Action{ActWbToday, GroupWorkbench, "打开今日", "切换到工作台的今日页；仅在非项目页生效。", ui.Cmd, ui.Key1},
+		Action{ActWbInbox, GroupWorkbench, "打开收件箱", "切换到工作台的收件箱页；仅在非项目页生效。", ui.Cmd, ui.Key2},
+		Action{ActWbNotes, GroupWorkbench, "打开笔记", "切换到工作台的笔记页；仅在非项目页生效。", ui.Cmd, ui.Key3},
+		Action{ActWbReview, GroupWorkbench, "打开回顾", "切换到工作台的回顾页；仅在非项目页生效。", ui.Cmd, ui.Key4},
+		Action{ActWbCapture, GroupWorkbench, "捕捉到收件箱", "把光标放到今日页的捕捉框，回车存入收件箱；项目任务页除外。", ui.Cmd, ui.KeyN},
+		Action{ActWbDone, GroupWorkbench, "完成 / 取消完成", "切换今日页或收件箱里选中条目的完成状态。", ui.Cmd, ui.KeyEnter},
+		Action{ActWbArchive, GroupWorkbench, "归档选中项", "把收件箱里选中的条目归档，或把今日页选中的条目移出。", ui.Cmd, ui.KeyBackspace},
+		Action{ActWbToNote, GroupWorkbench, "转为笔记", "把收件箱里选中的条目转为一条笔记。", ui.Cmd | ui.Shift, ui.KeyM},
+		Action{ActWbNoteToggle, GroupWorkbench, "笔记编辑 / 预览切换", "切换当前笔记的编辑和 Markdown 预览模式（也用于概览页的备注）；仅在笔记页与概览页生效。", ui.Cmd, ui.KeyE},
 	)
 }
 
@@ -157,7 +181,7 @@ func Actions() []Action {
 //
 // 返回：分组名列表。
 func GroupOrder() []string {
-	return []string{GroupGlobal, GroupNav, GroupProject, GroupTask, GroupGit, GroupDoc, GroupServer, GroupAccount}
+	return []string{GroupGlobal, GroupWorkbench, GroupNav, GroupProject, GroupTask, GroupGit, GroupDoc, GroupServer, GroupAccount}
 }
 
 // ActionOf 返回指定动作。

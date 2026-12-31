@@ -81,6 +81,8 @@ func (a *App) SettingsStatus(section string) settingspage.Status {
 		ThemeLabel:          themeLabel(themeChoice(settings.Theme)),
 		AccentColor:         settings.AccentColor,
 		Background:          settingsstate.NormalizeBackground(settings.Background),
+		Markdown:            settingsstate.NormalizeMarkdownStyle(settings.Markdown),
+		MarkdownCustom:      settingsstate.MarkdownHasCustom(settingsstate.NormalizeMarkdownStyle(settings.Markdown)),
 		BackgroundPresets:   backgroundSwatches,
 		BackgroundMissing:   a.bgMissing,
 		ShortcutRecording:   a.shortcutCtl.Recording() != "",
@@ -100,6 +102,10 @@ func (a *App) SettingsStatus(section string) settingspage.Status {
 	case settingsstate.SectionKeys:
 		st.ShortcutGroups = a.settingsShortcutGroups()
 		st.HasCustomShortcuts = a.hasCustomShortcuts()
+	case settingsstate.SectionLLM:
+		st.LLM = a.settingsLLM()
+	case settingsstate.SectionBookmark:
+		st.Bookmark = a.settingsBookmark()
 	case settingsstate.SectionAbout:
 		st.Version = appVersion()
 		st.DataPath = a.store.Path()
@@ -309,8 +315,8 @@ func (a *App) SettingsSetAccentColor(value string) {
 	a.invalidate()
 }
 
-// SettingsResetAppearance 恢复默认外观：主题跟随系统，窗口背景回到内置极光。
-// 背景历史保留，用户仍可从「最近使用」回选之前的背景。
+// SettingsResetAppearance 恢复默认外观：主题跟随系统，窗口背景回到内置极光，
+// Markdown 预览恢复 Graphite 默认风格。背景历史保留，用户仍可从「最近使用」回选之前的背景。
 func (a *App) SettingsResetAppearance() {
 	a.clearBackgroundCrop()
 	if a.themeApply != nil {
@@ -320,6 +326,8 @@ func (a *App) SettingsResetAppearance() {
 	a.store.SetAccentColor("")
 	a.formsCtl.Accent = settingsstate.ColorDraft{}
 	a.formsCtl.Background = settingsstate.BackgroundDraft{}
+	a.formsCtl.MarkdownLink = settingsstate.ColorDraft{}
+	a.store.SetMarkdownStyle(domain.MarkdownStyle{})
 	bg := settingsstate.NormalizeBackground(domain.Background{})
 	a.store.SetBackground(bg)
 	syncBackdropMaterial(bg.Mode)
@@ -328,6 +336,90 @@ func (a *App) SettingsResetAppearance() {
 	a.persistBackground()
 	a.invalidate()
 	a.notifySettingsSuccess("已恢复默认外观")
+}
+
+// applyMarkdownStyle 应用 Markdown 预览显示设置：归一后写入存储、落盘并让预览选项
+// 在下一帧按新设置重建（noteMDOptions 比较设置快照后自动失效）。
+//
+// 参数：
+//   - style：新的显示设置（未归一亦可）。
+func (a *App) applyMarkdownStyle(style domain.MarkdownStyle) {
+	next := settingsstate.NormalizeMarkdownStyle(style)
+	if next == a.store.Settings().Markdown {
+		return
+	}
+	a.store.SetMarkdownStyle(next)
+	a.persist()
+	a.invalidate()
+}
+
+// SettingsSetMarkdownPreset 应用并保存 Markdown 预览风格预设。
+//
+// 参数：
+//   - label：预设下拉里选中的显示名。
+func (a *App) SettingsSetMarkdownPreset(label string) {
+	style := a.store.Settings().Markdown
+	style.Preset = settingsstate.MarkdownPresetID(label)
+	// 已有的逐项覆盖保留；与新预设默认值相等的覆盖由归一化自动清掉。
+	a.applyMarkdownStyle(style)
+}
+
+// SettingsSetMarkdownLinkColor 应用并保存 Markdown 预览链接色；空串恢复预设默认。
+//
+// 参数：
+//   - value：颜色文本（#RRGGBB / rgb(...) 等）或空串。
+func (a *App) SettingsSetMarkdownLinkColor(value string) {
+	if value != "" {
+		color, ok := design.ParseColor(value)
+		if !ok {
+			return
+		}
+		value = design.FormatHex(color)
+	}
+	style := a.store.Settings().Markdown
+	style.LinkColor = value
+	a.applyMarkdownStyle(style)
+}
+
+// SettingsSetMarkdownFontSize 应用并保存 Markdown 预览正文字号（DIP）；
+// 传 0 表示恢复预设默认。
+//
+// 参数：
+//   - size：正文字号，越界夹到 11~18。
+func (a *App) SettingsSetMarkdownFontSize(size float32) {
+	style := a.store.Settings().Markdown
+	style.FontSize = size
+	a.applyMarkdownStyle(style)
+}
+
+// SettingsSetMarkdownLineHeight 应用并保存 Markdown 预览正文行高倍数；
+// 传 0 表示恢复预设默认。
+//
+// 参数：
+//   - lineHeight：行高倍数，越界夹到 1.3~2.0。
+func (a *App) SettingsSetMarkdownLineHeight(lineHeight float32) {
+	style := a.store.Settings().Markdown
+	style.LineHeight = lineHeight
+	a.applyMarkdownStyle(style)
+}
+
+// SettingsSetMarkdownCodeTheme 应用并保存代码块语法高亮配色。
+//
+// 参数：
+//   - label：下拉里选中的显示名。
+func (a *App) SettingsSetMarkdownCodeTheme(label string) {
+	style := a.store.Settings().Markdown
+	style.CodeTheme = settingsstate.MarkdownCodeThemeOfLabel(label)
+	a.applyMarkdownStyle(style)
+}
+
+// SettingsResetMarkdown 恢复 Markdown 预览的默认风格与全部覆盖项。
+func (a *App) SettingsResetMarkdown() {
+	a.formsCtl.MarkdownLink = settingsstate.ColorDraft{}
+	a.store.SetMarkdownStyle(domain.MarkdownStyle{})
+	a.persist()
+	a.invalidate()
+	a.notifySettingsSuccess("已恢复默认 Markdown 风格")
 }
 
 // SettingsApplyBackground 应用窗口背景设置；连续改动的落盘由外壳防抖。
@@ -501,6 +593,24 @@ func (a *App) SettingsResetAllShortcuts() {
 	a.resetAllShortcuts()
 	a.notifySettingsSuccess("已恢复默认快捷键")
 }
+
+// SettingsSetLLMEnabled 开关「启用大模型生成每日推荐」。
+//
+// 参数：
+//   - on：是否启用。
+func (a *App) SettingsSetLLMEnabled(on bool) { a.setLLMEnabled(on) }
+
+// SettingsSaveLLMSettings 保存大模型服务地址与模型名。
+func (a *App) SettingsSaveLLMSettings() { a.saveLLMSettings() }
+
+// SettingsSaveLLMKey 把 API Key 草稿写入密码存储。
+func (a *App) SettingsSaveLLMKey() { a.saveLLMKey() }
+
+// SettingsClearLLMKey 清除已保存的大模型 API Key。
+func (a *App) SettingsClearLLMKey() { a.clearLLMKey() }
+
+// SettingsSaveBookmarkSettings 保存书签与分享的默认配置。
+func (a *App) SettingsSaveBookmarkSettings() { a.saveBookmarkSettings() }
 
 // SettingsOpenDataDir 在访达中显示数据目录。
 func (a *App) SettingsOpenDataDir() {

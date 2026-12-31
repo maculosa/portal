@@ -22,6 +22,8 @@ const (
 	SectionOwners     = "owners"
 	SectionVault      = "vault"
 	SectionBackup     = "backup"
+	SectionLLM        = "llm"
+	SectionBookmark   = "bookmark"
 	SectionKeys       = "keys"
 	SectionAbout      = "about"
 )
@@ -79,7 +81,17 @@ type FormState struct {
 	ExportAccountsSecrets bool            // 导出账号时的「包含密码」开关
 	Background            BackgroundDraft // 窗口背景编辑器的拖拽与输入草稿
 	Accent                ColorDraft
+	MarkdownLink          ColorDraft  // Markdown 预览链接色的选色草稿
 	Crop                  CropSession // 图片剪裁会话
+	// 每日书签推荐的大模型设置草稿（与持久化设置同步，用户改动即落盘）。
+	LLMEnabled  bool   // 是否启用大模型生成每日推荐
+	LLMEndpoint string // 大模型服务地址（OpenAI 兼容 /chat/completions）
+	LLMModel    string // 模型名
+	LLMKeyDraft string // 待保存的大模型 API Key 草稿（不会入盘，保存后清空）
+	// 书签与限时分享的默认配置草稿（字符串便于 TextInput 绑定，保存时解析校验）。
+	BookmarkShareTTL       string // 新建分享的默认有效期（分钟）
+	BookmarkShareMaxVisits string // 新建分享的默认访问次数上限（0 表示不限）
+	BookmarkSharePort      string // 本地分享服务的固定端口（0 表示自动）
 }
 
 // ThemeOptions 返回主题下拉的全部选项。

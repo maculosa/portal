@@ -10,6 +10,7 @@ import (
 
 	"cc.banmao.portal/portal/internal/domain"
 	"cc.banmao.portal/portal/internal/ui/docstate"
+	"cc.banmao.portal/portal/internal/ui/workstate"
 )
 
 // Host 是命令面板对宿主（shell.App）的能力契约：数据读取、导航跳转与跨模块联动。
@@ -38,6 +39,17 @@ type Host interface {
 	OpenDoc(projectID, rel string)  // 跳到项目文档页并打开文件
 	OpenTaskTab(projectID string)   // 跳到项目的任务页签
 	OpenDeployTab(projectID string) // 跳到项目的服务器页签（部署前跳转）
+
+	// 工作台
+	Workbench() domain.Workbench // 工作台数据（工作项 / 笔记 / 回顾）
+	SwitchToToday()              // 切换到工作台今日页
+	SwitchToInbox()              // 切换到工作台收件箱页
+	SwitchToNotes()              // 切换到工作台笔记页
+	SwitchToReview()             // 切换到工作台回顾页
+	FocusCapture()               // 跳到今日页并把焦点放到捕捉框
+	CaptureItem(text string)     // 直接建一条收件箱条目
+	OpenItem(id string)          // 跳到工作项所在页面并选中它
+	OpenNote(id string)          // 跳到笔记页并选中它
 
 	// 跨模块联动
 	AskConfirm(title, message, okLabel string, onOK func()) // 二次确认弹层
@@ -132,6 +144,9 @@ func (c *Controller) Candidates() []Candidate {
 	// 任务只在输入查询词后参与：空查询是「最近使用」视图，
 	// 让项目本体排在前面，不被人手一个任务挤占名额。
 	searching := NormalizeText(c.state.Query) != ""
+	if searching {
+		out = append(out, c.workbenchCandidates()...)
+	}
 	for _, p := range c.host.Projects() {
 		out = append(out, Candidate{
 			ID:       "project:" + p.ID,
@@ -219,6 +234,41 @@ func (c *Controller) Actions() []Action {
 				ID: "action:module-accounts", Category: GroupAction, Title: "切换到「账号」模块",
 			},
 			Run: c.host.SwitchToAccounts,
+		},
+		{
+			Candidate: Candidate{
+				ID: "action:capture", Category: GroupAction, Title: "捕捉到收件箱…",
+				Detail: "打开今日页并把光标放到捕捉框",
+			},
+			Run: c.host.FocusCapture,
+		},
+		{
+			Candidate: Candidate{
+				ID: "action:goto-today", Category: GroupAction, Title: "打开「今日」",
+				Detail: "今天要做什么",
+			},
+			Run: c.host.SwitchToToday,
+		},
+		{
+			Candidate: Candidate{
+				ID: "action:goto-inbox", Category: GroupAction, Title: "打开「收件箱」",
+				Detail: c.inboxDetail(),
+			},
+			Run: c.host.SwitchToInbox,
+		},
+		{
+			Candidate: Candidate{
+				ID: "action:goto-notes", Category: GroupAction, Title: "打开「笔记」",
+				Detail: "把想法写成能再找到的文字",
+			},
+			Run: c.host.SwitchToNotes,
+		},
+		{
+			Candidate: Candidate{
+				ID: "action:goto-review", Category: GroupAction, Title: "打开「回顾」",
+				Detail: "看清自己做过什么",
+			},
+			Run: c.host.SwitchToReview,
 		},
 	}
 	pid := c.host.CurrentProjectID()
@@ -326,6 +376,14 @@ func (c *Controller) RunHit(hit Hit, keepOpen bool) {
 		c.host.OpenServer(strings.TrimPrefix(id, "server:"))
 	case strings.HasPrefix(id, "account:"):
 		c.host.OpenAccount(strings.TrimPrefix(id, "account:"))
+	case strings.HasPrefix(id, "item:"):
+		c.host.OpenItem(strings.TrimPrefix(id, "item:"))
+	case strings.HasPrefix(id, "note:"):
+		c.host.OpenNote(strings.TrimPrefix(id, "note:"))
+	case id == createCapture:
+		if query != "" {
+			c.host.CaptureItem(query)
+		}
 	case id == createTask:
 		c.host.NewTaskWithName(query)
 	case id == createProject:
@@ -338,4 +396,93 @@ func (c *Controller) RunHit(hit Hit, keepOpen bool) {
 			}
 		}
 	}
+}
+
+// inboxDetail 返回「打开收件箱」动作的说明：带上当前待整理条数。
+func (c *Controller) inboxDetail() string {
+	n := len(workstate.InboxItems(c.host.Workbench().Items, false))
+	if n == 0 {
+		return "收件箱已清空"
+	}
+	return "显示「待整理 " + itoa(n) + " 条」"
+}
+
+// workbenchCandidates 构造工作项与笔记候选：标题 + 状态说明，正文参与内容搜索。
+func (c *Controller) workbenchCandidates() []Candidate {
+	wb := c.host.Workbench()
+	today := workstate.TodayStr()
+	projects := make(map[string]string, len(c.host.Projects()))
+	for _, p := range c.host.Projects() {
+		projects[p.ID] = p.Name
+	}
+	out := make([]Candidate, 0, len(wb.Items)+len(wb.Notes))
+	for _, it := range wb.Items {
+		out = append(out, Candidate{
+			ID:       "item:" + it.ID,
+			Category: GroupItem,
+			Title:    it.Title,
+			Detail:   itemDetail(it, today),
+			Body:     strings.TrimSpace(it.Body + " " + projects[it.ProjectID]),
+			UsedAt:   it.UpdatedAt,
+		})
+	}
+	for _, n := range wb.Notes {
+		out = append(out, Candidate{
+			ID:       "note:" + n.ID,
+			Category: GroupNote,
+			Title:    workstate.NoteTitle(n),
+			Detail:   noteDetail(n),
+			Body:     n.Body,
+			UsedAt:   n.UpdatedAt,
+		})
+	}
+	return out
+}
+
+// itemDetail 返回工作项候选的说明：「待整理 · 12-26」/「今天到期」/「已完成」。
+func itemDetail(it domain.WorkItem, today string) string {
+	switch it.Status {
+	case domain.ItemInbox:
+		return "待整理 · " + workstate.MonthDay(workstate.DateOf(it.CreatedAt))
+	case domain.ItemArchived:
+		return "已归档 · " + workstate.MonthDay(workstate.DateOf(it.ArchivedAt))
+	case domain.ItemDone:
+		return "已完成"
+	default: // 未完成（open）
+		switch it.DueOn {
+		case "":
+			return "以后再说"
+		case today:
+			return "今天到期"
+		default:
+			return "到期 " + workstate.MonthDay(it.DueOn)
+		}
+	}
+}
+
+// noteDetail 返回笔记候选的说明：「笔记 · 12-26」。
+func noteDetail(n domain.Note) string {
+	stamp := workstate.DateOf(n.UpdatedAt)
+	if stamp == "" {
+		stamp = workstate.DateOf(n.CreatedAt)
+	}
+	if stamp == "" {
+		return "笔记"
+	}
+	return "笔记 · " + workstate.MonthDay(stamp)
+}
+
+// itoa 把非负整数转成十进制文本（候选说明里拼条数用）。
+func itoa(n int) string {
+	if n == 0 {
+		return "0"
+	}
+	var buf [12]byte
+	i := len(buf)
+	for n > 0 {
+		i--
+		buf[i] = byte('0' + n%10)
+		n /= 10
+	}
+	return string(buf[i:])
 }

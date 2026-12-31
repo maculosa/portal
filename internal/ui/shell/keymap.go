@@ -63,18 +63,29 @@ const (
 	actAccountOpenURL   = shortcut.ActAccountOpenURL
 	actAccountCopyURL   = shortcut.ActAccountCopyURL
 	actAccountRemove    = shortcut.ActAccountRemove
+
+	actWbToday      = shortcut.ActWbToday
+	actWbInbox      = shortcut.ActWbInbox
+	actWbNotes      = shortcut.ActWbNotes
+	actWbReview     = shortcut.ActWbReview
+	actWbCapture    = shortcut.ActWbCapture
+	actWbDone       = shortcut.ActWbDone
+	actWbArchive    = shortcut.ActWbArchive
+	actWbToNote     = shortcut.ActWbToNote
+	actWbNoteToggle = shortcut.ActWbNoteToggle
 )
 
 // 设置页分组的 shell 短名。
 const (
-	groupGlobal  = shortcut.GroupGlobal
-	groupNav     = shortcut.GroupNav
-	groupProject = shortcut.GroupProject
-	groupTask    = shortcut.GroupTask
-	groupGit     = shortcut.GroupGit
-	groupDoc     = shortcut.GroupDoc
-	groupServer  = shortcut.GroupServer
-	groupAccount = shortcut.GroupAccount
+	groupGlobal    = shortcut.GroupGlobal
+	groupWorkbench = shortcut.GroupWorkbench
+	groupNav       = shortcut.GroupNav
+	groupProject   = shortcut.GroupProject
+	groupTask      = shortcut.GroupTask
+	groupGit       = shortcut.GroupGit
+	groupDoc       = shortcut.GroupDoc
+	groupServer    = shortcut.GroupServer
+	groupAccount   = shortcut.GroupAccount
 )
 
 // shortcutAction 直接复用子包动作定义，避免 shell 再维护一份字段模型。

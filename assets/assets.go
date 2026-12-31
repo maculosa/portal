@@ -20,3 +20,11 @@ var Icons embed.FS
 //
 //go:embed onboard/*.png
 var Onboard embed.FS
+
+// Fonts 是书签海报渲染使用的中文字体及许可声明。
+//
+// 当前内嵌 Fusion Pixel（OFL 1.1），仅用于离线绘制分享海报；
+// OFL.txt 随资源一同发布以满足许可的随附要求。
+//
+//go:embed fonts/*.ttf fonts/OFL.txt
+var Fonts embed.FS

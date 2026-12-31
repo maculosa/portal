@@ -8,8 +8,8 @@ package domain
 import "time"
 
 // Version 是数据结构版本号，写入 portal.json 的 version 字段，供后续演进判断。
-// v2 起账号提升为全局账号库，项目只保留引用。
-const Version = 2
+// v2 起账号提升为全局账号库，项目只保留引用；v3 起新增个人工作台（可空字段）。
+const Version = 3
 
 // Document 是 portal.json 的根结构。
 type Document struct {
@@ -23,6 +23,12 @@ type Document struct {
 	Servers []Server `json:"servers,omitempty"`
 	// Accounts 是全局账号库，保持用户添加的先后顺序。
 	Accounts []Account `json:"accounts,omitempty"`
+	// Workbench 是个人工作台的数据（收件箱 / 待办 / 笔记 / 回顾日志）。
+	// 全部字段可空：旧文件没有这个对象时按零值处理（空工作台），无需迁移搬运。
+	Workbench Workbench `json:"workbench,omitzero"`
+	// Bookmarks 是书签管理的数据（分类、书签、限时分享、每日推荐缓存）。
+	// 全部字段可空：旧文件没有这个对象时按零值处理，无需迁移搬运。
+	Bookmarks BookmarkData `json:"bookmarks,omitzero"`
 }
 
 type ExternalApp struct {
@@ -103,6 +109,27 @@ type Settings struct {
 	Background Background `json:"background,omitzero"`
 	// BackgroundHistory 是最近使用过的背景快照，最新的在最前。
 	BackgroundHistory []Background `json:"backgroundHistory,omitempty"`
+	// Markdown 是笔记 / 概览备注 Markdown 预览的显示设置；零值表示默认 Graphite 风格。
+	Markdown MarkdownStyle `json:"markdown,omitzero"`
+	// LLM 是每日推荐使用的大模型配置（OpenAI 兼容接口）；API Key 不入盘，存密码库 llm:apikey。
+	LLM LLMSettings `json:"llm,omitzero"`
+	// Bookmarks 是书签与限时分享的默认配置。
+	Bookmarks BookmarkSettings `json:"bookmarks,omitzero"`
+}
+
+// MarkdownStyle 是 Markdown 预览的显示设置：一套内置预设加若干逐项覆盖。
+// 所有字段的零值都表示「使用预设 / 默认值」，避免零值与未设置无法区分。
+type MarkdownStyle struct {
+	// Preset 是内置风格预设 ID（见 design.MarkdownPresets）；空串表示默认 Graphite。
+	Preset string `json:"preset,omitempty"`
+	// LinkColor 覆盖链接文字色，形如 #RRGGBB；空串表示用预设默认色。
+	LinkColor string `json:"linkColor,omitempty"`
+	// FontSize 覆盖正文字号（DIP），范围 11~18；0 表示用预设默认值。
+	FontSize float32 `json:"fontSize,omitzero"`
+	// LineHeight 覆盖正文行高倍数，范围 1.3~2.0；0 表示用预设默认值。
+	LineHeight float32 `json:"lineHeight,omitzero"`
+	// CodeTheme 是代码块语法高亮配色：dark / light / high-contrast；空串表示跟随预设 / 窗口。
+	CodeTheme string `json:"codeTheme,omitempty"`
 }
 
 // Background 是窗口背景设置：内置预设、纯色、渐变或本地图片。

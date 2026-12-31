@@ -19,6 +19,8 @@ import (
 // 分组标题：命令面板的结果按这几组展示，常量顺序即展示顺序。
 const (
 	GroupAction  = "动作"  // 可执行的动作（新建、打开设置、切换模块、部署）
+	GroupItem    = "工作项" // 工作台的工作项
+	GroupNote    = "笔记"  // 工作台的笔记
 	GroupProject = "项目"  // 本地项目
 	GroupServer  = "服务器" // 全局服务器库
 	GroupAccount = "账号"  // 全局账号库
@@ -26,7 +28,7 @@ const (
 
 // groupOrder 是分组的展示顺序：动作在前，实体按日常使用的主次排列。
 var groupOrder = []string{
-	GroupAction, GroupProject, GroupServer, GroupAccount,
+	GroupAction, GroupItem, GroupNote, GroupProject, GroupServer, GroupAccount,
 }
 
 // Limit 是每组默认保留的条数；超出的条数只体现在「查看全部（N）」里。
@@ -303,6 +305,7 @@ func ServerDetail(srv domain.Server) string {
 const (
 	createProject = "create:project" // 新建项目（选本地文件夹）
 	createTask    = "create:task"    // 新建任务（用输入内容作任务名）
+	createCapture = "capture"        // 捕捉到收件箱（用输入内容建一条待整理）
 )
 
 // CreateHits 在无结果时构造创建入口：任务（有当前项目时）与项目。
@@ -314,11 +317,22 @@ const (
 // 返回：可被 ↑↓ 选中的创建入口，顺序固定。
 func CreateHits(query string, hasProject bool) []Hit {
 	var hits []Hit
+	capture := Hit{Candidate: Candidate{
+		ID: createCapture, Category: GroupAction,
+		Title: "捕捉到收件箱：「" + query + "」", Detail: "直接存入收件箱，回车不跳页",
+	}}
+	// 有当前项目时「新建任务」仍排第一（它更贴合项目页的操作预期），
+	// 其它地方「捕捉到收件箱」排第一：没有命中时最可能想做的就是把这句话先存起来。
 	if hasProject && query != "" {
 		hits = append(hits, Hit{Candidate: Candidate{
 			ID: createTask, Category: GroupAction,
 			Title: "新建任务：「" + query + "」", Detail: "把输入内容作为任务名",
 		}})
+		if query != "" {
+			hits = append(hits, capture)
+		}
+	} else if query != "" {
+		hits = append(hits, capture)
 	}
 	hits = append(hits, Hit{Candidate: Candidate{
 		ID: createProject, Category: GroupAction, Title: "新建项目…",

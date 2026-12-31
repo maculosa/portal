@@ -189,6 +189,37 @@ func (a *App) OverviewTrackNotes(c *ui.Context, p *domain.Project, area ui.Eleme
 	a.notesCtl.Track(c, p, area)
 }
 
+// OverviewNotesPreview 报告备注卡片是否处于 Markdown 只读预览态。
+//
+// 参数：
+//   - p：当前项目。
+//
+// 返回：预览态为 true。
+func (a *App) OverviewNotesPreview(p *domain.Project) bool {
+	a.notesCtl.Sync(p)
+	return a.notesCtl.Preview()
+}
+
+// OverviewSetNotesPreview 切换备注卡片的编辑 / 预览态并请求重绘。
+//
+// 参数：
+//   - p：当前项目；
+//   - on：true 进入 Markdown 预览，false 回到编辑。
+func (a *App) OverviewSetNotesPreview(p *domain.Project, on bool) {
+	a.notesCtl.Sync(p)
+	a.notesCtl.SetPreview(on)
+	a.invalidate()
+}
+
+// OverviewNotesMarkdown 以只读方式渲染备注的 Markdown 预览。
+//
+// 参数：
+//   - c：当前帧上下文；
+//   - text：备注原文。
+func (a *App) OverviewNotesMarkdown(c *ui.Context, text string) {
+	a.noteOverviewMarkdown(c, text)
+}
+
 // OverviewButton 构建概览页上的「图标 + 文字」按钮。
 //
 // 参数：
@@ -198,7 +229,7 @@ func (a *App) OverviewTrackNotes(c *ui.Context, p *domain.Project, area ui.Eleme
 // 返回：可链式判断点击的按钮。
 func (a *App) OverviewButton(c *ui.Context, b overviewpage.Button) ui.Element {
 	return a.iconButton(c, buttonSpec{
-		icon: b.Icon, text: b.Text, label: b.Label, meaning: b.Meaning, primary: b.Primary,
+		icon: b.Icon, action: b.Action, text: b.Text, label: b.Label, meaning: b.Meaning, primary: b.Primary,
 	})
 }
 

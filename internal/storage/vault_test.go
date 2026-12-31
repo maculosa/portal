@@ -8,7 +8,7 @@ import (
 	"testing"
 )
 
-// TestSecretRefs 验证密码引用名的枚举覆盖服务器 / 面板 / 账号凭据 / 坚果云，并按字典序排列。
+// TestSecretRefs 验证密码引用名的枚举覆盖服务器 / 面板 / 账号凭据 / 坚果云 / 大模型 Key，并按字典序排列。
 func TestSecretRefs(t *testing.T) {
 	s, err := Load(t.TempDir())
 	if err != nil {
@@ -31,6 +31,7 @@ func TestSecretRefs(t *testing.T) {
 	want := []string{
 		"account:c1",
 		"account:c2",
+		domain.LLMSecretRef,
 		domain.NutstoreSecretRef,
 		"project:p1:account:c3",
 		"server:srv-a:ssh",
@@ -42,13 +43,13 @@ func TestSecretRefs(t *testing.T) {
 		t.Errorf("SecretRefs = %q，期望 %q", got, want)
 	}
 
-	// 空库只留坚果云应用密码；重复调用顺序稳定。
+	// 空库只留坚果云应用密码与大模型 Key 两个全局项；重复调用顺序稳定。
 	empty, err := Load(t.TempDir())
 	if err != nil {
 		t.Fatalf("Load: %v", err)
 	}
-	if got := empty.SecretRefs(); !slices.Equal(got, []string{domain.NutstoreSecretRef}) {
-		t.Errorf("空库 SecretRefs = %q，期望 [%q]", got, domain.NutstoreSecretRef)
+	if got, want := empty.SecretRefs(), []string{domain.LLMSecretRef, domain.NutstoreSecretRef}; !slices.Equal(got, want) {
+		t.Errorf("空库 SecretRefs = %q，期望 %q", got, want)
 	}
 	if first, second := empty.SecretRefs(), empty.SecretRefs(); !slices.Equal(first, second) {
 		t.Errorf("重复调用顺序不稳定：%q vs %q", first, second)
@@ -66,8 +67,8 @@ func TestSecretRefsDedupe(t *testing.T) {
 		},
 	})
 	refs := s.SecretRefs()
-	if n := len(refs); n != 2 { // account:c1 + nutstore:password
-		t.Fatalf("SecretRefs = %q，期望去重后的 2 项", refs)
+	if n := len(refs); n != 3 { // account:c1 + llm:apikey + nutstore:password
+		t.Fatalf("SecretRefs = %q，期望去重后的 3 项", refs)
 	}
 }
 

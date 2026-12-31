@@ -34,8 +34,8 @@ func TestProjectGroupFieldsRoundTripAndLegacy(t *testing.T) {
 	if len(p.TaskGroups) != 0 || len(p.ServerGroups) != 0 || len(p.AccountGroups) != 0 || len(p.DocExcludeDirs) != 0 {
 		t.Fatalf("旧数据加载后新字段应为空：%+v", p)
 	}
-	if domain.Version != 2 {
-		t.Fatal("Version 应保持为 2")
+	if domain.Version != 3 {
+		t.Fatal("Version 应为 3（工作台引入后升一版）")
 	}
 
 	// 2. 写入新字段并落盘，重新 Load 后完全一致。
@@ -94,8 +94,8 @@ func TestProjectGroupFieldsRoundTripAndLegacy(t *testing.T) {
 	if err := json.Unmarshal(raw, &root); err != nil {
 		t.Fatal(err)
 	}
-	if root["version"] != float64(2) {
-		t.Errorf("版本号应保持 2，得到 %v", root["version"])
+	if root["version"] != float64(3) {
+		t.Errorf("版本号应写实为 3，得到 %v", root["version"])
 	}
 	projects := root["projects"].([]any)
 	pmap := projects[0].(map[string]any)

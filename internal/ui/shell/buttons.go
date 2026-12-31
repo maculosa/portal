@@ -75,6 +75,16 @@ var actionIcons = map[string]*ui.SVG{
 	actAccountOpenURL:   externalIcon,
 	actAccountCopyURL:   copyIcon,
 	actAccountRemove:    trashIcon,
+
+	actWbToday:      sunIcon,
+	actWbInbox:      inboxIcon,
+	actWbNotes:      notebookIcon,
+	actWbReview:     chartIcon,
+	actWbCapture:    plusIcon,
+	actWbDone:       checkIcon,
+	actWbArchive:    archiveIcon,
+	actWbToNote:     notebookIcon,
+	actWbNoteToggle: eyeIcon, // 空闲态是编辑态，动作是「去看预览」
 }
 
 // buttonTip 生成按钮气泡文案：含义 + 当前生效的快捷键（如「运行任务 · ⌘R」）。

@@ -23,6 +23,7 @@ import (
 func resolveSection(id string) string {
 	switch id {
 	case settingsstate.SectionPrefs, settingsstate.SectionAppearance, settingsstate.SectionOwners,
+		settingsstate.SectionLLM, settingsstate.SectionBookmark,
 		settingsstate.SectionVault, settingsstate.SectionBackup, settingsstate.SectionKeys,
 		settingsstate.SectionAbout:
 		return id
@@ -63,7 +64,7 @@ func sections(h Host, st Status) []Section {
 		},
 		{
 			ID: settingsstate.SectionAppearance, Group: navGroupPrefs, Label: "外观", Icon: slidersIcon,
-			Hint:   "主题、主色调与窗口背景；改动立即生效，不需要重启。",
+			Hint:   "主题、主色调、窗口背景与 Markdown 预览；改动立即生效，不需要重启。",
 			Action: func(c *ui.Context) { resetAppearanceAction(c, h) },
 			Subs: []Sub{
 				{
@@ -76,6 +77,12 @@ func sections(h Host, st Status) []Section {
 						"背景图片只保存在本机，不随坚果云备份同步。",
 					Body: func(c *ui.Context) { backgroundSettingBody(c, h, st) },
 				},
+				{
+					Title: "Markdown 预览",
+					Hint: "选择风格预设，也可以单独覆盖链接色、正文字号、行高与代码高亮。" +
+						"笔记页预览与概览备注卡片共用这套样式。",
+					Body: func(c *ui.Context) { markdownSettingBody(c, h, st) },
+				},
 			},
 		},
 		{
@@ -83,6 +90,22 @@ func sections(h Host, st Status) []Section {
 			Hint:   "改动即时生效，各处的键位提示会自动跟随；Esc 是「取消」语义，不参与自定义。",
 			Action: func(c *ui.Context) { shortcutFooter(c, h, st) },
 			Subs:   shortcutSubs(h, st),
+		},
+		{
+			ID: settingsstate.SectionLLM, Group: navGroupPrefs, Label: "书签推荐", Icon: bookmarkIcon,
+			Hint: "每日书签推荐的大模型配置：启用后每天调用一次，失败或未配置时自动改用离线推荐并标注。",
+			Subs: []Sub{{
+				Title: "大模型（OpenAI 兼容接口）",
+				Body:  func(c *ui.Context) { llmSettingBody(c, h, st) },
+			}},
+		},
+		{
+			ID: settingsstate.SectionBookmark, Group: navGroupPrefs, Label: "书签与分享", Icon: shareIcon,
+			Hint: "新建限时分享的默认有效期与次数上限，以及本地分享服务的端口；改动立即生效。",
+			Subs: []Sub{{
+				Title: "限时分享默认值",
+				Body:  func(c *ui.Context) { bookmarkSettingBody(c, h, st) },
+			}},
 		},
 		{
 			ID: settingsstate.SectionOwners, Group: navGroupData, Label: "资产归属", Icon: ownersIcon,

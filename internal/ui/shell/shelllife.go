@@ -40,15 +40,23 @@ func (a *App) Flush() {
 	a.remoteCtl.StopAllRemotes()     // 不留残留的 ssh 连接
 	a.remoteCtl.StopAllDeploys()     // 中断进行中的部署
 	a.backupCtl.StopAutoBackupLoop() // 停掉自动备份的检查循环
-	a.docCtl.FlushAll()              // 未保存的文档草稿在退出前落盘
-	a.layoutCtl.Flush(a.store)       // 面板宽度写回设置
-	if a.bgPersistTimer != nil {     // 背景设置的防抖计时器不再在退出后触发
+	a.stopShareServer()              // 停掉书签限时分享的本地 HTTP 服务
+	if a.bookmarkCtl != nil {        // 清掉隐藏书签的门禁状态与内存明文
+		a.bookmarkCtl.LockGate()
+	}
+	a.docCtl.FlushAll()          // 未保存的文档草稿在退出前落盘
+	a.layoutCtl.Flush(a.store)   // 面板宽度写回设置
+	if a.bgPersistTimer != nil { // 背景设置的防抖计时器不再在退出后触发
 		a.bgPersistTimer.Stop()
 		a.bgPersistTimer = nil
 	}
 	if a.nutstorePersistTimer != nil { // 账号已写入内存，下面的 Save 会一并落盘
 		a.nutstorePersistTimer.Stop()
 		a.nutstorePersistTimer = nil
+	}
+	// 隐藏书签的敏感字段在落盘前一律封存，保证磁盘上永远不会留下明文。
+	if a.store != nil {
+		a.store.SealAllHiddenBookmarks()
 	}
 	_ = a.store.Save()
 	// 保存完成后才释放排他锁，避免 CLI 在最后一次写盘前重新加载。
@@ -61,8 +69,16 @@ func (a *App) resetSession() {
 	a.taskCtl.StopAll()
 	a.remoteCtl.StopAllRemotes()
 	a.remoteCtl.StopAllDeploys()
+	a.stopShareServer()
 
 	a.serverCtl.Reset()
+	if a.bookmarkCtl != nil {
+		a.bookmarkCtl.Reset()
+	}
+	if a.store != nil {
+		a.store.SealAllHiddenBookmarks()
+	}
+	a.syncSettingsDrafts()
 	a.notesCtl.Reset()
 	a.backupCtl.ClearList()
 
