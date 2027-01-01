@@ -115,6 +115,9 @@ type App struct {
 	win         *mygo.Window          // 主窗口引用，创建后由 SetWindow 回填
 	settingsWin *mygo.Window          // 设置窗口引用；nil 表示未打开（关闭后清空）
 	webviews    map[string]*webWindow // 复用键 → 应用内网页窗口
+	// webOpen 是内置浏览器打开入口的测试注入点：非 nil 时只记录（复用键 / 标题 / 地址）
+	// 而不创建原生窗口，无窗口的单元测试据此断言内置浏览器确实被打开；生产恒为 nil。
+	webOpen func(key, title, rawURL string)
 
 	openSettings windowOpener // 打开设置窗口：生产创建真实窗口，测试注入替换
 	notifySystem notifyFunc   // 系统通知：生产用系统命令（osascript / notify-send），测试注入记录器

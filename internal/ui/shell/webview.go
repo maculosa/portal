@@ -54,13 +54,18 @@ func (a *App) openAccountWindow(acc domain.Account, fill *webFill) {
 }
 
 // openWebWindow 打开或复用某个业务对象的应用内网页窗口。
+// App.webOpen 非空时（单元测试注入）只把请求交给它记录，不创建原生窗口。
 //
 // 参数：
-//   - key：复用键（如 account:<ID>、panel:<服务器ID>:<面板ID>）；
+//   - key：复用键（如 account:<ID>、panel:<服务器ID>:<面板ID>、bookmark:<书签ID>）；
 //   - title：窗口标题；
 //   - rawURL：要打开的网址（协议由 normalizeAddr 补齐）；
 //   - fill：登录填充任务；nil 表示只打开页面。
 func (a *App) openWebWindow(key, title, rawURL string, fill *webFill) {
+	if a.webOpen != nil {
+		a.webOpen(key, title, rawURL)
+		return
+	}
 	if w := a.webviewOf(key); w != nil {
 		w.Show()
 		w.Focus()

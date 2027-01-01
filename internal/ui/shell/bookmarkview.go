@@ -1,6 +1,7 @@
 // 文件：internal/ui/shell/bookmarkview.go
 // 功能：书签列表页（/b/{view} 与 /b/item/<id>）：页头展示方式切换、动作区、隐藏视图的
-//       电脑密码门禁、列显示（紧凑单列行）与卡片视图（多列网格，默认）、书签动作按钮与空态。
+//       电脑密码门禁、列显示（紧凑单列行，动作按钮行）与卡片视图（多列网格，默认；
+//       动作收进右键菜单、左键单击即在内置浏览器打开）与空态。
 // 作者：Portal
 // 日期：2026-12-31
 
@@ -16,12 +17,13 @@ import (
 	"cc.banmao.portal/portal/internal/ui/bookmarkstate"
 	"cc.banmao.portal/portal/internal/ui/design"
 	"cc.banmao.portal/portal/internal/ui/settingsstate"
+	"cc.banmao.portal/portal/internal/ui/widget"
 	"cc.banmao.portal/portal/internal/ui/workstate"
 )
 
 // 卡片视图的网格参数：每张卡片的最小宽度（DIP）与卡片之间的间距。
 const (
-	bookmarkCardMinWidth float32 = 300 // 单张卡片最小宽度：8 个图标动作按钮排得下
+	bookmarkCardMinWidth float32 = 300 // 单张卡片最小宽度：标题、摘要与两列以上的排布都放得下
 	bookmarkCardGap      float32 = design.SpaceLG
 )
 
@@ -200,7 +202,10 @@ func bookmarkCardColumnsFor(winW, railW, sidebarW float32) int {
 }
 
 // bookmarkCard 构建卡片视图里的一张书签卡片：标题、域名、分类与标记、摘要、
-// 访问次数与动作按钮行；选中态高亮，隐藏书签未解锁时显示占位文案。
+// 访问次数；选中态高亮，隐藏书签未解锁时显示占位文案。
+// 卡片上不摆动作按钮：8 个动作收进整张卡片的右键菜单（bookmarkCardMenu）。
+// 整张卡片是一枚可聚焦的「按钮」：左键单击、回车与空格都选中它并在内置浏览器打开，
+// 右键与 Shift+F10 / 菜单键都弹出同一份动作菜单；未选中时悬停抬亮底面与描边。
 //
 // 参数：
 //   - c：当前帧上下文；
@@ -218,11 +223,19 @@ func (a *App) bookmarkCard(c *ui.Context, b domain.Bookmark, hiddenOpen bool) {
 		Padding(design.SpaceMD, design.SpaceLG).
 		Radius(design.RadiusLG).Gap(design.SpaceSM).
 		Background(design.GraphitePanel())
-	if selected {
+	// 底面：选中态优先（强调色描边 + 强调底），其次悬停态（抬亮底面 + 更亮的描边）。
+	switch {
+	case selected:
 		card.Border(1, t.Accent).Background(design.GraphiteAccentSoft())
-	} else {
+	case card.Hovered():
+		card.Border(1, design.GraphiteLineStrong()).Background(design.GraphiteRaised())
+	default:
 		card.Border(1, t.Border)
 	}
+	// 可聚焦 + 键盘焦点环：Tab 能到达，Enter / Space 由 mygo 转成点击，
+	// 聚焦时 Shift+F10 与菜单键由 mygo 就地弹出这张卡片的右键菜单。
+	widget.FocusRing(card, design.RadiusLG).Focusable()
+	card.ContextMenu(func(m *ui.Menu) { a.bookmarkCardMenu(c, m, b, lockedPlaceholder) })
 	card.Children(func() {
 		// 第一行：标题 + 标记，标题可占两行。
 		ui.Row(c).FillWidth().AlignItems(ui.Center).Gap(design.SpaceXS).Children(func() {
@@ -256,12 +269,12 @@ func (a *App) bookmarkCard(c *ui.Context, b domain.Bookmark, hiddenOpen bool) {
 			ui.Text(c, "解锁隐藏视图后可查看地址与内容").FontSize(design.FontSmall).
 				TextColor(design.GraphiteText3())
 		}
-		// 底部：动作按钮行，右对齐。
-		ui.Row(c).FillWidth().AlignItems(ui.Center).Gap(design.SpaceXXS).Children(func() {
-			ui.Spacer(c)
-			a.bookmarkActions(c, b, lockedPlaceholder, true)
-		})
 	})
+	// 左键单击（或聚焦后回车 / 空格）整张卡片：选中并在内置浏览器打开这条书签。
+	// 右键只弹上下文菜单，不会走到这里（mygo 把次级按键的点击单独计给右键）。
+	if card.Clicked() {
+		a.activateBookmark(b.ID)
+	}
 }
 
 // bookmarkSubtitle 返回书签页头右侧的副信息：计数与当前的分类 / 搜索筛选说明。
@@ -427,7 +440,7 @@ func (a *App) bookmarkRow(c *ui.Context, b domain.Bookmark, hiddenOpen bool) {
 					TextColor(design.GraphiteText3()).Shrink(0)
 			}
 			ui.Spacer(c)
-			a.bookmarkActions(c, b, lockedPlaceholder, false)
+			a.bookmarkActions(c, b, lockedPlaceholder)
 		})
 	})
 }
@@ -463,25 +476,29 @@ func bookmarkMarks(c *ui.Context, t *ui.Theme, b domain.Bookmark) {
 	}
 }
 
-// bookmarkAction 表示一个书签动作按钮：column 形态在列显示里是图标 + 文字，
-// compact 形态在卡片里只用图标（文字交给气泡与无障碍名）。
+// bookmarkAction 表示一条书签的一个动作：在列显示里是图标 + 文字按钮，在卡片视图里是
+// 右键菜单项；两种形态共用同一批文案、语义与禁用规则。
 type bookmarkAction struct {
-	icon    *ui.SVG
-	text    string // 列显示里的可见文字
-	label   string // 无障碍名（两种形态一致）
-	meaning string // 气泡里的含义
-	on      func(c *ui.Context) bool
+	icon     *ui.SVG
+	text     string // 按钮与右键菜单项上的可见文字
+	label    string // 无障碍名（列显示的按钮用）
+	meaning  string // 气泡里的含义
+	disabled bool   // 当前是否禁用（隐藏书签占位、地址为空等）
+	group    bool   // 真时在右键菜单里与上一项之间加一条分隔线
+	danger   bool   // 真时右键菜单项用危险色（删除）
+	on       func(c *ui.Context)
 }
 
-// bookmarkActions 构建一条书签的 8 个动作按钮（打开 / 复制 / 编辑 / 常用 / 收藏 /
-// 分享 / 海报 / 删除），列显示与卡片视图共用同一批无障碍名与气泡。
+// bookmarkActionsFor 返回一条书签的 8 个动作（打开 / 复制 / 编辑 / 常用 / 收藏 /
+// 分享 / 海报 / 删除）及其当前的禁用状态：列显示把它们渲染成按钮行，
+// 卡片视图把它们渲染成整张卡片的右键菜单，两处共用这一份定义。
 //
 // 参数：
-//   - c：当前帧上下文；
 //   - b：书签；
-//   - lockedPlaceholder：隐藏书签是否处于未解锁占位态（禁用除删除外的动作）；
-//   - compact：真时用纯图标按钮（卡片视图），假时用图标 + 文字（列显示）。
-func (a *App) bookmarkActions(c *ui.Context, b domain.Bookmark, lockedPlaceholder, compact bool) {
+//   - lockedPlaceholder：隐藏书签是否处于未解锁占位态（禁用除删除外的动作）。
+//
+// 返回：按展示顺序排列的动作列表。
+func (a *App) bookmarkActionsFor(b domain.Bookmark, lockedPlaceholder bool) []bookmarkAction {
 	title := bookmarkTitle(b)
 	freqText, freqLabel := "常用", "设为常用："+title
 	if b.Frequent {
@@ -491,76 +508,102 @@ func (a *App) bookmarkActions(c *ui.Context, b domain.Bookmark, lockedPlaceholde
 	if b.Favorite {
 		favText, favLabel = "取消收藏", "取消收藏："+title
 	}
-	actions := []bookmarkAction{
+	return []bookmarkAction{
 		{icon: externalIcon, text: "打开", label: "打开书签：" + title,
-			meaning: "在默认浏览器中打开这条书签",
-			on: func(*ui.Context) bool {
-				a.bookmarkCtl.List.Selected = b.ID
-				a.openBookmark(b.ID)
-				a.invalidate()
-				return true
+			meaning:  "在内置浏览器中打开这条书签",
+			disabled: lockedPlaceholder,
+			on: func(*ui.Context) {
+				a.activateBookmark(b.ID)
 			}},
 		{icon: copyIcon, text: "复制", label: "复制书签链接：" + title,
-			meaning: "复制书签链接到剪贴板",
-			on: func(c *ui.Context) bool {
+			meaning:  "复制书签链接到剪贴板",
+			disabled: lockedPlaceholder || b.URL == "",
+			on: func(c *ui.Context) {
 				c.WriteClipboard(b.URL)
 				a.notifySuccess("链接已复制到剪贴板")
-				return true
 			}},
 		{icon: editIcon, text: "编辑", label: "编辑书签：" + title,
-			meaning: "编辑书签的标题、地址、摘要与分类",
-			on: func(*ui.Context) bool {
+			meaning:  "编辑书签的标题、地址、摘要与分类",
+			disabled: lockedPlaceholder,
+			on: func(*ui.Context) {
 				a.bookmarkCtl.List.Selected = b.ID
 				a.openBookmarkEdit(b.ID)
-				return true
 			}},
 		{icon: flameIcon, text: freqText, label: freqLabel,
-			meaning: "切换常用标记",
-			on: func(*ui.Context) bool {
+			meaning:  "切换常用标记",
+			disabled: lockedPlaceholder,
+			group:    true,
+			on: func(*ui.Context) {
 				a.toggleBookmarkFlag(b.ID, true)
-				return true
 			}},
 		{icon: starIcon, text: favText, label: favLabel,
-			meaning: "切换收藏标记",
-			on: func(*ui.Context) bool {
+			meaning:  "切换收藏标记",
+			disabled: lockedPlaceholder,
+			on: func(*ui.Context) {
 				a.toggleBookmarkFlag(b.ID, false)
-				return true
 			}},
 		{icon: shareIcon, text: "分享", label: "分享书签：" + title,
-			meaning: "生成限时分享链接",
-			on: func(*ui.Context) bool {
+			meaning:  "生成限时分享链接",
+			disabled: lockedPlaceholder,
+			group:    true,
+			on: func(*ui.Context) {
 				a.bookmarkCtl.List.Selected = b.ID
 				a.openShareModal(b.ID)
-				return true
 			}},
 		{icon: imageIcon, text: "海报", label: "生成海报：" + title,
-			meaning: "生成海报分享卡片",
-			on: func(*ui.Context) bool {
+			meaning:  "生成海报分享卡片",
+			disabled: lockedPlaceholder,
+			on: func(*ui.Context) {
 				a.bookmarkCtl.List.Selected = b.ID
 				a.openBookmarkPoster(b.ID)
-				return true
 			}},
 		{icon: trashIcon, text: "删除", label: "删除书签：" + title,
 			meaning: "删除这条书签及其分享链接",
-			on: func(*ui.Context) bool {
+			group:   true,
+			danger:  true,
+			on: func(*ui.Context) {
 				a.askRemoveBookmark(b.ID)
-				return true
 			}},
 	}
-	for i, act := range actions {
-		disabled := lockedPlaceholder && i != len(actions)-1
-		if i == 1 {
-			disabled = disabled || b.URL == ""
-		}
-		var clicked bool
-		if compact {
-			clicked = a.iconOnlyButton(c, act.icon, "", act.label, act.meaning).Disabled(disabled).Clicked()
-		} else {
-			clicked = a.iconButton(c, buttonSpec{
-				icon: act.icon, text: act.text, label: act.label, meaning: act.meaning,
-			}).Disabled(disabled).Clicked()
-		}
+}
+
+// bookmarkActions 构建列显示（紧凑单列行）里的 8 个动作按钮：文案、语义与禁用规则
+// 取自 bookmarkActionsFor，与卡片视图的右键菜单完全一致。
+//
+// 参数：
+//   - c：当前帧上下文；
+//   - b：书签；
+//   - lockedPlaceholder：隐藏书签是否处于未解锁占位态（禁用除删除外的动作）。
+func (a *App) bookmarkActions(c *ui.Context, b domain.Bookmark, lockedPlaceholder bool) {
+	for _, act := range a.bookmarkActionsFor(b, lockedPlaceholder) {
+		clicked := a.iconButton(c, buttonSpec{
+			icon: act.icon, text: act.text, label: act.label, meaning: act.meaning,
+		}).Disabled(act.disabled).Clicked()
 		if clicked && act.on != nil {
+			act.on(c)
+		}
+	}
+}
+
+// bookmarkCardMenu 构建卡片视图的右键菜单：8 个动作按组排开（打开 / 复制 / 编辑、
+// 常用 / 收藏、分享 / 海报、删除），删除项用危险色；文案、语义与禁用规则与
+// 列显示的按钮行同源。
+//
+// 参数：
+//   - c：当前帧上下文（「复制」要用它的剪贴板能力）；
+//   - m：菜单构建器；
+//   - b：书签；
+//   - lockedPlaceholder：隐藏书签是否处于未解锁占位态（禁用除删除外的动作）。
+func (a *App) bookmarkCardMenu(c *ui.Context, m *ui.Menu, b domain.Bookmark, lockedPlaceholder bool) {
+	for _, act := range a.bookmarkActionsFor(b, lockedPlaceholder) {
+		if act.group {
+			m.Separator()
+		}
+		item := m.Item(act.text).Disabled(act.disabled)
+		if act.danger {
+			item.Danger()
+		}
+		if item.Chosen() && act.on != nil {
 			act.on(c)
 		}
 	}

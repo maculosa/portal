@@ -22,6 +22,7 @@ import (
 	"cc.banmao.portal/portal/internal/platform/systemauth"
 	"cc.banmao.portal/portal/internal/storage"
 	"cc.banmao.portal/portal/internal/ui/bookmarkstate"
+	"cc.banmao.portal/portal/internal/ui/settingsstate"
 )
 
 // fakeDeviceAuth 是内存版电脑密码校验器：只有预设密码通过。
@@ -66,6 +67,42 @@ func seedBookmark(t *testing.T, s *storage.Store, b domain.Bookmark) string {
 		t.Fatalf("添加书签失败：%v", err)
 	}
 	return created.ID
+}
+
+// fakeWebOpen 记录应用内网页窗口的打开请求（复用键 / 标题 / 地址）：无原生窗口的
+// 单测用它断言「在内置浏览器打开」，替代真实的 mygo 窗口。
+type fakeWebOpen struct {
+	keys   []string // 复用键，如 bookmark:<书签ID>
+	titles []string // 窗口标题
+	urls   []string // 打开的地址
+}
+
+// record 记录一次打开请求，可直接赋给 App.webOpen。
+func (f *fakeWebOpen) record(key, title, rawURL string) {
+	f.keys = append(f.keys, key)
+	f.titles = append(f.titles, title)
+	f.urls = append(f.urls, rawURL)
+}
+
+// last 返回最近一次打开请求的复用键、标题与地址；还没有请求时三者都是空串。
+func (f *fakeWebOpen) last() (key, title, url string) {
+	if len(f.keys) == 0 {
+		return "", "", ""
+	}
+	n := len(f.keys) - 1
+	return f.keys[n], f.titles[n], f.urls[n]
+}
+
+// useBookmarkListLayout 把书签列表切到列显示（动作按钮行仍在），供验证动作按钮行为的
+// 用例共用；卡片视图的右键菜单与单击打开由 bookmark_layout_test.go 覆盖。
+// 直接写存储而不走 setBookmarkLayout，是为了不留下「展示方式已切换」的提示干扰断言。
+func useBookmarkListLayout(t *testing.T, app *App, tt *ui.Tester) {
+	t.Helper()
+	next := app.store.Settings().Bookmarks
+	next.Layout = settingsstate.BookmarkLayoutSetting(domain.BookmarkLayoutList)
+	app.store.SetBookmarkSettings(next)
+	app.invalidate()
+	tt.Frame()
 }
 
 // TestBookmarkModuleEntry 验证模块入口：图标栏有「切换到书签」，落 /b/all，
@@ -248,8 +285,13 @@ func TestBookmarkCategoryManage(t *testing.T) {
 
 // TestBookmarkCRUD 验证新建 / 校验失败 / 编辑 / 删除 / 复制 / 打开与标记切换。
 func TestBookmarkCRUD(t *testing.T) {
-	app, s, tt := bookmarkApp(t, config{})
+	opener := &fakeOpener{}
+	app, s, tt := bookmarkApp(t, config{opener: opener})
 	app.confirm = func(string, string) bool { return true }
+	web := &fakeWebOpen{}
+	app.webOpen = web.record
+	// 动作按钮只在列显示里出现；卡片视图的右键菜单另有专门用例。
+	useBookmarkListLayout(t, app, tt)
 
 	// 新建：空 URL 报错并保持弹层。
 	if err := tt.Click("新建书签"); err != nil {
@@ -398,13 +440,16 @@ func TestBookmarkCRUD(t *testing.T) {
 		t.Errorf("剪贴板应为书签地址，得到 %q", got)
 	}
 
-	// 打开：调用系统浏览器并记录访问次数。
+	// 打开：走应用内网页窗口（窗口按书签 ID 复用），并记录访问次数与时间。
 	if err := tt.Click("打开书签：Go 文档（新）"); err != nil {
 		t.Fatalf("打开书签：%v", err)
 	}
-	opener, _ := app.opener.(*fakeOpener)
-	if opener == nil || len(opener.calls) == 0 || opener.calls[len(opener.calls)-1] != "url:https://go.dev/doc/" {
-		t.Fatalf("应调用系统浏览器打开地址：%+v", opener)
+	key, title, url := web.last()
+	if key != "bookmark:"+created.ID || title != "Go 文档（新）" || url != "https://go.dev/doc/" {
+		t.Fatalf("应在内置浏览器打开书签：key=%q title=%q url=%q", key, title, url)
+	}
+	if opener != nil && len(opener.calls) > 0 {
+		t.Errorf("书签应默认走内置浏览器，不应调用系统浏览器：%v", opener.calls)
 	}
 	if got, _ := s.BookmarkByID(created.ID); got.VisitCount != 1 || got.VisitedAt.IsZero() {
 		t.Errorf("应记录访问次数与时间：%+v", got)
@@ -436,6 +481,44 @@ func TestBookmarkCRUD(t *testing.T) {
 	}
 	if _, ok := s.BookmarkByID(id2); !ok {
 		t.Error("取消确认不应删除书签")
+	}
+}
+
+// TestBookmarkOpenRejectsNonWebURL 验证打开书签时的地址校验：只放行 http/https，
+// 空地址与非法协议（可能来自导入 / 备份恢复的数据）既不请求内置浏览器也不记访问次数。
+func TestBookmarkOpenRejectsNonWebURL(t *testing.T) {
+	web := &fakeWebOpen{}
+	app, s, tt := bookmarkApp(t, config{})
+	app.webOpen = web.record
+	id := seedBookmark(t, s, domain.Bookmark{URL: "https://mixed.example.com", Title: "混合协议"})
+	if !s.UpdateBookmark(id, func(b *domain.Bookmark) { b.URL = "ftp://mixed.example.com" }) {
+		t.Fatal("改写书签地址失败")
+	}
+	app.openBookmark(id)
+	tt.Frame()
+	if key, _, _ := web.last(); key != "" {
+		t.Errorf("非法协议不应请求内置浏览器：%q", key)
+	}
+	if !tt.HasText("只能打开 http/https 链接") {
+		t.Errorf("应提示只能打开 http/https：%q", tt.Texts())
+	}
+	if got, _ := s.BookmarkByID(id); got.VisitCount != 0 {
+		t.Errorf("打不开的地址不应记访问次数：%+v", got)
+	}
+
+	// 空地址（异常数据）：静默忽略，不打开也不提示。
+	app.pending = ""
+	if !s.UpdateBookmark(id, func(b *domain.Bookmark) { b.URL = "" }) {
+		t.Fatal("清空书签地址失败")
+	}
+	app.openBookmark(id)
+	if key, _, _ := web.last(); key != "" || app.pending != "" {
+		t.Errorf("空地址不应打开也不应提示：key=%q pending=%q", key, app.pending)
+	}
+	// 不存在的 ID：静默忽略。
+	app.openBookmark("no-such-bookmark")
+	if key, _, _ := web.last(); key != "" {
+		t.Errorf("不存在的书签不应打开：%q", key)
 	}
 }
 
@@ -491,6 +574,7 @@ func TestBookmarkTogglePersists(t *testing.T) {
 	id := seedBookmark(t, s, domain.Bookmark{URL: "https://x.example.com", Title: "X"})
 	app.persistBookmarks()
 	tt.Frame()
+	useBookmarkListLayout(t, app, tt)
 
 	if err := tt.Click("设为常用：X"); err != nil {
 		t.Fatalf("设为常用：%v", err)
@@ -515,6 +599,7 @@ func TestBookmarkDialogsOpenClose(t *testing.T) {
 	app, s, tt := bookmarkApp(t, config{})
 	seedBookmark(t, s, domain.Bookmark{URL: "https://share.example.com", Title: "分享目标"})
 	tt.Frame()
+	useBookmarkListLayout(t, app, tt)
 
 	if err := tt.Click("分享书签：分享目标"); err != nil {
 		t.Fatalf("打开分享弹层：%v", err)
@@ -563,6 +648,7 @@ func TestBookmarkPosterExport(t *testing.T) {
 	app, s, tt := bookmarkApp(t, config{fileSaver: &fakeFileSaver{path: out}})
 	seedBookmark(t, s, domain.Bookmark{URL: "https://go.dev/", Title: "Go 官网", Summary: "官方站点"})
 	tt.Frame()
+	useBookmarkListLayout(t, app, tt)
 
 	if err := tt.Click("生成海报：Go 官网"); err != nil {
 		t.Fatalf("打开海报：%v", err)
@@ -600,6 +686,7 @@ func TestBookmarkPosterExportCancel(t *testing.T) {
 	app, s, tt := bookmarkApp(t, config{fileSaver: &fakeFileSaver{path: ""}})
 	seedBookmark(t, s, domain.Bookmark{URL: "https://go.dev/", Title: "Go 官网"})
 	tt.Frame()
+	useBookmarkListLayout(t, app, tt)
 	if err := tt.Click("生成海报：Go 官网"); err != nil {
 		t.Fatalf("打开海报：%v", err)
 	}
@@ -613,9 +700,10 @@ func TestBookmarkPosterExportCancel(t *testing.T) {
 
 // TestBookmarkPosterExportError 验证另存为失败时给出错误提示。
 func TestBookmarkPosterExportError(t *testing.T) {
-	_, s, tt := bookmarkApp(t, config{fileSaver: &fakeFileSaver{err: errors.New("panel broken")}})
+	app, s, tt := bookmarkApp(t, config{fileSaver: &fakeFileSaver{err: errors.New("panel broken")}})
 	seedBookmark(t, s, domain.Bookmark{URL: "https://go.dev/", Title: "Go 官网"})
 	tt.Frame()
+	useBookmarkListLayout(t, app, tt)
 	if err := tt.Click("生成海报：Go 官网"); err != nil {
 		t.Fatalf("打开海报：%v", err)
 	}
@@ -633,6 +721,7 @@ func TestBookmarkShareFlow(t *testing.T) {
 	app, s, tt := bookmarkApp(t, config{})
 	id := seedBookmark(t, s, domain.Bookmark{URL: "https://share.example.com", Title: "分享目标", Summary: "一句话"})
 	tt.Frame()
+	useBookmarkListLayout(t, app, tt)
 	defer app.stopShareServer()
 
 	if err := tt.Click("分享书签：分享目标"); err != nil {

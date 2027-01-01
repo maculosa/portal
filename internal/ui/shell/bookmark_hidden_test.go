@@ -268,6 +268,7 @@ func TestBookmarkHiddenEditAndUnhide(t *testing.T) {
 	app, s, tt := bookmarkApp(t, config{secrets: secrets, systemAuth: auth})
 
 	// 用界面新建一条隐藏书签（走 sealHiddenBookmark 全流程）。
+	useBookmarkListLayout(t, app, tt)
 	app.openBookmarkCreate(true)
 	app.bookmarkCtl.Editor.URL = "https://secret.example.com"
 	app.bookmarkCtl.Editor.Title = "旧标题"

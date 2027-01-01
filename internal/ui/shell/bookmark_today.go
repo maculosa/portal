@@ -149,7 +149,7 @@ func (a *App) todayRecommendAdded(c *ui.Context, rec domain.DailyRecommend) {
 			ui.Spacer(c)
 			if a.iconButton(c, buttonSpec{
 				icon: externalIcon, text: "打开", label: "打开今日推荐书签",
-				meaning: "在默认浏览器中打开今天的推荐书签",
+				meaning: "在内置浏览器中打开今天的推荐书签",
 			}).Clicked() {
 				a.openBookmark(rec.AddedID)
 				a.invalidate()

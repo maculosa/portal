@@ -259,7 +259,18 @@ func (a *App) bookmarkCounts() (all, frequent, favorite, hidden int) {
 	return
 }
 
-// openBookmark 在系统浏览器 / 应用内打开一条书签并记录访问次数与时间。
+// activateBookmark 选中一条书签并打开它：卡片左键单击与各处的「打开」动作共用。
+//
+// 参数：
+//   - id：书签 ID。
+func (a *App) activateBookmark(id string) {
+	a.bookmarkCtl.List.Selected = id
+	a.openBookmark(id)
+	a.invalidate()
+}
+
+// openBookmark 在应用内网页窗口打开一条书签，并记录访问次数与时间。
+// 地址只放行 http/https（书签可能来自导入或备份恢复的数据）。
 //
 // 参数：
 //   - id：书签 ID。
@@ -276,9 +287,31 @@ func (a *App) openBookmark(id string) {
 	if url == "" {
 		return
 	}
-	a.openIn(dock.KindURL, url)
+	if !isWebURL(url) {
+		a.notifyError("只能打开 http/https 链接")
+		return
+	}
+	a.openBookmarkWindow(*b, url)
 	a.store.RecordBookmarkVisit(id, time.Now())
 	a.persistBookmarks()
+}
+
+// bookmarkWebKey 返回书签在内置浏览器里的窗口复用键：同一条书签反复打开复用同一个窗口，
+// 不同书签各有自己的窗口（与 account:<ID>、panel:<服务器ID>:<面板ID> 同一套约定）。
+//
+// 参数：
+//   - id：书签 ID。
+//
+// 返回：窗口复用键。
+func bookmarkWebKey(id string) string { return "bookmark:" + id }
+
+// openBookmarkWindow 在应用内网页窗口打开书签地址（窗口按书签 ID 复用，标题用书签标题）。
+//
+// 参数：
+//   - b：书签（取 ID 与标题）；
+//   - url：已校验的 http/https 地址。
+func (a *App) openBookmarkWindow(b domain.Bookmark, url string) {
+	a.openWebWindow(bookmarkWebKey(b.ID), bookmarkTitle(b), url, nil)
 }
 
 // toggleBookmarkFlag 翻转书签的常用 / 收藏标记并落盘。

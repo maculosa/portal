@@ -174,12 +174,22 @@ Portal，不等待其退出。另一个 `portalctl` 持有数据锁时按 `--loc
   每次识别带递增序号，弹层关闭或地址已改后的过期结果直接丢弃（防抖与序号状态在
   `bookmarkstate.EditorState`）。
 - **展示方式**：书签列表支持「卡片视图」与「列显示」两种展示方式，默认卡片视图——用 `ui.Grid` +
-  `ui.Fr(1)` 把书签排成多列卡片网格（每张卡片展示标题、域名、分类徽标与标记、摘要、访问次数与动作按钮），
-  列数由 `bookmarkCardColumnsFor(窗口宽, 图标栏宽, 侧栏宽)` 按单卡最小宽度 300、间距 16 算出（至少 1 列）；
-  列显示保留紧凑单列行（动作按钮带图标 + 文字），卡片视图里动作按钮只留图标但两种形态共用同一批
-  无障碍名与气泡。展示方式存 `domain.BookmarkSettings.Layout`（默认卡片视图存空串，`EffectiveLayout`
-  归一未知值），可在书签页页头用分段控件切换或到设置页「书签与分享 → 书签展示方式」下拉修改，
-  切换后立即落盘（`a.persist()`）并给出提示，重启后保持上次选择。
+  `ui.Fr(1)` 把书签排成多列卡片网格（每张卡片展示标题、域名、分类徽标与标记、摘要与访问次数），
+  列数由 `bookmarkCardColumnsFor(窗口宽, 图标栏宽, 侧栏宽)` 按单卡最小宽度 300、间距 16 算出（至少 1 列）。
+  卡片上不摆动作按钮：8 个动作（打开 / 复制 / 编辑 / 常用 / 收藏 / 分享 / 海报 / 删除）收进整张卡片的
+  右键菜单（`bookmarkCardMenu`，按组分隔线分组、删除用危险色），左键单击卡片即选中并在
+  **应用内网页窗口**打开（复用键 `bookmark:<书签ID>`，标题用书签标题，`openWebWindow`）；右键只弹菜单、
+  不触发打开；隐藏书签未解锁占位时单击只给「尚未解锁」提示，右键菜单除「删除」外全部禁用。
+  卡片本身是一枚可聚焦的按钮（`widget.FocusRing(card, design.RadiusLG).Focusable()` + `Clicked()`）：
+  Tab 能到达并画出焦点环，Enter / Space 与左键单击同效，聚焦时 Shift+F10 与菜单键由 mygo 的
+  `menuKey` 就地弹出同一份 `bookmarkCardMenu`；未选中卡片悬停时底面从 `GraphitePanel` 抬亮到
+  `GraphiteRaised`、描边换 `GraphiteLineStrong`（选中态优先，用强调色描边与 `GraphiteAccentSoft` 底）。
+  动作定义只有一份（`bookmarkActionsFor`），列显示的按钮行与卡片右键菜单共用同一批文案、语义与禁用规则。
+  书签的「打开」一律走内置浏览器（`openBookmark`，仍只放行 http/https），记录访问次数与时间后落盘；
+  今日推荐的「打开已添加书签」同样如此，只有「预览新推荐」（还不是书签）与账号 / 服务器面板按各自设置
+  选择系统浏览器或内置窗口。展示方式存 `domain.BookmarkSettings.Layout`（默认卡片视图存空串，
+  `EffectiveLayout` 归一未知值），可在书签页页头用分段控件切换或到设置页「书签与分享 → 书签展示方式」
+  下拉修改，切换后立即落盘（`a.persist()`）并给出提示，重启后保持上次选择。
 
 ### 自动更新
 
@@ -192,7 +202,8 @@ Portal，不等待其退出。另一个 `portalctl` 持有数据锁时按 `--loc
 ## 5. 测试策略
 
 - **假实现注入**：`fakePicker`、`fakeOpener`、`fakeProber`、`fakeRemote`、`fakeSync`、`fakeSecrets`、
-  `fakeNutstore` 等把外部世界收敛到内存，界面逻辑可在无窗口环境完整跑通。
+  `fakeNutstore` 等把外部世界收敛到内存，界面逻辑可在无窗口环境完整跑通；应用内网页窗口由
+  `App.webOpen`（`fakeWebOpen`）记录「复用键 / 标题 / 地址」，无需真实原生窗口。
 - **无头渲染断言**：用 mygo 的 `ui.Tester` 构建界面、点击、输入并断言文案与状态，而不是截图比对。
 - **进程类测试**：用临时目录里的假脚本（假 `ssh`、假 `rsync`）验证参数拼接、输出清洗与进程组终止；
   等待条件一律轮询，超时上限留足（并发跑全量测试时进程创建会变慢）。

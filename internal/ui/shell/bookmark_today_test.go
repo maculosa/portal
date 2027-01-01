@@ -147,13 +147,18 @@ func TestBookmarkTodayCardOfflineFlow(t *testing.T) {
 		t.Errorf("离线模式不应显示 AI 推荐：%q", tt.Texts())
 	}
 
-	// 打开已添加推荐：走默认浏览器并累计访问次数。
+	// 打开已添加推荐：走应用内网页窗口并累计访问次数（不再交给系统浏览器）。
+	web := &fakeWebOpen{}
+	app.webOpen = web.record
+	opener := app.opener.(*fakeOpener)
 	if err := tt.Click("打开今日推荐书签"); err != nil {
 		t.Fatalf("打开今日推荐书签：%v", err)
 	}
-	opener := app.opener.(*fakeOpener)
-	if len(opener.calls) == 0 || opener.calls[len(opener.calls)-1] != "url:https://go.dev/doc/" {
-		t.Errorf("应调用默认浏览器打开已添加书签：%v", opener.calls)
+	if key, title, url := web.last(); key != "bookmark:"+id || title != "Go 官方文档" || url != "https://go.dev/doc/" {
+		t.Errorf("应在内置浏览器打开已添加书签：key=%q title=%q url=%q", key, title, url)
+	}
+	if len(opener.calls) != 0 {
+		t.Errorf("打开书签不应调用系统浏览器：%v", opener.calls)
 	}
 	if b, ok := s.BookmarkByID(id); !ok || b.VisitCount != 1 {
 		t.Errorf("打开推荐书签应记一次访问：%+v", b)
