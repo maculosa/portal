@@ -1016,22 +1016,28 @@ func (a *App) todayBookmarkRecommend() (domain.DailyRecommend, bool) {
 	return domain.DailyRecommend{}, false
 }
 
-// newRecommender 根据当前大模型设置构造推荐生成器：未启用 / 未配置 / 无 Key 时返回
-// 不带客户端的离线生成器；配置齐全时读取密码库里的 llm:apikey 构造 OpenAI 兼容客户端。
-func (a *App) newRecommender() *bookmark.Recommender {
+// newLLMClient 根据当前大模型设置构造 OpenAI 兼容客户端：仅当已启用、地址与模型名
+// 齐全、密码存储可用且未锁定、且保存了非空 API Key 时返回客户端，否则返回 nil。
+// 每日推荐与书签自动识别共用同一门槛，保证「是否真的调用大模型」只有一处判定。
+func (a *App) newLLMClient() *llm.Client {
 	settings := a.store.Settings().LLM.Normalize()
 	if !settings.Configured() || a.secrets == nil || !a.secrets.Available() {
-		return bookmark.NewRecommender(nil)
+		return nil
 	}
 	if a.vaultLocked() {
-		return bookmark.NewRecommender(nil)
+		return nil
 	}
 	key, err := a.secrets.Get(domain.LLMSecretRef)
 	if err != nil || strings.TrimSpace(key) == "" {
-		return bookmark.NewRecommender(nil)
+		return nil
 	}
-	client := llm.New(settings.Endpoint, settings.Model, key, a.llmHTTP, 20*time.Second)
-	return bookmark.NewRecommender(client)
+	return llm.New(settings.Endpoint, settings.Model, key, a.llmHTTP, 20*time.Second)
+}
+
+// newRecommender 根据当前大模型设置构造推荐生成器：未启用 / 未配置 / 无 Key 时返回
+// 不带客户端的离线生成器；配置齐全时用同一门槛构造的客户端。
+func (a *App) newRecommender() *bookmark.Recommender {
+	return bookmark.NewRecommender(a.newLLMClient())
 }
 
 // refreshTodayRecommend 手动触发一次今日推荐的重新生成（忽略已有缓存）。

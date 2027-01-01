@@ -63,13 +63,36 @@ func (a *App) bookmarkEditorModal(c *ui.Context) {
 		ui.Text(c, "书签按分类整理；勾选「常用」「收藏」会进入对应视图，勾选「隐藏」后地址与标题会加密保存，必须用电脑密码解锁才能查看。").
 			FontSize(design.FontSmall).TextColor(t.TextMuted).Wrap().MaxWidth(420)
 
-		urlInput := ui.TextInput(c, &ed.URL).
-			Placeholder("https://example.com").Label("书签地址").Width(420).AutoFocus()
-		if urlInput.Changed() {
-			ed.Err = ""
+		reEnrich := false
+		ui.Row(c).Width(420).Gap(design.SpaceSM).AlignItems(ui.Center).Children(func() {
+			urlInput := ui.TextInput(c, &ed.URL).
+				Placeholder("https://example.com").Label("书签地址").Grow(1).MinWidth(0).AutoFocus()
+			if urlInput.Changed() {
+				ed.Err = ""
+				ed.MarkURLChanged(c.Now())
+			}
+			if urlInput.Submitted() {
+				submit = true
+			}
+			if a.iconButton(c, buttonSpec{
+				icon: refreshIcon, text: "重新识别", label: "重新识别书签信息",
+				meaning: "重新抓取网页标题与摘要并生成分类建议",
+			}).Disabled(ed.Enriching).Clicked() {
+				reEnrich = true
+			}
+		})
+		switch {
+		case ed.Enriching:
+			ui.Text(c, "正在识别书签信息…").FontSize(design.FontCaption).TextColor(t.TextMuted)
+		case ed.EnrichNote != "":
+			color := t.TextMuted
+			if ed.EnrichWarn {
+				color = t.Warning
+			}
+			ui.Text(c, ed.EnrichNote).FontSize(design.FontCaption).TextColor(color).Wrap().MaxWidth(420)
 		}
-		if urlInput.Submitted() {
-			submit = true
+		if reEnrich {
+			a.startBookmarkEnrich(true)
 		}
 		ui.TextInput(c, &ed.Title).
 			Placeholder("留空则使用域名").Label("书签标题").Width(420)
@@ -131,6 +154,8 @@ func (a *App) bookmarkEditorModal(c *ui.Context) {
 			}
 		}
 	})
+	// 网址停止输入满防抖时长后自动识别（在弹层构建之后检查，避免提交 / 取消当帧触发）。
+	a.trackBookmarkEnrich(c)
 	switch {
 	case cancel || !open:
 		a.closeBookmarkEditor()

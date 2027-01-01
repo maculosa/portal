@@ -244,6 +244,7 @@ type BookmarkStatus struct {
 	ShareTTL       string // 新建分享的默认有效期草稿（分钟）
 	ShareMaxVisits string // 新建分享的默认次数上限草稿（0 表示不限）
 	SharePort      string // 本地分享服务的固定端口草稿（0 表示自动）
+	LayoutLabel    string // 书签列表展示方式的当前显示名（卡片视图 / 列显示）
 	ShareRunning   bool   // 内置分享服务是否正在运行
 	ShareAddr      string // 分享服务当前监听的地址；未运行为空
 	ShareLinks     int    // 当前有效（未过期、未失效、未用完）的分享链接数

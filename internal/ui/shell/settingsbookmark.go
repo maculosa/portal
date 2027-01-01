@@ -15,6 +15,7 @@ import (
 	"cc.banmao.portal/portal/internal/domain"
 	"cc.banmao.portal/portal/internal/platform/llm"
 	settingspage "cc.banmao.portal/portal/internal/ui/pages/settings"
+	"cc.banmao.portal/portal/internal/ui/settingsstate"
 )
 
 // settingsLLM 组装大模型小节的只读状态快照。
@@ -64,6 +65,7 @@ func (a *App) settingsBookmark() settingspage.BookmarkStatus {
 		ShareTTL:       strconv.Itoa(bs.EffectiveShareTTL()),
 		ShareMaxVisits: strconv.Itoa(bs.EffectiveShareMaxVisits()),
 		SharePort:      strconv.Itoa(bs.SharePort),
+		LayoutLabel:    settingsstate.BookmarkLayoutLabel(bs.EffectiveLayout()),
 	}
 	if a.shareSrv != nil && a.shareSrv.Running() {
 		out.ShareRunning = true
@@ -138,7 +140,7 @@ func (a *App) saveLLMKey() {
 
 // clearLLMKey 清除已保存的大模型 API Key（先二次确认，锁定态先解锁）。
 func (a *App) clearLLMKey() {
-	a.askConfirm("清除大模型 API Key", "确定清除已保存的大模型 API Key 吗？清除后今日推荐会改用离线推荐，直到重新保存。", "清除", func() {
+	a.askConfirm("清除大模型 API Key", "确定清除已保存的大模型 API Key 吗？清除后今日推荐与书签自动分类会改用本地规则，直到重新保存。", "清除", func() {
 		a.withUnlocked(vaultOriginSettings, "清除大模型 API Key", func() {
 			a.asyncRun(func() error {
 				return a.secrets.Delete(domain.LLMSecretRef)

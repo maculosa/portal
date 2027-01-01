@@ -156,6 +156,8 @@ type Host interface {
 	SettingsClearLLMKey()
 	// SettingsSaveBookmarkSettings 保存书签与分享的默认配置草稿。
 	SettingsSaveBookmarkSettings()
+	// SettingsSetBookmarkLayout 应用并保存书签列表的展示方式（显示名）。
+	SettingsSetBookmarkLayout(label string)
 
 	// SettingsOpenDataDir 在访达中显示数据目录。
 	SettingsOpenDataDir()

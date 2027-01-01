@@ -14,11 +14,16 @@ import (
 
 	"cc.banmao.portal/portal/internal/domain"
 	"cc.banmao.portal/portal/internal/ui/design"
+	"cc.banmao.portal/portal/internal/ui/settingsstate"
 	"cc.banmao.portal/portal/internal/ui/widget"
 )
 
-// bookmarkSettingBody 构建「书签与分享」小节的控件：三个数字输入框（期限 / 次数 / 端口）
-// 与当前分享服务的运行状态。改动停止输入或点「保存」时由宿主解析并落盘。
+// bookmarkLayoutOptions 是书签展示方式下拉的全部选项（包初始化时取一次）。
+var bookmarkLayoutOptions = settingsstate.BookmarkLayoutOptions()
+
+// bookmarkSettingBody 构建「书签与分享」小节的控件：书签列表展示方式下拉、
+// 三个数字输入框（期限 / 次数 / 端口）与当前分享服务的运行状态。
+// 改动停止输入或点「保存」时由宿主解析并落盘。
 //
 // 参数：
 //   - c：绘制上下文；
@@ -28,6 +33,14 @@ func bookmarkSettingBody(c *ui.Context, h Host, st Status) {
 	t := c.Theme()
 	form := h.SettingsForm()
 	b := st.Bookmark
+
+	layout := b.LayoutLabel
+	widget.FormGrid(c, widget.FormField{Label: "书签展示方式", Span: 4, Input: true, Build: func() {
+		if ui.Select(c, &layout, bookmarkLayoutOptions).Label("书签展示方式").FillWidth().Changed() {
+			h.SettingsSetBookmarkLayout(layout)
+		}
+		mutedHint(c, "默认卡片视图用多列卡片展示书签；列显示保留紧凑单列行。也可在书签页页头随时切换。")
+	}})
 
 	widget.FormGrid(c,
 		widget.FormField{Label: "默认有效期（分钟）", Span: 4, Input: true, Build: func() {

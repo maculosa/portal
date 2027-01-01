@@ -49,7 +49,7 @@ type ListState struct {
 	Categories []string // 侧栏分类缓存（按存储顺序）
 }
 
-// EditorState 是新建 / 编辑书签弹层的草稿。
+// EditorState 是新建 / 编辑书签弹层的草稿，以及网址自动识别的会话状态。
 type EditorState struct {
 	Open        bool   // 弹层是否打开
 	ID          string // 正在编辑的书签 ID；空表示新建
@@ -62,6 +62,72 @@ type EditorState struct {
 	Favorite    bool   // 收藏开关
 	Hidden      bool   // 隐藏开关：变为隐藏需通过电脑密码验证并保存密文
 	Err         string // 校验错误提示
+
+	// 自动识别（抓取网页标题 / 摘要 + 大模型分类）：
+	Enriching  bool      // 是否正在后台识别
+	EnrichSeq  int       // 识别请求序号：丢弃过期的后台结果
+	EnrichNote string    // 识别结果 / 失败提示（抓取失败、未生成 AI 分类、建议分类来源等）
+	EnrichWarn bool      // EnrichNote 是否为降级 / 失败提示（界面用警示色）
+	EnrichEdit time.Time // 地址最近一次被手动修改的时间（防抖起点）
+	EnrichAuto bool      // 地址在防抖期内还有待自动触发的识别
+}
+
+// MarkURLChanged 记录地址被手动修改：作废进行中的识别（序号归零，迟到的旧结果
+// 会因序号不匹配被丢弃）、清空上次提示，并进入防抖等待（停止输入满延迟后再自动识别）。
+//
+// 参数：
+//   - now：当前时间，作为防抖起点。
+func (e *EditorState) MarkURLChanged(now time.Time) {
+	e.EnrichEdit = now
+	e.EnrichAuto = true
+	e.EnrichSeq = 0
+	e.Enriching = false
+	e.EnrichNote = ""
+	e.EnrichWarn = false
+}
+
+// EnrichDue 报告自动识别是否已到防抖时长。
+//
+// 参数：
+//   - now：当前时间；
+//   - delay：防抖时长。
+//
+// 返回：地址有未触发的修改且已静置满 delay 时为 true。
+func (e *EditorState) EnrichDue(now time.Time, delay time.Duration) bool {
+	if !e.EnrichAuto || e.EnrichEdit.IsZero() {
+		return false
+	}
+	return now.Sub(e.EnrichEdit) >= delay
+}
+
+// BeginEnrich 开始一次新的识别请求：记录本次请求序号（由调用方用全局递增的序号），
+// 清空上次提示。序号非零且与回调时 EditorState.EnrichSeq 相等才应用结果。
+//
+// 参数：
+//   - seq：本次请求的序号（大于 0）。
+func (e *EditorState) BeginEnrich(seq int) {
+	e.EnrichAuto = false
+	e.EnrichSeq = seq
+	e.Enriching = true
+	e.EnrichNote = ""
+	e.EnrichWarn = false
+}
+
+// CancelEnrich 作废进行中的识别与待触发的自动识别（地址无效或清空时调用）。
+func (e *EditorState) CancelEnrich() {
+	e.EnrichAuto = false
+	e.EnrichSeq = 0
+	e.Enriching = false
+}
+
+// ActiveEnrich 报告 seq 是否是当前仍在等待结果的识别请求。
+//
+// 参数：
+//   - seq：后台结果对应的请求序号。
+//
+// 返回：序号非零、与当前草稿匹配且弹层仍打开时为 true。
+func (e *EditorState) ActiveEnrich(seq int) bool {
+	return e.Open && seq != 0 && e.EnrichSeq == seq
 }
 
 // GateState 是隐藏视图的电脑密码门禁状态机。

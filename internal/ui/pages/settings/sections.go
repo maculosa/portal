@@ -93,7 +93,7 @@ func sections(h Host, st Status) []Section {
 		},
 		{
 			ID: settingsstate.SectionLLM, Group: navGroupPrefs, Label: "书签推荐", Icon: bookmarkIcon,
-			Hint: "每日书签推荐的大模型配置：启用后每天调用一次，失败或未配置时自动改用离线推荐并标注。",
+			Hint: "每日书签推荐与书签自动分类的大模型配置：启用后每天调用一次生成推荐，新建或编辑书签时用于生成分类建议；失败或未配置时自动改用本地规则并标注。",
 			Subs: []Sub{{
 				Title: "大模型（OpenAI 兼容接口）",
 				Body:  func(c *ui.Context) { llmSettingBody(c, h, st) },

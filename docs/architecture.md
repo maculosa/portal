@@ -147,7 +147,7 @@ Portal，不等待其退出。另一个 `portalctl` 持有数据锁时按 `--loc
 - 坚果云按目录保留最近 7 份，超出部分在下次上传时清理。
 - 恢复先校验备份可解析再弹确认；旧版（V1 明文）备份走单独的提示文案，恢复后同样重建凭据引用。
 
-### 书签管理（`service/bookmark` + `platform/share` + `platform/poster` + `platform/llm`）
+### 书签管理（`service/bookmark` + `platform/share` + `platform/poster` + `platform/llm` + `platform/webmeta`）
 
 - **数据与密文**：普通书签按 `Category` 分类，`Frequent` / `Favorite` 为两个独立标记视图；隐藏书签在
   `portal.json` 里只留 `Hidden=true` 的占位，地址 / 标题 / 摘要经 `storage.EncodeBookmarkSecret` 序列化后
@@ -164,6 +164,22 @@ Portal，不等待其退出。另一个 `portalctl` 持有数据锁时按 `--loc
 - **海报卡片**：纯 Go 由 `platform/poster` 用 `golang.org/x/image` 画 PNG（中文内嵌 Fusion Pixel
   字体，位图资源在 `assets/fonts/`），三平台渲染一致；导出走 `fileSaver` 另存为 PNG 并提供
   「打开所在文件夹」的 toast 动作。
+- **网址自动识别**：新建 / 编辑书签时，地址输入停止 0.8 秒后（或点「重新识别」）触发
+  `bookmark.Enricher`：`platform/webmeta` 抓取网页 HTML 并提取标题 / 摘要（优先 Open Graph /
+  Twitter 卡片，其次 `<title>` 与 description，按 Content-Type 与 meta charset 自动解码，限制
+  超时、重定向次数与响应体大小）；大模型客户端与每日推荐共用同一配置门槛
+  （`App.newLLMClient`），按现有分类给出建议或新分类，未配置 / 锁库 / 失败时降级为本地关键词规则
+  匹配现有分类并提示「未生成 AI 分类」。结果回到主线程后按「只填空字段」回填：标题、摘要为空才填，
+  分类在用户未选现有分类也未填新分类时才填（现有分类写回下拉，新分类写进「新分类名」）；
+  每次识别带递增序号，弹层关闭或地址已改后的过期结果直接丢弃（防抖与序号状态在
+  `bookmarkstate.EditorState`）。
+- **展示方式**：书签列表支持「卡片视图」与「列显示」两种展示方式，默认卡片视图——用 `ui.Grid` +
+  `ui.Fr(1)` 把书签排成多列卡片网格（每张卡片展示标题、域名、分类徽标与标记、摘要、访问次数与动作按钮），
+  列数由 `bookmarkCardColumnsFor(窗口宽, 图标栏宽, 侧栏宽)` 按单卡最小宽度 300、间距 16 算出（至少 1 列）；
+  列显示保留紧凑单列行（动作按钮带图标 + 文字），卡片视图里动作按钮只留图标但两种形态共用同一批
+  无障碍名与气泡。展示方式存 `domain.BookmarkSettings.Layout`（默认卡片视图存空串，`EffectiveLayout`
+  归一未知值），可在书签页页头用分段控件切换或到设置页「书签与分享 → 书签展示方式」下拉修改，
+  切换后立即落盘（`a.persist()`）并给出提示，重启后保持上次选择。
 
 ### 自动更新
 

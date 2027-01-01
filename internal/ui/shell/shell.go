@@ -156,6 +156,8 @@ type App struct {
 	bookmarkCtl           *bookmarkstate.Controller // 书签模块的会话状态（筛选、门禁、分享、海报、推荐）
 	systemAuth            systemauth.Verifier       // 隐藏书签门禁：校验电脑密码
 	llmHTTP               *http.Client              // 大模型请求的 HTTP 客户端（测试注入）
+	metaHTTP              *http.Client              // 书签自动识别抓取网页的 HTTP 客户端（测试注入）
+	enrichSeq             int                       // 书签自动识别的全局请求序号：每次发起递增，丢弃过期回调
 	shareSrv              *share.Server             // 内置的限时分享 HTTP 服务（惰性启动）
 	noteMD                *markdown.Options         // 预览（笔记页 / 概览备注）的 Markdown 选项（按主题与显示设置缓存）
 	noteMDTheme           ui.Theme                  // noteMD 对应的主题（变化时重建）
@@ -212,6 +214,7 @@ type config struct {
 	vaultParams domain.KDFParams       // 创建密码库的 Argon2id 参数；零值用生产默认
 	systemAuth  systemauth.Verifier    // 电脑密码校验器；缺省用系统实现
 	llmHTTP     *http.Client           // 大模型请求的 HTTP 客户端；缺省用标准客户端
+	metaHTTP    *http.Client           // 书签自动识别抓取网页的 HTTP 客户端；缺省用标准客户端
 }
 
 // New 获取数据目录的 App 生命周期锁，再加载数据并组装应用（生产入口）。
@@ -306,6 +309,7 @@ func newApp(s *storage.Store, cfg config) *App {
 		pending:      s.Warning(), // 启动期的非致命问题（如文件损坏已备份），首帧提示
 		systemAuth:   cfg.systemAuth,
 		llmHTTP:      cfg.llmHTTP,
+		metaHTTP:     cfg.metaHTTP,
 	}
 	if a.systemAuth == nil {
 		a.systemAuth = systemauth.NewVerifier()

@@ -183,3 +183,59 @@ func TestViewLabel(t *testing.T) {
 		}
 	}
 }
+
+// TestEditorEnrichDebounce 验证网址自动识别的防抖与序号生命周期：
+// 修改地址进入防抖、静置满时长才到点；开始识别占用序号并清提示；改地址作废旧请求；
+// 取消与关闭后旧结果不再匹配。
+func TestEditorEnrichDebounce(t *testing.T) {
+	now := time.Date(2026, 12, 31, 10, 0, 0, 0, time.UTC)
+	var ed EditorState
+	if ed.EnrichDue(now, time.Second) {
+		t.Fatal("初始不应到点")
+	}
+	ed.Open = true
+	ed.MarkURLChanged(now)
+	if !ed.EnrichAuto || ed.EnrichEdit != now {
+		t.Fatalf("修改地址应进入防抖：%+v", ed)
+	}
+	if ed.EnrichDue(now.Add(500*time.Millisecond), time.Second) {
+		t.Fatal("未满防抖时长不应到点")
+	}
+	if !ed.EnrichDue(now.Add(time.Second), time.Second) {
+		t.Fatal("静置满防抖时长应到点")
+	}
+	ed.EnrichNote, ed.EnrichWarn, ed.Enriching = "旧提示", true, true
+	ed.BeginEnrich(7)
+	if ed.EnrichAuto || !ed.Enriching || ed.EnrichSeq != 7 || ed.EnrichNote != "" || ed.EnrichWarn {
+		t.Fatalf("开始识别应重置提示并记录序号：%+v", ed)
+	}
+	if !ed.ActiveEnrich(7) || ed.ActiveEnrich(6) || ed.ActiveEnrich(0) {
+		t.Fatal("只有当前序号应视为有效")
+	}
+	// 改地址：作废旧请求（序号归零），迟到的旧结果不匹配。
+	ed.MarkURLChanged(now.Add(2 * time.Second))
+	if ed.ActiveEnrich(7) || ed.EnrichSeq != 0 || ed.Enriching {
+		t.Fatalf("改地址应作废旧识别：%+v", ed)
+	}
+	ed.BeginEnrich(8)
+	if ed.ActiveEnrich(7) || !ed.ActiveEnrich(8) {
+		t.Fatalf("只应接受最新序号：%+v", ed)
+	}
+	// 取消与关闭。
+	ed.CancelEnrich()
+	if ed.ActiveEnrich(8) || ed.Enriching || ed.EnrichAuto || ed.EnrichSeq != 0 {
+		t.Fatalf("取消应作废识别并停止防抖：%+v", ed)
+	}
+	ed.BeginEnrich(9)
+	ed.Open = false
+	if ed.ActiveEnrich(9) {
+		t.Fatal("弹层关闭后不应接受结果")
+	}
+	// Reset 清空全部会话状态（含识别状态）。
+	c := NewController()
+	c.Editor = EditorState{Open: true, EnrichNote: "n", EnrichWarn: true, EnrichAuto: true, Enriching: true, EnrichSeq: 3}
+	c.Reset()
+	if c.Editor != (EditorState{}) {
+		t.Fatalf("Reset 应清空编辑草稿与识别状态：%+v", c.Editor)
+	}
+}

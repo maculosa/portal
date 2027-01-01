@@ -161,6 +161,16 @@ func TestBookmarkSettingsDefaults(t *testing.T) {
 	if got := FormatShareExpiry(BookmarkShare{}); got != "永久有效" {
 		t.Errorf("永久分享文案异常：%q", got)
 	}
+	// 展示方式：默认与未知值都回落卡片视图，列显示原样生效。
+	if got := s.EffectiveLayout(); got != BookmarkLayoutCards {
+		t.Errorf("默认展示方式应为卡片视图，得到 %q", got)
+	}
+	if got := (BookmarkSettings{Layout: "nonsense"}).EffectiveLayout(); got != BookmarkLayoutCards {
+		t.Errorf("未知展示方式应回落卡片视图，得到 %q", got)
+	}
+	if got := (BookmarkSettings{Layout: BookmarkLayoutList}).EffectiveLayout(); got != BookmarkLayoutList {
+		t.Errorf("列显示应原样生效，得到 %q", got)
+	}
 }
 
 // TestDefaultBookmarkCategories 验证默认分类返回新切片。

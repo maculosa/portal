@@ -32,7 +32,8 @@ func llmSettingBody(c *ui.Context, h Host, st Status) {
 			h.SettingsSetLLMEnabled(enabled)
 		}
 		mutedHint(c, "开启后，今日页每天调用一次大模型生成一条体验过的书签推荐与一条新网站推荐，并配推荐文案；"+
-			"关闭、未填齐配置或调用失败时自动改用本地规则，并标注「离线推荐」。")
+			"新建或编辑书签时也会用大模型识别网址并生成分类建议；"+
+			"关闭、未填齐配置或调用失败时自动改用本地规则，推荐标注「离线推荐」、分类则提示未生成 AI 分类。")
 	})
 
 	widget.FormGrid(c,
@@ -80,7 +81,7 @@ func llmSettingBody(c *ui.Context, h Host, st Status) {
 		})
 		mutedHint(c, llmKeyHint(st.LLM, keychain.StoreName()))
 		mutedHint(c, "API Key 只保存在本机密码存储里（引用名 llm:apikey），不会写入数据文件或备份的明文；"+
-			"清除后只影响今日推荐的在线生成，已有书签与推荐缓存不受影响。")
+			"清除后只影响今日推荐与书签自动分类的在线生成，已有书签与推荐缓存不受影响。")
 	})
 }
 

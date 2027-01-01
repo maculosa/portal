@@ -612,6 +612,23 @@ func (a *App) SettingsClearLLMKey() { a.clearLLMKey() }
 // SettingsSaveBookmarkSettings 保存书签与分享的默认配置。
 func (a *App) SettingsSaveBookmarkSettings() { a.saveBookmarkSettings() }
 
+// SettingsSetBookmarkLayout 应用并保存书签列表的展示方式。
+//
+// 参数：
+//   - label：下拉里选中的显示名（卡片视图 / 列显示）。
+func (a *App) SettingsSetBookmarkLayout(label string) {
+	layout := settingsstate.BookmarkLayoutChoiceOfLabel(label)
+	next := a.store.Settings().Bookmarks
+	next.Layout = settingsstate.BookmarkLayoutSetting(layout)
+	if next.Layout == a.store.Settings().Bookmarks.Layout {
+		return
+	}
+	a.store.SetBookmarkSettings(next)
+	a.persist()
+	a.notifySettingsSuccess("书签展示方式已切换：" + label)
+	a.invalidate()
+}
+
 // SettingsOpenDataDir 在访达中显示数据目录。
 func (a *App) SettingsOpenDataDir() {
 	if err := a.opener.Open(dock.KindFinder, filepath.Dir(a.store.Path())); err != nil {

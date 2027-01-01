@@ -369,6 +369,9 @@ type BookmarkSettings struct {
 	ShareMaxVisits int `json:"shareMaxVisits,omitempty"`
 	// SharePort 是本地分享服务的固定端口；0 表示自动挑选空闲端口。
 	SharePort int `json:"sharePort,omitempty"`
+	// Layout 是书签列表的展示方式：BookmarkLayoutList 为列显示，
+	// 空串或未知值为默认的卡片视图（BookmarkLayoutCards）。
+	Layout string `json:"layout,omitempty"`
 }
 
 // 默认的分享有效期与次数上限（分钟 / 0 表示不限）。
@@ -376,6 +379,23 @@ const (
 	DefaultShareTTLMinutes = 60
 	DefaultShareMaxVisits  = 0
 )
+
+// 书签列表的展示方式：列显示（紧凑单列行）与卡片视图（多列网格）。
+// 空串表示默认的卡片视图，不写盘。
+const (
+	BookmarkLayoutCards = "cards" // 卡片视图（默认）
+	BookmarkLayoutList  = "list"  // 列显示：紧凑单列行
+)
+
+// EffectiveLayout 返回生效的书签展示方式；空串与未知值都回落默认的卡片视图。
+//
+// 返回：BookmarkLayoutList 或 BookmarkLayoutCards。
+func (s BookmarkSettings) EffectiveLayout() string {
+	if s.Layout == BookmarkLayoutList {
+		return BookmarkLayoutList
+	}
+	return BookmarkLayoutCards
+}
 
 // EffectiveShareTTL 返回生效的分享有效期（分钟）。
 //
