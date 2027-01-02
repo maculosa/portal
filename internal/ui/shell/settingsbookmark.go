@@ -1,6 +1,6 @@
 // 文件：settingsbookmark.go
-// 功能：设置页「书签推荐」与「书签与分享」两个分类的动作与状态组装：
-//       大模型的启用 / 地址 / 模型名 / API Key，以及分享默认值与端口。
+// 功能：设置页「模型」与「书签与分享」两个分类的动作与状态组装：
+//       大模型的启用 / 厂商预设 / 地址 / 模型名 / API Key，以及分享默认值与端口。
 //       小节的展示在 ui/pages/settings 的 llm.go 与 bookmark.go。
 // 作者：Portal
 // 日期：2026-12-31
@@ -34,6 +34,7 @@ func (a *App) settingsLLM() settingspage.LLMStatus {
 	}
 	return settingspage.LLMStatus{
 		Enabled:         cfg.Enabled,
+		ProviderLabel:   settingsstate.LLMProviderLabel(cfg.Provider),
 		Endpoint:        cfg.Endpoint,
 		Model:           cfg.Model,
 		KeyDraft:        &a.formsCtl.LLMKeyDraft,
@@ -98,12 +99,53 @@ func (a *App) setLLMEnabled(on bool) {
 	}
 }
 
-// saveLLMSettings 把地址与模型名草稿写回设置并落盘。
+// setLLMProvider 应用模型厂商下拉的选择：预设则一键填入地址与推荐模型，自定义只改标记。
+// 不改动启用开关与 API Key：换厂商后需用户自己确认 Key 是否属于该厂商。
+//
+// 参数：
+//   - label：下拉里选中的显示名。
+func (a *App) setLLMProvider(label string) {
+	id := settingsstate.LLMProviderIDOfLabel(label)
+	cfg := a.store.Settings().LLM
+	if id == domain.LLMProviderCustom {
+		if cfg.Provider == domain.LLMProviderCustom {
+			return // 已经是自定义：不重复落盘与刷新
+		}
+		cfg.Provider = domain.LLMProviderCustom
+		a.store.SetLLMSettings(cfg)
+		a.persist()
+		a.invalidate()
+		return
+	}
+	preset, ok := domain.LLMProviderByID(id)
+	if !ok {
+		return
+	}
+	if cfg.Provider == id && cfg.Endpoint == preset.Endpoint && cfg.Model == preset.Model {
+		return // 已是该预设且地址、模型未被改过：不重复提示
+	}
+	cfg.Provider = id
+	cfg.Endpoint = preset.Endpoint
+	cfg.Model = preset.Model
+	a.store.SetLLMSettings(cfg)
+	a.formsCtl.LLMEndpoint = preset.Endpoint
+	a.formsCtl.LLMModel = preset.Model
+	a.persist()
+	a.invalidate()
+	a.notifySettingsSuccess("已填入 " + preset.Name + " 的配置，请确认 API Key 属于该厂商")
+}
+
+// saveLLMSettings 把地址与模型名草稿写回设置并落盘。地址被手动改成与所选厂商预设不一致时
+// 自动转为「自定义」，只改模型名则保留厂商标记。
 func (a *App) saveLLMSettings() {
 	cfg := a.store.Settings().LLM
 	cfg.Endpoint = a.formsCtl.LLMEndpoint
 	cfg.Model = a.formsCtl.LLMModel
-	a.store.SetLLMSettings(cfg)
+	next := cfg.Normalize()
+	if preset, ok := domain.LLMProviderByID(next.Provider); ok && next.Endpoint != preset.Endpoint {
+		next.Provider = domain.LLMProviderCustom
+	}
+	a.store.SetLLMSettings(next)
 	// 归一化后回写草稿，让输入框显示去掉末尾斜杠后的值。
 	norm := a.store.Settings().LLM
 	a.formsCtl.LLMEndpoint = norm.Endpoint

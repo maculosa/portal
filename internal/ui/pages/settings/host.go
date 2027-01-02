@@ -148,6 +148,9 @@ type Host interface {
 
 	// SettingsSetLLMEnabled 开关「启用大模型生成每日推荐」。
 	SettingsSetLLMEnabled(on bool)
+	// SettingsSetLLMProvider 应用模型厂商下拉的选择（显示名）：选预设自动填入地址与推荐模型，
+	// 选「自定义（手动填写）」只改厂商标记、保留已填的地址与模型名。
+	SettingsSetLLMProvider(label string)
 	// SettingsSaveLLMSettings 保存大模型地址与模型名草稿。
 	SettingsSaveLLMSettings()
 	// SettingsSaveLLMKey 把 API Key 草稿写入密码存储（锁定态先弹解锁层）。

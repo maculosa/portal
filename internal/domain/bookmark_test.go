@@ -130,9 +130,11 @@ func TestBookmarkShareActive(t *testing.T) {
 
 // TestLLMSettings 验证大模型配置的归一化与「配置齐全」判断。
 func TestLLMSettings(t *testing.T) {
-	s := LLMSettings{Enabled: true, Endpoint: " https://api.example.com/v1/ ", Model: " m "}
+	s := LLMSettings{
+		Enabled: true, Provider: " deepseek ", Endpoint: " https://api.example.com/v1/ ", Model: " m ",
+	}
 	n := s.Normalize()
-	if n.Endpoint != "https://api.example.com/v1" || n.Model != "m" {
+	if n.Provider != "deepseek" || n.Endpoint != "https://api.example.com/v1" || n.Model != "m" {
 		t.Errorf("归一化异常：%+v", n)
 	}
 	if !n.Configured() {
@@ -143,6 +145,13 @@ func TestLLMSettings(t *testing.T) {
 	}
 	if (LLMSettings{Enabled: false, Endpoint: "https://x", Model: "m"}).Configured() {
 		t.Error("未启用不应视为已配置")
+	}
+	// 厂商标记不参与「配置齐全」判断：自定义与预设只看启用、地址与模型名。
+	if !(LLMSettings{Enabled: true, Provider: LLMProviderCustom, Endpoint: "https://x", Model: "m"}).Configured() {
+		t.Error("自定义厂商填齐地址与模型名也应视为已配置")
+	}
+	if (LLMSettings{Enabled: true, Provider: "deepseek", Endpoint: "https://x", Model: ""}).Configured() {
+		t.Error("只有厂商标记但缺模型不应视为已配置")
 	}
 }
 

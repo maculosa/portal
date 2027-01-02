@@ -230,6 +230,7 @@ type BackgroundHistoryItem struct {
 // LLMStatus 是「每日推荐的大模型」小节的只读快照与草稿引用。
 type LLMStatus struct {
 	Enabled         bool    // 是否启用大模型生成每日推荐
+	ProviderLabel   string  // 模型厂商下拉的当前显示名（预设名或「自定义（手动填写）」）
 	Endpoint        string  // 大模型服务地址
 	Model           string  // 模型名
 	KeyDraft        *string // API Key 输入框的实时草稿

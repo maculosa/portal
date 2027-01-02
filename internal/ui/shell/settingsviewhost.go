@@ -600,6 +600,12 @@ func (a *App) SettingsResetAllShortcuts() {
 //   - on：是否启用。
 func (a *App) SettingsSetLLMEnabled(on bool) { a.setLLMEnabled(on) }
 
+// SettingsSetLLMProvider 应用模型厂商下拉的选择。
+//
+// 参数：
+//   - label：下拉里选中的显示名（预设名或「自定义（手动填写）」）。
+func (a *App) SettingsSetLLMProvider(label string) { a.setLLMProvider(label) }
+
 // SettingsSaveLLMSettings 保存大模型服务地址与模型名。
 func (a *App) SettingsSaveLLMSettings() { a.saveLLMSettings() }
 

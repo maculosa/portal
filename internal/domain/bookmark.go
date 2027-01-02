@@ -338,16 +338,19 @@ func NormalizeCategoryName(name string) string {
 type LLMSettings struct {
 	// Enabled 为真时才调用大模型生成每日推荐；关闭或配置不全时用本地规则降级。
 	Enabled bool `json:"enabled,omitempty"`
+	// Provider 是厂商预设 ID（见 LLMProviders）；空串或 LLMProviderCustom 表示手动配置。
+	Provider string `json:"provider,omitempty"`
 	// Endpoint 是兼容 /chat/completions 的服务根地址，如 https://api.openai.com/v1。
 	Endpoint string `json:"endpoint,omitempty"`
 	// Model 是模型名，如 gpt-4o-mini。
 	Model string `json:"model,omitempty"`
 }
 
-// Normalize 归一化大模型配置：去首尾空白与末尾斜杠。
+// Normalize 归一化大模型配置：各字段去首尾空白，地址另去掉末尾斜杠。
 func (s LLMSettings) Normalize() LLMSettings {
 	return LLMSettings{
 		Enabled:  s.Enabled,
+		Provider: strings.TrimSpace(s.Provider),
 		Endpoint: strings.TrimRight(strings.TrimSpace(s.Endpoint), "/"),
 		Model:    strings.TrimSpace(s.Model),
 	}

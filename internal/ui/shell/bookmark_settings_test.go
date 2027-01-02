@@ -1,5 +1,5 @@
 // 文件：internal/ui/shell/bookmark_settings_test.go
-// 功能：设置页「书签推荐」与「书签与分享」两个分类的验收测试：大模型开关、地址与模型名
+// 功能：设置页「模型」与「书签与分享」两个分类的验收测试：大模型开关、地址与模型名
 //       归一化、API Key 保存 / 清除 / 不可用 / 失败 / 密码库锁定态，分享默认值与端口校验，
 //       分享服务状态与有效链接计数，以及解析器与文案辅助函数的单测。
 // 作者：Portal
@@ -17,6 +17,7 @@ import (
 	"cc.banmao.portal/portal/internal/domain"
 	"cc.banmao.portal/portal/internal/platform/keychain"
 	"cc.banmao.portal/portal/internal/storage"
+	"cc.banmao.portal/portal/internal/ui/settingsstate"
 )
 
 // settingsWithSecrets 构造一个设置窗口测试器，允许自定义密码存储。
@@ -27,27 +28,28 @@ func settingsWithSecrets(t *testing.T, secrets keychain.SecretStore) (*App, *sto
 	return app, s, newSettingsTester(app)
 }
 
-// openLLMSettings 打开设置窗口的「书签推荐」分类。
+// openLLMSettings 打开设置窗口的「模型」分类。
 func openLLMSettings(t *testing.T) (*App, *storage.Store, *ui.Tester) {
 	t.Helper()
 	app, s, tt := settingsWithSecrets(t, &fakeSecrets{})
-	openSettingsSection(t, tt, "书签推荐")
+	openSettingsSection(t, tt, "模型")
 	return app, s, tt
 }
 
-// TestSettingsLLMSectionLayout 验证「书签推荐」分类的控件与默认提示文案。
+// TestSettingsLLMSectionLayout 验证「模型」分类的控件与默认提示文案。
 func TestSettingsLLMSectionLayout(t *testing.T) {
 	_, _, tt := openLLMSettings(t)
 
 	for _, want := range []string{
 		"启用大模型生成每日推荐",
+		"模型厂商", settingsstate.LLMProviderCustomLabel,
 		"大模型服务地址", "大模型模型名", "大模型 API Key",
 		"保存大模型 API Key", "清除大模型 API Key",
 		"尚未保存 API Key；不填也能用离线推荐。",
 		"服务需兼容 OpenAI 的 /chat/completions 接口",
 	} {
 		if !tt.HasText(want) {
-			t.Errorf("「书签推荐」应显示 %q：%q", want, tt.Texts())
+			t.Errorf("「模型」应显示 %q：%q", want, tt.Texts())
 		}
 	}
 	if tt.HasText("地址应以 http:// 或 https:// 开头，并包含主机名。") {
@@ -128,12 +130,146 @@ func TestSettingsLLMEndpointAndModel(t *testing.T) {
 	}
 }
 
+// TestSettingsLLMProviderPresets 验证「模型厂商」下拉：选预设自动填入地址与推荐模型并提示
+// 确认 API Key 归属、重复选同一项不提示；切回自定义只改标记并保留已填地址与模型名；
+// 手动改地址转为自定义，只改模型名保留厂商标记；改动落盘；旧数据未选厂商时保持为空。
+func TestSettingsLLMProviderPresets(t *testing.T) {
+	app, s, tt := openLLMSettings(t)
+	if got := app.settingsLLM().ProviderLabel; got != settingsstate.LLMProviderCustomLabel {
+		t.Fatalf("默认厂商下拉应显示自定义，得到 %q", got)
+	}
+
+	// 选 DeepSeek：写入厂商标记、地址与推荐模型，草稿同步，并提示确认 API Key 归属。
+	if err := tt.Click(settingsstate.LLMProviderCustomLabel); err != nil {
+		t.Fatalf("展开模型厂商下拉：%v", err)
+	}
+	if err := tt.Click("DeepSeek"); err != nil {
+		t.Fatalf("选择 DeepSeek：%v", err)
+	}
+	deepseek, ok := domain.LLMProviderByID("deepseek")
+	if !ok {
+		t.Fatal("缺少 DeepSeek 预设")
+	}
+	cfg := s.Settings().LLM
+	if cfg.Provider != "deepseek" || cfg.Endpoint != deepseek.Endpoint || cfg.Model != deepseek.Model {
+		t.Errorf("选 DeepSeek 后设置应为 %+v，得到 %+v", deepseek, cfg)
+	}
+	if app.formsCtl.LLMEndpoint != deepseek.Endpoint || app.formsCtl.LLMModel != deepseek.Model {
+		t.Errorf("草稿应同步为预设值：%q / %q", app.formsCtl.LLMEndpoint, app.formsCtl.LLMModel)
+	}
+	if got := app.settingsLLM().ProviderLabel; got != deepseek.Name {
+		t.Errorf("状态快照的厂商显示名应为 %q，得到 %q", deepseek.Name, got)
+	}
+	if cfg.Enabled {
+		t.Error("选厂商不应改动启用开关")
+	}
+	if !tt.HasText("已填入 DeepSeek 的配置，请确认 API Key 属于该厂商") {
+		t.Errorf("应提示确认 API Key 归属：%q", tt.Texts())
+	}
+
+	// 重复选同一项：地址与模型未改动，不重复提示。
+	app.settingsPending = ""
+	app.SettingsSetLLMProvider(deepseek.Name)
+	if app.settingsPending != "" {
+		t.Errorf("已是该预设且未改动时不应提示，得到 %q", app.settingsPending)
+	}
+
+	// 再切 OpenAI：覆盖地址与模型名。
+	if err := tt.Click("DeepSeek"); err != nil {
+		t.Fatalf("再次展开模型厂商下拉：%v", err)
+	}
+	if err := tt.Click("OpenAI"); err != nil {
+		t.Fatalf("选择 OpenAI：%v", err)
+	}
+	openai, ok := domain.LLMProviderByID("openai")
+	if !ok {
+		t.Fatal("缺少 OpenAI 预设")
+	}
+	cfg = s.Settings().LLM
+	if cfg.Provider != "openai" || cfg.Endpoint != openai.Endpoint || cfg.Model != openai.Model {
+		t.Errorf("选 OpenAI 后设置应为 %+v，得到 %+v", openai, cfg)
+	}
+	if got := app.settingsLLM().ProviderLabel; got != openai.Name {
+		t.Errorf("状态快照的厂商显示名应为 %q，得到 %q", openai.Name, got)
+	}
+
+	// 切回自定义：只改标记，已填的地址与模型名保留。
+	if err := tt.Click("OpenAI"); err != nil {
+		t.Fatalf("展开模型厂商下拉：%v", err)
+	}
+	if err := tt.Click(settingsstate.LLMProviderCustomLabel); err != nil {
+		t.Fatalf("选择自定义：%v", err)
+	}
+	cfg = s.Settings().LLM
+	if cfg.Provider != domain.LLMProviderCustom {
+		t.Errorf("切回自定义应写入 custom，得到 %q", cfg.Provider)
+	}
+	if cfg.Endpoint != openai.Endpoint || cfg.Model != openai.Model {
+		t.Errorf("切回自定义不应改动地址与模型名：%+v", cfg)
+	}
+	if app.formsCtl.LLMEndpoint != openai.Endpoint || app.formsCtl.LLMModel != openai.Model {
+		t.Errorf("切回自定义不应改动草稿：%q / %q", app.formsCtl.LLMEndpoint, app.formsCtl.LLMModel)
+	}
+	if got := app.settingsLLM().ProviderLabel; got != settingsstate.LLMProviderCustomLabel {
+		t.Errorf("切回自定义后下拉应显示自定义，得到 %q", got)
+	}
+	// 重复选自定义：已是自定义，不再改动也不再提示。
+	app.settingsPending = ""
+	app.SettingsSetLLMProvider(settingsstate.LLMProviderCustomLabel)
+	if app.settingsPending != "" {
+		t.Errorf("已是自定义时不应提示，得到 %q", app.settingsPending)
+	}
+	if got := s.Settings().LLM.Provider; got != domain.LLMProviderCustom {
+		t.Errorf("重复选自定义后应为 custom，得到 %q", got)
+	}
+
+	// 手动改地址：与所选预设不一致时转为自定义，模型名保留。
+	app.SettingsSetLLMProvider(deepseek.Name)
+	app.formsCtl.LLMEndpoint = "https://api.example.com/v1"
+	app.saveLLMSettings()
+	cfg = s.Settings().LLM
+	if cfg.Provider != domain.LLMProviderCustom {
+		t.Errorf("手动改地址后应转为 custom，得到 %q", cfg.Provider)
+	}
+	if cfg.Endpoint != "https://api.example.com/v1" || cfg.Model != deepseek.Model {
+		t.Errorf("手动改地址应保存新地址并保留模型名：%+v", cfg)
+	}
+
+	// 只改模型名：保留厂商标记。
+	app.SettingsSetLLMProvider(deepseek.Name)
+	app.formsCtl.LLMModel = "deepseek-chat"
+	app.saveLLMSettings()
+	cfg = s.Settings().LLM
+	if cfg.Provider != deepseek.ID {
+		t.Errorf("只改模型名应保留厂商标记 %q，得到 %q", deepseek.ID, cfg.Provider)
+	}
+	if cfg.Model != "deepseek-chat" || cfg.Endpoint != deepseek.Endpoint {
+		t.Errorf("只改模型名应保存新模型名并保留地址：%+v", cfg)
+	}
+	reloaded, err := storage.Load(app.store.Dir())
+	if err != nil {
+		t.Fatalf("重新加载数据文件：%v", err)
+	}
+	if got := reloaded.Settings().LLM; got.Provider != deepseek.ID || got.Model != "deepseek-chat" {
+		t.Errorf("厂商与模型名应落盘，重新加载得到 %+v", got)
+	}
+
+	// 旧数据没有厂商标记：手动保存后 Provider 保持为空。
+	s.SetLLMSettings(domain.LLMSettings{Endpoint: "https://api.example.com/v1", Model: "m"})
+	app.formsCtl.LLMEndpoint = "https://api.example.com/v1"
+	app.formsCtl.LLMModel = "m"
+	app.saveLLMSettings()
+	if got := s.Settings().LLM.Provider; got != "" {
+		t.Errorf("未选厂商时 Provider 应保持为空，得到 %q", got)
+	}
+}
+
 // TestSettingsLLMKeySaveAndClear 验证 API Key 的保存与清除：写入密码存储的 ref 正确、
 // 成功后清空草稿并显示已保存提示，清除前二次确认、确认后删除并落空。
 func TestSettingsLLMKeySaveAndClear(t *testing.T) {
 	secrets := &fakeSecrets{}
 	app, _, tt := settingsWithSecrets(t, secrets)
-	openSettingsSection(t, tt, "书签推荐")
+	openSettingsSection(t, tt, "模型")
 
 	app.formsCtl.LLMKeyDraft = "sk-secret-1"
 	if err := tt.Click("保存大模型 API Key"); err != nil {
@@ -207,7 +343,7 @@ func TestSettingsLLMKeyErrors(t *testing.T) {
 	t.Run("密码存储不可用", func(t *testing.T) {
 		secrets := &fakeSecrets{unsupported: true}
 		app, _, tt := settingsWithSecrets(t, secrets)
-		openSettingsSection(t, tt, "书签推荐")
+		openSettingsSection(t, tt, "模型")
 		if app.settingsLLM().SecretAvailable {
 			t.Error("不支持的存储应报告不可用")
 		}
@@ -251,7 +387,7 @@ func TestSettingsLLMKeyLockedVault(t *testing.T) {
 	app, _ := testAppDir(t, dir, config{})
 	app.appsCtl.Set(appCandidates())
 	tt := newSettingsTester(app)
-	openSettingsSection(t, tt, "书签推荐")
+	openSettingsSection(t, tt, "模型")
 
 	st := app.settingsLLM()
 	if !st.VaultLocked {

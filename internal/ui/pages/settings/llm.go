@@ -1,6 +1,6 @@
 // 文件：internal/ui/pages/settings/llm.go
-// 功能：「每日书签推荐 · 大模型」小节的展示：启用开关、服务地址、模型名与 API Key。
-//       只负责画控件；读写设置与密码存储由宿主完成。
+// 功能：「每日书签推荐 · 大模型」小节的展示：启用开关、模型厂商预设下拉、服务地址、
+//       模型名与 API Key。只负责画控件；读写设置与密码存储由宿主完成。
 // 作者：Portal
 // 日期：2026-12-31
 
@@ -11,12 +11,13 @@ import (
 
 	"cc.banmao.portal/portal/internal/platform/keychain"
 	"cc.banmao.portal/portal/internal/ui/design"
+	"cc.banmao.portal/portal/internal/ui/settingsstate"
 	"cc.banmao.portal/portal/internal/ui/widget"
 )
 
-// llmSettingBody 构建「大模型」小节的控件：启用开关、服务地址与模型名两个输入框、
-// API Key 的输入 / 保存 / 清除。地址与模型名改动即落盘；API Key 只在内存草稿里，
-// 点「保存 API Key」才写入密码存储（锁定态会先弹解锁层）。
+// llmSettingBody 构建「大模型」小节的控件：启用开关、模型厂商下拉、服务地址与模型名两个
+// 输入框、API Key 的输入 / 保存 / 清除。选厂商预设即填入地址与推荐模型，地址与模型名改动
+// 即落盘；API Key 只在内存草稿里，点「保存 API Key」才写入密码存储（锁定态会先弹解锁层）。
 //
 // 参数：
 //   - c：绘制上下文；
@@ -35,6 +36,16 @@ func llmSettingBody(c *ui.Context, h Host, st Status) {
 			"新建或编辑书签时也会用大模型识别网址并生成分类建议；"+
 			"关闭、未填齐配置或调用失败时自动改用本地规则，推荐标注「离线推荐」、分类则提示未生成 AI 分类。")
 	})
+
+	provider := st.LLM.ProviderLabel
+	widget.FormGrid(c, widget.FormField{Label: "模型厂商", Span: 6, Input: true, Build: func() {
+		if ui.Select(c, &provider, settingsstate.LLMProviderOptions()).
+			Label("模型厂商").FillWidth().Changed() {
+			h.SettingsSetLLMProvider(provider)
+		}
+	}})
+	mutedHint(c, "选厂商会自动填入 OpenAI 兼容地址与推荐模型，仍可手动修改；"+
+		"列表外的服务选「自定义（手动填写）」。")
 
 	widget.FormGrid(c,
 		widget.FormField{Label: "服务地址", Span: 6, Input: true, Build: func() {

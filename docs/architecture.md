@@ -173,6 +173,15 @@ Portal，不等待其退出。另一个 `portalctl` 持有数据锁时按 `--loc
   分类在用户未选现有分类也未填新分类时才填（现有分类写回下拉，新分类写进「新分类名」）；
   每次识别带递增序号，弹层关闭或地址已改后的过期结果直接丢弃（防抖与序号状态在
   `bookmarkstate.EditorState`）。
+- **模型厂商预设**：设置页「模型」在「服务地址 / 模型名」之上提供「模型厂商」下拉，选项来自
+  `domain.LLMProviders()` 的固定 8 项（OpenAI、DeepSeek、通义千问、智谱 GLM、Kimi、硅基流动、
+  OpenRouter、Ollama，每次返回新切片防篡改）；`domain.LLMSettings.Provider` 记预设 ID（空串或
+  `domain.LLMProviderCustom` 表示手动配置，`Normalize` 去空白）。选预设由 `App.setLLMProvider`
+  写入该厂商的兼容地址与推荐模型并提示确认 API Key 归属（不动启用开关与 API Key）；选「自定义（手动填写）」
+  只改标记、保留已填地址与模型名；手动把地址改得与所选预设不同时 `saveLLMSettings` 自动转为 custom，
+  只改模型名则保留厂商标记。预设 ID 与显示名的互转在 `settingsstate` 的 `LLMProviderOptions` /
+  `LLMProviderLabel` / `LLMProviderIDOfLabel`（空串与未知值回落自定义）。
+  预设只是填表捷径：是否调用大模型仍只看启用开关、地址、模型名与密码库里的 API Key。
 - **展示方式**：书签列表支持「卡片视图」与「列显示」两种展示方式，默认卡片视图——用 `ui.Grid` +
   `ui.Fr(1)` 把书签排成多列卡片网格（每张卡片展示标题、域名、分类徽标与标记、摘要与访问次数），
   列数由 `bookmarkCardColumnsFor(窗口宽, 图标栏宽, 侧栏宽)` 按单卡最小宽度 300、间距 16 算出（至少 1 列）。

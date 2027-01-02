@@ -99,7 +99,7 @@ func (a *App) todayBookmarkCard(c *ui.Context) {
 
 		// 离线推荐时提示如何接入大模型。
 		if rec.Source != domain.RecommendSourceLLM {
-			ui.Text(c, "未配置或未启用大模型，当前为本地规则离线推荐；可在设置「书签推荐」中配置大模型与 API Key。").
+			ui.Text(c, "未配置或未启用大模型，当前为本地规则离线推荐；可在设置「模型」中配置大模型与 API Key。").
 				FontSize(design.FontCaption).TextColor(design.GraphiteText3()).Wrap()
 		}
 	})
