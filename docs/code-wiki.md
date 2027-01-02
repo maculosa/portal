@@ -357,7 +357,7 @@ mv "<用户数据目录>" "<用户数据目录>.bak"
 | 启动即退出、终端打印错误 | 数据目录不可写、端口/权限异常 | 从终端运行 `./bin/portal` 查看 stderr |
 | Linux 窗口空白或 GTK 报错 | 缺少 GTK3 / WebKitGTK | 按 2.1 安装运行库 |
 | 密码保存失败 | 缺少 `secret-tool`（Linux） | 安装 `libsecret-tools` |
-| 任务结束没有通知 | `notify-send` 缺失或设置里关闭了通知 | 安装 `libnotify-bin`，检查「设置 → 个人偏好 → 任务通知」 |
+| 任务结束没有通知 | `notify-send` 缺失或设置里关闭了通知 | 安装 `libnotify-bin`，检查「设置 → 通用 → 任务通知」 |
 | Windows 部署提示缺少命令 | 未安装 `rsync` | 安装 Git for Windows、cwRsync 或 WSL |
 | macOS 反复请求文件夹权限 | 签名身份变化 | 固定使用 `Portal Dev`，重新构建后重新授权一次 |
 | 下载的 dmg 被 Gatekeeper 拦截 | 自签名、未公证 | 按 dmg 内「首次打开说明」放行，或右键打开 |
@@ -1251,7 +1251,7 @@ func Page(c *ui.Context, h Host, p *domain.Project)
 | `pages/palette` | `View` |
 | `pages/runview` | `OutputPanel`、`StatusText`、`ElapsedText` |
 
-设置页分类：`prefs`（个人偏好）、`appearance`（外观）、`keys`（快捷键）、`owners`（资产归属）、
+设置页分类：`prefs`（通用）、`appearance`（外观）、`keys`（快捷键）、`owners`（资产归属）、
 `vault`（密码库）、`backup`（备份与导出）、`about`（关于 Portal）。
 
 ### 9.6 自绘控件（widget）

@@ -64,17 +64,17 @@ func TestSettingsOnboardIsAction(t *testing.T) {
 func TestSettingsSectionSwitch(t *testing.T) {
 	app, tt := settingsApp(t)
 
-	for _, label := range []string{"个人偏好", "外观", "快捷键", "资产归属", "密码库", "备份与导出", "关于 Portal"} {
+	for _, label := range []string{"通用", "外观", "快捷键", "资产归属", "密码库", "备份与导出", "关于 Portal"} {
 		if _, ok := tt.Find("设置分类：" + label); !ok {
 			t.Errorf("左侧应有分类 %q：%q", label, tt.Texts())
 		}
 	}
-	// 默认落在第一个分类（个人偏好 · 默认应用），右侧只有它的内容。
+	// 默认落在第一个分类（通用 · 默认应用），右侧只有它的内容。
 	if app.formsCtl.SettingsSection != "prefs" {
 		t.Errorf("默认分类应为 prefs，得到 %q", app.formsCtl.SettingsSection)
 	}
 	if !tt.HasText("默认应用") || tt.HasText("立即备份") {
-		t.Errorf("默认应只显示个人偏好的内容：%q", tt.Texts())
+		t.Errorf("默认应只显示通用的内容：%q", tt.Texts())
 	}
 
 	// 切到备份与导出：右侧同时含导出与坚果云两个小节，默认应用的内容消失。
@@ -86,7 +86,7 @@ func TestSettingsSectionSwitch(t *testing.T) {
 		t.Errorf("右侧应含导出与坚果云两个小节：%q", tt.Texts())
 	}
 	if tt.HasText("默认应用") {
-		t.Errorf("切换后不应再显示个人偏好的内容：%q", tt.Texts())
+		t.Errorf("切换后不应再显示通用的内容：%q", tt.Texts())
 	}
 
 	// 切到关于 Portal：显示版本、统计与数据位置。
@@ -98,18 +98,18 @@ func TestSettingsSectionSwitch(t *testing.T) {
 		t.Errorf("关于页不应显示备份控件：%q", tt.Texts())
 	}
 
-	// 切回个人偏好：内容恢复。
-	openSettingsSection(t, tt, "个人偏好")
+	// 切回通用：内容恢复。
+	openSettingsSection(t, tt, "通用")
 	if app.formsCtl.SettingsSection != "prefs" {
 		t.Errorf("切回后应为 prefs，得到 %q", app.formsCtl.SettingsSection)
 	}
 	if !tt.HasText("默认应用") || tt.HasText("立即备份") {
-		t.Errorf("切回应恢复个人偏好的内容：%q", tt.Texts())
+		t.Errorf("切回应恢复通用的内容：%q", tt.Texts())
 	}
 }
 
 // TestSettingsCategoryLayout 验证分类分组与归属：左栏按「偏好」「数据」分组；
-// 自动填充在「密码库」而不在「个人偏好」；关于页不再重复密码库的状态与路径。
+// 自动填充在「密码库」而不在「通用」；关于页不再重复密码库的状态与路径。
 func TestSettingsCategoryLayout(t *testing.T) {
 	app, tt := settingsApp(t)
 
@@ -126,7 +126,7 @@ func TestSettingsCategoryLayout(t *testing.T) {
 
 	const autoFill = "允许「打开并登录」自动填充账号密码"
 	if tt.HasText(autoFill) {
-		t.Errorf("个人偏好不应再有自动填充开关：%q", tt.Texts())
+		t.Errorf("通用不应再有自动填充开关：%q", tt.Texts())
 	}
 	openSettingsSection(t, tt, "密码库")
 	tt.Scroll(settingsWindowWidth/2, settingsWindowHeight/2, 0, 500)
@@ -153,7 +153,7 @@ func TestSettingsCategoryLayout(t *testing.T) {
 func TestSettingsTitleBarStrip(t *testing.T) {
 	_, tt := settingsApp(t)
 
-	item, ok := tt.Find("设置分类：个人偏好")
+	item, ok := tt.Find("设置分类：通用")
 	if !ok {
 		t.Fatal("设置窗口应有分类列表")
 	}
@@ -161,7 +161,7 @@ func TestSettingsTitleBarStrip(t *testing.T) {
 
 	// 上报标题栏高度：内容整体下移一个标题栏高度；控件较窄时不动栏宽。
 	tt.SetTitleBar(ui.TitleBar{Height: 28, Left: 72})
-	item, _ = tt.Find("设置分类：个人偏好")
+	item, _ = tt.Find("设置分类：通用")
 	if got := item.Y - baseY; got != 28 {
 		t.Errorf("窗口条应把内容下移 28，实际 %v", got)
 	}
@@ -172,7 +172,7 @@ func TestSettingsTitleBarStrip(t *testing.T) {
 	// 控件很宽时：左栏加宽到 Left+12，条目中心随之右移一半的加宽量。
 	const wideLeft = 200
 	tt.SetTitleBar(ui.TitleBar{Height: 28, Left: wideLeft})
-	item, _ = tt.Find("设置分类：个人偏好")
+	item, _ = tt.Find("设置分类：通用")
 	wantCenter := baseCenter + (wideLeft+12-settingsNavWidth)/2
 	if got := item.X + item.W/2; got != wantCenter {
 		t.Errorf("左栏应加宽到 %v：条目中心 %v，期望 %v", wideLeft+12, got, wantCenter)
@@ -180,7 +180,7 @@ func TestSettingsTitleBarStrip(t *testing.T) {
 
 	// 高度清零：回到原位。
 	tt.SetTitleBar(ui.TitleBar{})
-	item, _ = tt.Find("设置分类：个人偏好")
+	item, _ = tt.Find("设置分类：通用")
 	if item.Y != baseY || item.X+item.W/2 != baseCenter {
 		t.Errorf("标题栏清零后内容应回到原位：%+v", item)
 	}
@@ -213,12 +213,66 @@ func TestSettingsWindowContent(t *testing.T) {
 		t.Errorf("设置是独立窗口、不应切换页面：%q → %q", before, got)
 	}
 
-	// 设置内容在独立窗口里：单独驱动设置视图断言（默认分类是个人偏好 · 默认应用）。
+	// 设置内容在独立窗口里：单独驱动设置视图断言（默认分类是通用 · 默认应用）。
 	st := ui.NewTester(app.settingsView, settingsWindowWidth, settingsWindowHeight)
-	for _, want := range []string{"个人偏好", "资产归属", "备份与导出", "关于 Portal", "默认应用", "终端", "编辑器", "自动（WezTerm）", "自动（VS Code）"} {
+	for _, want := range []string{"通用", "资产归属", "备份与导出", "关于 Portal", "默认应用", "终端", "编辑器", "自动（WezTerm）", "自动（VS Code）"} {
 		if !st.HasText(want) {
 			t.Errorf("设置窗口应显示 %q：%q", want, st.Texts())
 		}
+	}
+}
+
+// TestSettingsAppCardsLayout 验证「通用 · 默认应用」的两张设置卡随窗口宽度重排：
+// 窄窗（< 1000）上下堆叠且两卡等宽，宽窗（≥ 1000）左右并排、顶对齐、等宽；
+// 单卡有宽度上限，窗口继续变宽时卡片不再被拉长（下拉保持最易扫读的宽度）。
+func TestSettingsAppCardsLayout(t *testing.T) {
+	app, _ := testApp(t, config{})
+	app.appsCtl.Set(appCandidates())
+
+	// selects 在指定窗口宽度下渲染设置视图，返回终端与编辑器两个下拉的位置。
+	selects := func(width int) (term, editor ui.Rect) {
+		t.Helper()
+		tt := ui.NewTester(app.settingsView, width, settingsWindowHeight)
+		var ok bool
+		if term, ok = tt.Find("终端应用"); !ok {
+			t.Fatalf("窗口宽 %d 应显示终端下拉：%q", width, tt.Texts())
+		}
+		if editor, ok = tt.Find("编辑器应用"); !ok {
+			t.Fatalf("窗口宽 %d 应显示编辑器下拉：%q", width, tt.Texts())
+		}
+		return term, editor
+	}
+
+	// 默认窄窗（780）：上下堆叠，编辑器卡在终端卡下方，两卡等宽。
+	narrowTerm, narrowEditor := selects(settingsWindowWidth)
+	if narrowEditor.Y <= narrowTerm.Y+narrowTerm.H {
+		t.Errorf("窄窗应上下堆叠：终端 %+v，编辑器 %+v", narrowTerm, narrowEditor)
+	}
+	if d := narrowTerm.W - narrowEditor.W; d > 1 || d < -1 {
+		t.Errorf("窄窗两卡应等宽：终端 %v，编辑器 %v", narrowTerm.W, narrowEditor.W)
+	}
+
+	// 阈值 1000：并排且顶对齐，编辑器在终端右侧。
+	wideTerm, wideEditor := selects(1000)
+	if d := wideTerm.Y - wideEditor.Y; d > 1 || d < -1 {
+		t.Errorf("宽窗两卡应顶对齐：终端 %v，编辑器 %v", wideTerm.Y, wideEditor.Y)
+	}
+	if wideEditor.X <= wideTerm.X+wideTerm.W {
+		t.Errorf("宽窗两卡应左右并排：终端 %+v，编辑器 %+v", wideTerm, wideEditor)
+	}
+	if d := wideTerm.W - wideEditor.W; d > 1 || d < -1 {
+		t.Errorf("宽窗两卡应等宽：终端 %v，编辑器 %v", wideTerm.W, wideEditor.W)
+	}
+
+	// 更宽的窗口（1120 → 1600）：单卡宽度封顶，下拉不再随窗口变长。
+	cappedTerm, _ := selects(1120)
+	ultraTerm, _ := selects(1600)
+	if d := ultraTerm.W - cappedTerm.W; d > 1 || d < -1 {
+		t.Errorf("单卡宽度应有上限：1120 宽 %v，1600 宽 %v", cappedTerm.W, ultraTerm.W)
+	}
+	if ultraTerm.W <= wideTerm.W {
+		t.Errorf("窗格变宽时卡片应先随内容区变宽再封顶：1000 宽 %v，1600 宽 %v",
+			wideTerm.W, ultraTerm.W)
 	}
 }
 

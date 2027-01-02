@@ -26,7 +26,7 @@ var (
 	inboxIcon    = mustIcon("inbox")    // 图标栏：收件箱
 	notebookIcon = mustIcon("notebook") // 图标栏：笔记
 	chartIcon    = mustIcon("chart")    // 图标栏：回顾
-	prefsIcon    = mustIcon("prefs")    // 设置分类：个人偏好（带旋钮的滑杆）
+	prefsIcon    = mustIcon("prefs")    // 设置分类：通用（带旋钮的滑杆）
 	ownersIcon   = mustIcon("owners")   // 设置分类：资产归属（楼宇）
 	lockIcon     = mustIcon("lock")     // 设置分类：密码库（挂锁）
 	backupIcon   = mustIcon("backup")   // 设置分类：备份与导出（归档箱）

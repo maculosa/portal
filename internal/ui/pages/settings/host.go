@@ -20,7 +20,7 @@ import (
 // 动作图标一图一义：undo 只表示「恢复默认」，close 只表示取消 / 移除，
 // eraser 表示清除当前值，trash 表示清空记录，download 表示从云端取回。
 var (
-	prefsIcon      = icon.Must("prefs")       // 个人偏好
+	prefsIcon      = icon.Must("prefs")       // 通用
 	slidersIcon    = icon.Must("sliders")     // 外观
 	ownersIcon     = icon.Must("owners")      // 资产归属
 	lockIcon       = icon.Must("lock")        // 密码库

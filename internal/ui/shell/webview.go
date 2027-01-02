@@ -236,7 +236,7 @@ a { display: inline-block; padding: 8px 24px; border-radius: 8px; color: #fff; b
 <p>` + html.EscapeString(address) + `</p>
 <p class="detail">` + html.EscapeString(loadErr.Description) + fmt.Sprintf("（错误码：%d）", loadErr.Code) + `</p>
 <p>请检查面板地址、端口和网络连接。若使用 HTTPS，请确认服务器证书有效且受系统信任。</p>
-<p>可将同一地址复制到系统浏览器中检查；也可在「设置 → 个人偏好」中切换为系统浏览器打开链接。</p>
+<p>可将同一地址复制到系统浏览器中检查；也可在「设置 → 通用」中切换为系统浏览器打开链接。</p>
 ` + retry + `</main></body></html>`
 }
 

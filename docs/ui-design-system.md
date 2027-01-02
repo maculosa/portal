@@ -465,7 +465,7 @@ v1 的极光玻璃保留为**品牌记忆点**，但收敛到图标栏与弹层�
 
 | 分类 | 覆盖的功能 | 渲染图 |
 | --- | --- | --- |
-| 个人偏好 | 默认终端 / 编辑器（自动识别、自定义应用、设为默认、移除、恢复自动列表、选择本机应用）；任务结束通知；账号与面板链接是否在应用内打开 | [PNG](prototypes/portal-settings-prefs-graphite.png) |
+| 通用 | 默认终端 / 编辑器（自动识别、自定义应用、设为默认、移除、恢复自动列表、选择本机应用）；任务结束通知；账号与面板链接是否在应用内打开 | [PNG](prototypes/portal-settings-prefs-graphite.png) |
 | 外观 | 主题（浅色 / 深色 / 跟随系统）；主色调与预设色；窗口背景（类型、预设缩略图、起止色、渐变角度、背景与内容面板不透明度、最近使用）；恢复默认外观 | [PNG](prototypes/portal-settings-appearance-graphite.png) |
 | 快捷键 | 8 个分组 38 个动作；录制中状态；单条重置；恢复全部默认 | [PNG](prototypes/portal-settings-keys-graphite.png) |
 | 资产归属 | 项目「所属」与服务器「所属公司」共用的清单；添加 / 移除；被引用时二次确认、旧值保留 | [PNG](prototypes/portal-settings-owners-graphite.png) |

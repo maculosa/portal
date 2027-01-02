@@ -719,10 +719,10 @@ func TestSettingsStatusOnlyCurrentSection(t *testing.T) {
 
 	prefs := app.SettingsStatus(settingsstate.SectionPrefs)
 	if len(prefs.Apps) == 0 {
-		t.Error("个人偏好应包含默认应用下拉")
+		t.Error("通用应包含默认应用下拉")
 	}
 	if prefs.ShortcutGroups != nil || prefs.ExportRows != nil || prefs.Version != "" {
-		t.Errorf("个人偏好不应组装其他分类的数据：%+v", prefs)
+		t.Errorf("通用不应组装其他分类的数据：%+v", prefs)
 	}
 
 	keys := app.SettingsStatus(settingsstate.SectionKeys)

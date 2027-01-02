@@ -99,11 +99,11 @@ func TestTaskNotifyOffPersists(t *testing.T) {
 	}
 }
 
-// TestTaskNotifySettingShown 验证设置页「个人偏好」包含任务通知开关与说明。
+// TestTaskNotifySettingShown 验证设置页「通用」包含任务通知开关与说明。
 func TestTaskNotifySettingShown(t *testing.T) {
 	app, _ := testApp(t, config{})
 	tt := newSettingsTester(app)
-	openSettingsSection(t, tt, "个人偏好")
+	openSettingsSection(t, tt, "通用")
 	if !tt.HasText("任务通知") || !tt.HasText("任务结束时发送系统通知") {
 		t.Errorf("设置页应展示任务通知开关：%q", tt.Texts())
 	}

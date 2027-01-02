@@ -42,7 +42,7 @@ func sections(h Host, st Status) []Section {
 	vh := h.VaultHost()
 	return []Section{
 		{
-			ID: settingsstate.SectionPrefs, Group: navGroupPrefs, Label: "个人偏好", Icon: prefsIcon,
+			ID: settingsstate.SectionPrefs, Group: navGroupPrefs, Label: "通用", Icon: prefsIcon,
 			Hint: "Portal 的行为：打开项目用的外部应用、任务通知与链接的打开方式。",
 			Subs: []Sub{
 				{

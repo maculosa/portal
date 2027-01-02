@@ -19,7 +19,7 @@ func TestSettingsWindowSections(t *testing.T) {
 	tt.Frame()
 
 	if !tt.HasText("默认应用") {
-		t.Fatalf("个人偏好应显示默认应用：%q", tt.Texts())
+		t.Fatalf("通用应显示默认应用：%q", tt.Texts())
 	}
 	for _, label := range []string{"外观", "快捷键", "资产归属", "密码库", "备份与导出", "关于 Portal"} {
 		openSettingsSection(t, tt, label)
