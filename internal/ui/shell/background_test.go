@@ -580,7 +580,9 @@ func TestBackgroundTypesAndPresets(t *testing.T) {
 		design.BackdropPaper, design.BackdropFrosted, design.BackdropBrutal, design.BackdropGlass,
 		design.BackdropSolid, design.BackdropGradient, design.BackdropImage, design.BackdropIllustration,
 	} {
-		if err := tt.Click("背景类型"); err != nil {
+		// 下拉的入口是当前值本身：点它展开选项，再点目标模式。
+		current := settingsstate.BackgroundModeLabel(app.store.Settings().Background.Mode)
+		if err := tt.Click(current); err != nil {
 			t.Fatal(err)
 		}
 		if err := tt.Click(settingsstate.BackgroundModeLabel(mode)); err != nil {
@@ -675,10 +677,13 @@ func TestBackgroundImageModeShowsDropZone(t *testing.T) {
 	tt := ui.NewTester(app.settingsView, settingsWindowWidth, settingsWindowHeight)
 	openSettingsSection(t, tt, "外观")
 
-	for _, want := range []string{"将图片拖到这里", "或点击从本地选择", "选择图片…"} {
+	for _, want := range []string{"将图片拖到这里", "或点击从本地选择"} {
 		if !tt.HasText(want) {
 			t.Fatalf("图片模式应显示 %q：%q", want, tt.Texts())
 		}
+	}
+	if _, ok := tt.AccessByRole(ui.RoleButton, "拖入或选择背景图片"); !ok {
+		t.Fatalf("图片模式应有可点击的拖放区：%q", tt.Texts())
 	}
 }
 

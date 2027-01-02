@@ -466,7 +466,7 @@ v1 的极光玻璃保留为**品牌记忆点**，但收敛到图标栏与弹层�
 | 分类 | 覆盖的功能 | 渲染图 |
 | --- | --- | --- |
 | 通用 | 默认终端 / 编辑器（自动识别、自定义应用、设为默认、移除、恢复自动列表、选择本机应用）；任务结束通知；账号与面板链接是否在应用内打开 | [PNG](prototypes/portal-settings-prefs-graphite.png) |
-| 外观 | 主题（浅色 / 深色 / 跟随系统）；主色调与预设色；窗口背景（类型、预设缩略图、起止色、渐变角度、背景与内容面板不透明度、最近使用）；恢复默认外观 | [PNG](prototypes/portal-settings-appearance-graphite.png) |
+| 外观 | 主题卡（主题、主色调）；窗口背景卡（效果预览带、背景类型与模式面板、整体 / 内容区不透明度、最近使用）；Markdown 预览卡（风格预设、代码高亮、正文字号、正文行高、链接颜色、真实渲染的效果预览）；页头「恢复默认外观」（仅自定义时出现，二次确认） | [PNG](prototypes/portal-settings-appearance-graphite.png) |
 | 快捷键 | 8 个分组 38 个动作；录制中状态；单条重置；恢复全部默认 | [PNG](prototypes/portal-settings-keys-graphite.png) |
 | 资产归属 | 项目「所属」与服务器「所属公司」共用的清单；添加 / 移除；被引用时二次确认、旧值保留 | [PNG](prototypes/portal-settings-owners-graphite.png) |
 | 密码库 | 状态与立即锁定；主密码修改与钥匙串托管；闲置自动锁定 1 / 5 / 15 / 30 分钟；自动填充开关；删除密码库（⋯ 菜单 + 二次确认） | [PNG](prototypes/portal-settings-vault-graphite.png) |
@@ -477,6 +477,60 @@ v1 的极光玻璃保留为**品牌记忆点**，但收敛到图标栏与弹层�
 原型文件：[portal-settings-graphite.html](prototypes/portal-settings-graphite.html)，支持
 `#prefs`、`#appearance`、`#keys`、`#owners`、`#vault`、`#backup`、`#about`、`#unlock` 定位；
 主窗口图标栏的「设置」按钮可直接跳转。
+
+#### 10.3.1 外观页：三张同构卡片
+
+外观页与「通用 · 默认应用」共用一套骨架：不透明 `design.CardSurface` + 1px `t.Border`、
+`RadiusXL 12`、内边距 16；层级只靠字号字重与描边，不加玻璃、不加阴影、不加动效。
+整页三张同构卡：**主题** / **窗口背景** / **Markdown 预览**。
+
+**宽度换算**（`internal/ui/pages/settings/layout.go`）：
+
+- 内容宽 = 窗口宽 − 274（2×SpaceMD 24 + 左栏 200 + 2×Space2XL 48 + 边框 2），`c.Size()` 是窗口内容尺寸
+- 卡片宽 = min(内容宽, 800)，`Section.ContentMax = 800`，页头动作与卡片右缘对齐
+- 卡片内宽 = 卡片宽 − 2×16 − 2；字段列宽 = (内宽 − 16) / 2，内宽 ≥ 440 时成对字段两列并排，否则单列
+- 单字段块宽度上限 380（与「默认应用」单卡上限一致）
+
+| 窗口宽 | 内容宽 | 卡片宽 | 卡片内宽 | 字段列宽 | 单字段宽 |
+| --- | --- | --- | --- | --- | --- |
+| 780（最小 / 默认） | 506 | 506 | 472 | 2×228 | 380 |
+| 920 | 646 | 646 | 612 | 2×298 | 380 |
+| 1120 | 846 | 800（右余 46） | 766 | 2×375 | 380 |
+| 1600+ | 1326 | 800 | 766 | 2×375 | 380 |
+| 620（伪窄窗） | 346 | 346 | 312 | 单列 312 | 312 |
+
+**组件尺寸与写法**：
+
+| 组件 | 规格 | 写法 |
+| --- | --- | --- |
+| 卡片 | FillWidth、Max 800、pad 16、r12、区块间距 12 | `sectionCard`（`Sub.Card = true`）、`widget.Tile(card, t, RadiusXL)` |
+| 卡头标题行 | 标题 FontTitle 15/600；右侧动作 24 高（仅条件出现） | Row + Spacer + `cardAction` |
+| 字段块 | 字段名 FontBody 13/600；主控件；说明 FontSmall 12（≤2 行）；块内 gap 8 | `fieldBlock(c, fieldOpts{Label, Caption, Hint, Action}, control)` |
+| 成对字段 | 内宽 ≥ 440 → Row（Gap 16、两列等宽）；否则 Column 堆叠 | `fieldRow(c, buildA, buildB)` |
+| 下拉 Select | FillWidth、MinHeight 32（`appearanceControlH`）、无障碍名 = 字段名 | `ui.Select(...).Label(name).FillWidth().MinHeight(32)` |
+| 滑杆行 | Row FillWidth、MinHeight 32、Slider `Grow(1).MinWidth(0)` + 定宽右对齐读数（52% / 36° / 40%暗化 / 58px / 64倍） | `sliderWithValue(c, sliderSpec{...})`（Grow 在 Row 中实测生效） |
+| 颜色入口 | 32 高、r8、t.Surface 底 + 1px t.Border；20×20 色块 + HEX + Spacer +「更改…」 | `colorPopover(c, label, color, draft, apply)` |
+| 行内文字动作 | 24 高、pad 0/8、r6、12/500；常态 TextMuted、accent 变体 t.Accent | `cardAction(c, text, label, icon, accent)` |
+| 缩略图（预设 / 历史） | 78×46、r6、Clip；名字 FontCaption 11 muted；选中 2px accent 描边 | `backgroundPresetRow` / `backgroundHistoryChip` |
+| 当前背景图片 | 132×74、r6、clip；可拖入替换；右侧「已选择本地图片」+ 更换 / 清除 | `backgroundImageThumb` |
+| 背景效果预览带 | 全卡内宽 × 84、r8、Clip；`widget.PaintBackdropPreview` + 内容面板（`design.ContentSurfaceAlpha`）+ 三行示意 | `backgroundPreview` |
+| Markdown 效果预览 | 全卡内宽、`design.ContentSurface` 底 + 1px t.Border + r8 + pad 16；真实 `markdown.View` 渲染固定示例 | `widget.MarkdownSamplePreview(c, style)` |
+| 页面头动作 | 「恢复默认外观」仅在自定义时渲染；二次确认后执行，历史保留 | `resetAppearanceAction` + `SettingsConfirmResetAppearance` |
+
+**无条件可用、但当前无可见效果的三项**（产品待定，界面保持诚实展示、不做假预览）：
+「主题」「主色调」在 Graphite v2 恒深色下不改变界面；「内容区不透明度」只作用于主窗口
+（预览带的内容面板用 `design.ContentSurfaceAlpha` 绘制，将来恢复半透明会自动生效）。
+
+**文案与反馈要点**：
+
+- 每种背景类型在「背景类型」下拉下方给一句模式说明（如「默认背景：石墨底与极弱的左缘环境光。」），
+  原散在模式面板里的长段说明与空状态行一律去掉
+- 图片模式三态：空态只有拖放区（整区可点、可聚焦、可拖入，无障碍名「拖入或选择背景图片」）；
+  已选显示当前图 + 更换 / 清除 + 填充方式 / 图片暗化；缺失只留警告行 + 清除 + 拖放区
+- 恢复入口分层：页头「恢复默认外观」（仅自定义，二次确认）→ 卡头「恢复默认风格」（仅 Markdown 自定义）
+  → 字段行内「恢复默认」（无障碍名「恢复默认主色调」/「恢复默认链接颜色」，即时生效不加确认）
+- 破坏性动作「清空背景历史」先二次确认（默认按钮为取消）；「清除背景图片」不加确认
+- 选色器去掉重复的面板标题与「色块 + HEX」预览行，常用色加当前色 2px accent 选中态
 
 ### 10.4 首次引导
 

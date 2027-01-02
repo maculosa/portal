@@ -1,5 +1,5 @@
 // 文件：internal/ui/pages/settings/background_history.go
-// 功能：「窗口背景」的最近使用记录：缩略图回选与清空。
+// 功能：「窗口背景」的最近使用记录：标题行（含清空）、说明与缩略图回选。
 // 作者：Portal
 // 日期：2026-11-16
 
@@ -13,7 +13,8 @@ import (
 	"cc.banmao.portal/portal/internal/ui/widget"
 )
 
-// backgroundHistoryRow 构建「最近使用」：横向排列可点击的历史背景缩略图。
+// backgroundHistoryRow 构建「最近使用」区块：分隔线 + 标题行（清空动作）+
+// 一句说明 + 可换行的历史缩略图。没有任何历史时整块不占位。
 //
 // 参数：
 //   - c：绘制上下文；
@@ -24,24 +25,26 @@ func backgroundHistoryRow(c *ui.Context, h Host, st Status) {
 		return
 	}
 	t := c.Theme()
-	ui.Row(c).AlignItems(ui.Center).Children(func() {
-		ui.Text(c, "最近使用").FontSize(design.FontSmall).TextColor(t.TextMuted)
-		ui.Spacer(c)
-		if h.SettingsButton(c, Button{
-			Icon: trashIcon, Text: "清空", Label: "清空背景历史",
-			Meaning: "清空最近使用的背景记录",
-		}).Clicked() {
-			h.SettingsClearBackgroundHistory()
-		}
-	})
-	ui.Row(c).Wrap().GapX(design.SpaceSM).GapY(design.SpaceSM).Children(func() {
-		for i, item := range st.BackgroundHistory {
-			backgroundHistoryChip(c, h, st, i, item)
-		}
+	ui.Column(c).FillWidth().Gap(design.SpaceSM).Children(func() {
+		ui.Divider(c)
+		ui.Row(c).FillWidth().AlignItems(ui.Center).Gap(design.SpaceSM).Children(func() {
+			ui.Text(c, "最近使用").FontSize(design.FontBody).FontWeight(600).TextColor(t.Text)
+			ui.Spacer(c)
+			if cardAction(c, "清空", "清空背景历史", trashIcon, false) {
+				h.SettingsClearBackgroundHistory()
+			}
+		})
+		mutedHint(c, "点按切回之前的背景，描边标出当前使用的一项。")
+		ui.Row(c).Wrap().GapX(design.SpaceSM).GapY(design.SpaceMD).Children(func() {
+			for i, item := range st.BackgroundHistory {
+				backgroundHistoryChip(c, h, st, i, item)
+			}
+		})
 	})
 }
 
-// backgroundHistoryChip 构建单条历史背景：缩略图 + 名称，点击即回选。
+// backgroundHistoryChip 构建单条历史背景：缩略图 + 名称，点击即回选；
+// 当前使用的背景用 2px 强调色描边标出，鼠标悬停有淡描边。
 //
 // 参数：
 //   - c：绘制上下文；
@@ -60,16 +63,21 @@ func backgroundHistoryChip(c *ui.Context, h Host, st Status, index int, item Bac
 		labelColor = t.Warning
 	}
 	ui.Column(c).Gap(design.SpaceXS).AlignItems(ui.Center).Children(func() {
-		card := ui.Box(c).Width(78).Height(46).Radius(design.RadiusMD).Clip().
-			Focusable().Role(ui.RoleButton).Label("历史背景 " + item.Label).
-			Draw(func(p *ui.Painter, r ui.Rect) {
-				if !drawHistoryPreview(p, r, item, t) {
-					p.Fill(r, design.CardSurface(t), 0)
-				}
-				if selected {
-					p.Stroke(r, t.Accent, design.RadiusMD, 2)
-				}
-			})
+		card := ui.Box(c).Width(appearanceThumbW).Height(appearanceThumbH).
+			Radius(design.RadiusMD).Clip().
+			Focusable().Role(ui.RoleButton).Label("历史背景 " + item.Label)
+		card.Draw(func(p *ui.Painter, r ui.Rect) {
+			if !drawHistoryPreview(p, r, item, t) {
+				p.Fill(r, design.CardSurface(t), 0)
+			}
+			switch {
+			case selected:
+				p.Stroke(r, t.Accent, design.RadiusMD, 2)
+			case card.Hovered():
+				p.Stroke(r, t.Text.Alpha(0.35), design.RadiusMD, 1)
+			}
+		})
+		widget.FocusRing(card, design.RadiusMD)
 		if card.Clicked() {
 			h.SettingsApplyBackgroundHistory(index)
 		}

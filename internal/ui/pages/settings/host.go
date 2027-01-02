@@ -81,6 +81,8 @@ type Host interface {
 	SettingsSetAccentColor(value string)
 	// SettingsResetAppearance 恢复默认外观：主题跟随系统，窗口背景回到内置极光，Markdown 预览恢复默认风格。
 	SettingsResetAppearance()
+	// SettingsConfirmResetAppearance 二次确认后恢复默认外观（页头的「恢复默认外观」走这里）。
+	SettingsConfirmResetAppearance()
 	// SettingsSetMarkdownPreset 应用并保存 Markdown 预览风格预设（显示名）。
 	SettingsSetMarkdownPreset(label string)
 	// SettingsSetMarkdownLinkColor 应用并保存 Markdown 预览链接色（#RRGGBB；空串恢复预设默认）。
@@ -107,7 +109,7 @@ type Host interface {
 	SettingsCancelBackgroundCrop()
 	// SettingsApplyBackgroundHistory 应用最近使用里的第 index 条背景。
 	SettingsApplyBackgroundHistory(index int)
-	// SettingsClearBackgroundHistory 清空最近使用记录。
+	// SettingsClearBackgroundHistory 清空最近使用记录（先二次确认）。
 	SettingsClearBackgroundHistory()
 	// SettingsBackdrop 返回设置窗口本帧使用的背景参数。
 	SettingsBackdrop() widget.Backdrop

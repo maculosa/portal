@@ -94,6 +94,7 @@ func (a *App) SettingsStatus(section string) settingspage.Status {
 	case settingsstate.SectionAppearance:
 		st.BackgroundCrop = a.backgroundCropStatus()
 		st.BackgroundHistory = a.backgroundHistoryItems()
+		st.BackgroundImage = a.backgroundPreviewImage()
 	case settingsstate.SectionOwners:
 		st.Owners = a.store.Owners()
 	case settingsstate.SectionBackup:
@@ -338,6 +339,14 @@ func (a *App) SettingsResetAppearance() {
 	a.notifySettingsSuccess("已恢复默认外观")
 }
 
+// SettingsConfirmResetAppearance 二次确认后恢复默认外观：页头的「恢复默认外观」
+// 与「主题 / 主色调 / 背景 / Markdown」的自定义一次清掉；背景历史保留。
+func (a *App) SettingsConfirmResetAppearance() {
+	a.askConfirm("恢复默认外观",
+		"主题恢复为跟随系统，主色调、窗口背景与 Markdown 预览恢复默认；「最近使用」的记录会保留。",
+		"恢复默认", func() { a.SettingsResetAppearance() })
+}
+
 // applyMarkdownStyle 应用 Markdown 预览显示设置：归一后写入存储、落盘并让预览选项
 // 在下一帧按新设置重建（noteMDOptions 比较设置快照后自动失效）。
 //
@@ -454,8 +463,13 @@ func (a *App) SettingsCancelBackgroundCrop() { a.cancelBackgroundCrop() }
 //   - index：历史列表下标。
 func (a *App) SettingsApplyBackgroundHistory(index int) { a.applyBackgroundHistory(index) }
 
-// SettingsClearBackgroundHistory 清空最近使用记录。
-func (a *App) SettingsClearBackgroundHistory() { a.clearBackgroundHistory() }
+// SettingsClearBackgroundHistory 清空最近使用记录：先二次确认，确认后清空并
+// 删除不再被引用的背景图片文件（当前背景不受影响）。
+func (a *App) SettingsClearBackgroundHistory() {
+	a.askConfirm("清空背景历史",
+		"「最近使用」里的记录会全部清除，不再被引用的背景图片文件也会删除；当前背景不受影响。此操作无法撤销。",
+		"清空", func() { a.clearBackgroundHistory() })
+}
 
 // backgroundHistoryItems 构建设置页展示的历史项，含预设解析与图片缩略图。
 //

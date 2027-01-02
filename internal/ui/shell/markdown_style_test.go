@@ -187,7 +187,7 @@ func TestSettingsMarkdownLinkColor(t *testing.T) {
 	tt.Key(0, ui.KeyEscape)
 	tt.Frame()
 	scrollMarkdown(t, tt)
-	if err := tt.Click("恢复链接颜色"); err != nil {
+	if err := tt.Click("恢复默认链接颜色"); err != nil {
 		t.Fatalf("恢复链接色：%v", err)
 	}
 	tt.Frame()

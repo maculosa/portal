@@ -17,6 +17,10 @@ import (
 	"image/png"
 	"strings"
 	"testing"
+
+	"github.com/egoist/mygo/ui"
+
+	"cc.banmao.portal/portal/internal/domain"
 )
 
 // tinyPNG 生成一张 w×h 的纯色 PNG 字节。
@@ -239,5 +243,55 @@ func TestParseCaretAnchor(t *testing.T) {
 		if got := ParseCaretAnchor(name); got != -1 {
 			t.Errorf("ParseCaretAnchor(%q) = %d，期望 -1", name, got)
 		}
+	}
+}
+
+// TestMarkdownSamplePreviewFollowsStyle 验证设置页的 Markdown 效果预览：固定示例由
+// 标题、正文（链接、行内代码、加粗）与一个 Go 代码块组成，且随字号、行高与预设
+// 重新排版（字号变大时标题变高，行高变大时正文变高，换预设时整体字号随之变化）。
+func TestMarkdownSamplePreviewFollowsStyle(t *testing.T) {
+	build := func(style domain.MarkdownStyle) *ui.Tester {
+		t.Helper()
+		return ui.NewTester(func(c *ui.Context) {
+			ui.Column(c).Fill().Padding(16).Children(func() {
+				MarkdownSamplePreview(c, style)
+			})
+		}, 520, 600)
+	}
+	base := build(domain.MarkdownStyle{})
+	for _, want := range []string{
+		"标题示例",
+		"正文包含 链接 与 行内代码，以及 加粗。",
+		`func main() { println("hi") }`,
+	} {
+		if !base.HasText(want) {
+			t.Fatalf("示例预览应显示 %q：%q", want, base.Texts())
+		}
+	}
+	heading, _ := base.Find("标题示例")
+	paragraph, _ := base.Find("正文包含 链接 与 行内代码，以及 加粗。")
+
+	big := build(domain.MarkdownStyle{FontSize: 18})
+	bigHeading, _ := big.Find("标题示例")
+	if bigHeading.H <= heading.H {
+		t.Fatalf("字号变大后预览标题应变高：%v → %v", heading.H, bigHeading.H)
+	}
+
+	loose := build(domain.MarkdownStyle{LineHeight: 2.0})
+	looseParagraph, _ := loose.Find("正文包含 链接 与 行内代码，以及 加粗。")
+	if looseParagraph.H <= paragraph.H {
+		t.Fatalf("行高变大后预览正文应变高：%v → %v", paragraph.H, looseParagraph.H)
+	}
+
+	compact := build(domain.MarkdownStyle{Preset: "compact"})
+	compactHeading, _ := compact.Find("标题示例")
+	if compactHeading.H >= heading.H {
+		t.Fatalf("紧凑预设应让预览标题变小：%v → %v", heading.H, compactHeading.H)
+	}
+
+	// 链接色只改颜色不改排版：文本仍完整显示。
+	link := build(domain.MarkdownStyle{LinkColor: "#E8833A"})
+	if !link.HasText("正文包含 链接 与 行内代码，以及 加粗。") {
+		t.Fatalf("改链接色后示例正文不应消失：%q", link.Texts())
 	}
 }

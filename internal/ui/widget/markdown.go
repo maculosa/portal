@@ -335,3 +335,25 @@ func ParseCaretAnchor(name string) int {
 func CaretAnchor(block int) string {
 	return "portal-caret-" + strconv.Itoa(block)
 }
+
+// markdownSampleSource 是设置页效果预览的固定示例：标题、正文（含链接、行内代码
+// 与加粗）与一个 Go 代码块，用来演示预设、链接色、字号、行高与代码高亮的效果。
+const markdownSampleSource = "## 标题示例\n\n正文包含 [链接](https://example.com) 与 `行内代码`，以及 **加粗**。\n\n```go\nfunc main() { println(\"hi\") }\n```\n"
+
+// MarkdownSamplePreview 用给定的显示设置渲染固定示例，供设置页的 Markdown 预览卡使用。
+// 示例不含任何用户数据，链接点击为空操作；每次构建都按当前设置重建选项，
+// 所以预设、链接色、字号、行高与代码高亮的改动在一帧后即反映到预览里。
+//
+// 参数：
+//   - c：绘制上下文；
+//   - style：Markdown 显示设置（预设与逐项覆盖；零值表示默认 Graphite 风格）。
+//
+// 返回：包裹示例的列元素，可继续链式设置宽度约束。
+func MarkdownSamplePreview(c *ui.Context, style domain.MarkdownStyle) ui.Element {
+	box := ui.Column(c).Key("markdown-sample").FillWidth()
+	box.Children(func() {
+		opts := NewMarkdownOptionsWith(c.Theme(), style, func(string) {})
+		markdown.View(c, markdownSampleSource, opts)
+	})
+	return box
+}

@@ -1254,6 +1254,18 @@ func Page(c *ui.Context, h Host, p *domain.Project)
 设置页分类：`prefs`（通用）、`appearance`（外观）、`keys`（快捷键）、`owners`（资产归属）、
 `vault`（密码库）、`backup`（备份与导出）、`about`（关于 Portal）。
 
+「外观」分类用同构卡片排版（其余分类按原路径渲染，几何不变）：
+
+- `types.go`：`Section.ContentMax`（外观 800）、`Section.HeaderAction`（页头「恢复默认外观」）、
+  `Sub.Card`（小节收进卡片）、`sectionCard`（卡片骨架）、`sectionTitle`（标题行）
+- `layout.go`：`appearanceInnerWidth`（卡片内宽换算）、`fieldBlock` / `fieldRow`（字段块与成对断点）、
+  `cardAction`（24 高行内文字动作）、`sliderWithValue`（滑杆 + 定宽读数）
+- `appearance.go`：`themeSettingBody`、`appearanceCustom` / `bgCustom`（是否偏离默认）、`resetAppearanceAction`
+- `background.go` / `background_preview.go`：效果预览带（`PaintBackdropPreview` + 内容面板）、
+  `backgroundModeHint`（每种模式一句说明）、模式面板分发
+- `background_image.go` / `background_history.go` / `background_preset.go`：图片三态、最近使用（清空需确认）、缩略图
+- `markdown.go`：`markdownSettingBody`，链接色入口与 `markdownPreviewBlock`（`widget.MarkdownSamplePreview`）
+
 ### 9.6 自绘控件（widget）
 
 | API | 作用 |
@@ -1265,6 +1277,7 @@ func Page(c *ui.Context, h Host, p *domain.Project)
 | `Card` / `Tile` | 近实底卡片与磁贴 |
 | `GlassToastViewport` | 顶部提示层 |
 | `FormGrid(c, fields...)` | 12 列自适应表单栅格 |
+| `MarkdownSamplePreview(c, style)` | 设置页 Markdown 效果预览：固定示例 + 当前显示设置 |
 | `FocusRing(e, radius)` | 键盘焦点环（鼠标点击不显示） |
 | `EmptyState` / `ErrorState` / `LoadingState` | 空态、错误态、加载态 |
 | `SectionHead` / `FieldHint` | 区块标题与字段提示 |
@@ -1356,6 +1369,8 @@ func Page(c *ui.Context, h Host, p *domain.Project)
 - 剪裁会话（`cropData` / `cropImage` / `cropID`）
 - 落盘防抖（`bgPersistTimer`）
 - 背景不透明度同步到窗口（`syncWindowOpacity`）
+- 设置页外观快照的图片（`backgroundPreviewImage`，只在图片模式解码，供预览带与图片字段）
+- 清空背景历史走 `askConfirm` 二次确认（`SettingsClearBackgroundHistory`）
 - 背景图片不参与坚果云备份
 
 ---
@@ -1741,6 +1756,7 @@ cmd/portal
 
 1. 在 `internal/ui/settingsstate/state.go` 增加 `Section*` 常量
 2. 在 `internal/ui/pages/settings/sections.go` 增加 `Section`、`Sub` 与图标
+   （可选 `Section.ContentMax` 限制内容宽、`Section.HeaderAction` 放页头动作、`Sub.Card` 收进同构卡片；外观分类即如此）
 3. 在 `pages/settings` 增加对应 `Body` 渲染函数
 4. 在 `internal/ui/shell/settingsviewhost.go` 实现 `Host` 方法
 5. 如涉及持久化，补 `domain.Settings` 字段与 `storage.Set*` 方法
@@ -1830,6 +1846,9 @@ make cover-check
 - 字号、间距、圆角、阴影、动效、行高必须使用 `design` 令牌，禁止硬编码
 - 玻璃只用于窗口根背景、图标栏、侧栏与浮层，内容区近实底，禁止玻璃叠玻璃
 - 表单 label 在上、输入框在下，12 列栅格自适应，禁止固定 360/480 宽度
+- 设置页「外观」用 `sectionCard` 同构卡片：卡片上限 800、单字段上限 380、成对字段内宽 ≥ 440 才并排；
+  其它分类保持原排版，`Sub.Card` 与 `Section.ContentMax` 只对外观开启
+- 条件出现的动作（页头「恢复默认外观」、卡头「恢复默认风格」、字段「恢复默认」）在默认态不占位
 - 保存/提交动作只在有未保存改动时显示
 - 键盘焦点环只对键盘触发显示
 - 所有可点击自绘元素必须可 Tab 聚焦并有焦点环

@@ -12,28 +12,35 @@ import (
 
 	"cc.banmao.portal/portal/internal/domain"
 	"cc.banmao.portal/portal/internal/ui/design"
+	"cc.banmao.portal/portal/internal/ui/widget"
 )
 
 // Sub 是分类里的一个小节：可选的小标题 + 说明 + 控件。
 // 单小节的分类（通用、资产归属）通常不给小标题，避免与分类名重复；
 // 需要表达二级层级时（外观 · 基础设置）仍给标题。
 // Action 挂在小标题右侧，承载该小节里常驻会碍事的破坏性动作（如删除密码库）。
+// Card 为真时标题、说明与控件收进一张同构卡片（外观页专用），其它分类保持原样。
 type Sub struct {
 	Title  string            // 小节标题；空则不占一行
 	Hint   string            // 小节说明
+	Card   bool              // 是否收进同构卡片（仅外观页）
 	Body   func(*ui.Context) // 小节的控件
-	Action func(*ui.Context) // 小标题右侧的动作（可选）
+	Action func(*ui.Context) // 小标题右侧的动作（可选；卡片形态下渲染在卡头）
 }
 
 // Section 是设置窗口里的一个分类：左侧列表项 + 右侧内容（若干小节）。
 type Section struct {
-	ID     string            // 分类标识（会话态记住选中项）
-	Group  string            // 左侧列表的分组标题；空表示不归组（如「关于」）
-	Label  string            // 分类名（左侧列表与右侧标题共用）
-	Icon   *ui.SVG           // 左侧列表项前的图标（装饰）
-	Hint   string            // 右侧标题下的一句说明
-	Action func(*ui.Context) // 标题右侧的动作（可选，如「全部恢复默认」）
-	Subs   []Sub             // 右侧的小节，按顺序排列
+	ID    string  // 分类标识（会话态记住选中项）
+	Group string  // 左侧列表的分组标题；空表示不归组（如「关于」）
+	Label string  // 分类名（左侧列表与右侧标题共用）
+	Icon  *ui.SVG // 左侧列表项前的图标（装饰）
+	Hint  string  // 右侧标题下的一句说明
+	// ContentMax 是右侧内容的最大宽度；0 表示不限制（外观页为 800，其余不限制）。
+	ContentMax float32
+	// HeaderAction 渲染在分类标题行右侧（外观页的「恢复默认外观」）；为空则不占位。
+	HeaderAction func(*ui.Context)
+	Action       func(*ui.Context) // 标题右侧的动作（可选，如「全部恢复默认」）
+	Subs         []Sub             // 右侧的小节，按顺序排列
 }
 
 // SectionBody 构建右侧内容：分类名 + 说明 + 该分类的各小节，
@@ -48,12 +55,17 @@ func SectionBody(c *ui.Context, sec *Section) {
 	}
 	// 三级字号拉开层级：分类标题 Display、小节标题 Title、正文与说明 Small；
 	// 小节之间的间距明显大于小节内部，扫读时能一眼分出段落。
-	ui.Column(c).Gap(design.Space2XL).Children(func() {
-		ui.Column(c).Gap(design.SpaceXS).Children(func() {
-			ui.Text(c, sec.Label).FontSize(design.FontDisplay).Bold()
-			mutedHint(c, sec.Hint)
-		})
+	content := ui.Column(c).Gap(design.Space2XL)
+	if sec.ContentMax > 0 {
+		content.MaxWidth(sec.ContentMax)
+	}
+	content.Children(func() {
+		sectionTitle(c, sec)
 		for _, sub := range sec.Subs {
+			if sub.Card {
+				sectionCard(c, sub)
+				continue
+			}
 			ui.Column(c).Gap(design.SpaceMD).Children(func() {
 				if sub.Title != "" {
 					ui.Row(c).AlignItems(ui.Center).Children(func() {
@@ -75,6 +87,58 @@ func SectionBody(c *ui.Context, sec *Section) {
 			sec.Action(c)
 		}
 	})
+}
+
+// sectionTitle 构建分类标题区：标题 + 说明，有 HeaderAction 时把动作放在标题行右侧。
+// 没有动作的分类保持原来的单列排版，几何与加入 HeaderAction 之前一致。
+//
+// 参数：
+//   - c：绘制上下文；
+//   - sec：要渲染的分类。
+func sectionTitle(c *ui.Context, sec *Section) {
+	if sec.HeaderAction == nil {
+		ui.Column(c).Gap(design.SpaceXS).Children(func() {
+			ui.Text(c, sec.Label).FontSize(design.FontDisplay).Bold()
+			mutedHint(c, sec.Hint)
+		})
+		return
+	}
+	ui.Row(c).FillWidth().AlignItems(ui.Center).Gap(design.SpaceMD).Children(func() {
+		ui.Column(c).Gap(design.SpaceXS).Grow(1).MinWidth(0).Children(func() {
+			ui.Text(c, sec.Label).FontSize(design.FontDisplay).Bold()
+			mutedHint(c, sec.Hint)
+		})
+		sec.HeaderAction(c)
+	})
+}
+
+// sectionCard 构建外观页的同构卡片：卡头（标题 + 可选动作）+ 说明 + 内容。
+// 卡片用不透明卡片底 + 1px 描边分层，没有玻璃与阴影，与「通用 · 默认应用」一致。
+//
+// 参数：
+//   - c：绘制上下文；
+//   - sub：要渲染的小节（Card 为真）。
+func sectionCard(c *ui.Context, sub Sub) {
+	t := c.Theme()
+	card := ui.Column(c).FillWidth().Gap(design.SpaceMD).Padding(appearanceCardPad)
+	card.Children(func() {
+		ui.Column(c).Gap(design.SpaceXS).Children(func() {
+			ui.Row(c).FillWidth().AlignItems(ui.Center).Gap(design.SpaceSM).Children(func() {
+				if sub.Title != "" {
+					ui.Text(c, sub.Title).FontSize(design.FontTitle).FontWeight(600).TextColor(t.Text)
+				}
+				ui.Spacer(c)
+				if sub.Action != nil {
+					sub.Action(c)
+				}
+			})
+			if sub.Hint != "" {
+				mutedHint(c, sub.Hint)
+			}
+		})
+		sub.Body(c)
+	})
+	widget.Tile(card, t, design.RadiusXL)
 }
 
 // mutedHint 构建设置页的灰色说明。与 widget.FieldHint 不同，它随宽度换行，
@@ -267,6 +331,7 @@ type Status struct {
 	MarkdownCustom      bool                    // Markdown 预览是否有自定义项
 	BackgroundPresets   []PresetSwatch          // 内置预设色块
 	BackgroundMissing   bool                    // 图片模式但本地图片缺失
+	BackgroundImage     *ui.Bitmap              // 当前背景图片快照（图片模式预览与缩略图用；仅外观分类填写）
 	BackgroundHistory   []BackgroundHistoryItem // 最近使用的背景
 	BackgroundCrop      *BackgroundCrop         // 等待剪裁的图片；nil 表示没有剪裁会话
 	Owners              []string                // 资产归属清单

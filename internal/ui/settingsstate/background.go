@@ -50,21 +50,22 @@ const (
 	BackgroundFitContainLabel = "适应"
 )
 
-// BackgroundModeOptions 返回背景类型下拉的全部选项。
+// BackgroundModeOptions 返回背景类型下拉的全部选项：从默认到特殊材质排列，
+// 常用的在前的顺序便于扫读；字符串集合与持久化取值不变。
 //
 // 返回：按下拉顺序排列的显示名。
 func BackgroundModeOptions() []string {
 	return []string{
+		BackgroundAuroraLabel,
+		BackgroundPresetLabel,
+		BackgroundIllustrationLabel,
+		BackgroundSolidLabel,
+		BackgroundGradientLabel,
+		BackgroundImageLabel,
 		BackgroundPaperLabel,
 		BackgroundFrostedLabel,
 		BackgroundBrutalLabel,
 		BackgroundGlassLabel,
-		BackgroundSolidLabel,
-		BackgroundGradientLabel,
-		BackgroundImageLabel,
-		BackgroundIllustrationLabel,
-		BackgroundAuroraLabel,
-		BackgroundPresetLabel,
 	}
 }
 

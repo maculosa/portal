@@ -146,7 +146,7 @@ func TestAccentColorPersistsAndPreviews(t *testing.T) {
 	}
 	tt.Key(0, ui.KeyEscape)
 	tt.Frame()
-	if err := tt.Click("恢复"); err != nil {
+	if err := tt.Click("恢复默认主色调"); err != nil {
 		t.Fatal(err)
 	}
 	if app.store.Settings().AccentColor != "" {

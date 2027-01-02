@@ -129,6 +129,24 @@ func (a *App) contentOpacity() float32 {
 	return *bg.ContentOpacity
 }
 
+// backgroundPreviewImage 返回设置页外观分类用的当前背景图片快照：只在图片模式
+// 且已保存图片文件时解码（与主窗口共用同一份缓存），非图片模式或未选图时为 nil。
+// 不同步玻璃材质、不弹缺失提示，供状态快照每帧调用。
+//
+// 返回：解码后的位图；不可用时为 nil。
+func (a *App) backgroundPreviewImage() *ui.Bitmap {
+	bg := settingsstate.NormalizeBackground(a.store.Settings().Background)
+	if bg.Mode != design.BackdropImage {
+		return nil
+	}
+	name := settingsstate.BackgroundImageName(bg)
+	if name == "" {
+		return nil
+	}
+	image, _ := a.backgroundImage(name)
+	return image
+}
+
 // backgroundImage 返回缓存的当前背景图片；文件名变化时重新读取并解码。
 //
 // 参数：

@@ -64,23 +64,31 @@ func sections(h Host, st Status) []Section {
 		},
 		{
 			ID: settingsstate.SectionAppearance, Group: navGroupPrefs, Label: "外观", Icon: slidersIcon,
-			Hint:   "主题、主色调、窗口背景与 Markdown 预览；改动立即生效，不需要重启。",
-			Action: func(c *ui.Context) { resetAppearanceAction(c, h) },
+			Hint:         "主题、主色调、窗口背景与 Markdown 预览；改动立即生效，无需重启。",
+			ContentMax:   appearanceCardMax,
+			HeaderAction: func(c *ui.Context) { resetAppearanceAction(c, h, st) },
 			Subs: []Sub{
 				{
-					Hint: "「跟随系统」会随系统外观自动切换。",
-					Body: func(c *ui.Context) { themeSettingBody(c, h, st) },
+					Title: "主题",
+					Hint:  "「跟随系统」会随系统外观自动切换。",
+					Card:  true,
+					Body:  func(c *ui.Context) { themeSettingBody(c, h, st) },
 				},
 				{
 					Title: "窗口背景",
-					Hint: "选择材质、颜色或插画，也可使用本地图片。" +
-						"背景图片只保存在本机，不随坚果云备份同步。",
-					Body: func(c *ui.Context) { backgroundSettingBody(c, h, st) },
+					Hint:  "选择材质、颜色、插画或本地图片；图片只保存在本机，不随坚果云备份同步。",
+					Card:  true,
+					Body:  func(c *ui.Context) { backgroundSettingBody(c, h, st) },
 				},
 				{
 					Title: "Markdown 预览",
-					Hint: "选择风格预设，也可以单独覆盖链接色、正文字号、行高与代码高亮。" +
-						"笔记页预览与概览备注卡片共用这套样式。",
+					Hint:  "笔记页预览与概览备注卡片共用这套样式。",
+					Card:  true,
+					Action: func(c *ui.Context) {
+						if st.MarkdownCustom && cardAction(c, "恢复默认风格", "恢复默认 Markdown 风格", undoIcon, false) {
+							h.SettingsResetMarkdown()
+						}
+					},
 					Body: func(c *ui.Context) { markdownSettingBody(c, h, st) },
 				},
 			},
